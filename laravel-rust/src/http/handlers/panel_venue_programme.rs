@@ -3,8 +3,9 @@
 //! list in the order participants see them, each with its full path and tracks, and the
 //! write that reorders them. Every id is read within the URL's event.
 
+use crate::http::handlers::panel_venues::spaces_with_sessions;
 use crate::write;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use laravel::db;
 use laravel::http::Json;
@@ -36,11 +37,6 @@ struct SpaceRow {
     id: i64,
     parent_id: Option<i64>,
     name: String,
-}
-
-#[derive(db::FromRow)]
-struct Id {
-    id: i64,
 }
 
 #[derive(db::FromRow)]
@@ -79,17 +75,6 @@ async fn ordered_spaces(event_id: i64) -> laravel::Result<Vec<SpaceRow>> {
     .await
 }
 
-/// The spaces of the event an agenda item is placed in.
-async fn scheduled(event_id: i64) -> laravel::Result<BTreeSet<i64>> {
-    let rows: Vec<Id> = db::query!(
-        "SELECT DISTINCT a.space_id AS id FROM agenda_item a JOIN space sp ON sp.id = a.space_id
-         WHERE sp.event_id = {event_id}"
-    )
-    .select_as()
-    .await?;
-    Ok(rows.into_iter().map(|row| row.id).collect())
-}
-
 fn path_of(spaces: &[SpaceRow], space: &SpaceRow) -> Vec<String> {
     let mut names = vec![space.name.clone()];
     let mut seen = HashSet::from([space.id]);
@@ -108,7 +93,7 @@ fn path_of(spaces: &[SpaceRow], space: &SpaceRow) -> Vec<String> {
 /// The event's scheduled rooms in programme order.
 pub(crate) async fn rows(event_id: i64) -> laravel::Result<Vec<Row>> {
     let spaces = ordered_spaces(event_id).await?;
-    let held = scheduled(event_id).await?;
+    let held = spaces_with_sessions(event_id).await?;
     let names: Vec<TrackName> = db::query!(
         "SELECT ts.space_id AS space_id, t.name AS name FROM track_spaces ts
          JOIN track t ON t.id = ts.track_id JOIN space sp ON sp.id = ts.space_id
@@ -186,8 +171,8 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
         return Ok(refused("Invalid space_ids"));
     };
     let event_id = panel.event.id;
-    let held = scheduled(event_id).await?;
-    let sent: BTreeSet<i64> = ids.iter().copied().collect();
+    let held = spaces_with_sessions(event_id).await?;
+    let sent: HashSet<i64> = ids.iter().copied().collect();
     if sent.len() != ids.len() || sent != held {
         crate::note!(event_id, count = ids.len(), "programme order refused");
         return Ok(refused(

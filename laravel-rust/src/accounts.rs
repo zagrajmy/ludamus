@@ -6,10 +6,10 @@
 //! A disabled account's chat passes are revoked (`ParleyRevocationService.revoke_user`), and
 //! its conversations hear their member lists again, by jobs queued with the write.
 
+use crate::slugs;
 use crate::write;
 use laravel::db;
 
-use crate::http::handlers::panel_facilitators::slugify;
 use crate::workos::{Identity, LEGACY_USERNAME_PREFIX, looks_like_email};
 
 /// Django's `AgeBand.SIXTEEN_PLUS`, the only range that allows optional features.
@@ -18,9 +18,6 @@ const SIXTEEN_PLUS: &str = "16_plus";
 pub(crate) const UNKNOWN: &str = "unknown";
 /// Django's `EMAIL_LINK_MAX_AGE`: a pending address is reserved while its link is provable.
 const EMAIL_LINK_MAX_AGE_SECONDS: i64 = 24 * 3600;
-const SLUG_MAX_LENGTH: usize = 50;
-const SLUG_ATTEMPTS: usize = 8;
-const SLUG_SUFFIX_LENGTH: usize = 5;
 /// How often a write that lost SQLite's lock to another writer is run again from the start.
 const WRITE_ATTEMPTS: u32 = 3;
 
@@ -181,28 +178,15 @@ async fn email_unavailable(
 }
 
 /// Django's `unique_slug` over the whole user table, falling back to `user`.
-async fn unique_slug(tx: &mut db::AnyTransaction<'_>, text: &str) -> laravel::Result<String> {
-    let base = Some(slugify(text))
-        .filter(|slug| !slug.is_empty())
-        .unwrap_or_else(|| "user".to_owned());
-    let mut slug = base.clone();
-    for _ in 0..SLUG_ATTEMPTS {
-        let taken = db::query!(tx, "SELECT COUNT(*) FROM \"user\" WHERE slug = {slug}")
+async fn unique_slug(name: &str) -> laravel::Result<String> {
+    slugs::unique(slugs::base(name, "user"), |slug| async move {
+        let taken = db::query!("SELECT COUNT(*) FROM \"user\" WHERE slug = {slug}")
             .scalar::<i64>()
-            .await?
-            .unwrap_or(0);
-        if taken == 0 {
-            return Ok(slug);
-        }
-        let suffix = laravel::str::random(SLUG_SUFFIX_LENGTH).to_lowercase();
-        let room = SLUG_MAX_LENGTH.saturating_sub(SLUG_SUFFIX_LENGTH).saturating_sub(1);
-        slug = format!(
-            "{}-{suffix}",
-            base.chars().take(room).collect::<String>().trim_end_matches('-')
-        );
-    }
-    tracing::error!(base, "no unique user slug within the retry budget");
-    Err(laravel::abort(500))
+            .await?;
+        Ok(taken.unwrap_or(0) > 0)
+    })
+    .await?
+    .ok_or_else(|| laravel::abort(500))
 }
 
 /// Django's `_set_age_band`: a changed range gets a new privacy revision, and a subscription
@@ -306,7 +290,7 @@ pub(crate) async fn invite(invitation: &Invitation<'_>, now: i64) -> laravel::Re
         if email_unavailable(tx, email, now, None).await? {
             return Ok(None);
         }
-        let slug = unique_slug(tx, name).await?;
+        let slug = unique_slug(name).await?;
         let password = unusable_password();
         let joined = crate::http::context::stored(
             laravel::time::Timestamp::from_second(now).unwrap_or(laravel::time::Timestamp::MIN),
@@ -388,7 +372,7 @@ pub(crate) async fn provision(new: &NewAccount<'_>, claim_token: &str, now: i64)
         };
         // NOTE: the slug is unique table-wide, so a connected or anonymous row can own the one
         // the provider id slugifies to; uniquifying also caps it to the column width.
-        let slug = unique_slug(tx, &identity.provider_user_id).await?;
+        let slug = unique_slug(&identity.provider_user_id).await?;
         let password = unusable_password();
         let joined = crate::http::context::stored(
             laravel::time::Timestamp::from_second(now).unwrap_or(laravel::time::Timestamp::MIN),

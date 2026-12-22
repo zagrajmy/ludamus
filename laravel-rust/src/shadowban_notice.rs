@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 
 use laravel::db;
 
+use crate::bell::{self, Bell};
 use crate::http::context::Locale;
-use crate::http::handlers::offers;
 
 #[derive(db::FromRow)]
 struct Signup {
@@ -123,9 +123,20 @@ pub(crate) async fn notify_signups(session_id: i64, signed_up: &[(i64, String)],
     let url = format!("{origin}/event/{}/", signup.event_slug);
     let payload = serde_json::json!({ "event_slug": signup.event_slug }).to_string();
     for (recipient_id, names) in told {
-        let locale = offers::language(recipient_id).await?;
+        let locale = bell::language(recipient_id).await?;
         let (title, body) = copy(locale, &signup.event_name, &signup.session_title, &names);
-        offers::deliver(recipient_id, "shadowbanned_signup", (&title, &body), &url, &payload).await?;
+        bell::deliver(
+            recipient_id,
+            Bell {
+                kind: "shadowbanned_signup",
+                title: &title,
+                body: &body,
+                url: &url,
+                payload: &payload,
+            },
+            &crate::http::context::stored(laravel::now().timestamp()),
+        )
+        .await?;
         crate::note!(recipient_id, session_id, "shadowbanned signup notice queued");
     }
     Ok(())

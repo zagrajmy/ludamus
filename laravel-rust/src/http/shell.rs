@@ -3,13 +3,12 @@
 use laravel::db;
 use laravel::head::{self, Head};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use ts_rs::TS;
 
 use crate::analytics::{self, PosthogConfig};
-use crate::django_session::hex;
 use crate::http::context::{Context, Locale, Viewer};
 use crate::http::handlers::parley;
+use crate::percent;
 
 const NAVBAR_NOTIFICATION_LIMIT: i64 = 10;
 const SUPPORT_EMAIL: &str = "support@zagrajmy.net";
@@ -114,29 +113,11 @@ pub(crate) fn display_name(name: &str, email: &str) -> String {
     email.split('@').next().unwrap_or_default().to_owned()
 }
 
-#[must_use]
-pub(crate) fn gravatar(email: &str) -> Option<String> {
-    let normalized = email.trim().to_lowercase();
-    (!normalized.is_empty()).then(|| {
-        let digest = Sha256::digest(normalized.as_bytes());
-        format!("https://www.gravatar.com/avatar/{}?s=64&d=blank", hex(&digest))
-    })
-}
-
 fn shell_viewer(viewer: &Viewer) -> ShellViewer {
-    let shown = display_name(&viewer.name, &viewer.email);
     ShellViewer {
-        name: if shown.is_empty() {
-            viewer.username.clone()
-        } else {
-            shown
-        },
+        name: viewer.shown_name(),
         email: viewer.email.clone(),
-        avatar_url: if viewer.use_gravatar || viewer.avatar_url.is_empty() {
-            gravatar(&viewer.email)
-        } else {
-            Some(viewer.avatar_url.clone())
-        },
+        avatar_url: viewer.avatar(),
     }
 }
 
@@ -161,15 +142,6 @@ async fn notifications(user_id: i64) -> laravel::Result<Notifications> {
     Ok(Notifications { items, unread })
 }
 
-pub(crate) fn encode_next(url: &str) -> String {
-    url.bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => char::from(byte).to_string(),
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
-}
-
 pub(crate) async fn shell(context: &Context) -> laravel::Result<Shell> {
     let root = context.root_origin();
     let notifications = match &context.viewer {
@@ -190,7 +162,7 @@ pub(crate) async fn shell(context: &Context) -> laravel::Result<Shell> {
             sphere_home: format!("{}/", context.sphere_origin()),
             about: format!("{root}/about/"),
             dashboard: format!("{root}/dashboard/"),
-            login: format!("/crowd/auth/do/login?next={}", encode_next(&context.absolute_url())),
+            login: format!("/crowd/auth/do/login?next={}", percent::path(&context.absolute_url())),
             logout: "/crowd/auth/do/logout",
             profile: "/crowd/profile/",
             panel: context.has_panel_access().then_some("/panel/"),

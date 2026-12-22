@@ -11,12 +11,13 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::avatar::gravatar;
 use crate::dates;
 use crate::http::context::{Context, parse_stored};
 use crate::http::handlers::event::{Pill, card_pills, duration_label};
 use crate::http::handlers::feed::placeholder_cover_url;
 use crate::http::handlers::propose::{DAY_PARTS, part_window, programme_day};
-use crate::http::shell::{display_name, gravatar};
+use crate::http::shell::display_name;
 use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]

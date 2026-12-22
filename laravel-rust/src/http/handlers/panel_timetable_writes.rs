@@ -4,6 +4,7 @@
 //! Each session, room and log row is read within the URL's event; a foreign one is a 422
 //! that writes nothing, as Django answers.
 
+use crate::http::forms::positive_id;
 use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, StatusCode, header};
@@ -44,7 +45,7 @@ pub(crate) enum Rejection {
     BeforePublication,
 }
 
-fn unprocessable() -> Response {
+pub(crate) fn unprocessable() -> Response {
     StatusCode::UNPROCESSABLE_ENTITY.into_response()
 }
 
@@ -67,10 +68,6 @@ fn rejected(panel: &Panel, rejection: &Rejection) -> Response {
 
 fn changed() -> Response {
     (StatusCode::NO_CONTENT, [("hx-trigger", r#"{"timetableChanged": {}}"#)]).into_response()
-}
-
-fn id_of(raw: Option<&str>) -> Option<i64> {
-    raw.and_then(|raw| raw.trim().parse::<i64>().ok()).filter(|id| *id > 0)
 }
 
 #[derive(db::FromRow)]
@@ -130,12 +127,12 @@ async fn refusal(event_id: i64, target: &Target) -> laravel::Result<Option<Refus
 }
 
 fn target(input: &AssignInput) -> Option<Result<Target, Rejection>> {
-    let session_id = id_of(input.session_pk.as_deref())?;
+    let session_id = positive_id(input.session_pk.as_deref())?;
     let raw_space = input.space_pk.as_deref()?.trim();
     let space_id = if raw_space.is_empty() {
         None
     } else {
-        Some(id_of(Some(raw_space))?)
+        Some(positive_id(Some(raw_space))?)
     };
     let start: Timestamp = input.start_time.as_deref()?.trim().parse().ok()?;
     let end: Timestamp = input.end_time.as_deref()?.trim().parse().ok()?;
@@ -287,7 +284,7 @@ pub(crate) async fn unassign(Params(slug): Params<String>, request: Request) -> 
     let panel = panel!(request, slug, true);
     let input: SessionInput = request.parse()?;
     let event_id = panel.event.id;
-    let Some(session_id) = id_of(input.session_pk.as_deref()) else {
+    let Some(session_id) = positive_id(input.session_pk.as_deref()) else {
         return Ok(unprocessable());
     };
     if session_status(event_id, session_id).await?.is_none() {
@@ -311,7 +308,7 @@ pub(crate) async fn confirm(Params(slug): Params<String>, request: Request) -> l
     let panel = panel!(request, slug, true);
     let input: SessionInput = request.parse()?;
     let event_id = panel.event.id;
-    let Some(session_id) = id_of(input.session_pk.as_deref()) else {
+    let Some(session_id) = positive_id(input.session_pk.as_deref()) else {
         return Ok(unprocessable());
     };
     let confirmed = match input.confirmed.as_deref() {
@@ -450,7 +447,7 @@ pub(crate) async fn revert_change(Params(slug): Params<String>, request: Request
     let panel = panel!(request, slug, true);
     let input: RevertInput = request.parse()?;
     let event_id = panel.event.id;
-    let Some(log_id) = id_of(input.log_pk.as_deref()) else {
+    let Some(log_id) = positive_id(input.log_pk.as_deref()) else {
         return Ok(unprocessable());
     };
     let log: Option<LogRow> = db::query!(

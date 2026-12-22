@@ -8,42 +8,16 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::avatar::{Avatar, AvatarSource};
 use crate::http::context::Context;
+use crate::http::forms::checked;
 use crate::http::handlers::crowd::{ProfileTab, sidebar, signed_in};
-use crate::http::shell::{gravatar, set_title, shell};
+use crate::http::shell::{set_title, shell};
 use crate::uploads;
 
 const AVATAR_URL: &str = "/crowd/profile/avatar/";
 /// Django's `ImageField` message for bytes Pillow cannot open.
 const NOT_AN_IMAGE: &str = "Upload a valid image. The file you uploaded was either not an image or a corrupted image.";
-
-#[derive(Clone, Copy, PartialEq, Eq, Serialize, TS)]
-#[serde(rename_all = "lowercase")]
-#[ts(export)]
-pub(crate) enum AvatarSource {
-    Uploaded,
-    Provider,
-    Gravatar,
-}
-
-impl AvatarSource {
-    fn parse(raw: &str) -> Option<Self> {
-        match raw {
-            "uploaded" => Some(Self::Uploaded),
-            "provider" => Some(Self::Provider),
-            "gravatar" => Some(Self::Gravatar),
-            _ => None,
-        }
-    }
-
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Uploaded => "uploaded",
-            Self::Provider => "provider",
-            Self::Gravatar => "gravatar",
-        }
-    }
-}
 
 /// Django's `AvatarPageDTO`: the picture behind each source that has one, and the one shown.
 #[derive(Serialize, TS)]
@@ -65,26 +39,25 @@ struct AvatarFields {
 }
 
 impl AvatarFields {
-    fn picture(&self, source: AvatarSource) -> Option<String> {
-        match source {
-            AvatarSource::Uploaded => (!self.uploaded_avatar.is_empty()).then(|| uploads::url(&self.uploaded_avatar)),
-            AvatarSource::Provider => (!self.avatar_url.is_empty()).then(|| self.avatar_url.clone()),
-            AvatarSource::Gravatar => gravatar(&self.email),
+    fn avatar(&self) -> Avatar<'_> {
+        Avatar {
+            source: &self.avatar_source,
+            uploaded: &self.uploaded_avatar,
+            provider: &self.avatar_url,
+            email: &self.email,
         }
     }
 
-    /// Django's `shown_avatar_source`: the choice, unless it has no picture; then the
-    /// provider's, then Gravatar.
+    fn picture(&self, source: AvatarSource) -> Option<String> {
+        self.avatar().picture(source)
+    }
+
     fn choices(&self) -> AvatarChoices {
-        let chosen = AvatarSource::parse(&self.avatar_source).unwrap_or(AvatarSource::Provider);
-        let shown = [chosen, AvatarSource::Provider, AvatarSource::Gravatar]
-            .into_iter()
-            .find(|source| self.picture(*source).is_some());
         AvatarChoices {
             uploaded: self.picture(AvatarSource::Uploaded),
             provider: self.picture(AvatarSource::Provider),
             gravatar: self.picture(AvatarSource::Gravatar),
-            shown,
+            shown: self.avatar().shown(),
         }
     }
 }
@@ -169,7 +142,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
             .await?;
         crate::note!(user_id, "avatar photo uploaded");
         locale.t("Photo saved.")
-    } else if matches!(input.uploaded_avatar_clear.as_deref(), Some("on" | "1" | "true")) {
+    } else if checked(input.uploaded_avatar_clear.as_deref()) {
         db::query!("UPDATE \"user\" SET uploaded_avatar = '' WHERE id = {user_id}")
             .update()
             .await?;

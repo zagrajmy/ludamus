@@ -13,6 +13,7 @@ use laravel::config::Section;
 use laravel::http::client;
 use laravel::prelude::*;
 
+use crate::percent;
 use crate::stamp::Stamp;
 
 /// The Stripe settings Django's payment client and its webhooks read.
@@ -174,7 +175,7 @@ pub(crate) async fn onboarding_url(
 
 /// Django's `StripeConnect.read_account`.
 pub(crate) async fn read_account(account_id: &str) -> Result<AccountState, ProviderError> {
-    let path = format!("/accounts/{}", crate::google::quote(account_id));
+    let path = format!("/accounts/{}", percent::component(account_id));
     let body = call("account read", "GET", &path, &[], Options::default()).await?;
     Ok(AccountState {
         details_submitted: flag(&body, "details_submitted"),
@@ -242,7 +243,7 @@ pub(crate) struct SubscriptionState {
 /// Django's `StripeBilling.read_subscription`: what a subscription on Zagrajmy's own account is
 /// now, read back because Stripe delivers its events out of order.
 pub(crate) async fn read_subscription(subscription_id: &str) -> Result<SubscriptionState, ProviderError> {
-    let path = format!("/subscriptions/{}", crate::google::quote(subscription_id));
+    let path = format!("/subscriptions/{}", percent::component(subscription_id));
     let subscription = call("subscription read", "GET", &path, &[], Options::default()).await?;
     let status = subscription
         .pointer("/status")

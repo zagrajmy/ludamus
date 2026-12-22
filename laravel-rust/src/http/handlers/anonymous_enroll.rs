@@ -2,7 +2,6 @@
 //! holding an anonymous code enrolls in one session (or waits for it), and later gives the
 //! seat back from any browser that holds the same code.
 
-use crate::write;
 use std::collections::HashMap;
 
 use laravel::db;
@@ -14,11 +13,13 @@ use ts_rs::TS;
 
 use crate::enrollment::Policy;
 use crate::http::context::Context;
-use crate::http::handlers::enroll::{
-    SessionRow, eligible_windows, fill_freed_seats, lock_people, lock_session, overlapping, read_listed_session,
-    seats_taken, statuses, write_status,
-};
+use crate::http::handlers::enroll::read_listed_session;
 use crate::http::shell::{set_title, shell};
+use crate::promotion::fill_freed_seats;
+use crate::seats::{
+    SessionRow, eligible_windows, lock_people, lock_session, overlapping, seats_taken, statuses, write_status,
+};
+use crate::write;
 
 const CODE_PREFIX: &str = "code_";
 const LOCK_ATTEMPTS: u32 = 3;

@@ -10,14 +10,12 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::config::Section;
 use laravel::http::client;
 use laravel::time::{Timestamp, ToSpan};
-use ring::rand::SystemRandom;
-use ring::signature::{RSA_PKCS1_SHA256, RsaKeyPair};
 use serde::{Deserialize, Serialize};
+
+use crate::jwt;
 
 const TOKEN_URI: &str = "https://oauth2.googleapis.com/token";
 const TIMEOUT_SECONDS: i64 = 30;
@@ -160,8 +158,9 @@ pub(crate) async fn access_token(account: &ServiceAccount, scopes: &[&str]) -> l
         return Ok(token.clone());
     }
     let key = crate::parley_push::load_key(&account.private_key)?;
-    let assertion = sign(
+    let assertion = jwt::sign(
         &key,
+        br#"{"alg":"RS256","typ":"JWT"}"#,
         &Claims {
             iss: &account.client_email,
             scope: &scope,
@@ -194,23 +193,6 @@ pub(crate) async fn access_token(account: &ServiceAccount, scopes: &[&str]) -> l
             .insert(holder, (grant.access_token.clone(), lapses));
     }
     Ok(grant.access_token)
-}
-
-/// An RS256 JWT, as Google's `service_account.Credentials` signs its assertion.
-fn sign(key: &RsaKeyPair, claims: &impl Serialize) -> laravel::Result<String> {
-    let header = URL_SAFE_NO_PAD.encode(br#"{"alg":"RS256","typ":"JWT"}"#);
-    let payload =
-        URL_SAFE_NO_PAD.encode(serde_json::to_vec(claims).map_err(|error| laravel::Error::msg(error.to_string()))?);
-    let unsigned = format!("{header}.{payload}");
-    let mut signature = vec![0; key.public().modulus_len()];
-    key.sign(
-        &RSA_PKCS1_SHA256,
-        &SystemRandom::new(),
-        unsigned.as_bytes(),
-        &mut signature,
-    )
-    .map_err(|error| laravel::Error::msg(format!("RSA signing failed: {error}")))?;
-    Ok(format!("{unsigned}.{}", URL_SAFE_NO_PAD.encode(signature)))
 }
 
 /// Django's `CheckOutcome`.
@@ -304,17 +286,6 @@ pub(crate) async fn get_json(token: &str, url: &str, what: &str, timeout: i64) -
     }
 }
 
-/// `urllib.parse.quote(value, safe="")`.
-pub(crate) fn quote(value: &str) -> String {
-    percent_encoding::utf8_percent_encode(value, QUOTE).to_string()
-}
-
-const QUOTE: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
-    .remove(b'-')
-    .remove(b'.')
-    .remove(b'_')
-    .remove(b'~');
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -355,7 +326,6 @@ mod tests {
             probe_result(500, "boom", "membership endpoint").hint,
             "Unexpected 500 reading the membership endpoint: boom"
         );
-        assert_eq!(quote("Form Responses 1!1:1"), "Form%20Responses%201%211%3A1");
     }
 
     #[test]

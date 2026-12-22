@@ -7,7 +7,10 @@ use laravel::time::{Timestamp, tz::TimeZone};
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::avatar::Avatar;
 use crate::django_session;
+use crate::http::panel::MANAGER_ROLE;
+use crate::http::shell::display_name;
 use crate::stamp::Stamp;
 
 #[derive(Debug, Clone, Serialize, db::FromRow)]
@@ -27,7 +30,8 @@ pub(crate) struct Viewer {
     pub(crate) username: String,
     pub(crate) email: String,
     pub(crate) avatar_url: String,
-    pub(crate) use_gravatar: bool,
+    pub(crate) uploaded_avatar: String,
+    pub(crate) avatar_source: String,
     pub(crate) is_superuser: bool,
     pub(crate) sphere_role: Option<String>,
     pub(crate) language: String,
@@ -35,6 +39,30 @@ pub(crate) struct Viewer {
     pub(crate) privacy_revision: String,
     pub(crate) email_verified: bool,
     pub(crate) pending_email: String,
+}
+
+impl Viewer {
+    /// Django's `display_avatar_url`.
+    pub(crate) fn avatar(&self) -> Option<String> {
+        Avatar {
+            source: &self.avatar_source,
+            uploaded: &self.uploaded_avatar,
+            provider: &self.avatar_url,
+            email: &self.email,
+        }
+        .url()
+    }
+
+    /// The name others see, or the username where that leaves nothing.
+    pub(crate) fn shown_name(&self) -> String {
+        let shown = display_name(&self.name, &self.email);
+        if shown.is_empty() { self.username.clone() } else { shown }
+    }
+
+    /// Django's `Capability.PANEL_WRITE`: the sphere's manager role, or a superuser.
+    pub(crate) fn may_write_panel(&self) -> bool {
+        self.is_superuser || self.sphere_role.as_deref() == Some(MANAGER_ROLE)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -139,15 +167,7 @@ async fn sphere_by_site(site_id: i64) -> laravel::Result<Option<Sphere>> {
 async fn viewer(user_id: i64, sphere_id: i64) -> laravel::Result<Option<Viewer>> {
     db::query!(
         "SELECT \"user\".id AS id, \"user\".name AS name, \"user\".username AS username, \"user\".email AS email,
-           CASE
-             WHEN \"user\".avatar_source = 'uploaded' AND \"user\".uploaded_avatar <> '' THEN '/media/' || \"user\".uploaded_avatar
-             WHEN \"user\".avatar_source = 'provider' AND \"user\".avatar_url <> '' THEN \"user\".avatar_url
-             WHEN \"user\".avatar_source = 'gravatar' AND \"user\".email <> '' THEN ''
-             WHEN \"user\".avatar_url <> '' THEN \"user\".avatar_url
-             ELSE ''
-           END AS avatar_url,
-           (\"user\".avatar_url = '' OR \"user\".avatar_source = 'gravatar') AND \"user\".email <> ''
-             AND NOT (\"user\".avatar_source = 'uploaded' AND \"user\".uploaded_avatar <> '') AS use_gravatar,
+           \"user\".avatar_source AS avatar_source, \"user\".uploaded_avatar AS uploaded_avatar, \"user\".avatar_url AS avatar_url,
            \"user\".is_superuser AS is_superuser,
            (SELECT role FROM sphere_managers
               WHERE sphere_managers.sphere_id = {sphere_id} AND sphere_managers.user_id = \"user\".id
@@ -337,10 +357,34 @@ impl Context {
     }
 
     #[must_use]
+    pub(crate) fn may_write_panel(&self) -> bool {
+        self.viewer.as_ref().is_some_and(Viewer::may_write_panel)
+    }
+
+    /// Django's `read_public_event`: an event is open once published, or when unlisted, and to
+    /// the panel's people before that.
+    #[must_use]
+    pub(crate) fn may_open(&self, publication_time: Option<&str>, visibility: &str) -> bool {
+        let published = publication_time.is_some_and(|at| at <= self.now_stored().as_str());
+        published || visibility == "unlisted" || self.has_panel_access()
+    }
+
+    #[must_use]
     pub(crate) fn has_panel_access(&self) -> bool {
         self.viewer
             .as_ref()
             .is_some_and(|viewer| viewer.is_superuser || viewer.sphere_role.is_some())
+    }
+
+    /// Django's `SHORT_DATETIME_FORMAT` in the reader's language and zone (Polish `d-m-Y  H:i`,
+    /// its two spaces collapsed as HTML shows them).
+    pub(crate) fn short_datetime(&self, stored: &str) -> String {
+        let format = match self.locale {
+            Locale::Pl => "d-m-Y H:i",
+            Locale::En => "m/d/Y P",
+        };
+        self.local(stored)
+            .map_or_default(|at| crate::dates::render(self.locale, &at, format))
     }
 
     #[must_use]

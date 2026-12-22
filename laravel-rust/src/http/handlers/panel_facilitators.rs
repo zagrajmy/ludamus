@@ -2,6 +2,8 @@
 //! the detail page, create and edit, and the delete and restore actions. Every write
 //! runs in one transaction on Django's tables and leaves the change-log row Django writes.
 
+use crate::http::handlers::panel_proposal_form::change;
+use crate::slugs::{self, InEvent};
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -28,9 +30,6 @@ pub(crate) const ACCREDITATION_TYPES: [(&str, &str); 5] = [
     ("creator", "Program creator"),
 ];
 const DISPLAY_NAME_MAX_LENGTH: usize = 255;
-const SLUG_MAX_LENGTH: usize = 50;
-const SLUG_ATTEMPTS: usize = 8;
-const SLUG_SUFFIX_LENGTH: usize = 5;
 const DELETED_LOG_VALUE: &str = "yes";
 pub(crate) fn accreditation_choices(context: &Context) -> Vec<Choice> {
     ACCREDITATION_TYPES
@@ -48,59 +47,6 @@ pub(crate) fn accreditation_label(context: &Context, value: &str) -> String {
         .find(|(key, _)| *key == value)
         .map_or("None", |(_, label)| label);
     context.locale.t(label)
-}
-
-/// Django's `slugify` after `unidecode`: ASCII, lower case, word characters, single dashes.
-pub(crate) fn slugify(value: &str) -> String {
-    let ascii = value.ascii().to_lowercase();
-    let kept: String = ascii
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-' || c.is_whitespace())
-        .collect();
-    let mut slug = String::new();
-    for c in kept.chars() {
-        if c == '-' || c.is_whitespace() {
-            if !slug.ends_with('-') {
-                slug.push('-');
-            }
-        } else {
-            slug.push(c);
-        }
-    }
-    let trimmed = slug.trim_matches('-');
-    trimmed
-        .chars()
-        .take(SLUG_MAX_LENGTH)
-        .collect::<String>()
-        .trim_matches('-')
-        .to_owned()
-}
-
-async fn slug_taken(event_id: i64, slug: &str) -> laravel::Result<bool> {
-    let found = db::query!("SELECT COUNT(*) FROM facilitator WHERE event_id = {event_id} AND slug = {slug}")
-        .scalar::<i64>()
-        .await?;
-    Ok(found.unwrap_or(0) > 0)
-}
-
-/// Django's `unique_slug`: the name's slug, else a random five-character suffix, eight tries.
-async fn unique_slug(event_id: i64, name: &str) -> laravel::Result<String> {
-    let base = Some(slugify(name))
-        .filter(|slug| !slug.is_empty())
-        .unwrap_or_else(|| "facilitator".to_owned());
-    let mut slug = base.clone();
-    for _ in 0..SLUG_ATTEMPTS {
-        if !slug_taken(event_id, &slug).await? {
-            return Ok(slug);
-        }
-        let suffix = laravel::str::random(SLUG_SUFFIX_LENGTH).to_lowercase();
-        let room = SLUG_MAX_LENGTH.saturating_sub(SLUG_SUFFIX_LENGTH).saturating_sub(1);
-        slug = format!(
-            "{}-{suffix}",
-            base.chars().take(room).collect::<String>().trim_end_matches('-')
-        );
-    }
-    Err(laravel::abort(500))
 }
 
 #[derive(db::FromRow)]
@@ -449,10 +395,6 @@ fn personal_errors(panel: &Panel, fields: &[personal::Field], typed: &Input, ref
     errors
 }
 
-fn change(field: &str, old: impl Serialize, new: impl Serialize) -> Value {
-    serde_json::json!({ "field": field, "field_id": null, "old": old, "new": new })
-}
-
 pub(crate) async fn update(
     Params((slug, facilitator_slug)): Params<(String, String)>,
     request: Request,
@@ -730,7 +672,8 @@ pub(crate) async fn insert_facilitator(
         organizer_id,
         is_collective,
     } = new;
-    let fresh_slug = unique_slug(event_id, display_name).await?;
+    let fresh_slug =
+        slugs::unique_in_event(InEvent::Facilitator, event_id, slugs::base(display_name, "facilitator")).await?;
     db::query!(
         tx,
         "INSERT INTO facilitator (display_name, slug, event_id, user_id, accreditation_type,

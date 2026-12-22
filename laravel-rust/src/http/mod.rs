@@ -1,4 +1,5 @@
 pub(crate) mod context;
+pub(crate) mod forms;
 pub(crate) mod middleware;
 pub(crate) mod panel;
 pub(crate) mod shell;

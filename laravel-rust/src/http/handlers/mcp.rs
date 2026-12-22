@@ -10,13 +10,13 @@ use serde_json::{Value, json};
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::panel::panel;
 use crate::http::shell::{set_title, shell};
 use crate::mcp::json::dumps;
 use crate::mcp::protocol::{PARSE_ERROR, error_response, handle};
 use crate::mcp::tokens::{self, TOKEN_MAX_AGE_DAYS};
 use crate::mcp::tools::{Actor, Scope};
+use crate::slugs::slugify;
 
 /// RFC 9728 §3.1: a resource's metadata lives at this prefix plus its path.
 const RESOURCE_METADATA_PREFIX: &str = "/.well-known/oauth-protected-resource";

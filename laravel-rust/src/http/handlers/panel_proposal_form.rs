@@ -3,6 +3,8 @@
 //! and track pickers. Every id the form posts is scoped to the panel's event, and an edit
 //! leaves the content-change-log row Django's `SessionContentEditService` writes.
 
+use crate::http::forms::{MAX_STORED_INTEGER, blank_zero, checked, required_text, whole_number};
+use crate::percent;
 use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};
@@ -18,13 +20,12 @@ use crate::http::context::parse_stored;
 use crate::http::context::stored;
 use crate::http::handlers::enroll;
 use crate::http::handlers::event::duration_label;
-use crate::http::handlers::panel_event_settings::{checked, media_url};
+use crate::http::handlers::panel_event_settings::media_url;
 use crate::http::handlers::panel_proposal_answers as answers;
 use crate::http::handlers::panel_proposal_extras as extras;
 use crate::http::panel::{Named, Panel, panel, safe_next};
-use crate::http::shell::encode_next;
 use crate::import::session::{NewSession, insert_session};
-use crate::propose_form::{Errors, Input, is_email};
+use crate::propose_form::{Errors, Input};
 use crate::stamp::Stamp;
 use crate::uploads;
 
@@ -32,10 +33,8 @@ const CUSTOM_DURATION: &str = "custom";
 const MAX_DURATION_HOURS: i64 = 23;
 const MAX_DURATION_MINUTES: i64 = 59;
 const MINUTES_PER_HOUR: i64 = 60;
-const MAX_STORED_PARTICIPANTS_LIMIT: i64 = 2_147_483_647;
 /// The table's check on a minimum age: 0 to 80.
 const MAX_MIN_AGE: i64 = 80;
-const TEXT_MAX_LENGTH: usize = 255;
 const NON_FIELD: &str = "form";
 
 /// Reads `digits` (one to four) and then `unit` with one of its spellings.
@@ -183,10 +182,6 @@ struct Values {
     track_ids: Vec<i64>,
     cover_url: Option<String>,
     cover_name: String,
-}
-
-fn blank_zero(value: i64) -> String {
-    if value == 0 { String::new() } else { value.to_string() }
 }
 
 #[derive(db::FromRow)]
@@ -349,7 +344,7 @@ fn detail_url(panel: &Panel, proposal_id: i64, next: &str) -> String {
     if next.is_empty() {
         detail
     } else {
-        format!("{detail}?next={}", encode_next(next))
+        format!("{detail}?next={}", percent::path(next))
     }
 }
 
@@ -417,51 +412,6 @@ struct Cleaned {
     removed: Vec<i64>,
 }
 
-fn required_text(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>, missing: &str) -> String {
-    let value = value.unwrap_or_default().trim().to_owned();
-    if value.is_empty() {
-        errors.add(field, panel.t(missing));
-    } else if value.chars().count() > TEXT_MAX_LENGTH {
-        let message = panel
-            .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
-            .replace("%(limit_value)d", &TEXT_MAX_LENGTH.to_string())
-            .replace("%(show_value)d", &value.chars().count().to_string());
-        errors.add(field, message);
-    }
-    value
-}
-
-/// Django's `IntegerField(min_value=0, max_value=maximum)`: blank is zero.
-fn whole_number(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>, maximum: i64) -> i64 {
-    let typed = value.unwrap_or_default().trim();
-    if typed.is_empty() {
-        return 0;
-    }
-    let Ok(number) = typed.parse::<i64>() else {
-        errors.add(field, panel.t("Enter a whole number."));
-        return 0;
-    };
-    if number < 0 {
-        let message = panel
-            .t("Ensure this value is greater than or equal to %(limit_value)s.")
-            .replace("%(limit_value)s", "0");
-        errors.add(field, message);
-        return 0;
-    }
-    if number > maximum {
-        let message = if maximum == MAX_STORED_PARTICIPANTS_LIMIT {
-            panel.t("Enter a smaller number.")
-        } else {
-            panel
-                .t("Ensure this value is less than or equal to %(limit_value)s.")
-                .replace("%(limit_value)s", &maximum.to_string())
-        };
-        errors.add(field, message);
-        return 0;
-    }
-    number
-}
-
 /// The posted ids that name one of `owned`; anything else is dropped, as Django drops it.
 fn owned_ids(posted: &[String], owned: &[Named]) -> Vec<i64> {
     let mut ids: Vec<i64> = posted
@@ -507,14 +457,14 @@ fn clean_duration(
     input: &ProposalInput,
 ) -> String {
     let hours = whole_number(
-        panel,
+        panel.context.locale,
         errors,
         "duration_hours",
         input.duration_hours.as_deref(),
         MAX_DURATION_HOURS,
     );
     let minutes = whole_number(
-        panel,
+        panel.context.locale,
         errors,
         "duration_minutes",
         input.duration_minutes.as_deref(),
@@ -551,14 +501,14 @@ async fn clean(panel: &Panel, input: ProposalInput, typed: &Input) -> laravel::R
     let categories = categories(event_id).await?;
     let mut errors = InvalidInput::new();
     let title = required_text(
-        panel,
+        panel.context.locale,
         &mut errors,
         "title",
         input.title.as_deref(),
         "Title is required.",
     );
     let facilitator_name = required_text(
-        panel,
+        panel.context.locale,
         &mut errors,
         "facilitator_name",
         input.facilitator_name.as_deref(),
@@ -566,17 +516,23 @@ async fn clean(panel: &Panel, input: ProposalInput, typed: &Input) -> laravel::R
     );
     let category = clean_category(panel, &mut errors, &categories, input.category_id.as_deref());
     let contact_email = input.contact_email.as_deref().unwrap_or_default().trim().to_owned();
-    if !contact_email.is_empty() && !is_email(&contact_email) {
+    if !contact_email.is_empty() && !crate::email::is_valid(&contact_email) {
         errors.add("contact_email", panel.t("Enter a valid email address."));
     }
     let participants_limit = whole_number(
-        panel,
+        panel.context.locale,
         &mut errors,
         "participants_limit",
         input.participants_limit.as_deref(),
-        MAX_STORED_PARTICIPANTS_LIMIT,
+        MAX_STORED_INTEGER,
     );
-    let min_age = whole_number(panel, &mut errors, "min_age", input.min_age.as_deref(), MAX_MIN_AGE);
+    let min_age = whole_number(
+        panel.context.locale,
+        &mut errors,
+        "min_age",
+        input.min_age.as_deref(),
+        MAX_MIN_AGE,
+    );
     let duration = clean_duration(panel, &mut errors, category, &input);
     let fields = answers::asked_by(event_id, category.map(|category| category.id)).await?;
     let mut refused = Errors::new();

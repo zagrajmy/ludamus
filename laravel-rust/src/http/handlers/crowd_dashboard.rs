@@ -2,7 +2,6 @@
 //! across every sphere (`links/db/django/repositories/dashboard.py`), the sphere subscribe
 //! toggle and the claim of a seat held for the member.
 
-use crate::write;
 use laravel::db;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
@@ -10,12 +9,11 @@ use laravel::routing::Params;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::dates;
 use crate::http::context::Context;
 use crate::http::handlers::crowd::signed_in;
-use crate::http::handlers::enroll;
 use crate::http::shell::{set_title, shell};
 use crate::stamp::Stamp;
+use crate::{dates, promotion, seats, write};
 
 /// Django's `DASHBOARD_*` limits: how much of each section is a glance.
 const AGENDA_GLANCE: usize = 5;
@@ -525,12 +523,12 @@ impl Claim {
 /// The claim inside its transaction, under the session's write lock.
 async fn claim_in(
     tx: &mut db::AnyTransaction<'_>,
-    session: &enroll::SessionRow,
+    session: &seats::SessionRow,
     user_id: i64,
     now: &Stamp,
 ) -> laravel::Result<Claim> {
     let session_id = session.id;
-    enroll::lock_session(tx, session_id).await?;
+    seats::lock_session(tx, session_id).await?;
     let token = db::query!(
         tx,
         "SELECT claim_token FROM session_participant
@@ -550,7 +548,7 @@ async fn claim_in(
 /// the last two release the offer. The caller holds the session's write lock.
 pub(crate) async fn claim_party(
     tx: &mut db::AnyTransaction<'_>,
-    session: &enroll::SessionRow,
+    session: &seats::SessionRow,
     token: &str,
     now: &Stamp,
 ) -> laravel::Result<Claim> {
@@ -572,10 +570,10 @@ pub(crate) async fn claim_party(
     let ids: Vec<i64> = party.iter().map(|row| row.id).collect();
     let people: Vec<i64> = party.iter().map(|row| row.user_id).collect();
     let rows = crate::dialect::id_list(&ids);
-    let hosts = enroll::host_ids(session).await?;
+    let hosts = seats::host_ids(session).await?;
     let outcome = if people.iter().any(|person| hosts.contains(person)) {
         Claim::Host
-    } else if !enroll::overlapping(session, &people, false).await?.is_empty() {
+    } else if !seats::overlapping(session, &people, false).await?.is_empty() {
         Claim::Conflict
     } else {
         db::query!(
@@ -606,13 +604,13 @@ pub(crate) async fn claim_offer(Params(session_id): Params<i64>, request: Reques
         Err(response) => return Ok(response),
     };
     let now = context.now_stored();
-    let session = enroll::read_session_anywhere(session_id).await?;
+    let session = seats::read_session_anywhere(session_id).await?;
     let claim = match session.as_ref() {
         None => Claim::Gone,
         Some((session, _)) => write::transaction(async |tx| claim_in(tx, session, user_id, &now).await).await?,
     };
     if let (Claim::Host | Claim::Conflict, Some((session, domain))) = (&claim, session.as_ref()) {
-        enroll::fill_freed_seats(session, domain).await?;
+        promotion::fill_freed_seats(session, domain).await?;
     }
     let (level, message, outcome) = claim.report();
     crate::note!(user_id, session_id, outcome, "dashboard offer claim");

@@ -64,9 +64,15 @@ mod production {
     }
 
     async fn board_link(app: &Application) -> Option<String> {
-        let page = app.get("/about/").header("host", HOST).header("x-forwarded-proto", "https").await;
+        let page = app
+            .get("/about/")
+            .header("host", HOST)
+            .header("x-forwarded-proto", "https")
+            .await;
         page.assert_status(200);
-        page.assert_inertia().page().props["shell"]["links"]["board"].as_str().map(str::to_owned)
+        page.assert_inertia().page().props["shell"]["links"]["board"]
+            .as_str()
+            .map(str::to_owned)
     }
 
     #[laravel::test(app = staging_app)]

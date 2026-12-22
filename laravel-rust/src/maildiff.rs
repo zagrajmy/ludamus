@@ -199,7 +199,7 @@ mod tests {
     /// A leader's signup for a member: seated (`notify_party_enrolled`) or held
     /// (`notify_seat_held`), as the member's bell and mail.
     fn party_mails() -> Vec<serde_json::Value> {
-        use crate::http::handlers::enroll::{party_enrolled_copy, seat_held_copy};
+        use crate::http::handlers::enroll::seating::{party_enrolled_copy, seat_held_copy};
         let mut out = Vec::new();
         let mail = |(title, body): (String, String), url: &str| {
             Mail::new("gracz@example.com".to_owned(), title, format!("{body}\n\n{url}"))

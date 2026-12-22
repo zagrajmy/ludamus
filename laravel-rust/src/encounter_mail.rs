@@ -11,10 +11,10 @@ use laravel::db;
 use laravel::time::{SignedDuration, Timestamp};
 
 use crate::http::context::{Locale, stored};
+use crate::ics;
 use crate::jobs::{self, Calendar, Mail};
 
 const PRODID: &str = "-//Zagrajmy//Ludamus//PL";
-const MAX_LINE_OCTETS: usize = 75;
 const REPLY_HMAC_NAMESPACE: &str = "ludamus.encounter-reply";
 const TOKEN_BYTES: usize = 10;
 /// Django's `CALENDAR_MAILS_PER_CREATOR_PER_DAY` and the allowance of an account under a week old.
@@ -115,35 +115,6 @@ pub(crate) struct Sender {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct OverBudget;
 
-fn ics_utc(at: Timestamp) -> String {
-    at.strftime("%Y%m%dT%H%M%SZ").to_string()
-}
-
-pub(crate) fn ics_escape(text: &str) -> String {
-    text.replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .replace('\\', "\\\\")
-        .replace(';', "\\;")
-        .replace(',', "\\,")
-        .replace('\n', "\\n")
-}
-
-/// RFC 5545 folds content lines at 75 octets; continuations start with a space.
-pub(crate) fn fold(line: &str) -> String {
-    let mut chunks: Vec<String> = Vec::new();
-    let mut current = String::new();
-    let mut limit = MAX_LINE_OCTETS;
-    for character in line.chars() {
-        if current.len().saturating_add(character.len_utf8()) > limit {
-            chunks.push(std::mem::take(&mut current));
-            limit = MAX_LINE_OCTETS.saturating_sub(1);
-        }
-        current.push(character);
-    }
-    chunks.push(current);
-    chunks.join("\r\n ")
-}
-
 /// A parameter value cannot carry a DQUOTE or a line break, even escaped (RFC 5545 §3.1).
 fn param_text(text: &str) -> String {
     format!("\"{}\"", text.replace('"', "'").replace(['\r', '\n'], " "))
@@ -158,16 +129,16 @@ fn ics(encounter: &Encounter, url: &str, invite: &Invite<'_>, now: Timestamp) ->
         format!("METHOD:{}", invite.reason.method()),
         "BEGIN:VEVENT".to_owned(),
         format!("UID:{}@ludamus", encounter.share_code),
-        format!("DTSTAMP:{}", ics_utc(now)),
-        format!("DTSTART:{}", ics_utc(encounter.start)),
-        format!("DTEND:{}", ics_utc(encounter.end)),
-        format!("SUMMARY:{}", ics_escape(&encounter.title)),
+        format!("DTSTAMP:{}", ics::utc(now)),
+        format!("DTSTART:{}", ics::utc(encounter.start)),
+        format!("DTEND:{}", ics::utc(encounter.end)),
+        format!("SUMMARY:{}", ics::escape(&encounter.title)),
     ];
     if !encounter.place.is_empty() {
-        lines.push(format!("LOCATION:{}", ics_escape(&encounter.place)));
+        lines.push(format!("LOCATION:{}", ics::escape(&encounter.place)));
     }
     if !encounter.description.is_empty() {
-        lines.push(format!("DESCRIPTION:{}", ics_escape(&encounter.description)));
+        lines.push(format!("DESCRIPTION:{}", ics::escape(&encounter.description)));
     }
     lines.push(format!("URL:{url}"));
     let guest = invite.guest;
@@ -203,7 +174,12 @@ fn ics(encounter: &Encounter, url: &str, invite: &Invite<'_>, now: Timestamp) ->
         "END:VEVENT".to_owned(),
         "END:VCALENDAR".to_owned(),
     ]);
-    lines.iter().map(|line| fold(line)).collect::<Vec<_>>().join("\r\n") + "\r\n"
+    lines
+        .iter()
+        .map(|line| ics::fold(line))
+        .collect::<Vec<_>>()
+        .join("\r\n")
+        + "\r\n"
 }
 
 /// RFC 4648 base32, lowercase, unpadded for a whole number of 5-byte groups.

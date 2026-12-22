@@ -522,6 +522,49 @@ async fn walk(found: &mut Found, mut pending: Vec<(&'static str, BTreeSet<i64>)>
     Ok(())
 }
 
+/// Every row the delete of the row `id` of `table` takes, by table.
+pub(crate) async fn collect(table: &'static str, id: i64) -> laravel::Result<Found> {
+    let mut found = Found::new();
+    walk(&mut found, vec![(table, BTreeSet::from([id]))]).await?;
+    Ok(found)
+}
+
+/// Clears every `SET_NULL` key that points at a row of `found`.
+pub(crate) async fn unlink(found: &Found) -> laravel::Result<()> {
+    for link in LINKS.iter().filter(|link| link.on_delete == OnDelete::SetNull) {
+        if let Some(ids) = found.get(link.parent) {
+            run(format!(
+                "UPDATE {} SET {} = NULL WHERE {} IN ({})",
+                quoted(link.table),
+                quoted(link.column),
+                quoted(link.column),
+                id_list(ids)
+            ))
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// Deletes the rows of `found`; returns how many went, by table.
+pub(crate) async fn remove(found: &Found) -> laravel::Result<BTreeMap<&'static str, u64>> {
+    let mut rows = BTreeMap::new();
+    for (reached, ids) in found {
+        if ids.is_empty() {
+            continue;
+        }
+        let deleted = run(format!(
+            "DELETE FROM {} WHERE {} IN ({})",
+            quoted(reached),
+            quoted(primary_key(reached)),
+            id_list(ids)
+        ))
+        .await?;
+        rows.insert(*reached, deleted);
+    }
+    Ok(rows)
+}
+
 /// The chats of the owners in `found`, which Django leaves behind: first those no surviving
 /// report was made in, to be deleted, then the rest, to be emptied and kept for their reports.
 pub(crate) async fn orphaned_chats(found: &Found) -> laravel::Result<(BTreeSet<i64>, BTreeSet<i64>)> {
@@ -613,8 +656,7 @@ impl Plan {
 
 /// Plans the delete of the row `id` of `table`, which exists.
 pub(crate) async fn plan(table: &'static str, id: i64) -> laravel::Result<Plan> {
-    let mut found = Found::new();
-    walk(&mut found, vec![(table, BTreeSet::from([id]))]).await?;
+    let mut found = collect(table, id).await?;
     let emptied = take_chats(&mut found).await?;
     Ok(Plan {
         protected_by: protector(&found).await?,
@@ -645,33 +687,9 @@ pub(crate) async fn delete(table: &'static str, id: i64) -> laravel::Result<Dele
     if let Some(protecting) = protected_by {
         return Ok(Deletion::Protected(protecting));
     }
-    for link in LINKS.iter().filter(|link| link.on_delete == OnDelete::SetNull) {
-        if let Some(ids) = found.get(link.parent) {
-            run(format!(
-                "UPDATE {} SET {} = NULL WHERE {} IN ({})",
-                quoted(link.table),
-                quoted(link.column),
-                quoted(link.column),
-                id_list(ids)
-            ))
-            .await?;
-        }
-    }
+    unlink(&found).await?;
     empty_chats(emptied).await?;
-    let mut rows = BTreeMap::new();
-    for (reached, ids) in &found {
-        if ids.is_empty() {
-            continue;
-        }
-        let deleted = run(format!(
-            "DELETE FROM {} WHERE {} IN ({})",
-            quoted(reached),
-            quoted(primary_key(reached)),
-            id_list(ids)
-        ))
-        .await?;
-        rows.insert(*reached, deleted);
-    }
+    let rows = remove(&found).await?;
     leftovers.enqueue().await?;
     Ok(Deletion::Deleted(rows, leftovers))
 }

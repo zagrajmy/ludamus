@@ -14,12 +14,11 @@ use serde_json::{Value, json};
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::handlers::enroll;
-use crate::http::handlers::panel_proposal_answers as answers;
 use crate::http::handlers::panel_proposal_form::resize;
+use crate::http::handlers::{enroll, panel_proposal_answers as answers};
 use crate::http::panel::{Panel, panel};
 use crate::stamp::Stamp;
-use crate::write;
+use crate::{seats, write};
 
 #[derive(db::FromRow)]
 struct LogRow {
@@ -461,7 +460,7 @@ async fn revert(panel: &Panel, log_id: i64) -> laravel::Result<Reverted> {
             return Ok(Reverted::Missing);
         };
         let session_id = logged.session_id;
-        enroll::lock_session(tx, session_id).await?;
+        seats::lock_session(tx, session_id).await?;
         let latest = db::query!(
             tx,
             "SELECT id FROM content_change_log WHERE event_id = {event_id} AND session_id = {session_id}

@@ -1,6 +1,9 @@
 //! The session configuration's session tab (Django's `session_fields` views): the questions
 //! each proposal answers, which categories ask them, and their create, edit and delete.
 
+use crate::http::forms::{checked, text_within, too_long};
+use crate::http::handlers::panel_konwencik::categories;
+use crate::slugs::{self, InEvent, slugify};
 use crate::write;
 use std::collections::HashMap;
 
@@ -13,9 +16,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::handlers::panel_cfp::limit;
-use crate::http::handlers::panel_facilitators::slugify;
-use crate::http::handlers::propose::unique_slug;
-use crate::http::panel::{Named, Panel, panel};
+use crate::http::panel::{Panel, panel};
 
 const NAME_MAX_LENGTH: usize = 255;
 const QUESTION_MAX_LENGTH: usize = 500;
@@ -167,12 +168,6 @@ struct CategoryChoice {
     requirement: Requirement,
 }
 
-async fn categories(event_id: i64) -> laravel::Result<Vec<Named>> {
-    db::query!("SELECT id, name FROM proposal_category WHERE event_id = {event_id} ORDER BY name, id")
-        .select_as()
-        .await
-}
-
 /// What the create and edit forms start from.
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -267,30 +262,10 @@ struct Cleaned {
     icon: String,
 }
 
-fn checked(value: Option<&str>) -> bool {
-    matches!(value, Some("on" | "1" | "true"))
-}
-
-fn required_text(
-    errors: &mut InvalidInput,
-    field: &str,
-    value: Option<&str>,
-    (missing, too_long): (String, String),
-    max: usize,
-) -> String {
-    let text = value.unwrap_or_default().trim().to_owned();
-    if text.is_empty() {
-        errors.add(field, missing);
-    } else if text.chars().count() > max {
-        errors.add(field, too_long);
-    }
-    text
-}
-
 /// Django's `SessionFieldForm`: the error beside each field, or the cleaned values.
 fn clean(panel: &Panel, input: FieldInput, stored: Option<FieldType>) -> Result<Cleaned, InvalidInput> {
     let mut errors = InvalidInput::new();
-    let name = required_text(
+    let name = text_within(
         &mut errors,
         "name",
         input.name.as_deref(),
@@ -300,7 +275,7 @@ fn clean(panel: &Panel, input: FieldInput, stored: Option<FieldType>) -> Result<
         ),
         NAME_MAX_LENGTH,
     );
-    let question = required_text(
+    let question = text_within(
         &mut errors,
         "question",
         input.question.as_deref(),
@@ -339,10 +314,7 @@ fn clean(panel: &Panel, input: FieldInput, stored: Option<FieldType>) -> Result<
     let max_length = limit(panel, &mut errors, "max_length", input.max_length.as_deref());
     let icon = input.icon.unwrap_or_default().trim().to_owned();
     if icon.chars().count() > ICON_MAX_LENGTH {
-        let message = panel
-            .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
-            .replace("%(limit_value)d", &ICON_MAX_LENGTH.to_string())
-            .replace("%(show_value)d", &icon.chars().count().to_string());
+        let message = too_long(panel.context.locale, ICON_MAX_LENGTH, icon.chars().count());
         errors.add("icon", message);
     }
     if !errors.is_empty() {
@@ -430,7 +402,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let field = clean(&panel, input, None)?;
     let event_id = panel.event.id;
     let asked = asked_categories(event_id, &request).await?;
-    let field_slug = unique_slug(event_id, &field.name, "session_field", "field").await?;
+    let field_slug = slugs::unique_in_event(InEvent::SessionField, event_id, slugs::base(&field.name, "field")).await?;
     let kind = field.field_type.stored();
     let field_id = write::transaction(async |tx| {
         let field_id = db::query!(
@@ -529,7 +501,7 @@ pub(crate) async fn update(
     let new_slug = if field.name == row.name || slugify(&field.name) == row.slug {
         row.slug.clone()
     } else {
-        unique_slug(event_id, &field.name, "session_field", "field").await?
+        slugs::unique_in_event(InEvent::SessionField, event_id, slugs::base(&field.name, "field")).await?
     };
     let field_id = row.id;
     write::transaction(async |tx| {

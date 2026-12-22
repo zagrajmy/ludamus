@@ -11,6 +11,8 @@ use laravel::config::Section;
 use laravel::http::client;
 use serde::{Deserialize, Serialize};
 
+use crate::percent;
+
 /// Django's `WORKOS_API_KEY`, `WORKOS_CLIENT_ID` and `WORKOS_BASE_URL` settings; the base URL
 /// points at the local simulator in development and at `WorkOS` otherwise.
 #[derive(Clone, Section)]
@@ -125,24 +127,12 @@ fn email_local_part(value: &str) -> String {
         .map_or_default(|(local, _)| local.trim().to_owned())
 }
 
-/// `quote_plus`: unreserved characters stay, spaces become `+`, the rest is percent-encoded.
-fn quote_plus(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => char::from(byte).to_string(),
-            b' ' => "+".to_owned(),
-            other => format!("%{other:02X}"),
-        })
-        .collect()
-}
-
 /// `urlencode(pairs)`, as Django and the `workos` SDK build their query strings.
 #[must_use]
 pub(crate) fn query(pairs: &[(&str, &str)]) -> String {
     pairs
         .iter()
-        .map(|(key, value)| format!("{}={}", quote_plus(key), quote_plus(value)))
+        .map(|(key, value)| format!("{}={}", percent::plus(key), percent::plus(value)))
         .collect::<Vec<_>>()
         .join("&")
 }

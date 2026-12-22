@@ -77,9 +77,7 @@ async fn public_event(context: &Context, slug: &str) -> laravel::Result<ShopEven
     .select_one_as()
     .await?
     .or_abort(404)?;
-    let now = context.now_stored();
-    let published = event.publication_time.as_deref().is_some_and(|at| at <= now.as_str());
-    if !(published || event.visibility == "unlisted" || context.has_panel_access()) {
+    if !context.may_open(event.publication_time.as_deref(), &event.visibility) {
         return Err(laravel::abort(404));
     }
     Ok(event)

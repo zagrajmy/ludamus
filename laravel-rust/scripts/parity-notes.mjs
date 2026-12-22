@@ -15,7 +15,7 @@ const needless = (section, match, reason) => ({
   reason,
 });
 // An admin row the maintainer endpoint covers: the marker is the tool's name in
-// src/mcp/tools/mod.rs or the record table in src/mcp/tools/records.rs.
+// src/mcp/tools/mod.rs or the record table in src/mcp/tools/records/models.rs.
 const tool = (match, name) => ported("admin", match, `"${name}"`, name);
 const adminNeedless = (match, reason) => needless("admin", match, reason);
 // A sweep's command: the job runner runs the sweep, or under `SCHEDULER_MODE=cron` an external
@@ -506,7 +506,7 @@ export const notes = [
   needless(
     "outbound",
     "outbound inits/dbos_scheduler.py",
-    "reads `requests.HTTPError` to tell a retryable job failure; Rust's jobs retry in `src/jobs.rs`",
+    "reads `requests.HTTPError` to tell a retryable job failure; Rust's jobs retry in `src/jobs/mod.rs`",
   ),
   ported(
     "outbound",

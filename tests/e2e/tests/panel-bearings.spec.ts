@@ -75,8 +75,9 @@ test("the team page names the event the organizer is working on and offers both 
 }) => {
   await page.goto("/panel/event/sunhaven-festival/");
   await expect(page.getByRole("main").getByText("Event:")).toBeVisible();
-  // The seed dates the event from the day it runs, so the day itself is not asserted.
-  const eventDay = page.getByRole("main").getByText(/^\d{2} \w{3} \d{4}$/);
+  // The seed dates the event from the moment it runs, so the day itself is not asserted, and an
+  // event that crosses midnight names both its days.
+  const eventDay = page.getByRole("main").getByText(/^\d{2} \w{3}( - \d{2} \w{3})? \d{4}$/);
   await expect(eventDay.first()).toBeVisible();
 
   await page
@@ -85,7 +86,7 @@ test("the team page names the event the organizer is working on and offers both 
     .click();
   await expect(page.getByRole("heading", { level: 2, name: "Team" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Event" })).toHaveValue(/.+/);
-  await expect(page.getByRole("main")).toContainText(/Event:\s*\d{2} \w{3} \d{4}/);
+  await expect(page.getByRole("main")).toContainText(/Event:\s*\d{2} \w{3}( - \d{2} \w{3})? \d{4}/);
 
   const role = page.getByRole("group", { name: "Role" });
   const manager = role.getByRole("radio", { name: /^Manager/ });

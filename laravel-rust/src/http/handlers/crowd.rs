@@ -10,7 +10,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::{Context, Locale, Viewer};
-use crate::http::shell::{display_name, encode_next, gravatar};
+use crate::percent;
 
 /// Django's `LOGIN_URL`.
 const LOGIN_URL: &str = "/crowd/login-required/";
@@ -54,27 +54,8 @@ pub(crate) fn signed_in(context: &Context) -> Result<&Viewer, Response> {
             .query
             .as_ref()
             .map_or_else(|| context.path.clone(), |query| format!("{}?{query}", context.path));
-        Redirect::to(format!("{LOGIN_URL}?next={}", encode_next(&next))).into_response()
+        Redirect::to(format!("{LOGIN_URL}?next={}", percent::path(&next))).into_response()
     })
-}
-
-/// A person's picture as Django's `display_avatar_url` picks it, the Gravatar fallback included.
-#[derive(db::FromRow)]
-pub(crate) struct AvatarRow {
-    pub(crate) avatar_url: String,
-    pub(crate) use_gravatar: bool,
-    pub(crate) email: String,
-}
-
-impl AvatarRow {
-    #[must_use]
-    pub(crate) fn url(&self) -> Option<String> {
-        if self.use_gravatar || self.avatar_url.is_empty() {
-            gravatar(&self.email)
-        } else {
-            Some(self.avatar_url.clone())
-        }
-    }
 }
 
 #[derive(db::FromRow)]
@@ -184,20 +165,11 @@ pub(crate) async fn sidebar(context: &Context, viewer: &Viewer, active: ProfileT
         "13_15" => "Age range 13–15",
         _ => "Age range not confirmed",
     });
-    let shown = display_name(&viewer.name, &viewer.email);
     Ok(ProfileSidebar {
         active,
-        name: if shown.is_empty() {
-            viewer.username.clone()
-        } else {
-            shown
-        },
+        name: viewer.shown_name(),
         email: viewer.email.clone(),
-        avatar_url: if viewer.use_gravatar || viewer.avatar_url.is_empty() {
-            gravatar(&viewer.email)
-        } else {
-            Some(viewer.avatar_url.clone())
-        },
+        avatar_url: viewer.avatar(),
         personal_hint,
         parties_hint,
         parties_badge,

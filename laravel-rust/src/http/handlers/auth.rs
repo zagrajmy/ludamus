@@ -17,10 +17,11 @@ use ts_rs::TS;
 use crate::accounts::{self, Claim, NewAccount};
 use crate::django_session::{self, Django, LoginUser, SessionData};
 use crate::http::context::{Context, parse_stored, stored};
+use crate::http::forms::too_long;
 use crate::http::handlers::crowd::fields;
 use crate::http::handlers::crowd_privacy::AgeAnswer;
-use crate::http::handlers::panel_event_settings::too_long;
 use crate::http::shell::{set_title, shell};
+use crate::percent;
 use crate::workos::{self, Authentication, WorkOS, looks_like_email};
 
 pub(crate) const LOGIN_PATH: &str = "/crowd/auth/do/login";
@@ -230,10 +231,7 @@ pub(crate) async fn sign_in_to_claim(request: &Request, token: &str, next: &str)
     store.data.insert("pending_claim_token".to_owned(), json!(token));
     let cookie = store.save(now).await?;
     // Django's `urlencode`, which escapes the slashes too.
-    let login = format!(
-        "{LOGIN_PATH}?next={}",
-        crate::http::shell::encode_next(next).replace('/', "%2F")
-    );
+    let login = format!("{LOGIN_PATH}?next={}", percent::component(next));
     Ok(with_cookie(redirect(login), &cookie))
 }
 
@@ -592,7 +590,7 @@ fn clean_signup(context: &Context, band: &str, raw_name: &str) -> (Option<AgeAns
     let length = raw_name.chars().count();
     let name = raw_name.trim().to_owned();
     if length > NAME_MAX_LENGTH {
-        errors.name = Some(too_long(context, NAME_MAX_LENGTH, length));
+        errors.name = Some(too_long(context.locale, NAME_MAX_LENGTH, length));
     }
     match answer {
         None => errors.age_band = Some(locale.t("This field is required.")),

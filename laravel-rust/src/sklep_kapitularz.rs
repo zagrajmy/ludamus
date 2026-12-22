@@ -13,6 +13,7 @@ use laravel::time::ToSpan;
 use serde_json::{Map, Value};
 
 use crate::google::{self, Checked, Outcome};
+use crate::percent;
 
 /// Django's `PROBE_EMAIL`: nobody's address, so the probe reads a real answer from the shop
 /// without touching a real customer's record.
@@ -84,7 +85,7 @@ async fn get(secret: &[u8], config: &Config, email: &str) -> Result<(u16, String
     let url = format!(
         "{base_url}{}email={}",
         if base_url.contains('?') { '&' } else { '?' },
-        google::quote(email)
+        percent::component(email)
     );
     let authorization = format!("Token {}", String::from_utf8_lossy(secret));
     let mut pauses = RETRY_PAUSES_MILLISECONDS.into_iter();

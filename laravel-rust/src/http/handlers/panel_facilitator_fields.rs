@@ -158,7 +158,7 @@ pub(crate) fn descriptors_for(prefix: &str, locale: Locale, fields: &[Field], sh
         .map(|Field { field, .. }| {
             let key = format!("{prefix}_{}", field.slug);
             let (value, custom_value) = match shown {
-                Shown::Typed(input, _) => typed(field, &key, input),
+                Shown::Typed(input, _) => form::typed_values(field, &key, input),
                 Shown::Stored(stored) => unfold(field, stored.get(&field.slug)),
             };
             // NOTE: kept apart, as Django's `field_descriptors` keeps them: a refused write-in
@@ -168,7 +168,7 @@ pub(crate) fn descriptors_for(prefix: &str, locale: Locale, fields: &[Field], sh
                     .get(name)
                     .into_iter()
                     .flatten()
-                    .map(|message| translated(locale, message))
+                    .map(|message| form::translated(locale, message))
                     .collect(),
                 Shown::Stored(_) => Vec::new(),
             };
@@ -204,34 +204,6 @@ pub(crate) fn descriptors_for(prefix: &str, locale: Locale, fields: &[Field], sh
 pub(crate) enum Shown<'a> {
     Typed(&'a Input, &'a Errors),
     Stored(&'a Map<String, Value>),
-}
-
-fn typed(field: &OrgField, key: &str, input: &Input) -> (Value, String) {
-    let value = match field.field_type.as_str() {
-        "select" if field.answers.multiple => json!(form::values(input, key)),
-        "checkbox" => json!(!form::text(input, key).is_empty()),
-        _ => json!(form::text(input, key)),
-    };
-    (value, form::text(input, &format!("{key}_custom")))
-}
-
-fn translated(locale: Locale, message: &str) -> String {
-    if let Some(stray) = message
-        .strip_prefix("Select a valid choice. ")
-        .and_then(|rest| rest.strip_suffix(" is not one of the available choices."))
-    {
-        return locale
-            .t("Select a valid choice. %(value)s is not one of the available choices.")
-            .replace("%(value)s", stray);
-    }
-    if let Some(rest) = message.strip_prefix("Ensure this value has at most ") {
-        let (limit, rest) = rest.split_once(" characters (it has ").unwrap_or((rest, ""));
-        return locale
-            .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
-            .replace("%(limit_value)d", limit)
-            .replace("%(show_value)d", rest.trim_end_matches(")."));
-    }
-    locale.t(message)
 }
 
 /// The answers the form sent, keyed by field id, or the errors that refuse them.

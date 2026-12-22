@@ -11,6 +11,7 @@ use laravel::http::client;
 use laravel::time::ToSpan;
 
 use crate::google::ServiceAccount;
+use crate::percent;
 
 const PUBLIC_HOST: &str = "https://storage.googleapis.com";
 const SCOPE: &str = "https://www.googleapis.com/auth/devstorage.read_write";
@@ -23,24 +24,6 @@ pub(crate) struct Bucket {
     location: String,
     account: ServiceAccount,
     api: String,
-}
-
-/// `urllib.parse.quote(value, safe=safe)`.
-fn quote(value: &str, safe: &[u8]) -> String {
-    value.bytes().fold(String::new(), |mut quoted, byte| {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) || safe.contains(&byte) {
-            quoted.push(char::from(byte));
-        } else {
-            quoted.push('%');
-            quoted.extend(
-                [byte >> 4, byte & 0x0f]
-                    .into_iter()
-                    .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-                    .map(|digit| digit.to_ascii_uppercase()),
-            );
-        }
-        quoted
-    })
 }
 
 /// Python's `mimetypes.guess_type` for the suffixes an upload keeps; Google's client sends
@@ -106,15 +89,15 @@ impl Bucket {
     /// `blob.public_url`, which Django links since `querystring_auth` is off.
     #[must_use]
     pub(crate) fn url(&self, stored: &str) -> String {
-        format!("{}/{}/{}", self.api, self.name, quote(&self.object(stored), b"/~"))
+        format!("{}/{}/{}", self.api, self.name, percent::path(&self.object(stored)))
     }
 
     fn object_url(&self, stored: &str) -> String {
         format!(
             "{}/storage/v1/b/{}/o/{}",
             self.api,
-            quote(&self.name, b""),
-            quote(&self.object(stored), b"")
+            percent::component(&self.name),
+            percent::component(&self.object(stored))
         )
     }
 
@@ -132,8 +115,8 @@ impl Bucket {
         let url = format!(
             "{}/upload/storage/v1/b/{}/o?uploadType=media&name={}",
             self.api,
-            quote(&self.name, b""),
-            quote(&self.object(stored), b"")
+            percent::component(&self.name),
+            percent::component(&self.object(stored))
         );
         let answer = client::post(url)
             .timeout(TIMEOUT_SECONDS.seconds())
@@ -197,8 +180,11 @@ mod tests {
 
     #[test]
     fn names_and_urls_are_django_storages() {
-        assert_eq!(quote("media/sessions/a b+c.jpg", b"/~"), "media/sessions/a%20b%2Bc.jpg");
-        assert_eq!(quote("media/x.jpg", b""), "media%2Fx.jpg");
+        assert_eq!(
+            percent::path("media/sessions/a b+c.jpg"),
+            "media/sessions/a%20b%2Bc.jpg"
+        );
+        assert_eq!(percent::component("media/x.jpg"), "media%2Fx.jpg");
         assert_eq!(content_type("sessions/ab.JPG"), "image/jpeg");
         assert_eq!(content_type("spheres/ab.svg"), "image/svg+xml");
         assert_eq!(content_type("spheres/ab"), "application/octet-stream");

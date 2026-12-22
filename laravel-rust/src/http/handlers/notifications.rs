@@ -9,7 +9,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::http::context::{Context, Locale};
+use crate::http::context::Context;
 use crate::http::handlers::crowd::signed_in;
 use crate::http::panel::{pages, query_pairs, safe_next};
 use crate::http::shell::{set_title, shell};
@@ -40,14 +40,6 @@ pub(crate) struct HistoryNotification {
     sent: String,
 }
 
-/// Django's `DATETIME_FORMAT` in the reader's language.
-const fn datetime_format(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "N j, Y, P",
-        Locale::Pl => "j E Y H:i",
-    }
-}
-
 pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let viewer = match signed_in(&context) {
@@ -69,7 +61,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
     )
     .select_as()
     .await?;
-    let format = datetime_format(context.locale);
+    let format = crate::dates::datetime_format(context.locale);
     let items: Vec<HistoryNotification> = rows
         .into_iter()
         .map(|row| HistoryNotification {

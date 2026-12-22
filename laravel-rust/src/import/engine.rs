@@ -6,13 +6,13 @@
 use indexmap::IndexMap;
 use laravel::db;
 
-use crate::http::handlers::panel_facilitators::slugify;
 use crate::import::mapping::{
     self, Answer, Builtins, ImportRow, Skip, cell, chosen_entities, dedup_ident, extract_identity, field_values,
     resolve_builtins,
 };
-use crate::import::session::{NewSession, insert_session, unique_slug};
+use crate::import::session::{NewSession, insert_session};
 use crate::import::settings::{AVAILABILITY_TARGET, DayPart, FieldDefinition, ImportSettings};
+use crate::slugs::{self, InEvent};
 use crate::stamp::Stamp;
 
 type Tx<'a, 'b> = &'a mut db::AnyTransaction<'b>;
@@ -305,12 +305,12 @@ pub(crate) async fn provision_fields(
         let to = target.to();
         if let Some(slug) = to.strip_prefix("field.") {
             let definition = settings.definitions.session_fields.get(slug);
-            let (id, new) = provision(tx, ("session_field", event_id), slug, header, definition).await?;
+            let (id, new) = provision(tx, (InEvent::SessionField, event_id), slug, header, definition).await?;
             ids.session.insert(header.clone(), id);
             created = created.saturating_add(i64::from(new));
         } else if let Some(slug) = to.strip_prefix("personal.") {
             let definition = settings.definitions.personal_fields.get(slug);
-            let (id, new) = provision(tx, ("personal_data_field", event_id), slug, header, definition).await?;
+            let (id, new) = provision(tx, (InEvent::PersonalDataField, event_id), slug, header, definition).await?;
             ids.personal.insert(header.clone(), id);
             created = created.saturating_add(i64::from(new));
         }
@@ -320,12 +320,12 @@ pub(crate) async fn provision_fields(
 
 async fn provision(
     tx: Tx<'_, '_>,
-    (table, event_id): (&str, i64),
+    (table, event_id): (InEvent, i64),
     slug: &str,
     question: &str,
     definition: Option<&FieldDefinition>,
 ) -> laravel::Result<(i64, bool)> {
-    let personal = table == "personal_data_field";
+    let personal = matches!(table, InEvent::PersonalDataField);
     let found = if personal {
         db::query!(
             tx,
@@ -346,7 +346,7 @@ async fn provision(
     let select = kind == "select";
     let (multiple, allow_custom) = (multiple && select, allow_custom && select);
     let name = field_name(definition, slug);
-    let field_slug = unique_slug(tx, (table, event_id), slug, "field").await?;
+    let field_slug = slugs::unique_in_event(table, event_id, slugs::base(slug, "field")).await?;
     let id = if personal {
         db::query!(
             tx,
@@ -511,7 +511,7 @@ pub(crate) async fn facilitator_id(
         }
         return Ok(Some(matched.id));
     }
-    let slug = unique_slug(tx, ("facilitator", event_id), clean, "facilitator").await?;
+    let slug = slugs::unique_in_event(InEvent::Facilitator, event_id, slugs::base(clean, "facilitator")).await?;
     let id = db::query!(
         tx,
         "INSERT INTO facilitator (display_name, slug, event_id, user_id, accreditation_type, internal_comment,
@@ -542,9 +542,7 @@ async fn match_facilitator(
             return Ok(found);
         }
     }
-    let slug = Some(slugify(display_name))
-        .filter(|slug| !slug.is_empty())
-        .unwrap_or_else(|| "facilitator".to_owned());
+    let slug = slugs::base(display_name, "facilitator");
     let existing: Option<Facilitator> = db::query!(
         tx,
         "SELECT id, ident, deleted_at IS NOT NULL AS deleted FROM facilitator WHERE event_id = {event_id} AND slug = {slug}"
