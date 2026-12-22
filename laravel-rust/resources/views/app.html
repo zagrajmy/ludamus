@@ -54,6 +54,58 @@
           },
           true,
         );
+        // The event page's hour rail shows every 2nd, 3rd, ... hour of a day until its markers
+        // fit the screen, and hides a day left without one. It runs here first, so that no
+        // marker goes away under a pointer once the scripts have started (Ledger.tsx).
+        window.fitScheduleRail = function (rail) {
+          var children = Array.from(rail.children);
+          var hours = children.filter(function (child) {
+            return child.hasAttribute("data-schedule-rail-hour");
+          });
+          if (hours.length === 0) return;
+          var showEveryNth = function (step) {
+            var label = null;
+            var index = 0;
+            children.forEach(function (child) {
+              if (!child.hasAttribute("data-schedule-rail-hour")) {
+                label = child;
+                label.hidden = true;
+                index = 0;
+                return;
+              }
+              child.hidden = index % step !== 0;
+              if (!child.hidden && label) label.hidden = false;
+              index += 1;
+            });
+          };
+          var step = 1;
+          showEveryNth(step);
+          // One measurement, not one per step: the overflow in marker heights says how many
+          // markers must go, and the smallest step that hides that many is applied once.
+          var overflow = rail.scrollHeight - rail.clientHeight;
+          var markerHeight = hours[0].getBoundingClientRect().height;
+          if (overflow > 0 && markerHeight > 0) {
+            var perDay = [];
+            children.forEach(function (child) {
+              if (child.hasAttribute("data-schedule-rail-hour")) perDay[perDay.length - 1] += 1;
+              else perDay.push(0);
+            });
+            var hiddenAt = function (nth) {
+              return perDay.reduce(function (hidden, count) {
+                return hidden + count - Math.ceil(count / nth);
+              }, 0);
+            };
+            while (hiddenAt(step) < Math.ceil(overflow / markerHeight) && step < hours.length) step += 1;
+            showEveryNth(step);
+          }
+          while (rail.scrollHeight > rail.clientHeight && step < hours.length) {
+            step += 1;
+            showEveryNth(step);
+          }
+        };
+        document.addEventListener("DOMContentLoaded", function () {
+          document.querySelectorAll(".schedule-rail").forEach(window.fitScheduleRail);
+        });
         // Nodes another script puts inside the server-rendered page before it hydrates would
         // make React discard that page and draw it again; hydration.ts sets them aside.
         document.addEventListener("DOMContentLoaded", function () {

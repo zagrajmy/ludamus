@@ -317,7 +317,7 @@ fn preview_page(context: &Context, event: &EventRow, title: &str, shared: Option
         &Preview {
             title,
             description: &description,
-            image: hero.cover_url.as_deref(),
+            image: (!hero.cover.is_placeholder).then_some(hero.cover.url.as_str()),
         },
     );
 }

@@ -126,17 +126,9 @@ function Address({ hero }: { hero: Hero }) {
 }
 
 /** Django's `event/_hero_tools.html`: over a photo each button needs its own background. */
-function HeroTools({
-  hero,
-  onCover,
-  horizontal,
-}: {
-  hero: Hero;
-  onCover: boolean;
-  horizontal: boolean;
-}) {
+function HeroTools({ hero, horizontal }: { hero: Hero; horizontal: boolean }) {
   const { t } = useT();
-  const size = onCover ? "size-11 rounded-xl bg-bg-secondary" : "size-12 rounded-2xl";
+  const size = "size-11 rounded-xl bg-bg-secondary";
   return (
     <div
       className={`flex gap-1 ${horizontal ? "flex-row" : "flex-col max-sm:basis-full sm:flex-row"}`}
@@ -178,22 +170,24 @@ export function EventHero({
       className="relative mb-6 bg-bg-secondary max-sm:breakout sm:mb-8 sm:rounded-3xl sm:shadow-(--shadow-elevated) print:mb-4 print:shadow-none print:bg-transparent"
       data-event-hero
     >
-      {hero.coverUrl !== null && (
-        // NOTE: phones show the whole cover at its natural aspect ratio; from sm upward it
-        // becomes a fixed-height banner and crops vertically.
-        <div className="relative sm:h-72 print:hidden" data-event-cover>
-          <img
-            src={hero.coverUrl}
-            alt={t("Cover image for %(event_name)s").replace("%(event_name)s", hero.name)}
-            className="block h-auto w-full sm:h-full sm:rounded-t-3xl sm:object-cover"
-          />
-          <div
-            className={`absolute right-4 sm:right-8 ${hero.coverTools === "bottom" ? "bottom-4 sm:bottom-8" : "top-4 sm:top-8"}`}
-          >
-            <HeroTools hero={hero} onCover horizontal={hero.coverTools === "bottom"} />
-          </div>
+      {/* NOTE: phones show the whole cover at its natural aspect ratio; from sm upward it
+          becomes a fixed-height banner and crops vertically. */}
+      <div className="relative sm:h-72 print:hidden" data-event-cover>
+        <img
+          src={hero.cover.url}
+          alt={
+            hero.cover.isPlaceholder
+              ? ""
+              : t("Cover image for %(event_name)s").replace("%(event_name)s", hero.name)
+          }
+          className="block h-auto w-full sm:h-full sm:rounded-t-3xl sm:object-cover"
+        />
+        <div
+          className={`absolute right-4 sm:right-8 ${hero.cover.tools === "bottom" ? "bottom-4 sm:bottom-8" : "top-4 sm:top-8"}`}
+        >
+          <HeroTools hero={hero} horizontal={hero.cover.tools === "bottom"} />
         </div>
-      )}
+      </div>
       <div className="px-4 py-6 sm:p-8 print:p-0">
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-6">
           <div className="flex-1 grid gap-y-5 lg:grid-cols-[1fr_auto] lg:gap-x-8">
@@ -276,9 +270,6 @@ export function EventHero({
                 <Button href="?enrollment=1#schedule-region" size="lg" variant="secondary">
                   {t("Sign up for sessions")}
                 </Button>
-              )}
-              {hero.coverUrl === null && (
-                <HeroTools hero={hero} onCover={false} horizontal={false} />
               )}
             </div>
           </div>

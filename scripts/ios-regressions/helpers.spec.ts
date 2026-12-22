@@ -316,6 +316,12 @@ describe("toolbarTop", () => {
     expect(toolbarTop([at("Back", 776, 97)], screen)).toBeNull();
   });
 
+  test("ignores content that runs past the screen's edge", () => {
+    // Verbatim from a device run: the event page's footer at 458..916.
+    const nodes = [at("content information", 458, 458), at("Back", 776, 98)];
+    expect(toolbarTop(nodes, screen)).toBe(776);
+  });
+
   test("takes the highest edge when several buttons share the bar", () => {
     const nodes = [at("Share", 780, 94), at("Back", 776, 98), at("Tabs", 778, 96)];
     expect(toolbarTop(nodes, screen)).toBe(776);

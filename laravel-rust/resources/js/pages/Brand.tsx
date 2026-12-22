@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 
 import { LogoLockup, LogoMark } from "../components/Brand";
 import { arrowDownTrayOutline } from "../components/icons";
-import { useT } from "../i18n";
+import { translator, useT } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
 
@@ -163,7 +163,7 @@ function Motion() {
 
 /** Django's `brand.html`: the logo, its colours, its rules and its two hovers. */
 export default function Brand({ shell }: { shell: ShellProps }) {
-  const { t } = useT();
+  const { t } = translator(shell.locale);
   return (
     <Shell shell={shell} header={<h1 className={HEADER_TITLE}>{t("Logo & Brand Guidelines")}</h1>}>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-px bg-border border border-border">

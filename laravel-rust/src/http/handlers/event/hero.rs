@@ -9,6 +9,7 @@ use ts_rs::TS;
 use crate::http::context::{Context, Locale};
 use crate::http::handlers::event::rows::{EventRow, Window};
 use crate::http::handlers::event::{EventMoment, iso, timestamp};
+use crate::http::handlers::feed::event_cover_url;
 use crate::percent;
 use crate::{dates, markdown};
 
@@ -37,8 +38,7 @@ pub(super) struct Hero {
     pub(super) name: String,
     pub(super) slug: String,
     pub(super) description_html: String,
-    pub(super) cover_url: Option<String>,
-    cover_tools: CoverTools,
+    pub(super) cover: HeroCover,
     #[serde(flatten)]
     pub(super) when: HeroWhen,
     address_lines: Vec<String>,
@@ -51,6 +51,15 @@ pub(super) struct Hero {
     is_unlisted: bool,
     pub(super) pills: Vec<StatusPill>,
     pub(super) tickets: HeroTickets,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct HeroCover {
+    pub(super) url: String,
+    /// Stock art, which says nothing about the event.
+    pub(super) is_placeholder: bool,
+    tools: CoverTools,
 }
 
 /// What the hero offers of the ticket shop: Django's `ticket_shop` on the event page.
@@ -222,6 +231,18 @@ pub(super) fn hero_when(locale: Locale, local_start: &ZonedDateTime, local_end: 
     }
 }
 
+fn hero_cover(event: &EventRow) -> HeroCover {
+    HeroCover {
+        url: event_cover_url(&event.cover_image, event.id),
+        is_placeholder: event.cover_image.is_empty(),
+        tools: if event.cover_buttons_at_bottom {
+            CoverTools::Bottom
+        } else {
+            CoverTools::Top
+        },
+    }
+}
+
 pub(super) fn hero(
     context: &Context,
     event: &EventRow,
@@ -238,12 +259,7 @@ pub(super) fn hero(
         } else {
             markdown::to_html(&event.description)
         },
-        cover_url: (!event.cover_image.is_empty()).then(|| crate::uploads::url(&event.cover_image)),
-        cover_tools: if event.cover_buttons_at_bottom {
-            CoverTools::Bottom
-        } else {
-            CoverTools::Top
-        },
+        cover: hero_cover(event),
         when: hero_when(context.locale, &local_start, &local_end),
         address_query: percent::path(&address_lines.join(", ")),
         address_lines,
