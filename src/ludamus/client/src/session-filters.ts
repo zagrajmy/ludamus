@@ -922,7 +922,10 @@ const initSessionFilters = (): void => {
   });
 
   // NOTE: Firefox can restore control values before boot; the cards still need filtering.
+  // A search typed before this script ran is newer than a URL that names none, so it stays.
+  const typedEarly = sessionFilter.value;
   applyUrlState();
+  if (typedEarly !== "" && sessionFilter.value === "") sessionFilter.value = typedEarly;
   filterSessions();
 };
 
