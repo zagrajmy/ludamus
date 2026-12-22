@@ -215,10 +215,18 @@ class FakeLandingStats:
         self._stats = stats
         self.conventions = {
             "a.example": LandingConventionDTO(
-                name="A", domain="a.example", event_slug="a-1", cover_image_url=""
+                name="A",
+                domain="a.example",
+                event_pk=1,
+                event_slug="a-1",
+                cover_image_url="",
             ),
             "b.example": LandingConventionDTO(
-                name="B", domain="b.example", event_slug="b-1", cover_image_url=""
+                name="B",
+                domain="b.example",
+                event_pk=2,
+                event_slug="b-1",
+                cover_image_url="",
             ),
         }
 
