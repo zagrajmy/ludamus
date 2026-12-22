@@ -4,6 +4,9 @@
 // and any focus. The page's head script (app.html) notes such nodes; they leave the page for
 // the hydration and come back, with the scroll positions they held, once it is done. The
 // hydration runs in one task (app.tsx), so no script can add a node while it is under way.
+//
+// Hydrating also puts every field back to the value the server sent. What a person typed or
+// picked before then is noted the same way and entered again once React listens.
 
 type Noted = { observer: MutationObserver; added: Node[] };
 type Aside = { node: Node; parent: Node; next: Node | null };
@@ -12,6 +15,7 @@ declare global {
   interface Window {
     // Set by app.html's head script.
     preHydrationNodes?: Noted;
+    preHydrationFields?: Set<EventTarget>;
   }
 }
 
@@ -53,4 +57,52 @@ export function restoreAddedNodes(): void {
   for (const [element, top] of scrolled) element.scrollTop = top;
   aside = [];
   scrolled = [];
+}
+
+/** Sets a field as typing does: past React's own `value` property, so React sees a change. */
+const enter = (
+  field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
+  value: string,
+): void => {
+  const native = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field), "value");
+  native?.set?.call(field, value);
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  if (field instanceof HTMLSelectElement) {
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+};
+
+/** Right before hydrating: what people entered so far. The returned function enters it again. */
+export function keepEnteredFields(): () => void {
+  const fields = window.preHydrationFields ?? new Set();
+  window.preHydrationFields = undefined;
+  const entered = [...fields].flatMap((field): (() => void)[] => {
+    if (
+      field instanceof HTMLInputElement &&
+      (field.type === "checkbox" || field.type === "radio")
+    ) {
+      const { checked } = field;
+      return [
+        () => {
+          if (field.checked !== checked) field.click();
+        },
+      ];
+    }
+    if (
+      (field instanceof HTMLInputElement && field.type !== "file") ||
+      field instanceof HTMLTextAreaElement ||
+      field instanceof HTMLSelectElement
+    ) {
+      const { value } = field;
+      return [
+        () => {
+          if (field.value !== value) enter(field, value);
+        },
+      ];
+    }
+    return [];
+  });
+  return () => {
+    for (const again of entered) again();
+  };
 }
