@@ -250,12 +250,12 @@
 
 /* Escape main's centered max-w-7xl column (base.html): cancels its padding and
    its auto margins at once, so the child spans the page scroller edge to edge.
-   --app-scroll-w, not 100vw: app-scroll.ts measures the scroller, because the
-   scrollbar gutter it reserves makes the viewport wider than the box the child
-   has to land in — a vw-wide child sits shifted, its leading edge clipped past
-   the scroll origin where nothing can bring it back. */
+   100vw less --app-scroll-gutter, which Shell.tsx measures: the scrollbar
+   gutter makes the viewport wider than the box the child has to land in — a
+   vw-wide child sits shifted, its leading edge clipped past the scroll origin
+   where nothing can bring it back. */
 @utility breakout {
-  margin-inline: calc(50% - var(--app-scroll-w, 100vw) / 2);
+  margin-inline: calc(50% - (100vw - var(--app-scroll-gutter, 0px)) / 2);
 }
 
 /* Scrim for text over a photo. A three-stop gradient bands where its stops
@@ -422,7 +422,53 @@ body {
   }
 
   .event-app-shell .app-scroll {
-    --toolbar-cover: max(calc(100lvh - 100dvh), env(safe-area-inset-bottom));
+    --toolbar-cover: calc(
+      max(100lvh - 100dvh, env(safe-area-inset-bottom)) + var(--shell-overrun, 0px)
+    );
+  }
+
+  /* iOS Safari 26 lays the page out below the status bar, yet 100lvh leaves
+     that bar out: on a 440x956 phone the shell ends at 62 + 836, 58px above
+     the screen's edge, and the canvas shows as a band under the toolbar. No
+     unit reports the gap, so the shell runs past it. The surplus is off
+     screen, and --toolbar-cover grows by as much, so the page's end still
+     lands on the toolbar's top edge. */
+  @supports (-webkit-touch-callout: none) {
+    .event-app-shell {
+      --shell-overrun: 100px;
+
+      height: calc(100lvh + var(--shell-overrun));
+    }
+
+    /* To show a field low on the page above the keyboard, iOS slides the whole
+       page up. What lies past the page's end is then the browser's to paint,
+       and Messenger's paints it white. The tail puts our own background there:
+       padding below the scroller, so nothing inside it moves. iOS centres the
+       field, so the lowest one needs half the room above the keyboard plus the
+       keyboard's top bar: ~320px on a 440x956 phone. Only while a field has
+       focus: a taller document is one a jump link could leave scrolled. A
+       checkbox and its like open no keyboard. */
+    .app-shell:has(
+      :is(
+        input:not(
+          [type="checkbox"],
+          [type="radio"],
+          [type="range"],
+          [type="file"],
+          [type="color"],
+          [type="button"],
+          [type="submit"],
+          [type="reset"]
+        ),
+        textarea,
+        [contenteditable]
+      ):focus-visible
+    ) {
+      --shell-tail: 42lvh;
+
+      height: calc(100lvh + var(--shell-overrun, 0px) + var(--shell-tail));
+      padding-bottom: var(--shell-tail);
+    }
   }
 }
 

@@ -685,12 +685,13 @@ export function Shell({
   const [theme, setThemeState] = useState<Theme>("system");
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // Django's `app-scroll.ts`: a full-bleed child measures this scroller, not 100vw, which
-    // ignores the stable scrollbar gutter both the viewport and this element reserve.
+    // Django's `app-scroll.ts`: a full-bleed child spans this scroller, not 100vw, which ignores
+    // the stable scrollbar gutter both the viewport and this element reserve. The gutter, not the
+    // width, so CSS alone follows a resize and no frame shows the old width.
     const root = scroller.current;
     if (!root) return undefined;
     const observer = new ResizeObserver(() => {
-      root.style.setProperty("--app-scroll-w", `${root.clientWidth}px`);
+      root.style.setProperty("--app-scroll-gutter", `${window.innerWidth - root.clientWidth}px`);
     });
     observer.observe(root);
     return () => observer.disconnect();

@@ -343,7 +343,7 @@ const mountDayFolds = (lanes: HTMLElement | null | undefined, signal: AbortSigna
   );
 };
 
-// Node's `room-tile-containment.ts`: a tile off screen skips style and paint once its natural
+// Node's `room-tile-containment.ts`: a tile far off screen skips style and paint once its natural
 // height is known, measured when the page is idle and again after anything resizes tiles.
 const TILE_SIZE = "--tile-block-size";
 
@@ -365,14 +365,21 @@ const releaseTiles = (cells: readonly HTMLElement[]): void => {
   }
 };
 
+/** Within one screen of what shows: the next scroll reaches it, so it stays painted. */
+const isNear = (box: DOMRect): boolean =>
+  box.bottom > -innerHeight &&
+  box.top < 2 * innerHeight &&
+  box.right > -innerWidth &&
+  box.left < 2 * innerWidth;
+
 const measureTiles = (cells: readonly HTMLElement[]): void => {
   for (const cell of cells) cell.setAttribute("data-tile-measuring", "");
-  const heights = cells.map((cell) => cell.firstElementChild?.getBoundingClientRect().height);
+  const boxes = cells.map((cell) => cell.firstElementChild?.getBoundingClientRect());
   for (const [index, cell] of cells.entries()) {
     cell.removeAttribute("data-tile-measuring");
-    const height = heights[index];
-    if (height !== undefined) {
-      cell.style.setProperty(TILE_SIZE, `${height}px`);
+    const box = boxes[index];
+    if (box !== undefined && !isNear(box)) {
+      cell.style.setProperty(TILE_SIZE, `${box.height}px`);
       cell.setAttribute("data-tile-block-size", "");
     }
   }

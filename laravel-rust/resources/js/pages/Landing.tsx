@@ -40,7 +40,7 @@ function ConventionCards({ conventions }: { conventions: Convention[] }) {
         >
           <img
             className="absolute inset-0 w-full h-full object-cover"
-            src={convention.coverImage ?? "/static/placeholder-images/03.webp"}
+            src={convention.coverUrl}
             alt=""
             width="800"
             height="400"

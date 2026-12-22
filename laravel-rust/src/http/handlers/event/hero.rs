@@ -9,6 +9,7 @@ use ts_rs::TS;
 use crate::http::context::{Context, Locale};
 use crate::http::handlers::event::rows::{EventRow, Window};
 use crate::http::handlers::event::{EventMoment, iso, timestamp};
+use crate::http::handlers::feed::cover_or_placeholder;
 use crate::percent;
 use crate::{dates, markdown};
 
@@ -33,12 +34,21 @@ pub(super) enum CoverTools {
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
+pub(super) struct HeroCover {
+    pub(super) url: String,
+    /// A placeholder is decoration: it has no alternative text and stays out of link previews.
+    pub(super) is_placeholder: bool,
+    tools: CoverTools,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
 pub(super) struct Hero {
     pub(super) name: String,
     pub(super) slug: String,
     pub(super) description_html: String,
-    pub(super) cover_url: Option<String>,
-    cover_tools: CoverTools,
+    pub(super) cover: HeroCover,
     #[serde(flatten)]
     pub(super) when: HeroWhen,
     address_lines: Vec<String>,
@@ -238,11 +248,14 @@ pub(super) fn hero(
         } else {
             markdown::to_html(&event.description)
         },
-        cover_url: (!event.cover_image.is_empty()).then(|| crate::uploads::url(&event.cover_image)),
-        cover_tools: if event.cover_buttons_at_bottom {
-            CoverTools::Bottom
-        } else {
-            CoverTools::Top
+        cover: HeroCover {
+            url: cover_or_placeholder(&event.cover_image, event.id),
+            is_placeholder: event.cover_image.is_empty(),
+            tools: if event.cover_buttons_at_bottom {
+                CoverTools::Bottom
+            } else {
+                CoverTools::Top
+            },
         },
         when: hero_when(context.locale, &local_start, &local_end),
         address_query: percent::path(&address_lines.join(", ")),

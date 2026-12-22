@@ -240,20 +240,26 @@
       flex-shrink: 0;
     }
 
+    /* Hidden, not just transparent, while closed: Safari 26 takes any fixed
+       full-screen box with a backdrop-filter, even blur(0), for chrome at the
+       screen's edge and stops painting the page under its toolbar. */
     .filter-sheet-backdrop {
       display: block;
       position: fixed;
       inset: 0;
       z-index: 59;
+      visibility: hidden;
       background-color: transparent;
       backdrop-filter: blur(0);
       pointer-events: none;
       transition:
         background-color 0.2s var(--ease-out),
-        backdrop-filter 0.2s var(--ease-out);
+        backdrop-filter 0.2s var(--ease-out),
+        visibility 0.2s;
     }
 
     .filter-panel.is-open ~ .filter-sheet-backdrop {
+      visibility: visible;
       background-color: color-mix(in srgb, var(--color-background) 50%, transparent);
       backdrop-filter: blur(var(--modal-backdrop-blur, 4px));
       pointer-events: auto;

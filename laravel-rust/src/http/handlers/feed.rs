@@ -16,6 +16,7 @@ const PAST_LIMIT: usize = 24;
 
 #[derive(db::FromRow)]
 struct EventRow {
+    id: i64,
     name: String,
     slug: String,
     description: String,
@@ -115,6 +116,17 @@ pub(crate) fn placeholder_cover_url(key: i64) -> String {
     )
 }
 
+/// Django's `cover_or_placeholder`: keyed by the row's id, so an event or encounter without a cover
+/// wears the same art everywhere.
+#[must_use]
+pub(crate) fn cover_or_placeholder(stored: &str, id: i64) -> String {
+    if stored.is_empty() {
+        placeholder_cover_url(id)
+    } else {
+        media_url(stored)
+    }
+}
+
 fn present(value: String) -> Option<String> {
     (!value.is_empty()).then_some(value)
 }
@@ -131,8 +143,7 @@ fn is_before(context: &Context, stored: &str) -> bool {
 fn event_items(context: &Context, now: &ZonedDateTime, events: Vec<EventRow>) -> Vec<Dated> {
     events
         .into_iter()
-        .enumerate()
-        .filter_map(|(position, event)| {
+        .filter_map(|event| {
             let start = context.local(&event.start_time)?;
             let end = context.local(&event.end_time);
             let now_stored = context.now_stored();
@@ -147,11 +158,7 @@ fn event_items(context: &Context, now: &ZonedDateTime, events: Vec<EventRow>) ->
             Some(Dated {
                 start: start.timestamp().as_millisecond(),
                 item: FeedItem::Event {
-                    cover_url: if event.cover_image.is_empty() {
-                        placeholder_cover_url(i64::try_from(position).unwrap_or_default())
-                    } else {
-                        media_url(&event.cover_image)
-                    },
+                    cover_url: cover_or_placeholder(&event.cover_image, event.id),
                     description_text: markdown::to_plain_text(&event.description),
                     is_link_only: event.visibility == "unlisted",
                     is_unpublished,
@@ -198,11 +205,7 @@ pub(crate) fn encounter_items(context: &Context, now: &ZonedDateTime, encounters
                 start: start.timestamp().as_millisecond(),
                 item: FeedItem::Encounter {
                     attendance: attendance(&encounter, is_mine, has_started),
-                    cover_url: if encounter.header_image.is_empty() {
-                        placeholder_cover_url(encounter.id)
-                    } else {
-                        media_url(&encounter.header_image)
-                    },
+                    cover_url: cover_or_placeholder(&encounter.header_image, encounter.id),
                     leaf: dates::leaf(context.locale, &start, end.as_ref(), now),
                     organizer_name: if is_mine { None } else { present(encounter.creator_name) },
                     place: if is_mine { present(encounter.place) } else { None },
@@ -219,7 +222,7 @@ pub(crate) fn encounter_items(context: &Context, now: &ZonedDateTime, encounters
 
 async fn events(sphere_id: i64) -> laravel::Result<Vec<EventRow>> {
     db::query!(
-        "SELECT event.name AS name, event.slug AS slug, event.description AS description,
+        "SELECT event.id AS id, event.name AS name, event.slug AS slug, event.description AS description,
                 event.start_time AS start_time, event.end_time AS end_time,
                 event.publication_time AS publication_time,
                 event.proposal_start_time AS proposal_start_time,

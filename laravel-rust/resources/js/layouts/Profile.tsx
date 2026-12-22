@@ -222,29 +222,42 @@ export const postForm = (event: FormEvent<HTMLFormElement>) => {
 
 export type Confirmation = { action: string; message: string; confirm: string };
 
-/** Django's `data-confirm` forms: one question, then the post. */
+function PendingConfirm({
+  pending,
+  onClose,
+}: {
+  pending: Confirmation | null;
+  onClose: () => void;
+}) {
+  const { t } = useT();
+  return (
+    <ConfirmDialog
+      open={pending !== null}
+      message={pending?.message ?? ""}
+      labels={{
+        title: t("Please confirm"),
+        cancel: t("Cancel"),
+        confirm: pending?.confirm ?? "",
+      }}
+      onClose={onClose}
+      onConfirm={() => {
+        if (pending !== null) router.post(pending.action, {}, { preserveScroll: true });
+      }}
+    />
+  );
+}
+
+/**
+ * Django's `data-confirm` forms: one question, then the post. A page calls this above its
+ * `Shell`, which provides the language, so the dialog reads its words where it renders.
+ */
 export function useConfirm(): {
   ask: (confirmation: Confirmation) => void;
   dialog: ReactNode;
 } {
-  const { t } = useT();
   const [pending, setPending] = useState<Confirmation | null>(null);
   return {
     ask: setPending,
-    dialog: (
-      <ConfirmDialog
-        open={pending !== null}
-        message={pending?.message ?? ""}
-        labels={{
-          title: t("Please confirm"),
-          cancel: t("Cancel"),
-          confirm: pending?.confirm ?? "",
-        }}
-        onClose={() => setPending(null)}
-        onConfirm={() => {
-          if (pending !== null) router.post(pending.action, {}, { preserveScroll: true });
-        }}
-      />
-    ),
+    dialog: <PendingConfirm pending={pending} onClose={() => setPending(null)} />,
   };
 }

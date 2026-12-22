@@ -618,7 +618,7 @@ export function RoomLanes({
           </div>
         </div>
         <div
-          className="sticky bottom-0 z-30 overflow-x-auto overscroll-x-contain bg-background"
+          className="sticky bottom-(--toolbar-cover) z-30 overflow-x-auto overscroll-x-contain bg-background"
           data-room-lanes-foot=""
           aria-hidden="true"
           tabIndex={-1}
