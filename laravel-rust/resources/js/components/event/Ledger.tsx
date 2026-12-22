@@ -90,6 +90,11 @@ const LedgerRow = memo(function LedgerRow({
   );
 });
 
+declare global {
+  // Set by app.html's head script.
+  var fitScheduleRail: (rail: HTMLElement) => void;
+}
+
 /**
  * Django's `event-timeline.ts`: the rail is a slider and the phone's scrollbar. A pointer
  * pressed on it follows the pointer's height to the nearest hour marker until it lets go,
@@ -124,69 +129,11 @@ function useRail(rail: React.RefObject<HTMLElement | null>, shape: string) {
     };
 
     // The rail owns its markers' visibility. React leaves out the hours a filter empties;
-    // this shows every `step`-th of the rest in each day, and hides a day left without one.
+    // the fit (app.html) thins the rest, first before the page has hydrated.
     let visibleLinks = hourLinks;
     const linkByHour = new Map<string, HTMLAnchorElement>();
-    const showEveryNth = (step: number) => {
-      let indexInDay = -1;
-      let dayLabel: HTMLElement | null = null;
-      let dayHasHours = false;
-      const closeDay = () => {
-        if (dayLabel !== null) {
-          dayLabel.hidden = !dayHasHours;
-        }
-      };
-      for (const child of element.children) {
-        if (!(child instanceof HTMLElement)) {
-          continue;
-        }
-        if (Object.hasOwn(child.dataset, "scheduleRailHour")) {
-          indexInDay += 1;
-          const shown = indexInDay % step === 0;
-          child.hidden = !shown;
-          if (shown) {
-            dayHasHours = true;
-          }
-        } else {
-          closeDay();
-          dayLabel = child;
-          dayHasHours = false;
-          indexInDay = -1;
-        }
-      }
-      closeDay();
-    };
     const fit = () => {
-      let step = 1;
-      showEveryNth(step);
-      // One measurement, not one per step, as Django's: the overflow in marker heights says
-      // how many markers must go, and the smallest step that hides that many is applied once.
-      const overflow = element.scrollHeight - element.clientHeight;
-      const markerHeight = hourLinks[0].getBoundingClientRect().height;
-      if (overflow > 0 && markerHeight > 0) {
-        const perDay: number[] = [];
-        for (const child of element.children) {
-          if (!(child instanceof HTMLElement)) {
-            continue;
-          }
-          if (Object.hasOwn(child.dataset, "scheduleRailHour")) {
-            perDay[perDay.length - 1] += 1;
-          } else {
-            perDay.push(0);
-          }
-        }
-        const hiddenAt = (k: number) =>
-          perDay.reduce((hidden, count) => hidden + count - Math.ceil(count / k), 0);
-        const mustHide = Math.ceil(overflow / markerHeight);
-        while (hiddenAt(step) < mustHide && step < hourLinks.length) {
-          step += 1;
-        }
-        showEveryNth(step);
-      }
-      while (element.scrollHeight > element.clientHeight && step < hourLinks.length) {
-        step += 1;
-        showEveryNth(step);
-      }
+      globalThis.fitScheduleRail(element);
       visibleLinks = hourLinks.filter((link) => !link.hidden);
       const shown = new Set(visibleLinks);
       linkByHour.clear();
