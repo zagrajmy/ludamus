@@ -116,6 +116,16 @@ pub(crate) fn placeholder_cover_url(key: i64) -> String {
     )
 }
 
+/// An event's own cover, or stock art its id picks, so every page shows it the same picture.
+#[must_use]
+pub(crate) fn event_cover_url(stored: &str, event_id: i64) -> String {
+    if stored.is_empty() {
+        placeholder_cover_url(event_id)
+    } else {
+        media_url(stored)
+    }
+}
+
 fn present(value: String) -> Option<String> {
     (!value.is_empty()).then_some(value)
 }
@@ -147,11 +157,7 @@ fn event_items(context: &Context, now: &ZonedDateTime, events: Vec<EventRow>) ->
             Some(Dated {
                 start: start.timestamp().as_millisecond(),
                 item: FeedItem::Event {
-                    cover_url: if event.cover_image.is_empty() {
-                        placeholder_cover_url(event.id)
-                    } else {
-                        media_url(&event.cover_image)
-                    },
+                    cover_url: event_cover_url(&event.cover_image, event.id),
                     description_text: markdown::to_plain_text(&event.description),
                     is_link_only: event.visibility == "unlisted",
                     is_unpublished,

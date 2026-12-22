@@ -174,18 +174,18 @@ export function EventHero({
           becomes a fixed-height banner and crops vertically. */}
       <div className="relative sm:h-72 print:hidden" data-event-cover>
         <img
-          src={hero.coverUrl}
+          src={hero.cover.url}
           alt={
-            hero.hasOwnCover
-              ? t("Cover image for %(event_name)s").replace("%(event_name)s", hero.name)
-              : ""
+            hero.cover.isPlaceholder
+              ? ""
+              : t("Cover image for %(event_name)s").replace("%(event_name)s", hero.name)
           }
           className="block h-auto w-full sm:h-full sm:rounded-t-3xl sm:object-cover"
         />
         <div
-          className={`absolute right-4 sm:right-8 ${hero.coverTools === "bottom" ? "bottom-4 sm:bottom-8" : "top-4 sm:top-8"}`}
+          className={`absolute right-4 sm:right-8 ${hero.cover.tools === "bottom" ? "bottom-4 sm:bottom-8" : "top-4 sm:top-8"}`}
         >
-          <HeroTools hero={hero} horizontal={hero.coverTools === "bottom"} />
+          <HeroTools hero={hero} horizontal={hero.cover.tools === "bottom"} />
         </div>
       </div>
       <div className="px-4 py-6 sm:p-8 print:p-0">

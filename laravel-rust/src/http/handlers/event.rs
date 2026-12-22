@@ -16,7 +16,7 @@ use ts_rs::TS;
 
 use crate::dates;
 use crate::http::context::{Context, Locale, parse_stored};
-use crate::http::handlers::feed::placeholder_cover_url;
+use crate::http::handlers::feed::{event_cover_url, placeholder_cover_url};
 use crate::http::handlers::review_queue::{QueueEvent, own_proposals, review_queue};
 use crate::http::shell::{Preview, display_name, gravatar, page_title, set_preview, shell, show_title, summary};
 use crate::markdown;
@@ -400,10 +400,7 @@ struct Hero {
     name: String,
     slug: String,
     description_html: String,
-    cover_url: String,
-    /// False when `cover_url` is stock art, which says nothing about the event.
-    has_own_cover: bool,
-    cover_tools: CoverTools,
+    cover: HeroCover,
     #[serde(flatten)]
     when: HeroWhen,
     address_lines: Vec<String>,
@@ -416,6 +413,15 @@ struct Hero {
     is_unlisted: bool,
     pills: Vec<StatusPill>,
     tickets: HeroTickets,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+struct HeroCover {
+    url: String,
+    /// Stock art, which says nothing about the event.
+    is_placeholder: bool,
+    tools: CoverTools,
 }
 
 /// What the hero offers of the ticket shop: Django's `ticket_shop` on the event page.
@@ -1825,6 +1831,18 @@ fn hero_when(locale: Locale, local_start: &ZonedDateTime, local_end: &ZonedDateT
     }
 }
 
+fn hero_cover(event: &EventRow) -> HeroCover {
+    HeroCover {
+        url: event_cover_url(&event.cover_image, event.id),
+        is_placeholder: event.cover_image.is_empty(),
+        tools: if event.cover_buttons_at_bottom {
+            CoverTools::Bottom
+        } else {
+            CoverTools::Top
+        },
+    }
+}
+
 fn hero(context: &Context, event: &EventRow, moment: &EventMoment, access: &Access, tickets: HeroTickets) -> Hero {
     let local_start = moment.start.to_zoned_datetime(context.zone.clone());
     let local_end = moment.end.to_zoned_datetime(context.zone.clone());
@@ -1835,17 +1853,7 @@ fn hero(context: &Context, event: &EventRow, moment: &EventMoment, access: &Acce
         } else {
             markdown::to_html(&event.description)
         },
-        cover_url: if event.cover_image.is_empty() {
-            placeholder_cover_url(event.id)
-        } else {
-            crate::uploads::url(&event.cover_image)
-        },
-        has_own_cover: !event.cover_image.is_empty(),
-        cover_tools: if event.cover_buttons_at_bottom {
-            CoverTools::Bottom
-        } else {
-            CoverTools::Top
-        },
+        cover: hero_cover(event),
         when: hero_when(context.locale, &local_start, &local_end),
         address_query: path_encode(&address_lines.join(", ")),
         address_lines,
@@ -1904,7 +1912,7 @@ fn preview_page(context: &Context, event: &EventRow, title: &str, shared: Option
         &Preview {
             title,
             description: &description,
-            image: hero.has_own_cover.then_some(hero.cover_url.as_str()),
+            image: (!hero.cover.is_placeholder).then_some(hero.cover.url.as_str()),
         },
     );
 }

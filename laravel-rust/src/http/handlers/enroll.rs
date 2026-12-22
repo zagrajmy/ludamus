@@ -1981,11 +1981,8 @@ pub(crate) async fn show(
     } else {
         (limit, page.enrolled, page.waiting)
     };
-    set_title(
-        &context,
-        &format!("{} • {}", context.locale.t("Enrollment"), page.session.title),
-        true,
-    );
+    let title = format!("{} • {}", context.locale.t("Enrollment"), page.session.title);
+    set_title(&context, &title, true);
     let shell = shell(&context).await?;
     Ok(inertia::render(
         "Enroll",
