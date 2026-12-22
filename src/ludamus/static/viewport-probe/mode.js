@@ -10,6 +10,7 @@ const applySetup = () => {
   const isSite = params.has("site");
   root.classList.toggle("fit-cover", isCover);
   root.classList.toggle("extend", params.has("extend"));
+  root.classList.toggle("strip", params.has("strip"));
   root.classList.toggle("site", isSite);
   document.querySelector('meta[name="viewport"]').content = isCover
     ? `${VIEWPORT}, viewport-fit=cover`

@@ -49,15 +49,15 @@ const measure = () => {
   readout.textContent = [
     `iOS ${iosVersion()}  in-app=${inApp()}  standalone=${standalone}  dpr=${window.devicePixelRatio}`,
     `screen ${screen.width}x${screen.height}  inner ${window.innerWidth}x${window.innerHeight}  outer ${window.outerHeight}`,
+    `document scrollY=${round(window.scrollY)}  html.scrollHeight=${document.documentElement.scrollHeight}`,
     `visualViewport h=${vv ? round(vv.height) : "n/a"} top=${vv ? round(vv.offsetTop) : "n/a"} scale=${vv ? vv.scale : "n/a"}`,
     `html.clientHeight ${document.documentElement.clientHeight}  body.clientHeight ${document.body.clientHeight}`,
     probes(),
     `shell top=${round(shell.top)} bottom=${round(shell.bottom)} h=${round(shell.height)}`,
-    `scroller bottom vs fixed bottom:0 (y=${round(viewportBottom)}) → ${round(shell.bottom - viewportBottom)}px (negative = cut short)`,
+    `scroller bottom vs fixed bottom:0 (y=${round(viewportBottom)}) → ${round(shell.bottom - viewportBottom)}px`,
     `#app-scroll clientH=${scroller.clientHeight} scrollH=${scroller.scrollHeight} scrollTop=${round(scroller.scrollTop)}`,
     `toolbar cover (footer ::after) ${getComputedStyle(footer, "::after").height}`,
     `page end (footer bottom) at y=${round(footerBottom)}  vs innerHeight ${window.innerHeight}  → ${round(window.innerHeight - footerBottom)}px of room below it`,
-    `document scrollY=${round(window.scrollY)}  html.scrollHeight=${document.documentElement.scrollHeight}`,
   ].join("\n");
 };
 
