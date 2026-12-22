@@ -442,8 +442,24 @@ body {
        padding below the scroller, so nothing inside it moves. iOS centres the
        field, so the lowest one needs half the room above the keyboard plus the
        keyboard's top bar: ~320px on a 440x956 phone. Only while a field has
-       focus: a taller document is one a jump link could leave scrolled. */
-    .app-shell:has(:is(input, textarea, [contenteditable]):focus-visible) {
+       focus: a taller document is one a jump link could leave scrolled. A
+       checkbox and its like open no keyboard. */
+    .app-shell:has(
+      :is(
+        input:not(
+          [type="checkbox"],
+          [type="radio"],
+          [type="range"],
+          [type="file"],
+          [type="color"],
+          [type="button"],
+          [type="submit"],
+          [type="reset"]
+        ),
+        textarea,
+        [contenteditable]
+      ):focus-visible
+    ) {
       --shell-tail: 42lvh;
 
       height: calc(100lvh + var(--shell-overrun, 0px) + var(--shell-tail));
