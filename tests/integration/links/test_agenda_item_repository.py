@@ -95,6 +95,20 @@ class TestAgendaItemRepositoryListByEvent:
         pks = [dto.pk for dto in result]
         assert agenda_item.pk not in pks
 
+    def test_list_by_event_returns_items_in_time_order(self, agenda_item, event, space):
+        # NOTE: created after `agenda_item` but placed an hour before it, so
+        # creation order and time order disagree.
+        earlier = AgendaItemFactory(
+            session=SessionFactory(event=event),
+            space=space,
+            start_time=agenda_item.start_time - timedelta(hours=1),
+            end_time=agenda_item.start_time,
+        )
+
+        result = AgendaItemRepository.list_by_event(event.pk)
+
+        assert [dto.pk for dto in result] == [earlier.pk, agenda_item.pk]
+
     def test_list_by_event_empty_when_no_items(self, event):
         result = AgendaItemRepository.list_by_event(event.pk)
 
@@ -136,6 +150,23 @@ class TestAgendaItemRepositoryListByTrack:
 
         assert len(result) == 1
         assert result[0].pk == agenda_item.pk
+
+    def test_list_by_track_returns_items_in_time_order(self, agenda_item, event, space):
+        track = Track.objects.create(
+            event=event, name="Test Track", slug="test-track", is_public=True
+        )
+        agenda_item.session.tracks.add(track)
+        earlier = AgendaItemFactory(
+            session=SessionFactory(event=event),
+            space=space,
+            start_time=agenda_item.start_time - timedelta(hours=1),
+            end_time=agenda_item.start_time,
+        )
+        earlier.session.tracks.add(track)
+
+        result = AgendaItemRepository.list_by_track(track.pk)
+
+        assert [dto.pk for dto in result] == [earlier.pk, agenda_item.pk]
 
     def test_list_by_track_excludes_other_tracks(self, agenda_item, event):
         other_track = Track.objects.create(
