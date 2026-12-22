@@ -1,0 +1,695 @@
+{
+ "about": "Inputs from shapes Django's test_import_views.py uses, and what Django's import wrote for them (dumped by running Django's EventImportRunActionView with Google patched as its tests do). Each query returns a key text and an optional JSON text; rows are compared sorted by key.",
+ "queries": {
+  "sessions": "SELECT s.title || '|' || s.slug || '|' || s.description || '|' || s.duration || '|' || s.participants_limit || '|' || s.contact_email || '|' || s.status || '|' || s.facilitator_name || '|' || s.min_age || '|' || CASE WHEN s.ident = '' THEN '-' ELSE 'ident' END || '|' || COALESCE((SELECT c.name FROM proposal_category c WHERE c.id = s.category_id), '') || '|' || CASE WHEN s.deleted_at IS NULL THEN 'live' ELSE 'binned' END AS k, '' AS j FROM session s WHERE s.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "session_tracks": "SELECT s.title || '|' || t.name AS k, '' AS j FROM session_tracks st JOIN session s ON s.id = st.session_id JOIN track t ON t.id = st.track_id WHERE s.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "session_facilitators": "SELECT s.title || '|' || f.display_name AS k, '' AS j FROM session_facilitators sf JOIN session s ON s.id = sf.session_id JOIN facilitator f ON f.id = sf.facilitator_id WHERE s.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "facilitators": "SELECT f.display_name || '|' || f.slug || '|' || CASE WHEN f.ident = '' THEN '-' ELSE 'ident' END || '|' || f.accreditation_type || '|' || CASE WHEN f.is_collective THEN 'Y' ELSE 'N' END || '|' || CASE WHEN f.user_id IS NULL THEN 'no user' ELSE 'user' END || '|' || CASE WHEN f.deleted_at IS NULL THEN 'live' ELSE 'binned' END AS k, '' AS j FROM facilitator f WHERE f.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "availability": "SELECT s.title || '|' || CAST(a.day AS TEXT) || '|' || a.part AS k, '' AS j FROM session_availability a JOIN session s ON s.id = a.session_id WHERE s.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "session_fields": "SELECT f.name || '|' || f.slug || '|' || f.field_type || '|' || CASE WHEN f.is_multiple THEN 'Y' ELSE 'N' END || '|' || CASE WHEN f.allow_custom THEN 'Y' ELSE 'N' END || '|' || f.question || '|' || f.help_text || '|' || f.max_length || '|' || f.icon || '|' || CASE WHEN f.is_public THEN 'Y' ELSE 'N' END || '|' || CASE WHEN f.show_on_cards THEN 'Y' ELSE 'N' END || '|' || f.\"order\" AS k, '' AS j FROM session_field f WHERE f.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "session_field_options": "SELECT f.slug || '|' || o.label || '|' || o.value || '|' || o.\"order\" AS k, '' AS j FROM session_field_option o JOIN session_field f ON f.id = o.field_id WHERE f.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "session_field_values": "SELECT s.title || '|' || f.slug AS k, CAST(v.value AS TEXT) AS j FROM session_field_value v JOIN session s ON s.id = v.session_id JOIN session_field f ON f.id = v.field_id WHERE s.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "personal_fields": "SELECT f.name || '|' || f.slug || '|' || f.field_type || '|' || CASE WHEN f.is_multiple THEN 'Y' ELSE 'N' END || '|' || CASE WHEN f.allow_custom THEN 'Y' ELSE 'N' END || '|' || f.question || '|' || f.help_text || '|' || f.max_length || '|' || CASE WHEN f.is_public THEN 'Y' ELSE 'N' END || '|' || CASE WHEN f.is_required THEN 'Y' ELSE 'N' END || '|' || f.\"order\" AS k, '' AS j FROM personal_data_field f WHERE f.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "personal_field_options": "SELECT f.slug || '|' || o.label || '|' || o.value || '|' || o.\"order\" AS k, '' AS j FROM personal_data_field_option o JOIN personal_data_field f ON f.id = o.field_id WHERE f.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "personal_field_values": "SELECT fa.display_name || '|' || f.slug AS k, CAST(v.value AS TEXT) AS j FROM personal_data_field_value v JOIN facilitator fa ON fa.id = v.facilitator_id JOIN personal_data_field f ON f.id = v.field_id WHERE v.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "tracks": "SELECT t.name || '|' || t.slug || '|' || CASE WHEN t.is_public THEN 'Y' ELSE 'N' END AS k, '' AS j FROM track t WHERE t.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "categories": "SELECT c.name || '|' || c.slug || '|' || c.description || '|' || c.min_participants_limit || '|' || c.max_participants_limit || '|' || c.promotion_mode || '|' || CASE WHEN c.asks_availability THEN 'Y' ELSE 'N' END AS k, CAST(c.durations AS TEXT) AS j FROM proposal_category c WHERE c.event_id = (SELECT event_id FROM event_integration WHERE display_name = 'Comparison') ORDER BY 1",
+  "log": "SELECT l.row_index || '|' || l.status || '|' || l.reason || '|' || l.title || '|' || l.display_name || '|' || COALESCE((SELECT s.title FROM session s WHERE s.id = l.session_id), '-') || '|' || l.response_json AS k, '' AS j FROM import_log_entry l WHERE l.integration_id = (SELECT id FROM event_integration WHERE display_name = 'Comparison') ORDER BY l.row_index"
+ },
+ "cases": [
+  {
+   "name": "one proposal per response",
+   "settings": {
+    "questions": {
+     "Title": {
+      "to": "session.title",
+      "ignore": false
+     }
+    }
+   },
+   "values": [
+    [
+     "Title"
+    ],
+    [
+     "My Talk"
+    ],
+    [
+     "Another"
+    ]
+   ],
+   "runs": 1,
+   "django_messages": [
+    [
+     "Created 2 proposals."
+    ]
+   ],
+   "expected": {
+    "sessions": [
+     [
+      "Another|another|||0||pending||0|-||live",
+      null
+     ],
+     [
+      "My Talk|my-talk|||0||pending||0|-||live",
+      null
+     ]
+    ],
+    "session_tracks": [],
+    "session_facilitators": [],
+    "facilitators": [],
+    "availability": [],
+    "session_fields": [],
+    "session_field_options": [],
+    "session_field_values": [],
+    "personal_fields": [],
+    "personal_field_options": [],
+    "personal_field_values": [],
+    "tracks": [],
+    "categories": [],
+    "log": [
+     [
+      "0|success||My Talk||My Talk|{\"Title\": \"My Talk\"}",
+      null
+     ],
+     [
+      "1|success||Another||Another|{\"Title\": \"Another\"}",
+      null
+     ]
+    ]
+   }
+  },
+  {
+   "name": "rich recipe, run twice",
+   "settings": {
+    "questions": {
+     "Title": {
+      "to": "session.title"
+     },
+     "Description": {
+      "to": "session.description"
+     },
+     "Length": {
+      "to": "session.duration",
+      "values": {
+       "2 hours": {
+        "to": "duration",
+        "iso": "PT2H"
+       },
+       "90 min": {
+        "to": "duration",
+        "iso": "PT1H30M"
+       }
+      }
+     },
+     "Players": {
+      "to": "session.participants_limit",
+      "overrides": {
+       "lots": "12"
+      }
+     },
+     "Email": {
+      "to": "session.contact_email"
+     },
+     "Nick": {
+      "to": "facilitator.display_name"
+     },
+     "Days": {
+      "to": "session.availability",
+      "values": {
+       "Saturday morning": {
+        "to": "availability",
+        "day": "2030-05-02",
+        "part": "morning"
+       },
+       "Sunday": [
+        {
+         "to": "availability",
+         "day": "2030-05-03",
+         "part": "afternoon"
+        },
+        {
+         "to": "availability",
+         "day": "2030-05-03",
+         "part": "evening"
+        }
+       ]
+      }
+     },
+     "Block": {
+      "to": "track",
+      "values": {
+       "RPG": {
+        "name": "Role-playing",
+        "slug": "rpg"
+       }
+      },
+      "catchall": {
+       "name": "Other games",
+       "slug": "other-games"
+      }
+     },
+     "Kind": {
+      "to": "category",
+      "values": {
+       "Workshop": {
+        "name": "Workshop",
+        "slug": "workshop"
+       },
+       "Game": {
+        "name": "Game session",
+        "slug": "game"
+       }
+      }
+     },
+     "Pronouns": {
+      "to": "personal.pronouns"
+     },
+     "Systems": {
+      "to": "field.systems"
+     },
+     "Notes": {
+      "ignore": true
+     }
+    },
+    "definitions": {
+     "personal_fields": {
+      "pronouns": {
+       "name": "Pronouns",
+       "type": "text"
+      }
+     },
+     "session_fields": {
+      "systems": {
+       "name": "Game systems",
+       "type": "select",
+       "multiple": true,
+       "allow_custom": true,
+       "options": [
+        "D&D",
+        "Call of Cthulhu",
+        "Other, homebrew"
+       ]
+      }
+     }
+    },
+    "unique_key_columns": [
+     "Email",
+     "Title"
+    ],
+    "facilitator_key_columns": [
+     "Email"
+    ]
+   },
+   "values": [
+    [
+     "Timestamp",
+     "Title",
+     "Description",
+     "Length",
+     "Players",
+     "Email",
+     "Nick",
+     "Days",
+     "Block",
+     "Kind",
+     "Pronouns",
+     "Systems",
+     "Notes"
+    ],
+    [
+     "2030-01-01 10:00",
+     "Dragon Heist",
+     "A heist in Waterdeep",
+     "2 hours",
+     "5",
+     "ala@example.com",
+     "Ala",
+     "Saturday morning, Sunday",
+     "RPG",
+     "Game",
+     "she/her",
+     "D&D",
+     "n/a"
+    ],
+    [
+     "2030-01-01 11:00",
+     "Cthulhu One-shot",
+     "Madness",
+     "90 min",
+     "lots",
+     "ala@example.com",
+     "Ala K.",
+     "Sunday",
+     "RPG",
+     "Game",
+     "she/her",
+     "Call of Cthulhu, Other, homebrew",
+     ""
+    ],
+    [
+     "2030-01-01 12:00",
+     "Forever Game",
+     "Too long",
+     "forever",
+     "4",
+     "bob@example.com",
+     "Bob",
+     "Sunday",
+     "RPG",
+     "Game",
+     "",
+     "D&D",
+     ""
+    ],
+    [
+     "2030-01-01 13:00",
+     "Painting Minis",
+     "Bring brushes",
+     "90 min",
+     "8",
+     "cid@example.com",
+     "Cid",
+     "Saturday morning",
+     "Board games",
+     "Workshop",
+     "they/them",
+     "D&D, Gloomhaven",
+     ""
+    ],
+    [
+     "2030-01-01 14:00",
+     "Dragon Heist",
+     "A heist in Waterdeep (again)",
+     "2 hours",
+     "5",
+     "ala@example.com",
+     "Ala",
+     "Sunday",
+     "RPG",
+     "Game",
+     "she/her",
+     "D&D",
+     ""
+    ],
+    [
+     "2030-01-01 15:00",
+     "",
+     "No key",
+     "2 hours",
+     "3",
+     "",
+     "Dee",
+     "Sunday",
+     "RPG",
+     "Game",
+     "",
+     "",
+     ""
+    ],
+    [
+     "2030-01-01 16:00",
+     "Zażółć gęślą",
+     "Unicode \"quoted\" title",
+     "2 hours",
+     "6",
+     "ewa@example.com",
+     "Ewa",
+     "",
+     "RPG",
+     "Workshop",
+     "",
+     "",
+     ""
+    ]
+   ],
+   "runs": 2,
+   "django_messages": [
+    [
+     "Created 4 proposals.",
+     "Skipped 1 responses already imported.",
+     "Skipped 2 responses with an invalid or unmapped answer."
+    ],
+    [
+     "Created 0 proposals.",
+     "Skipped 5 responses already imported.",
+     "Skipped 2 responses with an invalid or unmapped answer."
+    ]
+   ],
+   "expected": {
+    "sessions": [
+     [
+      "Cthulhu One-shot|cthulhu-one-shot|Madness|PT1H30M|12|ala@example.com|pending|Ala K.|0|ident|Game session|live",
+      null
+     ],
+     [
+      "Dragon Heist|dragon-heist|A heist in Waterdeep|PT2H|5|ala@example.com|pending|Ala|0|ident|Game session|live",
+      null
+     ],
+     [
+      "Painting Minis|painting-minis|Bring brushes|PT1H30M|8|cid@example.com|pending|Cid|0|ident|Workshop|live",
+      null
+     ],
+     [
+      "Zażółć gęślą|zazolc-gesla|Unicode \"quoted\" title|PT2H|6|ewa@example.com|pending|Ewa|0|ident|Workshop|live",
+      null
+     ]
+    ],
+    "session_tracks": [
+     [
+      "Cthulhu One-shot|Role-playing",
+      null
+     ],
+     [
+      "Dragon Heist|Role-playing",
+      null
+     ],
+     [
+      "Painting Minis|Other games",
+      null
+     ],
+     [
+      "Zażółć gęślą|Role-playing",
+      null
+     ]
+    ],
+    "session_facilitators": [
+     [
+      "Cthulhu One-shot|Ala",
+      null
+     ],
+     [
+      "Dragon Heist|Ala",
+      null
+     ],
+     [
+      "Painting Minis|Cid",
+      null
+     ],
+     [
+      "Zażółć gęślą|Ewa",
+      null
+     ]
+    ],
+    "facilitators": [
+     [
+      "Ala|ala|ident|none|N|no user|live",
+      null
+     ],
+     [
+      "Cid|cid|ident|none|N|no user|live",
+      null
+     ],
+     [
+      "Ewa|ewa|ident|none|N|no user|live",
+      null
+     ]
+    ],
+    "availability": [
+     [
+      "Cthulhu One-shot|2030-05-03|afternoon",
+      null
+     ],
+     [
+      "Cthulhu One-shot|2030-05-03|evening",
+      null
+     ],
+     [
+      "Dragon Heist|2030-05-02|morning",
+      null
+     ],
+     [
+      "Dragon Heist|2030-05-03|afternoon",
+      null
+     ],
+     [
+      "Dragon Heist|2030-05-03|evening",
+      null
+     ],
+     [
+      "Painting Minis|2030-05-02|morning",
+      null
+     ]
+    ],
+    "session_fields": [
+     [
+      "Game systems|systems|select|Y|Y|Systems||255||N|Y|0",
+      null
+     ]
+    ],
+    "session_field_options": [
+     [
+      "systems|Call of Cthulhu|Call of Cthulhu|1",
+      null
+     ],
+     [
+      "systems|D&D|D&D|0",
+      null
+     ],
+     [
+      "systems|Other, homebrew|Other, homebrew|2",
+      null
+     ]
+    ],
+    "session_field_values": [
+     [
+      "Cthulhu One-shot|systems",
+      [
+       "Call of Cthulhu",
+       "Other, homebrew"
+      ]
+     ],
+     [
+      "Dragon Heist|systems",
+      [
+       "D&D"
+      ]
+     ],
+     [
+      "Painting Minis|systems",
+      [
+       "D&D",
+       "Gloomhaven"
+      ]
+     ]
+    ],
+    "personal_fields": [
+     [
+      "Pronouns|pronouns|text|N|N|Pronouns||255|N|N|0",
+      null
+     ]
+    ],
+    "personal_field_options": [],
+    "personal_field_values": [
+     [
+      "Ala|pronouns",
+      "she/her"
+     ],
+     [
+      "Cid|pronouns",
+      "they/them"
+     ]
+    ],
+    "tracks": [
+     [
+      "Other games|other-games|Y",
+      null
+     ],
+     [
+      "Role-playing|rpg|Y",
+      null
+     ]
+    ],
+    "categories": [
+     [
+      "Game session|game||0|0|auto|N",
+      []
+     ],
+     [
+      "Workshop|workshop||0|0|auto|N",
+      []
+     ]
+    ],
+    "log": [
+     [
+      "0|success||Dragon Heist|Ala|Dragon Heist|{\"Timestamp\": \"2030-01-01 10:00\", \"Title\": \"Dragon Heist\", \"Description\": \"A heist in Waterdeep\", \"Length\": \"2 hours\", \"Players\": \"5\", \"Email\": \"ala@example.com\", \"Nick\": \"Ala\", \"Days\": \"Saturday morning, Sunday\", \"Block\": \"RPG\", \"Kind\": \"Game\", \"Pronouns\": \"she/her\", \"Systems\": \"D&D\", \"Notes\": \"n/a\"}",
+      null
+     ],
+     [
+      "1|success||Cthulhu One-shot|Ala K.|Cthulhu One-shot|{\"Timestamp\": \"2030-01-01 11:00\", \"Title\": \"Cthulhu One-shot\", \"Description\": \"Madness\", \"Length\": \"90 min\", \"Players\": \"lots\", \"Email\": \"ala@example.com\", \"Nick\": \"Ala K.\", \"Days\": \"Sunday\", \"Block\": \"RPG\", \"Kind\": \"Game\", \"Pronouns\": \"she/her\", \"Systems\": \"Call of Cthulhu, Other, homebrew\", \"Notes\": \"\"}",
+      null
+     ],
+     [
+      "2|skipped|Length: unmapped duration answer 'forever'|Forever Game|Bob|-|{\"Timestamp\": \"2030-01-01 12:00\", \"Title\": \"Forever Game\", \"Description\": \"Too long\", \"Length\": \"forever\", \"Players\": \"4\", \"Email\": \"bob@example.com\", \"Nick\": \"Bob\", \"Days\": \"Sunday\", \"Block\": \"RPG\", \"Kind\": \"Game\", \"Pronouns\": \"\", \"Systems\": \"D&D\", \"Notes\": \"\"}",
+      null
+     ],
+     [
+      "3|success||Painting Minis|Cid|Painting Minis|{\"Timestamp\": \"2030-01-01 13:00\", \"Title\": \"Painting Minis\", \"Description\": \"Bring brushes\", \"Length\": \"90 min\", \"Players\": \"8\", \"Email\": \"cid@example.com\", \"Nick\": \"Cid\", \"Days\": \"Saturday morning\", \"Block\": \"Board games\", \"Kind\": \"Workshop\", \"Pronouns\": \"they/them\", \"Systems\": \"D&D, Gloomhaven\", \"Notes\": \"\"}",
+      null
+     ],
+     [
+      "4|success||Dragon Heist|Ala|Dragon Heist|{\"Timestamp\": \"2030-01-01 14:00\", \"Title\": \"Dragon Heist\", \"Description\": \"A heist in Waterdeep (again)\", \"Length\": \"2 hours\", \"Players\": \"5\", \"Email\": \"ala@example.com\", \"Nick\": \"Ala\", \"Days\": \"Sunday\", \"Block\": \"RPG\", \"Kind\": \"Game\", \"Pronouns\": \"she/her\", \"Systems\": \"D&D\", \"Notes\": \"\"}",
+      null
+     ],
+     [
+      "5|skipped|unique-key columns are all blank: 'Email', 'Title'||Dee|-|{\"Timestamp\": \"2030-01-01 15:00\", \"Title\": \"\", \"Description\": \"No key\", \"Length\": \"2 hours\", \"Players\": \"3\", \"Email\": \"\", \"Nick\": \"Dee\", \"Days\": \"Sunday\", \"Block\": \"RPG\", \"Kind\": \"Game\", \"Pronouns\": \"\", \"Systems\": \"\", \"Notes\": \"\"}",
+      null
+     ],
+     [
+      "6|success||Zażółć gęślą|Ewa|Zażółć gęślą|{\"Timestamp\": \"2030-01-01 16:00\", \"Title\": \"Zażółć gęślą\", \"Description\": \"Unicode \\\"quoted\\\" title\", \"Length\": \"2 hours\", \"Players\": \"6\", \"Email\": \"ewa@example.com\", \"Nick\": \"Ewa\", \"Days\": \"\", \"Block\": \"RPG\", \"Kind\": \"Workshop\", \"Pronouns\": \"\", \"Systems\": \"\", \"Notes\": \"\"}",
+      null
+     ]
+    ]
+   }
+  },
+  {
+   "name": "header row two with repeated headers",
+   "settings": {
+    "header_row": 2,
+    "questions": {
+     "Title": {
+      "to": "session.title"
+     },
+     "Title (2)": {
+      "to": "session.description"
+     },
+     "Name": {
+      "to": "facilitator.display_name"
+     },
+     "Diet": {
+      "to": "personal.diet"
+     },
+     "Accessible": {
+      "to": "field.accessible"
+     }
+    },
+    "definitions": {
+     "personal_fields": {
+      "diet": {
+       "name": "Diet",
+       "type": "select",
+       "options": [
+        "Vegan",
+        "Omnivore"
+       ]
+      }
+     },
+     "session_fields": {
+      "accessible": {
+       "name": "Wheelchair accessible",
+       "type": "checkbox"
+      }
+     }
+    }
+   },
+   "values": [
+    [
+     "Form export v2"
+    ],
+    [
+     "Title",
+     "Title",
+     "Name",
+     "Diet",
+     "Accessible"
+    ],
+    [
+     "Larp Night",
+     "Costumes optional",
+     "Gosia",
+     "Vegan",
+     "Yes"
+    ],
+    [
+     "Quiz",
+     "",
+     "Gosia",
+     "Omnivore",
+     ""
+    ],
+    [
+     "Bad Diet",
+     "x",
+     "Hal",
+     "Carnivore",
+     "Yes"
+    ]
+   ],
+   "runs": 1,
+   "django_messages": [
+    [
+     "Created 1 proposals.",
+     "Skipped 2 responses with an invalid or unmapped answer."
+    ]
+   ],
+   "expected": {
+    "sessions": [
+     [
+      "Quiz|quiz|||0||pending|Gosia|0|-||live",
+      null
+     ]
+    ],
+    "session_tracks": [],
+    "session_facilitators": [
+     [
+      "Quiz|Gosia",
+      null
+     ]
+    ],
+    "facilitators": [
+     [
+      "Gosia|gosia|-|none|N|no user|live",
+      null
+     ]
+    ],
+    "availability": [],
+    "session_fields": [
+     [
+      "Wheelchair accessible|accessible|checkbox|N|N|Accessible||255||N|Y|0",
+      null
+     ]
+    ],
+    "session_field_options": [],
+    "session_field_values": [],
+    "personal_fields": [
+     [
+      "Diet|diet|select|N|N|Diet||255|N|N|0",
+      null
+     ]
+    ],
+    "personal_field_options": [
+     [
+      "diet|Omnivore|Omnivore|1",
+      null
+     ],
+     [
+      "diet|Vegan|Vegan|0",
+      null
+     ]
+    ],
+    "personal_field_values": [
+     [
+      "Gosia|diet",
+      "Omnivore"
+     ]
+    ],
+    "tracks": [],
+    "categories": [],
+    "log": [
+     [
+      "0|skipped|Title: duplicate values for column ('Costumes optional', 'Larp Night')||Gosia|-|{\"Title\": \"Larp Night\", \"Title (2)\": \"Costumes optional\", \"Name\": \"Gosia\", \"Diet\": \"Vegan\", \"Accessible\": \"Yes\"}",
+      null
+     ],
+     [
+      "1|success||Quiz|Gosia|Quiz|{\"Title\": \"Quiz\", \"Title (2)\": \"\", \"Name\": \"Gosia\", \"Diet\": \"Omnivore\", \"Accessible\": \"\"}",
+      null
+     ],
+     [
+      "2|skipped|Title: duplicate values for column ('Bad Diet', 'x')||Hal|-|{\"Title\": \"Bad Diet\", \"Title (2)\": \"x\", \"Name\": \"Hal\", \"Diet\": \"Carnivore\", \"Accessible\": \"Yes\"}",
+      null
+     ]
+    ]
+   }
+  }
+ ]
+}

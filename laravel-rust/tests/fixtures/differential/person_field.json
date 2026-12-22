@@ -1,0 +1,4297 @@
+{
+  "function": "person_field",
+  "python": "ludamus.mills.enrollment_member_options.person_field",
+  "seed": 20261030,
+  "cases": [
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel", "enroll"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel", "enroll"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["enroll"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["enroll", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["enroll"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": ["enroll"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["enroll"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": ["enroll"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": ["enroll", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": ["enroll", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["enroll"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["enroll", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "offered"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["enroll", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": ["cancel"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "confirmed"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["enroll"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": ["enroll", "waitlist"], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": false,
+        "memberCanEnroll": false,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": false,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": false,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": false,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": false,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": true,
+        "restrictedOut": true,
+        "status": "waiting"
+      },
+      "output": { "choices": [], "sessionHost": false }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": false,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": false,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": false,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": true,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": false,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    },
+    {
+      "input": {
+        "canEnroll": true,
+        "canJoinWl": true,
+        "hasConflict": true,
+        "hasEmail": true,
+        "isHost": true,
+        "isMember": true,
+        "memberCanEnroll": true,
+        "needsAccept": false,
+        "restrictedOut": false,
+        "status": null
+      },
+      "output": { "choices": [], "sessionHost": true }
+    }
+  ]
+}

@@ -1,0 +1,352 @@
+---
+# The Laravel Rust slice (laravel-rust/): its own gates, then the repo's
+# unmodified Playwright suite against the release server, the way
+# `mise run rust:e2e` (laravel-rust/harness/e2e.ts) runs it on a workstation.
+name: Laravel Rust
+
+on:
+  push:
+    branches: ["laravel-rust", "claude/laravel-rust-*"]
+  pull_request:
+    paths:
+      - "laravel-rust/**"
+      - "tests/e2e/**"
+      - ".github/workflows/laravel-rust.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # README's measured toolchain; Cargo.toml's rust-version is only the floor.
+  RUSTUP_TOOLCHAIN: "1.100.1"
+  CARGO_TERM_COLOR: always
+  # NOTE: .cargo/config.toml puts build-dir under ~/.cargo, outside the target
+  # directory rust-cache saves and prunes. Back in target/, a cache hit holds
+  # the dependencies again.
+  CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}/laravel-rust/target
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # Production's database: every integration test runs on it as well (README, Postgres).
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: rust_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/aube/store
+          key: aube-${{ runner.os }}-${{ hashFiles('aube-lock.yaml') }}
+          restore-keys: |
+            aube-${{ runner.os }}-
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal \
+            --component clippy --component rustfmt
+          rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: laravel-rust
+          key: gates
+      # tests/jobs.rs makes a throwaway RSA key with it.
+      - name: openssl is on the runner
+        run: openssl version
+      # The pages import Django's client scripts from src/ludamus/client/src
+      # and resolve their packages from its node_modules.
+      - name: Django client packages
+        run: aube install
+      - working-directory: laravel-rust
+        run: npm ci
+      # The Tessera lint parses the pages with the parser npm ci installs.
+      - name: Lint (Tessera, rustfmt, Clippy, generated types)
+        working-directory: laravel-rust
+        run: bash scripts/lint.sh
+      - name: Build (catalog, client, SSR)
+        working-directory: laravel-rust
+        run: npm run build:ssr
+      - name: Type-check the pages
+        working-directory: laravel-rust
+        run: npm run types:check
+      # The server answers in Polish from the catalog the build writes
+      # (resources/js/i18n/pl.json), so the tests run after it.
+      - name: Tests
+        working-directory: laravel-rust
+        run: cargo test --locked
+      # Every integration test again, each in a schema of its own.
+      - name: Tests on Postgres
+        working-directory: laravel-rust
+        env:
+          TEST_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/rust_test
+        run: cargo test --locked --tests
+
+  # The production image (docker/rust.Dockerfile), built and then run the way
+  # Coolify would run it (laravel-rust/scripts/image-check.sh). Never pushed:
+  # the deploy-rust-*.yml workflows do that, by hand.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the production image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: docker/rust.Dockerfile
+          target: prod
+          push: false
+          load: true
+          tags: zagrajmy-rust:ci
+          cache-from: type=gha,scope=laravel-rust-image
+          cache-to: type=gha,mode=max,scope=laravel-rust-image
+      # Migrates an empty Postgres, then: non-root, read-only root, healthy,
+      # a server-rendered page, a proxied request, a killed sidecar coming
+      # back, exit 0 on SIGTERM.
+      - name: Run the image
+        run: bash laravel-rust/scripts/image-check.sh zagrajmy-rust:ci
+
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: laravel-rust
+          key: release
+      - name: Release build
+        working-directory: laravel-rust
+        run: cargo build --release --locked
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: laravel-rust-server
+          path: laravel-rust/target/release/zagrajmy-rust
+          if-no-files-found: error
+          retention-days: 3
+
+  # The rollout's shape (laravel-rust/RELEASE.md, Rollout): the Rust server in
+  # front of real Django, on Postgres. First everything forced to Django, with
+  # specs from the suite that sign in, enrol, write in the panel, upload and
+  # mint an MCP token; then one sphere on each backend by the flag.
+  front-door:
+    needs: server
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # The harness's Postgres mode (laravel-rust/harness/servers.ts): Django's prep
+      # seeds this database and the Rust server runs on it.
+      E2E_DATABASE_URL: postgres://postgres:postgres@localhost:5432/e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/aube/store
+          key: aube-${{ runner.os }}-${{ hashFiles('aube-lock.yaml') }}
+          restore-keys: |
+            aube-${{ runner.os }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles(
+            'tests/e2e/package.json') }}
+      # Python and Poetry: Django's own prep makes the seed.
+      - uses: ./.github/actions/toolchain
+      - name: Node packages
+        run: mise run test:e2e:install:node
+      # The harness runs the chromium and chromium-auth projects only.
+      - name: Chromium and its system deps
+        timeout-minutes: 12
+        run: aube exec --no-install -C tests/e2e playwright install
+          --with-deps chromium
+      - name: Seed (Django's migrations and bootstrap scripts)
+        timeout-minutes: 10
+        run: mise run test:e2e:prep
+      # The same prep again on Postgres, with the packages the first installed.
+      - name: Seed on Postgres
+        timeout-minutes: 10
+        run: mise exec -- bash laravel-rust/scripts/reseed.sh
+      - name: Build the pages and the SSR bundle
+        working-directory: laravel-rust
+        run: |
+          npm ci
+          npm run build:ssr
+          ln -s ../../src/ludamus/static public/static
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: laravel-rust-server
+          path: laravel-rust/target/release
+      - run: chmod +x laravel-rust/target/release/zagrajmy-rust
+      # Browsers map *.localhost to loopback themselves; requests a spec makes
+      # from Node go through the system resolver.
+      - name: Sphere hostnames
+        run: |
+          names=""
+          for host in council ludamus another foreign feed crew another.ludamus; do
+            names="$names $host.localhost"
+          done
+          echo "127.0.0.1$names" | sudo tee -a /etc/hosts
+          getent hosts another.ludamus.localhost
+      # Offline: the fixture PostHog's Python SDK produced still matches it.
+      - name: The flag fixture against PostHog's SDK
+        run: mise exec -- poetry run python laravel-rust/scripts/rollout_oracle.py --check
+      - name: Suite specs through the front door, forced to Django
+        env:
+          E2E_ROLLOUT_FORCE: django
+        run: >-
+          node laravel-rust/harness/e2e.ts --front-door
+          signup-age.auth.spec.ts enroll-states.auth.spec.ts
+          panel-crud.spec.ts avatar-upload.auth.spec.ts mcp-token.spec.ts
+          --project=chromium --project=chromium-auth
+      - name: One sphere on each backend
+        env:
+          E2E_ROLLOUT_RUST_HOSTS: council.localhost:8000
+          E2E_SPECS_DIR: ${{ github.workspace }}/laravel-rust/harness/specs
+        run: >-
+          node laravel-rust/harness/e2e.ts --front-door
+          rollout-front-door.auth.spec.ts --project=chromium-auth
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: front-door-results
+          path: laravel-rust/harness/results/
+          retention-days: 14
+
+  e2e:
+    needs: server
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      # NOTE: --shard=i/N must count up to N, or a slice of the suite silently
+      # never runs.
+      matrix:
+        shard: ["1/4", "2/4", "3/4", "4/4"]
+        # Production's database, and the SQLite seed the suite was built on.
+        database: ["sqlite", "postgres"]
+    # Unused on the SQLite leg; a matrix cannot add a service to one leg only.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      # The harness's Postgres mode (laravel-rust/harness/servers.ts): Django's prep
+      # seeds this database and the Rust server runs on it.
+      E2E_DATABASE_URL: ${{ matrix.database == 'postgres'
+        && 'postgres://postgres:postgres@localhost:5432/e2e' || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.local/share/aube/store
+          key: aube-${{ runner.os }}-${{ hashFiles('aube-lock.yaml') }}
+          restore-keys: |
+            aube-${{ runner.os }}-
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles(
+            'tests/e2e/package.json') }}
+      # Python and Poetry: Django's own prep makes the seed.
+      - uses: ./.github/actions/toolchain
+      - name: Node packages
+        run: mise run test:e2e:install:node
+      # The harness runs the chromium and chromium-auth projects only.
+      - name: Chromium and its system deps
+        timeout-minutes: 12
+        run: aube exec --no-install -C tests/e2e playwright install
+          --with-deps chromium
+      - name: Seed (Django's migrations and bootstrap scripts)
+        timeout-minutes: 10
+        run: mise run test:e2e:prep
+      # The same prep again on Postgres, with the packages the first installed.
+      - name: Seed on Postgres
+        if: matrix.database == 'postgres'
+        timeout-minutes: 10
+        run: mise exec -- bash laravel-rust/scripts/reseed.sh
+      - name: Build the pages and the SSR bundle
+        working-directory: laravel-rust
+        run: |
+          npm ci
+          npm run build:ssr
+          ln -s ../../src/ludamus/static public/static
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: laravel-rust-server
+          path: laravel-rust/target/release
+      - run: chmod +x laravel-rust/target/release/zagrajmy-rust
+      # Browsers map *.localhost to loopback themselves; requests a spec makes
+      # from Node go through the system resolver.
+      - name: Sphere hostnames
+        run: |
+          names=""
+          for host in council ludamus another foreign feed crew another.ludamus; do
+            names="$names $host.localhost"
+          done
+          echo "127.0.0.1$names" | sudo tee -a /etc/hosts
+          getent hosts another.ludamus.localhost
+      - name: Playwright against the Rust server
+        # NOTE: the harness hands the privacy spec its :8001 server command
+        # (laravel-rust/harness/privacy-server.ts).
+        run: node laravel-rust/harness/e2e.ts --rust --shard=${{ matrix.shard }}
+      - name: Name the results
+        if: failure()
+        id: results
+        env:
+          SHARD: ${{ matrix.shard }}
+          DATABASE: ${{ matrix.database }}
+        run: echo "name=e2e-rust-${DATABASE}-${SHARD/\//-of-}" >> "$GITHUB_OUTPUT"
+      # The JSON report, each failure's trace, screenshot and video, and the
+      # server's log (rust-server.log).
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: ${{ steps.results.outputs.name }}
+          path: laravel-rust/harness/results/
+          retention-days: 14

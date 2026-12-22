@@ -1,0 +1,322 @@
+import { router, usePage } from "@inertiajs/react";
+import { type FormEvent, useState } from "react";
+
+import type { TimeSlotDay as Day } from "../../generated/TimeSlotDay";
+import type { TimeSlotEntry as Entry } from "../../generated/TimeSlotEntry";
+import type { TimeSlotPages as Pages } from "../../generated/TimeSlotPages";
+import type { ShellProps } from "../../layouts/Shell";
+
+import { Icon } from "../../components/Icon";
+import { chevronLeftMini, chevronRightMini, plusOutline } from "../../components/icons";
+import { translator } from "../../i18n";
+import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
+import { Button, RowDeleteAction } from "../../tessera/Button";
+import { ConfirmDialog, Dialog } from "../../tessera/Dialog";
+import { Field, FormErrors } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+
+type Errors = Record<string, string | undefined>;
+
+const PAGER =
+  "px-3 py-1.5 text-sm border border-border text-foreground-secondary rounded-lg hover:bg-bg-tertiary transition flex items-center";
+const MARKER =
+  "flex items-center justify-center p-3 rounded-lg border border-dashed border-border bg-bg-tertiary/50";
+
+function SlotField({
+  name,
+  label,
+  type,
+  value,
+  error,
+}: {
+  name: string;
+  label: string;
+  type: "date" | "time";
+  value?: string;
+  error: string | undefined;
+}) {
+  return (
+    <Field name={name} id={`new_time_slot_${name}`} label={label} error={error} required>
+      <Input type={type} defaultValue={value} />
+    </Field>
+  );
+}
+
+/** Django's `panel/time-slots.html`: the event's days with their availability windows, the
+ * windows outside the dates, and the dialog that adds one. */
+export default function TimeSlots({
+  shell,
+  chrome,
+  days,
+  orphaned,
+  pages,
+  create,
+  date,
+}: {
+  shell: ShellProps;
+  chrome: Chrome;
+  days: Day[];
+  orphaned: Day[];
+  pages: Pages;
+  create: boolean;
+  date: string;
+}) {
+  const { t } = translator(shell.locale);
+  const errors = (usePage().props.errors ?? {}) as Errors;
+  const [open, setOpen] = useState(create);
+  const [seen, setSeen] = useState(create);
+  const [pending, setPending] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const base = `/panel/event/${chrome.event.slug}/settings/availability`;
+  if (seen !== create) {
+    setSeen(create);
+    setOpen(create);
+  }
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    router.post(`${base}/create/`, Object.fromEntries(new FormData(event.currentTarget)), {
+      preserveState: true,
+      onStart: () => setBusy(true),
+      onFinish: () => setBusy(false),
+      onSuccess: (page) => {
+        if (page.props.errors === undefined || Object.keys(page.props.errors).length === 0) {
+          setOpen(false);
+        }
+      },
+      // NOTE: Django answers a refused window at the address it was posted to; a reload of
+      // that address opens the list with an empty form, here as there.
+      onError: () =>
+        router.replace({ url: `${base}/create/`, preserveState: true, preserveScroll: true }),
+    });
+  };
+  const actions = (entry: Entry) => (
+    <div className="flex items-center gap-2">
+      <a href={`${base}/${entry.id}/edit/`} className="text-sm text-primary hover:text-primary/80">
+        {t("Edit")}
+      </a>
+      <RowDeleteAction
+        reason={entry.undeletable}
+        confirm={t("Are you sure you want to delete this availability window?")}
+        onPress={() => setPending(entry.id)}
+      />
+    </div>
+  );
+  const header = (
+    <Button
+      href="?create=1"
+      icon={plusOutline}
+      aria-controls="time-slot-create-modal"
+      aria-haspopup="dialog"
+    >
+      {t("Add availability window")}
+    </Button>
+  );
+  const columns =
+    days.length === 1 ? "md:grid-cols-1" : days.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3";
+  return (
+    <PanelLayout
+      shell={shell}
+      chrome={chrome}
+      active="settings"
+      title={t("Event Settings")}
+      subtitle={chrome.event.name}
+      actions={header}
+    >
+      <TabShell tabs={settingsTabs(chrome.event.slug, "availability", t)}>
+        <div className="mb-6">
+          <h2 className="text-sm font-semibold">{t("What are availability windows?")}</h2>
+          <p className="text-sm text-foreground-muted mt-1">
+            {t(
+              "Availability windows are the times proposers pick from when they say when they could host. Without any, they pick parts of a day instead. Windows do not place sessions: you choose each start time when you accept a proposal.",
+            )}
+          </p>
+        </div>
+        {pages.total > 1 && (
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              {pages.page > 0 && (
+                <a href={`?page=${pages.page - 1}`} className={PAGER}>
+                  <Icon icon={chevronLeftMini} className="w-4 h-4 mr-1" />
+                  {t("Previous")}
+                </a>
+              )}
+            </div>
+            <span className="text-sm text-foreground-muted">
+              {t("Page %(current)s of %(total)s")
+                .replace("%(current)s", String(pages.page + 1))
+                .replace("%(total)s", String(pages.total))}
+            </span>
+            <div>
+              {pages.page < pages.total - 1 && (
+                <a href={`?page=${pages.page + 1}`} className={PAGER}>
+                  {t("Next")}
+                  <Icon icon={chevronRightMini} className="w-4 h-4 ml-1" />
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+        <div className={`grid grid-cols-1 ${columns} gap-4`}>
+          {days.map((day) => (
+            <div key={day.iso} className="card overflow-hidden flex flex-col">
+              <div className="px-4 py-3 bg-bg-tertiary border-b border-border">
+                <h3 className="text-sm font-semibold text-foreground-secondary">{day.label}</h3>
+              </div>
+              <div className="p-4 space-y-2 flex-1">
+                {day.startsAt !== null && (
+                  <div className={MARKER}>
+                    <span className="text-sm text-foreground-muted">
+                      {t("Event starts at")} {day.startsAt}
+                    </span>
+                  </div>
+                )}
+                {day.slots.map((entry) =>
+                  entry.continuesFrom !== null ? (
+                    <div
+                      key={`${entry.id}-end`}
+                      className="flex items-center p-3 rounded-lg border border-dashed border-border bg-bg-tertiary/50"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-1 h-8 bg-neutral-300 rounded-full" />
+                        <span className="text-sm text-foreground-muted">
+                          {`→ ${entry.end} `}
+                          <span className="ml-1">{`(${t("continues from")} ${entry.continuesFrom})`}</span>
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      key={entry.id}
+                      className="flex items-center justify-between p-3 rounded-lg border border-border transition"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-1 h-8 bg-primary rounded-full" />
+                        <span className="text-sm font-medium text-foreground">
+                          {entry.start} – {entry.end}
+                        </span>
+                      </div>
+                      {actions(entry)}
+                    </div>
+                  ),
+                )}
+                {day.slots.length === 0 && (
+                  <p className="text-sm text-foreground-muted text-center py-4">
+                    {t("No availability windows")}
+                  </p>
+                )}
+                {day.endsAt !== null && (
+                  <div className={MARKER}>
+                    <span className="text-sm text-foreground-muted">
+                      {t("Event ends at")} {day.endsAt}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="px-4 pb-4">
+                <a
+                  href={`?create=1&date=${day.iso}`}
+                  className="w-full px-3 py-2 text-sm border border-dashed border-border text-foreground-secondary rounded-lg hover:bg-bg-tertiary transition flex items-center justify-center"
+                  aria-controls="time-slot-create-modal"
+                  aria-haspopup="dialog"
+                >
+                  <Icon icon={plusOutline} className="w-4 h-4 mr-1" />
+                  {t("Add")}
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+        {orphaned.length > 0 && (
+          <div className="mt-6">
+            <h2 className="text-sm font-semibold">{t("Orphaned availability windows")}</h2>
+            <p className="text-sm text-foreground-muted mt-1 mb-4">
+              {t(
+                "These availability windows fall outside the current event dates. Edit them to move within event dates, or delete them.",
+              )}
+            </p>
+            <div className="space-y-2">
+              {orphaned.flatMap((day) =>
+                day.slots.map((entry) => (
+                  <div key={entry.id} className="flex items-center justify-between gap-3 py-3">
+                    <span className="text-sm font-medium text-foreground">
+                      {day.label} · {entry.start} – {entry.end}
+                    </span>
+                    {actions(entry)}
+                  </div>
+                )),
+              )}
+            </div>
+          </div>
+        )}
+      </TabShell>
+      <Dialog
+        open={open}
+        onClose={() => setOpen(false)}
+        id="time-slot-create-modal"
+        labelledBy="time-slot-create-modal-title"
+        size="md"
+      >
+        <form method="post" onSubmit={submit}>
+          <div className="px-6 pt-5 pb-4">
+            <h3 id="time-slot-create-modal-title" className="font-semibold text-foreground">
+              {t("New availability window")}
+            </h3>
+            {errors.__all__ !== undefined && (
+              <div className="mt-3">
+                <FormErrors errors={[errors.__all__]} />
+              </div>
+            )}
+            <div className="mt-4 space-y-4">
+              <SlotField
+                name="date"
+                label={t("Date")}
+                type="date"
+                value={date}
+                error={errors.date}
+              />
+              <SlotField
+                name="end_date"
+                label={t("End date")}
+                type="date"
+                value={date}
+                error={errors.end_date}
+              />
+              <SlotField
+                name="start_time"
+                label={t("Start time")}
+                type="time"
+                error={errors.start_time}
+              />
+              <SlotField
+                name="end_time"
+                label={t("End time")}
+                type="time"
+                error={errors.end_time}
+              />
+            </div>
+          </div>
+          <div className="modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              fullWidthMobile={false}
+              onClick={() => setOpen(false)}
+            >
+              {t("Cancel")}
+            </Button>
+            <Button disabled={busy}>{t("Add availability window")}</Button>
+          </div>
+        </form>
+      </Dialog>
+      <ConfirmDialog
+        open={pending !== null}
+        message={t("Are you sure you want to delete this availability window?")}
+        labels={{ title: t("Please confirm"), cancel: t("Cancel"), confirm: t("Confirm") }}
+        onClose={() => setPending(null)}
+        onConfirm={() => {
+          if (pending !== null) router.post(`${base}/${pending}/do/delete`);
+        }}
+      />
+    </PanelLayout>
+  );
+}

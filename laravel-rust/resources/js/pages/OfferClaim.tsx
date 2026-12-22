@@ -1,0 +1,65 @@
+import { router } from "@inertiajs/react";
+import { useState } from "react";
+
+import type { OfferClaimPage } from "../generated/OfferClaimPage";
+
+import { translator } from "../i18n";
+import { Shell, type ShellProps } from "../layouts/Shell";
+import { Button } from "../tessera/Button";
+import { ConfirmDialog } from "../tessera/Dialog";
+
+/** Django's `event/offer_claim.html`: a held seat, claimed or declined from its token link. */
+export default function OfferClaim({ shell, page }: { shell: ShellProps; page: OfferClaimPage }) {
+  const { t } = translator(shell.locale);
+  const [declining, setDeclining] = useState(false);
+  return (
+    <Shell shell={shell}>
+      <div className="max-w-2xl mx-auto w-full space-y-6">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">{t("Claim your spot")}</h1>
+          <p className="mt-1 text-foreground-muted">{t("A seat is waiting for you")}</p>
+        </div>
+        <section className="card" aria-labelledby="offer-session">
+          <div className="card-body space-y-4">
+            <h2 id="offer-session" className="text-lg font-semibold text-foreground">
+              {page.sessionTitle}
+            </h2>
+            <p className="text-foreground">
+              {t(
+                "A seat is being held for you. Claim it before the deadline below or it will be released.",
+              )}
+            </p>
+            <p className="text-foreground">
+              <strong>{t("Claim by:")}</strong> {page.deadline}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="btn"
+                onClick={() => router.post(window.location.pathname)}
+              >
+                {t("Claim my spot")}
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="btn"
+                data-ph-no-capture
+                onClick={() => setDeclining(true)}
+              >
+                {t("Decline offer")}
+              </Button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <ConfirmDialog
+        open={declining}
+        message={t("Decline this offer? The held seat will be released.")}
+        labels={{ title: t("Decline offer"), cancel: t("Cancel"), confirm: t("Decline offer") }}
+        onClose={() => setDeclining(false)}
+        onConfirm={() => router.post(window.location.pathname.replace(/claim\/$/, "decline/"))}
+      />
+    </Shell>
+  );
+}

@@ -518,3 +518,8 @@ description = "Manage friction reports with Frog (list, log, resolve)"
 dir = "{{ config_root }}"
 run = "frog"
 raw_args = true
+
+[tasks."flint:setup"]
+description = "Install flint, the faster Rust build tool for laravel-rust/ (builds it from source, about two minutes, once per machine)"
+dir = "{{ config_root }}"
+run = "bash laravel-rust/scripts/flint-setup.sh"
