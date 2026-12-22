@@ -7,7 +7,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::handlers::feed::cover_or_placeholder;
+use crate::http::handlers::feed::event_cover_url;
 use crate::http::shell::{Preview, set_preview, shell};
 
 pub(crate) const CONTACT_EMAIL: &str = "kontakt@zagrajmy.net";
@@ -67,7 +67,7 @@ pub(crate) async fn conventions(context: &Context) -> laravel::Result<Vec<Conven
     Ok(rows
         .into_iter()
         .map(|row| Convention {
-            cover_url: cover_or_placeholder(&row.cover_image, row.event_id),
+            cover_url: event_cover_url(&row.cover_image, row.event_id),
             name: row.name,
             domain: row.domain,
             event_slug: row.event_slug,

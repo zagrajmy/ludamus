@@ -3,6 +3,6 @@ import type { CoverTools } from "./CoverTools";
 
 export type HeroCover = { url: string,
 /**
- * A placeholder is decoration: it has no alternative text and stays out of link previews.
+ * Stock art, which says nothing about the event.
  */
 isPlaceholder: boolean, tools: CoverTools, };

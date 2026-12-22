@@ -125,17 +125,17 @@ function Address({ hero }: { hero: Hero }) {
   );
 }
 
-/** Django's `event/_hero_tools.html`: on the event cover, so each button needs its own background. */
-function HeroTools({ hero }: { hero: Hero }) {
+/** Django's `event/_hero_tools.html`: over a photo each button needs its own background. */
+function HeroTools({ hero, horizontal }: { hero: Hero; horizontal: boolean }) {
   const { t } = useT();
-  const horizontal = hero.cover.tools === "bottom";
+  const size = "size-11 rounded-xl bg-bg-secondary";
   return (
     <div
       className={`flex gap-1 ${horizontal ? "flex-row" : "flex-col max-sm:basis-full sm:flex-row"}`}
     >
       <a
         href={hero.printUrl}
-        className="icon-btn shrink-0 justify-center overflow-hidden size-11 rounded-xl bg-bg-secondary"
+        className={`icon-btn shrink-0 justify-center overflow-hidden ${size}`}
         title={t("Print the program")}
       >
         <Icon icon={printerMini} className="size-5" />
@@ -144,7 +144,7 @@ function HeroTools({ hero }: { hero: Hero }) {
       {hero.mapsUrl !== null && (
         <a
           href={hero.mapsUrl}
-          className="icon-btn shrink-0 justify-center overflow-hidden size-11 rounded-xl bg-bg-secondary"
+          className={`icon-btn shrink-0 justify-center overflow-hidden ${size}`}
           title={t("Venue maps")}
         >
           <Icon icon={mapMini} className="size-5" />
@@ -178,14 +178,14 @@ export function EventHero({
           alt={
             hero.cover.isPlaceholder
               ? ""
-              : t("Cover image for %(event_name)s", { event_name: hero.name })
+              : t("Cover image for %(event_name)s").replace("%(event_name)s", hero.name)
           }
           className="block h-auto w-full sm:h-full sm:rounded-t-3xl sm:object-cover"
         />
         <div
           className={`absolute right-4 sm:right-8 ${hero.cover.tools === "bottom" ? "bottom-4 sm:bottom-8" : "top-4 sm:top-8"}`}
         >
-          <HeroTools hero={hero} />
+          <HeroTools hero={hero} horizontal={hero.cover.tools === "bottom"} />
         </div>
       </div>
       <div className="px-4 py-6 sm:p-8 print:p-0">

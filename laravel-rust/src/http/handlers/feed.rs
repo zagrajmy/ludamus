@@ -116,12 +116,11 @@ pub(crate) fn placeholder_cover_url(key: i64) -> String {
     )
 }
 
-/// Django's `cover_or_placeholder`: keyed by the row's id, so an event or encounter without a cover
-/// wears the same art everywhere.
+/// An event's own cover, or stock art its id picks, so every page shows it the same picture.
 #[must_use]
-pub(crate) fn cover_or_placeholder(stored: &str, id: i64) -> String {
+pub(crate) fn event_cover_url(stored: &str, event_id: i64) -> String {
     if stored.is_empty() {
-        placeholder_cover_url(id)
+        placeholder_cover_url(event_id)
     } else {
         media_url(stored)
     }
@@ -158,7 +157,7 @@ fn event_items(context: &Context, now: &ZonedDateTime, events: Vec<EventRow>) ->
             Some(Dated {
                 start: start.timestamp().as_millisecond(),
                 item: FeedItem::Event {
-                    cover_url: cover_or_placeholder(&event.cover_image, event.id),
+                    cover_url: event_cover_url(&event.cover_image, event.id),
                     description_text: markdown::to_plain_text(&event.description),
                     is_link_only: event.visibility == "unlisted",
                     is_unpublished,
@@ -205,7 +204,11 @@ pub(crate) fn encounter_items(context: &Context, now: &ZonedDateTime, encounters
                 start: start.timestamp().as_millisecond(),
                 item: FeedItem::Encounter {
                     attendance: attendance(&encounter, is_mine, has_started),
-                    cover_url: cover_or_placeholder(&encounter.header_image, encounter.id),
+                    cover_url: if encounter.header_image.is_empty() {
+                        placeholder_cover_url(encounter.id)
+                    } else {
+                        media_url(&encounter.header_image)
+                    },
                     leaf: dates::leaf(context.locale, &start, end.as_ref(), now),
                     organizer_name: if is_mine { None } else { present(encounter.creator_name) },
                     place: if is_mine { present(encounter.place) } else { None },

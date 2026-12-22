@@ -413,18 +413,8 @@ body {
 }
 
 @media screen {
-  /* The event page opts into painting under Safari's chrome. Keep the nav
-     and landscape content inside the device's safe area. */
-  .event-app-shell {
-    padding-top: env(safe-area-inset-top);
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
-  }
-
-  .event-app-shell .app-scroll {
-    --toolbar-cover: calc(
-      max(100lvh - 100dvh, env(safe-area-inset-bottom)) + var(--shell-overrun, 0px)
-    );
+  .app-shell:has([data-event-hero]) .app-scroll {
+    --toolbar-cover: calc(100lvh - 100dvh + var(--shell-overrun, 0px));
   }
 
   /* iOS Safari 26 lays the page out below the status bar, yet 100lvh leaves
@@ -434,7 +424,7 @@ body {
      screen, and --toolbar-cover grows by as much, so the page's end still
      lands on the toolbar's top edge. */
   @supports (-webkit-touch-callout: none) {
-    .event-app-shell {
+    .app-shell:has([data-event-hero]) {
       --shell-overrun: 100px;
 
       height: calc(100lvh + var(--shell-overrun));
