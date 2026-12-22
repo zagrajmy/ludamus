@@ -158,10 +158,20 @@ jobs:
           # Dropping empty values keeps the bulk-env upsert from clearing a
           # value Coolify already stores. Piped, never printed: resolved
           # secrets stay out of the run log.
+          # NOTE: the routing keys are the exception. Removing one from the
+          # repo variables must clear it in Coolify, or a stale ROLLOUT_FORCE
+          # keeps routing traffic; the server reads an empty value as unset.
           aube exec --no-install varlock load --format json --filter='!#compose' \
-            | jq '[to_entries[]
-                   | select(.value != null and .value != "")
-                   | {key: .key, value: (.value | tostring), is_preview: false}]' \
+            | jq '["DJANGO_UPSTREAM", "DJANGO_UPSTREAM_TIMEOUT_MS",
+                   "DJANGO_UPSTREAM_MAX_WAITING", "ROLLOUT_FORCE",
+                   "ROLLOUT_DEFAULT", "ROLLOUT_HOOKS", "ROLLOUT_SWEEPS",
+                   "ROLLOUT_POLL_SECONDS"] as $routing
+                  | . as $env
+                  | [($routing[] | {key: ., value: ($env[.] // "")}),
+                     (to_entries[]
+                      | select((.key | IN($routing[]) | not)
+                               and .value != null and .value != ""))]
+                  | map({key, value: (.value | tostring), is_preview: false})' \
             > envs.json
 
       - name: Log in to GHCR
@@ -238,7 +248,7 @@ jobs:
               --connect-timeout 10 --max-time 30 \
               -H "Authorization: Bearer $COOLIFY_TOKEN" \
               "$COOLIFY_URL/api/v1/deploy?uuid=$APP_UUID" \
-              | jq -re '.deployments[0].deployment_uuid' || true)"
+              | jq -r '.deployments[0].deployment_uuid // empty' || true)"
             if [ -n "$deployment_uuid" ]; then
               break
             fi
