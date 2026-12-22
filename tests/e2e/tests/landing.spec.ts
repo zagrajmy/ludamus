@@ -296,7 +296,7 @@ test.describe("Landing", () => {
   for (const width of [375, 1440]) {
     test(`shows the whole wide convention cover at ${width}px`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 1080 });
-      await page.route("**/placeholder-images/03.webp", (route) =>
+      await page.route("**/placeholder-images/*.webp", (route) =>
         route.fulfill({
           contentType: "image/svg+xml",
           body: '<svg xmlns="http://www.w3.org/2000/svg" width="1268" height="468" viewBox="0 0 1268 468"><rect width="1268" height="468" fill="#245575"/><rect x="10" y="10" width="1248" height="448" fill="none" stroke="#f7d774" stroke-width="20"/><text x="634" y="220" fill="white" font-size="54" text-anchor="middle">Full cover, including both edges</text></svg>',

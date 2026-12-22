@@ -1624,9 +1624,43 @@ class TestEventPageView:
         )
         assert session.cover_image_url.encode() in response.content
 
+    def test_shows_placeholder_cover_when_event_has_no_image(self, client, event):
+        response = client.get(self._get_url(event.slug))
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            context_data=event_page_context(event, url=self._get_url(event.slug)),
+            template_name=["event/event.html"],
+            contains=placeholder_cover_url(event.pk),
+        )
+
+    def test_shows_event_cover_instead_of_placeholder(self, client, event):
+        event.cover_image = SimpleUploadedFile(
+            "cover.png", PNG_BYTES, content_type="image/png"
+        )
+        event.save()
+
+        response = client.get(self._get_url(event.slug))
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            context_data=event_page_context(event, url=self._get_url(event.slug)),
+            template_name=["event/event.html"],
+            contains=event.cover_image_url,
+            not_contains=placeholder_cover_url(event.pk),
+        )
+
     def test_hides_placeholder_cover_when_session_has_no_image_by_default(
         self, agenda_item, client, event
     ):
+        # A cover of its own keeps the event's placeholder, which can be the
+        # same art as the session's, off the page.
+        event.cover_image = SimpleUploadedFile(
+            "cover.png", PNG_BYTES, content_type="image/png"
+        )
+        event.save()
         session = agenda_item.session
         assert not session.cover_image_url
 

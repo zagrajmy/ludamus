@@ -113,6 +113,7 @@ class LandingStatsRepository(LandingStatsRepositoryProtocol):
             .filter(suggested_spheres(), site__domain__in=domains)
             .annotate(
                 cover=Subquery(newest.values("cover_image")[:1]),
+                event_pk=Subquery(newest.values("pk")[:1]),
                 event_slug=Subquery(newest.values("slug")[:1]),
             )
             .filter(event_slug__isnull=False)
@@ -124,6 +125,7 @@ class LandingStatsRepository(LandingStatsRepositoryProtocol):
             LandingConventionDTO(
                 name=sphere.name,
                 domain=sphere.site.domain,
+                event_pk=sphere.event_pk,
                 event_slug=sphere.event_slug,
                 cover_image_url=Event(cover_image=sphere.cover).cover_image_url,
             )
@@ -168,6 +170,7 @@ def _list_item(event: WithAnnotations[Event, _SessionCount]) -> EventListItemDTO
         is_proposal_active=status.is_proposal_active,
         is_published=status.is_published,
         name=event.name,
+        pk=event.pk,
         session_count=event.session_count,
         slug=event.slug,
         start_time=event.start_time,
