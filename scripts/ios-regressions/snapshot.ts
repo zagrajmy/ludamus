@@ -108,15 +108,22 @@ export const lowestNodes = (nodes: readonly SnapshotNode[], count: number): stri
     )
     .join("; ");
 
+const EDGE_TOLERANCE_PT = 0.5;
+
 // Where Safari's bottom toolbar begins: the highest labelled node in the lower
-// half of the screen that runs to the screen's bottom edge. NOTE: content
-// rects are not clipped, so content never ends exactly at that edge; the
-// toolbar's buttons do. Null when no such node is on screen.
+// half of the screen that ends at the screen's bottom edge. NOTE: content
+// rects are not clipped, so content stops short of that edge or runs past it
+// (the event page's shell does); only the toolbar's buttons end on it. Null
+// when no such node is on screen.
 export const toolbarTop = (nodes: readonly SnapshotNode[], screen: Rect): number | null => {
   const bottom = screen.y + screen.height;
   const tops = placed(nodes)
     .map(({ rect }) => rect)
-    .filter((rect) => rect.y > screen.y + screen.height / 2 && rect.y + rect.height >= bottom)
+    .filter(
+      (rect) =>
+        rect.y > screen.y + screen.height / 2 &&
+        Math.abs(rect.y + rect.height - bottom) <= EDGE_TOLERANCE_PT,
+    )
     .map((rect) => rect.y);
   return tops.length === 0 ? null : Math.min(...tops);
 };
