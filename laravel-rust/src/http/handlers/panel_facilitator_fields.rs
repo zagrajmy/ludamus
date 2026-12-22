@@ -130,15 +130,19 @@ pub(crate) struct PersonalField {
     value: Value,
     custom_value: String,
     errors: Vec<String>,
+    custom_errors: Vec<String>,
 }
 
 impl PersonalField {
-    pub(crate) fn key(&self) -> &str {
-        &self.key
-    }
-
-    pub(crate) fn first_error(&self) -> Option<&str> {
-        self.errors.first().map(String::as_str)
+    /// The form's errors for this field, the first message per input: the control's under its
+    /// own name, a refused write-in's under `<name>_custom`, beside the input that holds it.
+    pub(crate) fn refusals(&self) -> Vec<(String, String)> {
+        let control = self.errors.first().map(|message| (self.key.clone(), message.clone()));
+        let custom = self
+            .custom_errors
+            .first()
+            .map(|message| (format!("{}_custom", self.key), message.clone()));
+        control.into_iter().chain(custom).collect()
     }
 }
 
@@ -157,16 +161,19 @@ pub(crate) fn descriptors_for(prefix: &str, locale: Locale, fields: &[Field], sh
                 Shown::Typed(input, _) => typed(field, &key, input),
                 Shown::Stored(stored) => unfold(field, stored.get(&field.slug)),
             };
-            let errors = match shown {
+            // NOTE: kept apart, as Django's `field_descriptors` keeps them: a refused write-in
+            // needs its message beside the input that holds it.
+            let messages = |name: &str| match shown {
                 Shown::Typed(_, errors) => errors
-                    .get(&key)
+                    .get(name)
                     .into_iter()
                     .flatten()
-                    .chain(errors.get(&format!("{key}_custom")).into_iter().flatten())
                     .map(|message| translated(locale, message))
                     .collect(),
                 Shown::Stored(_) => Vec::new(),
             };
+            let errors = messages(&key);
+            let custom_errors = messages(&format!("{key}_custom"));
             PersonalField {
                 key,
                 name: field.name.clone(),
@@ -187,6 +194,7 @@ pub(crate) fn descriptors_for(prefix: &str, locale: Locale, fields: &[Field], sh
                 value,
                 custom_value,
                 errors,
+                custom_errors,
             }
         })
         .collect()

@@ -39,6 +39,50 @@ mod production {
         crate::support::remember(app)
     }
 
+    /// Staging: production settings plus `IS_STAGING`, which Django's `BOARD_PUBLIC` follows.
+    fn staging_app() -> Application {
+        let database = crate::support::database("production-staging", "");
+        let app = app::configure()
+            .for_testing(env!("CARGO_MANIFEST_DIR"))
+            .with_envs([
+                ("APP_URL", format!("https://{HOST}")),
+                ("DB_CONNECTION", database.connection),
+                ("DATABASE_URL", database.url),
+                ("MAIL_FILE_DIR", database.mail_dir),
+                ("DJANGO_SECRET_KEY", "production-test-secret".to_owned()),
+                ("ENV", "production".to_owned()),
+                ("IS_STAGING", "true".to_owned()),
+                ("ROOT_DOMAIN", HOST.to_owned()),
+                ("AUTH0_DOMAIN", "tenant.test".to_owned()),
+                ("AUTH0_CLIENT_ID", "client-id".to_owned()),
+                ("AUTH0_CLIENT_SECRET", "client-secret".to_owned()),
+                ("INERTIA_SSR", "false".to_owned()),
+                ("LOG_LEVEL", "error".to_owned()),
+            ])
+            .create();
+        crate::support::remember(app)
+    }
+
+    async fn board_link(app: &Application) -> Option<String> {
+        let page = app.get("/about/").header("host", HOST).header("x-forwarded-proto", "https").await;
+        page.assert_status(200);
+        page.assert_inertia().page().props["shell"]["links"]["board"].as_str().map(str::to_owned)
+    }
+
+    #[laravel::test(app = staging_app)]
+    async fn staging_links_the_board_from_the_menus(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        assert_eq!(board_link(&app).await.as_deref(), Some("https://root.test/board/"));
+        Ok(())
+    }
+
+    #[laravel::test(app = production_app)]
+    async fn production_leaves_the_board_out_of_the_menus(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        assert_eq!(board_link(&app).await, None);
+        Ok(())
+    }
+
     /// Django's production env file, as `docker/compose/prod.yaml` hands it over, read the way
     /// `main` reads it: the framework's settings derived from Django's names.
     fn django_env_file_app() -> Application {

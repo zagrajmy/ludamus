@@ -270,11 +270,7 @@ pub(crate) fn check(fields: &[Field], input: &Input, errors: &mut Errors) -> Vec
 pub(crate) fn refusals(locale: Locale, fields: &[Field], input: &Input, refused: &Errors) -> Vec<(String, String)> {
     descriptors_for(PREFIX, locale, fields, &Shown::Typed(input, refused))
         .iter()
-        .filter_map(|field| {
-            field
-                .first_error()
-                .map(|message| (field.key().to_owned(), message.to_owned()))
-        })
+        .flat_map(PersonalField::refusals)
         .collect()
 }
 

@@ -442,8 +442,8 @@ pub(crate) async fn log_changes_in(
 fn personal_errors(panel: &Panel, fields: &[personal::Field], typed: &Input, refused: &Errors) -> InvalidInput {
     let mut errors = InvalidInput::new();
     for field in personal::descriptors(panel.context.locale, fields, &Shown::Typed(typed, refused)) {
-        if let Some(message) = field.first_error() {
-            errors.add(field.key(), message.to_owned());
+        for (name, message) in field.refusals() {
+            errors.add(&name, message);
         }
     }
     errors

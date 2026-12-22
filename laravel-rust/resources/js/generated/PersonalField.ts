@@ -4,4 +4,4 @@ import type { PersonalFieldOption } from "./PersonalFieldOption";
 /**
  * What the form needs to draw one personal-data field.
  */
-export type PersonalField = { key: string, name: string, question: string, fieldType: string, isMultiple: boolean, offersCustom: boolean, helpText: string, maxLength: number, options: Array<PersonalFieldOption>, value: string | string[] | boolean, customValue: string, errors: Array<string>, };
+export type PersonalField = { key: string, name: string, question: string, fieldType: string, isMultiple: boolean, offersCustom: boolean, helpText: string, maxLength: number, options: Array<PersonalFieldOption>, value: string | string[] | boolean, customValue: string, errors: Array<string>, customErrors: Array<string>, };

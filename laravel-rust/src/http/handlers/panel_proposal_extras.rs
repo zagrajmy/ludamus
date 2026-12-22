@@ -302,9 +302,7 @@ async fn posted(panel: &Panel, session_id: i64, typed: &Input) -> laravel::Resul
         let mut refused = Errors::new();
         let given = check_for(&prefix, &fields, typed, &mut refused);
         for field in descriptors_for(&prefix, panel.context.locale, &fields, &Shown::Typed(typed, &refused)) {
-            if let Some(message) = field.first_error() {
-                refusals.push((field.key().to_owned(), message.to_owned()));
-            }
+            refusals.extend(field.refusals());
         }
         answers.push(CardAnswers {
             facilitator_id: facilitator.id,

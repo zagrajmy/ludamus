@@ -117,6 +117,76 @@ function useAudienceHash() {
   }, []);
 }
 
+/**
+ * Django's landing.ts, the rest of it: the intro latches `.ld-done` once its animation has run,
+ * the digits 1 to 6 jump to an act of the walkthrough, and the walkthrough moves on to the next
+ * act every 6 s while it is in view, until the reader picks an act.
+ */
+function useWalkthrough() {
+  useEffect(() => {
+    const landing = document.querySelector(".landing");
+    const latch = setTimeout(() => landing?.classList.add("ld-done"), 1600);
+    const abort = new AbortController();
+    const { signal } = abort;
+    const steps = [...document.querySelectorAll<HTMLInputElement>('input[name="landing-krok"]')];
+    const scena = document.querySelector(".sc");
+    // Bound to the section, not to `.sc`: the radios are `.sc`'s siblings, so a keypress on one
+    // never reaches it. Scoped there so digits stay typeable everywhere else.
+    document.getElementById("scena")?.addEventListener(
+      "keydown",
+      (event) => {
+        const step = steps[Number(event.key) - 1];
+        if (step === undefined || !/^[1-9]$/.test(event.key)) {
+          return;
+        }
+        event.preventDefault();
+        step.checked = true;
+        step.dispatchEvent(new Event("change", { bubbles: true }));
+      },
+      { signal },
+    );
+    let timer: ReturnType<typeof setInterval> | undefined;
+    let observer: IntersectionObserver | undefined;
+    if (
+      scena !== null &&
+      steps.length > 1 &&
+      !matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      const advance = () => {
+        if (document.hidden) {
+          return;
+        }
+        const current = steps.findIndex((step) => step.checked);
+        steps[(current + 1) % steps.length].checked = true;
+      };
+      const watching = new IntersectionObserver(
+        ([entry]) => {
+          clearInterval(timer);
+          if (entry?.isIntersecting === true) {
+            timer = setInterval(advance, 6000);
+          }
+        },
+        { threshold: 0.3 },
+      );
+      watching.observe(scena);
+      observer = watching;
+      const handOver = () => {
+        clearInterval(timer);
+        watching.disconnect();
+      };
+      for (const step of steps) {
+        step.addEventListener("change", handOver, { signal });
+      }
+    }
+    return () => {
+      clearTimeout(latch);
+      clearInterval(timer);
+      observer?.disconnect();
+      abort.abort();
+    };
+  }, []);
+}
+
 export default function Landing({
   shell,
   contactEmail,
@@ -127,6 +197,7 @@ export default function Landing({
 }: Props) {
   const { t, tc, nc } = translator(shell.locale);
   useAudienceHash();
+  useWalkthrough();
   return (
     <Shell shell={shell} main="grow flex flex-col w-full mb-8">
       <div className="landing group/aud leading-[1.55]">

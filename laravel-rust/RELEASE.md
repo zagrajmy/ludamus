@@ -77,11 +77,7 @@ area:
   missing party) has the navbar and footer, but its `<title>` is the
   framework's "Not Found · Zagrajmy", not Django's "Page Not Found • 404 •
   sphere name": the framework puts its error title over the page's and offers
-  no way to lift it. The 404 and 500 pages always tell the same joke. The account
-  and command menus have no staging-only "Board" entry.
-- **Behaviour.** The landing walkthrough does not advance by itself. In
-  the panel forms and the session edit form a refused write-in shows no
-  error message beside its input.
+  no way to lift it. The 404 and 500 pages always tell the same joke.
 
 ## Data and schema ownership
 

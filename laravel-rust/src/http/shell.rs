@@ -26,6 +26,7 @@ pub(crate) struct Links {
     logout: &'static str,
     profile: &'static str,
     panel: Option<&'static str>,
+    board: Option<String>,
 }
 
 #[derive(Serialize, TS)]
@@ -193,6 +194,7 @@ pub(crate) async fn shell(context: &Context) -> laravel::Result<Shell> {
             logout: "/crowd/auth0/do/logout",
             profile: "/crowd/profile/",
             panel: context.has_panel_access().then_some("/panel/"),
+            board: crate::deployment::board_public(&crate::deployment::settings()).then(|| format!("{root}/board/")),
         },
         viewer: context.viewer.as_ref().map(shell_viewer),
         notifications,

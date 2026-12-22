@@ -5,13 +5,21 @@ import type { PersonalField } from "../generated/PersonalField";
 import { DynamicField } from "../tessera/DynamicField";
 import { useWriteInChips } from "./WriteInChips";
 
-/** A field with the refusal's message for it, when the page has one, in place of its own. */
+/**
+ * A field with the refusal's messages for it, when the page has them, in place of its own: the
+ * control's under its name, a refused write-in's under `<name>_custom`, shown beside that input.
+ */
 export const withRefusal = (
   field: PersonalField,
   errors: Partial<Record<string, string>>,
 ): PersonalField => {
   const refused = errors[field.key];
-  return refused === undefined ? field : { ...field, errors: [refused] };
+  const custom = errors[`${field.key}_custom`];
+  return {
+    ...field,
+    errors: refused === undefined ? field.errors : [refused],
+    customErrors: custom === undefined ? field.customErrors : [custom],
+  };
 };
 
 /** Django's `panel/_personal_data_fields.html`: the event's personal-data questions, none required. */

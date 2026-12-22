@@ -19,6 +19,8 @@ import { EmailNag } from "../components/EmailNag";
 import { FlashRegion } from "../components/FlashRegion";
 import { Icon, type IconData } from "../components/Icon";
 import {
+  megaphoneMini,
+  megaphoneOutline,
   arrowRightOnRectangleMini,
   arrowRightOnRectangleOutline,
   bellOutline,
@@ -176,6 +178,12 @@ function AccountMenu({ shell }: { shell: ShellProps }) {
         <Icon icon={homeOutline} className="w-4 h-4 opacity-60" />
         {t("Your dashboard")}
       </a>
+      {shell.links.board !== null && (
+        <a href={shell.links.board} className={menuLink}>
+          <Icon icon={megaphoneOutline} className="w-4 h-4 opacity-60" />
+          {t("Board")}
+        </a>
+      )}
       <a href={shell.links.profile} className={menuLink}>
         <Icon icon={userCircleOutline} className="w-4 h-4 opacity-60" />
         {t("Edit profile")}
@@ -242,6 +250,9 @@ function commandData(
     goTo.push({ label: t("Your dashboard"), glyph: homeMini, href: links.dashboard });
     if (links.panel !== null) {
       goTo.push({ label: t("Panel"), glyph: squares2x2Mini, href: links.panel });
+    }
+    if (links.board !== null) {
+      goTo.push({ label: t("Board"), glyph: megaphoneMini, href: links.board });
     }
     goTo.push(
       { label: t("Edit profile"), glyph: userCircleMini, href: links.profile },

@@ -9,6 +9,8 @@ use laravel::prelude::*;
 pub(crate) struct Deployment {
     #[env("ENV")]
     pub(crate) env: String,
+    #[env("IS_STAGING")]
+    pub(crate) is_staging: String,
     #[env("ENABLE_CSP")]
     pub(crate) enable_csp: String,
     #[env("ROOT_DOMAIN")]
@@ -59,6 +61,13 @@ pub(crate) fn trusted_hosts(settings: &Deployment) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// Django's `BOARD_PUBLIC`, which is `IS_STAGING` read by django-environ: the board is linked
+/// from the account and command menus on staging only.
+#[must_use]
+pub(crate) fn board_public(settings: &Deployment) -> bool {
+    matches!(settings.is_staging.trim().to_lowercase().as_str(), "true" | "on" | "ok" | "y" | "yes" | "1")
 }
 
 #[must_use]
