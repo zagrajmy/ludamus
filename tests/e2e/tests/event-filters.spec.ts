@@ -8,7 +8,8 @@ const MOBILE_WIDTH = 375;
 
 test.describe("Event filter panel", () => {
   test("uses available height before making the dropdown scroll", async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 1400 });
+    // Tall enough for the event's cover above the trigger and 640px below it.
+    await page.setViewportSize({ width: 1280, height: 1700 });
     await page.goto("/event/autumn-open/");
     const trigger = page.getByRole("button", { name: "Filters", exact: true });
     await trigger.click();
@@ -29,6 +30,7 @@ test.describe("Event filter panel", () => {
     await expect.poll(async () => (await dimensions()).height).toBeGreaterThanOrEqual(640);
     await expect.poll(async () => (await dimensions()).overflow).toBe(0);
     await page.setViewportSize({ width: 1280, height: 600 });
+    await trigger.evaluate((button) => button.scrollIntoView({ block: "center" }));
     await expect.poll(async () => (await dimensions()).bottom).toBeLessThanOrEqual(584);
     await expect.poll(async () => (await dimensions()).overflow).toBeGreaterThan(0);
   });
