@@ -1,0 +1,277 @@
+name: Deploy the Rust server to Coolify
+
+# Shared body of deploy-rust-staging.yml and deploy-rust-production.yml: what
+# deploy-coolify.yml does for Django's image, for the Laravel Rust server's
+# (docker/rust.Dockerfile), into a Coolify app of its own. The rollout it
+# serves, and what a person has to create before the first run, is in
+# laravel-rust/RELEASE.md.
+#
+# The server reads Django's settings by Django's names, so the payload is the
+# same varlock-validated set plus the rollout's variables. `vars` and
+# `secrets` resolve against the GitHub Environment named by
+# `inputs.environment`; RUST_APP_UUID is the only one this workflow adds to
+# what Django's deploy already needs there.
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub Environment supplying the vars and secrets.
+        required: true
+        type: string
+      environment_url:
+        description: Deployed site, shown on the job.
+        required: false
+        default: ''
+        type: string
+      sha:
+        description: Commit to build, deploy and pin the image tag to.
+        required: true
+        type: string
+      is_staging:
+        description: Sets IS_STAGING in the app's runtime config.
+        required: false
+        default: false
+        type: boolean
+
+jobs:
+  deploy:
+    name: Build the Rust image and deploy to Coolify
+    runs-on: ubuntu-latest
+    # Backstop for a hung Coolify API, as in deploy-coolify.yml.
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    environment:
+      name: ${{ inputs.environment }}
+      url: ${{ inputs.environment_url }}
+      deployment: false
+    steps:
+      - name: Checkout (provides .env.schema for varlock validation)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      # NOTE: main holds these workflows only so GitHub offers them for a
+      # manual run; the Rust server lives on the laravel-rust branch. A run
+      # from main stops here instead of failing in the image build.
+      - name: Refuse to build a commit without the Rust server
+        run: |
+          set -euo pipefail
+          if [ ! -f docker/rust.Dockerfile ]; then
+            echo "This commit has no docker/rust.Dockerfile." >&2
+            echo "Run the workflow from the laravel-rust branch, or pass a sha from it." >&2
+            exit 1
+          fi
+
+      # NOTE: an Environment without the app's id would otherwise sync and
+      # deploy to ".../applications//…", which Coolify answers with a 404
+      # only after the image is built and pushed.
+      - name: Refuse to run without a Coolify app for the Rust server
+        env:
+          APP_UUID: ${{ vars.RUST_APP_UUID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$APP_UUID" ]; then
+            echo "This GitHub Environment has no RUST_APP_UUID variable." >&2
+            echo "See laravel-rust/RELEASE.md, Before the first deploy." >&2
+            exit 1
+          fi
+
+      - uses: jdx/mise-action@v4
+      - run: aube install --no-optional
+
+      - name: Build Coolify env payload and validate with varlock
+        env:
+          # Not configured in the GitHub Environment — hardcoded here.
+          ENV: production
+          # Empty rather than 'false' so the loop below skips it entirely,
+          # exactly as the production workflow did before it shared this body.
+          IS_STAGING: ${{ inputs.is_staging && 'true' || '' }}
+          DJANGO_SETTINGS_MODULE: ludamus.edges.settings
+          DEBUG: 'false'
+          TARGET_SHA: ${{ inputs.sha }}
+          # Non-sensitive config — GitHub Environment variables.
+          USE_POSTGRES: ${{ vars.USE_POSTGRES }}
+          ALLOWED_HOSTS: ${{ vars.ALLOWED_HOSTS }}
+          ROOT_DOMAIN: ${{ vars.ROOT_DOMAIN }}
+          SESSION_COOKIE_DOMAIN: ${{ vars.SESSION_COOKIE_DOMAIN }}
+          DB_HOST: ${{ vars.DB_HOST }}
+          DB_PORT: ${{ vars.DB_PORT }}
+          DB_NAME: ${{ vars.DB_NAME }}
+          DB_USER: ${{ vars.DB_USER }}
+          AUTH0_CLIENT_ID: ${{ vars.AUTH0_CLIENT_ID }}
+          AUTH0_DOMAIN: ${{ vars.AUTH0_DOMAIN }}
+          STATIC_ROOT: ${{ vars.STATIC_ROOT }}
+          MEDIA_ROOT: ${{ vars.MEDIA_ROOT }}
+          MEDIA_URL: ${{ vars.MEDIA_URL }}
+          GS_BUCKET_NAME: ${{ vars.GS_BUCKET_NAME }}
+          GS_LOCATION: ${{ vars.GS_LOCATION }}
+          MAIL_POSTAL_ADDRESS: ${{ vars.MAIL_POSTAL_ADDRESS }}
+          # Per-environment, and the seam a second PostHog project would use:
+          # set here it wins, unset it falls back to .env.production, which is
+          # the production baseline and would put staging in that project.
+          POSTHOG_API_KEY: ${{ vars.POSTHOG_API_KEY }}
+          # Sensitive config — GitHub Environment secrets.
+          DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          CREDENTIALS_ENCRYPTION_KEY: ${{ secrets.CREDENTIALS_ENCRYPTION_KEY }}
+          AUTH0_CLIENT_SECRET: ${{ secrets.AUTH0_CLIENT_SECRET }}
+          GS_CREDENTIALS_JSON: ${{ secrets.GS_CREDENTIALS_JSON }}
+          EMAIL_URL: ${{ secrets.EMAIL_URL }}
+          # Turns the chat on; deploy-parley.yml deploys the Worker holding
+          # its public half.
+          PARLEY_SIGNING_PRIVATE_KEY: ${{ secrets.PARLEY_SIGNING_PRIVATE_KEY }}
+          # Proves the posta mail Worker posted the staff@ mail it hands over.
+          STAFF_MAIL_WEBHOOK_SECRET: ${{ secrets.STAFF_MAIL_WEBHOOK_SECRET }}
+          # Shared with the Worker: signs the mentions it asks the app to email.
+          PARLEY_MENTIONS_SECRET: ${{ secrets.PARLEY_MENTIONS_SECRET }}
+          # The rollout (laravel-rust/RELEASE.md, Rollout). Django's app never
+          # receives these: deploy-coolify.yml does not set them, and the
+          # schema gives them no default.
+          DJANGO_UPSTREAM: ${{ vars.DJANGO_UPSTREAM }}
+          DJANGO_UPSTREAM_TIMEOUT_MS: ${{ vars.DJANGO_UPSTREAM_TIMEOUT_MS }}
+          DJANGO_UPSTREAM_MAX_WAITING: ${{ vars.DJANGO_UPSTREAM_MAX_WAITING }}
+          ROLLOUT_FORCE: ${{ vars.ROLLOUT_FORCE }}
+          ROLLOUT_DEFAULT: ${{ vars.ROLLOUT_DEFAULT }}
+          ROLLOUT_HOOKS: ${{ vars.ROLLOUT_HOOKS }}
+          ROLLOUT_SWEEPS: ${{ vars.ROLLOUT_SWEEPS }}
+          ROLLOUT_POLL_SECONDS: ${{ vars.ROLLOUT_POLL_SECONDS }}
+          # Reads the flag's definitions; the public POSTHOG_API_KEY cannot.
+          POSTHOG_FEATURE_FLAGS_KEY: ${{ secrets.POSTHOG_FEATURE_FLAGS_KEY }}
+          # The container migrates before it serves (scripts/container.mjs).
+          RUN_MIGRATIONS: '1'
+        run: |
+          set -euo pipefail
+          # Previously injected by compose `environment:` on the host.
+          GIT_COMMIT_SHA="$(printf '%.7s' "$TARGET_SHA")"
+          export GIT_COMMIT_SHA
+          # varlock resolves .env.schema against the process env above, which
+          # overrides the committed files, and exits non-zero if a @required
+          # var (incl. forEnv(production) ones) is missing or malformed. The
+          # resolved set *is* the payload — deriving envs.json from it rather
+          # than from a second, hand-kept list of keys means a var added to the
+          # schema reaches Coolify without also having to be added here.
+          #
+          # Dropping empty values keeps the bulk-env upsert from clearing a
+          # value Coolify already stores. Piped, never printed: resolved
+          # secrets stay out of the run log.
+          aube exec --no-install varlock load --format json --filter='!#compose' \
+            | jq '[to_entries[]
+                   | select(.value != null and .value != "")
+                   | {key: .key, value: (.value | tostring), is_preview: false}]' \
+            > envs.json
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # NOTE: nothing builds this image on push, so there is no prebuilt one
+      # to look for; the layer cache is the one CI's image job fills.
+      - name: Build and push image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: docker/rust.Dockerfile
+          target: prod
+          push: true
+          tags: ghcr.io/${{ github.repository }}-rust:sha-${{ inputs.sha }}
+          cache-from: type=gha,scope=laravel-rust-image
+          cache-to: type=gha,mode=max,scope=laravel-rust-image
+
+      - name: Sync environment to Coolify
+        env:
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          APP_UUID: ${{ vars.RUST_APP_UUID }}
+        run: |
+          set -euo pipefail
+          # envs.json values were varlock-validated above. Output is
+          # discarded so values never reach the run log.
+          jq '{data: .}' envs.json | curl -fsS -X PATCH \
+            --connect-timeout 10 --max-time 30 \
+            -H "Authorization: Bearer $COOLIFY_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data @- \
+            "$COOLIFY_URL/api/v1/applications/$APP_UUID/envs/bulk" > /dev/null
+
+      - name: Pin image tag
+        env:
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          APP_UUID: ${{ vars.RUST_APP_UUID }}
+          TARGET_SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          # Pinning the exact sha tag (not `latest`) makes rollback a
+          # re-dispatch of the calling workflow on an older commit.
+          jq -n --arg tag "sha-$TARGET_SHA" '{docker_registry_image_tag: $tag}' \
+            | curl -fsS -X PATCH \
+                --connect-timeout 10 --max-time 30 \
+                -H "Authorization: Bearer $COOLIFY_TOKEN" \
+                -H "Content-Type: application/json" \
+                --data @- \
+                "$COOLIFY_URL/api/v1/applications/$APP_UUID" > /dev/null
+
+      - name: Deploy on Coolify and wait
+        env:
+          COOLIFY_URL: ${{ vars.COOLIFY_URL }}
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+          APP_UUID: ${{ vars.RUST_APP_UUID }}
+        run: |
+          set -eu
+          # Retried because under `set -eu` one dropped response here would
+          # kill the job after the image push, env sync, and tag pin — leaving
+          # Coolify holding the new env and pinned tag with no deploy running,
+          # for the next unrelated redeploy to ship silently. A duplicate
+          # trigger just redeploys the same pinned image.
+          deployment_uuid=''
+          for attempt in 1 2 3; do
+            deployment_uuid="$(curl -fsS -X POST \
+              --connect-timeout 10 --max-time 30 \
+              -H "Authorization: Bearer $COOLIFY_TOKEN" \
+              "$COOLIFY_URL/api/v1/deploy?uuid=$APP_UUID" \
+              | jq -re '.deployments[0].deployment_uuid' || true)"
+            if [ -n "$deployment_uuid" ]; then
+              break
+            fi
+            echo "Deploy trigger attempt $attempt failed" >&2
+            sleep 5
+          done
+          if [ -z "$deployment_uuid" ]; then
+            echo "Could not trigger Coolify deployment" >&2
+            exit 1
+          fi
+          echo "Coolify deployment: $deployment_uuid"
+          # Poll so the run (and the GitHub deployment status) reflects the
+          # real outcome: 60 polls, 10s apart — ~10 min when the API is
+          # healthy, up to ~40 min if every request drags to its 30s
+          # --max-time. The image CMD is scripts/container.mjs, which
+          # runs the server's own migrations (RUN_MIGRATIONS=1) before it
+          # serves; Coolify waits for the image's health check.
+          for i in $(seq 1 60); do
+            sleep 10
+            # One bad poll must not crash the watch under `set -eu`: a
+            # garbled body falls back to transient_error via jq's exit
+            # code, and a dead curl (no pipefail) yields an empty status;
+            # either way the loop just retries.
+            status="$(curl -fsS \
+              --connect-timeout 10 --max-time 30 \
+              -H "Authorization: Bearer $COOLIFY_TOKEN" \
+              "$COOLIFY_URL/api/v1/deployments/$deployment_uuid" \
+              | jq -r '.status' || echo 'transient_error')"
+            echo "[$i] status: $status"
+            case "$status" in
+              finished) exit 0 ;;
+              failed | cancelled*) echo "Deployment $status" >&2; exit 1 ;;
+            esac
+          done
+          echo "Gave up waiting for Coolify deployment after 60 polls" >&2
+          exit 1

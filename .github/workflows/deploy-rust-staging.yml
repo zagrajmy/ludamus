@@ -1,0 +1,33 @@
+name: Deploy the Rust server to staging
+
+# Stage (a) of the rollout in laravel-rust/RELEASE.md: the Rust server as
+# staging's front door. Run by hand only; nothing dispatches it.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit SHA to deploy (the dispatched ref's head when empty)
+        required: false
+
+permissions:
+  contents: read
+
+# NOTE: its own group, not staging-deploy: Django's staging deploy goes to a
+# different Coolify app and must not cancel this one.
+concurrency:
+  group: staging-rust-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/deploy-rust-coolify.yml
+    with:
+      environment: staging
+      environment_url: https://test.zagrajmy.net
+      sha: ${{ inputs.sha || github.sha }}
+      is_staging: true
+    secrets: inherit
