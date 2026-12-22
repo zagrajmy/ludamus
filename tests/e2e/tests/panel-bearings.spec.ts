@@ -77,7 +77,7 @@ test("the team page names the event the organizer is working on and offers both 
   await expect(page.getByRole("main").getByText("Event:")).toBeVisible();
   // The seed dates the event from the moment it runs, so the day itself is not asserted, and an
   // event that crosses midnight names both its days.
-  const eventDay = page.getByRole("main").getByText(/^\d{2} \w{3}( - \d{2} \w{3})? \d{4}$/);
+  const eventDay = page.getByRole("main").getByText(/^\s*\d{2} \w{3}( - \d{2} \w{3})? \d{4}\s*$/);
   await expect(eventDay.first()).toBeVisible();
 
   await page
