@@ -1,5 +1,5 @@
 {% load i18n %}
-{% load static %}
+{% load feed_tags %}
 <div class="grid grid-cols-3 max-[52rem]:grid-cols-1 gap-4 max-w-[58rem]">
     {% for convention in conventions %}
         <a class="relative aspect-[2.7/1] overflow-hidden rounded-2xl border border-border bg-bg-secondary flex items-end p-4 no-underline"
@@ -7,7 +7,7 @@
            target="_blank"
            rel="noopener">
             <img class="absolute inset-0 w-full h-full object-cover"
-                 src="{% if convention.cover_image_url %}{{ convention.cover_image_url }}{% else %}{% static 'placeholder-images/03.webp' %}{% endif %}"
+                 src="{{ convention.cover_image_url|cover_or_placeholder:convention.event_pk }}"
                  alt=""
                  width="800"
                  height="400"

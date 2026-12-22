@@ -65,6 +65,9 @@ test.describe("Event schedule hour rail", () => {
 
     expect(await cursorOf(hourLinks.first())).toBe("pointer");
 
+    // The event's cover leaves the rail partly below the fold.
+    await rail.evaluate((nav) => nav.scrollIntoView({ block: "center" }));
+    const scrolledTo = await appScrollTop(page);
     const box = await rail.boundingBox();
     expect(box).not.toBeNull();
     const x = box!.x + box!.width / 2;
@@ -76,7 +79,7 @@ test.describe("Event schedule hour rail", () => {
 
     await expect.poll(() => cursorOf(rail)).toBe("grabbing");
     expect(await cursorOf(hourLinks.first())).toBe("grabbing");
-    await expect.poll(() => appScrollTop(page)).toBeGreaterThan(0);
+    await expect.poll(() => appScrollTop(page)).toBeGreaterThan(scrolledTo);
 
     await page.mouse.up();
 

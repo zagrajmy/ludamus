@@ -46,7 +46,7 @@ from tests.integration.utils import assert_response
 from tests.integration.web.landing_context import landing_context
 
 
-def _expected_event_info(event, *, session_count=0, cover_index=0):
+def _expected_event_info(event, *, session_count=0):
     status = EventDTO.model_validate(event)
     item = EventListItemDTO(
         description=event.description,
@@ -56,12 +56,13 @@ def _expected_event_info(event, *, session_count=0, cover_index=0):
         is_proposal_active=status.is_proposal_active,
         is_published=status.is_published,
         name=event.name,
+        pk=event.pk,
         session_count=session_count,
         slug=event.slug,
         start_time=event.start_time,
     )
     return EventInfo.from_list_item(
-        item, cover_image_url=placeholder_cover_url(cover_index)
+        item, cover_image_url=placeholder_cover_url(event.pk)
     )
 
 
@@ -382,10 +383,7 @@ class TestEventsPageView:
                 "announcements": [],
                 "create_options": (),
                 "past": [],
-                "upcoming": [
-                    _expected_feed_event(soon, cover_index=0),
-                    _expected_feed_event(far, cover_index=1),
-                ],
+                "upcoming": [_expected_feed_event(soon), _expected_feed_event(far)],
                 "view": ANY,
             },
             template_name=["index.html"],
@@ -414,10 +412,7 @@ class TestEventsPageView:
             context_data={
                 "announcements": [],
                 "create_options": (),
-                "past": [
-                    _expected_feed_event(recent, cover_index=0),
-                    _expected_feed_event(older, cover_index=1),
-                ],
+                "past": [_expected_feed_event(recent), _expected_feed_event(older)],
                 "upcoming": [],
                 "view": ANY,
             },
@@ -455,14 +450,8 @@ class TestEventsPageView:
             response,
             HTTPStatus.OK,
             context_data={
-                "upcoming": [
-                    _expected_feed_event(soon, cover_index=0),
-                    _expected_feed_event(far, cover_index=1),
-                ],
-                "past": [
-                    _expected_feed_event(recent, cover_index=0),
-                    _expected_feed_event(older, cover_index=1),
-                ],
+                "upcoming": [_expected_feed_event(soon), _expected_feed_event(far)],
+                "past": [_expected_feed_event(recent), _expected_feed_event(older)],
                 "announcements": [],
                 "create_options": (),
                 "view": ANY,
@@ -1021,7 +1010,7 @@ class TestLandingPageView:
         ):
             client.get(self.URL)
             EventFactory(sphere=sphere)
-            EventFactory(
+            foreign = EventFactory(
                 sphere=non_root_sphere,
                 slug="foreign",
                 publication_time=datetime(2026, 9, 1, tzinfo=UTC),
@@ -1049,6 +1038,7 @@ class TestLandingPageView:
                     LandingConventionDTO(
                         name=non_root_sphere.name,
                         domain=non_root_sphere.site.domain,
+                        event_pk=foreign.pk,
                         event_slug="foreign",
                         cover_image_url="",
                     )
@@ -1100,7 +1090,7 @@ class TestLandingPageView:
             start_time=now + timedelta(days=60),
             publication_time=now + timedelta(days=1),
         )
-        EventFactory(
+        foreign = EventFactory(
             sphere=non_root_sphere, slug="foreign", start_time=now + timedelta(days=90)
         )
 
@@ -1118,6 +1108,7 @@ class TestLandingPageView:
                     LandingConventionDTO(
                         name=non_root_sphere.name,
                         domain=non_root_sphere.site.domain,
+                        event_pk=foreign.pk,
                         event_slug="foreign",
                         cover_image_url="",
                     )

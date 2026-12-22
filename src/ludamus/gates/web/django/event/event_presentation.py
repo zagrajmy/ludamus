@@ -340,13 +340,13 @@ class EventInfo(EventListItemDTO):
 
 
 def with_covers(items: list[EventListItemDTO]) -> list[EventInfo]:
-    # Uploaded cover when present, otherwise a placeholder cycled by position.
-    # Position-keyed, so callers sort before calling: see split_events.
+    # The placeholder is keyed by pk, as on the event's own page, so an event
+    # without a cover wears the same art everywhere.
     return [
         EventInfo.from_list_item(
-            item, cover_image_url=item.cover_image_url or placeholder_cover_url(i)
+            item, cover_image_url=item.cover_image_url or placeholder_cover_url(item.pk)
         )
-        for i, item in enumerate(items)
+        for item in items
     ]
 
 
@@ -362,9 +362,6 @@ def split_events(items: Iterable[EventListItemDTO]) -> EventSplit:
     Returns:
         Upcoming soonest-first and past most-recent-first, both with covers.
     """
-    # Sorted before with_covers, not after: placeholder art is keyed by
-    # position, so an unsorted list would give the same coverless event a
-    # different placeholder on each page that lists it.
     listed = list(items)
     return EventSplit(
         upcoming=with_covers(

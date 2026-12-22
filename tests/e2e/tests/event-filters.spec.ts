@@ -8,7 +8,8 @@ const MOBILE_WIDTH = 375;
 
 test.describe("Event filter panel", () => {
   test("uses available height before making the dropdown scroll", async ({ page }) => {
-    await page.setViewportSize({ width: 1280, height: 1400 });
+    // Tall enough for the event's cover above the trigger and 640px below it.
+    await page.setViewportSize({ width: 1280, height: 1700 });
     await page.goto("/event/autumn-open/");
     const trigger = page.getByRole("button", { name: "Filters", exact: true });
     await trigger.click();
@@ -29,6 +30,7 @@ test.describe("Event filter panel", () => {
     await expect.poll(async () => (await dimensions()).height).toBeGreaterThanOrEqual(640);
     await expect.poll(async () => (await dimensions()).overflow).toBe(0);
     await page.setViewportSize({ width: 1280, height: 600 });
+    await trigger.evaluate((button) => button.scrollIntoView({ block: "center" }));
     await expect.poll(async () => (await dimensions()).bottom).toBeLessThanOrEqual(584);
     await expect.poll(async () => (await dimensions()).overflow).toBeGreaterThan(0);
   });
@@ -184,15 +186,20 @@ test.describe("Event filter panel", () => {
     await page.goto("/event/autumn-open/");
 
     const trigger = page.getByRole("button", { exact: true, name: "Filters" });
+    const backdrop = page.locator("[data-filter-backdrop]");
+    // A backdrop left rendered while closed cuts the page off at Safari's toolbar.
+    await expect(backdrop).toBeHidden();
     await trigger.click();
+    await expect(backdrop).toBeVisible();
     await page.getByRole("button", { name: "Close filters" }).click();
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
+    await expect(backdrop).toBeHidden();
 
     // The dialog stops short of the edges, which puts an "outside" back on the
     // screen — so tapping it has to mean what it looks like it means.
     await trigger.click();
     await expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await page.locator("[data-filter-backdrop]").click({ position: { x: 5, y: 5 } });
+    await backdrop.click({ position: { x: 5, y: 5 } });
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
 
     // And by Escape from inside the combobox, which is where a phone keyboard
