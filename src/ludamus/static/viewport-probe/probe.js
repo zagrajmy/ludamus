@@ -1,6 +1,7 @@
 // Reads every viewport number Safari exposes and prints them over the page;
 // index.html says what each coloured edge means.
 const readout = document.getElementById("readout");
+const panel = document.getElementById("panel");
 const scroller = document.getElementById("app-scroll");
 const footer = document.getElementById("footer");
 const fixedBottom = document.getElementById("fixed-bottom");
@@ -18,18 +19,6 @@ for (let y = 0; y <= 1400; y += 50) {
   tick.style.top = `${y}px`;
   tick.textContent = String(y);
   ruler.append(tick);
-}
-
-// Links rather than buttons: viewport-fit is only sure to apply on a fresh load.
-for (const link of document.querySelectorAll("[data-switch]")) {
-  const { switch: name, value } = link.dataset;
-  const params = new URLSearchParams(location.search);
-  const isOn = name === "extend" ? params.has(name) : (params.get(name) ?? "") === value;
-  if (isOn) link.setAttribute("aria-current", "true");
-  if (name === "extend" && !isOn) params.set(name, "1");
-  else if (value) params.set(name, value);
-  else params.delete(name);
-  link.href = `?${params}`;
 }
 
 const round = (n) => Math.round(n * 10) / 10;
@@ -50,6 +39,8 @@ const inApp = () => /FBAN\/\w+|FBAV|Instagram/.exec(navigator.userAgent)?.[0] ??
 
 const measure = () => {
   const vv = window.visualViewport;
+  // The keyboard shrinks only the visual viewport; keep every reading above it.
+  if (vv) panel.style.maxHeight = `${vv.height - rect(panel).top - 24}px`;
   const shell = rect(scroller);
   const viewportBottom = rect(fixedBottom).bottom;
   const footerBottom = rect(footer).bottom;
@@ -70,6 +61,36 @@ const measure = () => {
   ].join("\n");
 };
 
+const switches = document.querySelectorAll("[data-switch]");
+
+const isOn = ({ dataset: { switch: name, value } }) => {
+  const params = new URLSearchParams(location.search);
+  return value === undefined ? params.has(name) : (params.get(name) ?? "") === value;
+};
+
+const markSwitches = () => {
+  for (const button of switches) button.setAttribute("aria-pressed", String(isOn(button)));
+};
+
+for (const button of switches) {
+  // Keeps focus in the text field, so the keyboard stays up across a switch.
+  button.addEventListener("mousedown", (event) => event.preventDefault());
+  button.addEventListener("click", () => {
+    const { switch: name, value } = button.dataset;
+    const params = new URLSearchParams(location.search);
+    if (value === undefined ? isOn(button) : value === "") params.delete(name);
+    else params.set(name, value ?? "1");
+    // The address keeps naming the setup, so a reload or a shared link has it.
+    history.replaceState(null, "", `${location.pathname}?${params}`);
+    applySetup();
+    markSwitches();
+    measure();
+    // Safari settles a changed viewport-fit after the current frame.
+    setTimeout(measure, 500);
+  });
+}
+
+markSwitches();
 measure();
 window.addEventListener("resize", measure);
 window.addEventListener("scroll", measure, { passive: true });
