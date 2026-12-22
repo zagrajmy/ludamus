@@ -229,11 +229,13 @@ jobs:
       - name: Suite specs through the front door, forced to Django
         env:
           E2E_ROLLOUT_FORCE: django
+        # One worker: signup-age and enroll-states both take a seat in the
+        # seed's "Seat Available Demo" and count the seats left.
         run: >-
           node laravel-rust/harness/e2e.ts --front-door
           signup-age.auth.spec.ts enroll-states.auth.spec.ts
           panel-crud.spec.ts avatar-upload.auth.spec.ts mcp-token.spec.ts
-          --project=chromium --project=chromium-auth
+          --project=chromium --project=chromium-auth --workers=1
       - name: One sphere on each backend
         env:
           E2E_ROLLOUT_RUST_HOSTS: council.localhost:8000

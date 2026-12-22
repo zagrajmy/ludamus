@@ -36,6 +36,9 @@
                   {# Counts follow the results, so the tag boxes come back with them; #}
                   {# the form stays, keeping its autosubmit listener. #}
                   hx-select-oob="#board-facets"
+                  {# Those boxes arrive as the server saw them, so a slow answer would undo #}
+                  {# a click made since. The newest submit drops the one before it. #}
+                  hx-sync="this:replace"
                   hx-push-url="true"
                   class="flex flex-col gap-5 lg:w-72 lg:shrink-0">
                 {% if request.GET.page_size %}
