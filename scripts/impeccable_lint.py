@@ -2,6 +2,8 @@
 """Wrap `npx impeccable detect` with project-specific ignore rules.
 
 With no args, scans tracked HTML/CSS/JS files. Positional args override.
+Findings that `detector.ignoreValues` in .impeccable/config.json names by rule,
+file and value are dropped: the pinned detector does not read that file.
 Exits 1 if any finding remains after filtering.
 
 Under `GITHUB_ACTIONS=true`, also emits GitHub Actions workflow commands
@@ -43,6 +45,8 @@ IGNORE_ANTIPATTERNS: frozenset[str] = frozenset(
 SCAN_GLOBS: tuple[str, ...] = ("*.html", "*.css", "*.js", "*.jsx", "*.tsx")
 
 SNIPPET_MAX = 120
+
+CONFIG_PATH = Path(".impeccable/config.json")
 
 
 def tracked_ui_files() -> list[str]:
@@ -98,12 +102,30 @@ def run_detect(paths: list[str]) -> list[dict]:
     sys.exit(result.returncode or 1)
 
 
-def filter_findings(findings: list[dict]) -> list[dict]:
+def load_ignore_values(repo_root: Path) -> list[dict]:
+    config = json.loads((repo_root / CONFIG_PATH).read_text(encoding="utf-8"))
+    return config["detector"]["ignoreValues"]
+
+
+def _value_ignored(finding: dict, ignores: list[dict], repo_root: Path) -> bool:
+    path = _relative_path(finding.get("file", ""), repo_root)
+    return any(
+        entry["rule"] == finding.get("antipattern")
+        and path in entry["files"]
+        and entry["value"] in {"*", finding.get("snippet")}
+        for entry in ignores
+    )
+
+
+def filter_findings(
+    findings: list[dict], *, ignores: list[dict], repo_root: Path
+) -> list[dict]:
     return [
         f
         for f in findings
         if not _path_ignored(f.get("file", ""))
         and f.get("antipattern") not in IGNORE_ANTIPATTERNS
+        and not _value_ignored(f, ignores, repo_root)
     ]
 
 
@@ -163,7 +185,9 @@ def main() -> int:
         print("impeccable: no files to scan", file=sys.stderr)
         return 0
 
-    filtered = filter_findings(run_detect(paths))
+    filtered = filter_findings(
+        run_detect(paths), ignores=load_ignore_values(repo_root), repo_root=repo_root
+    )
     in_github_actions = os.environ.get("GITHUB_ACTIONS") == "true"
 
     for finding in filtered:

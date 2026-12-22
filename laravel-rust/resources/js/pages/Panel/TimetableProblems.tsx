@@ -53,7 +53,7 @@ export default function TimetableProblems({
               return (
                 <section
                   key={kind}
-                  className="mb-4 border-l-4 border-danger bg-bg-secondary rounded-lg p-4"
+                  className="mb-4 border border-danger-light bg-danger-bg rounded-lg p-4"
                   aria-labelledby={`problems-conflicts-${kind}`}
                 >
                   <h3
@@ -72,7 +72,7 @@ export default function TimetableProblems({
                       <li key={index} className="text-sm text-foreground-secondary">
                         {conflict.subjectTitle} — {conflictText(conflict, t, n)}
                         {conflict.track !== null && (
-                          <span className="text-neutral-400">
+                          <span className="text-foreground-muted">
                             {" "}
                             ({t("track:")} {conflict.track})
                           </span>
