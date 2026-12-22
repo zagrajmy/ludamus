@@ -264,3 +264,19 @@ test.describe("Event cover image upload", () => {
     await expect(page.getByText(/show roughly the middle 60% of its height/)).toBeVisible();
   });
 });
+
+test("an event without a cover wears the same art on its card and its page", async ({ page }) => {
+  await page.goto("/");
+  const card = page
+    .getByRole("region", { name: /^events$/i })
+    .getByRole("link")
+    .first();
+  const art = await card.locator("img").getAttribute("src");
+  expect(art).toContain("placeholder-images/");
+
+  const href = await card.getAttribute("href");
+  if (!href) throw new Error("card has no link");
+  // The seeded conventions link over https; the e2e server speaks http.
+  await page.goto(href.replace("https:", "http:"));
+  await expect(page.locator("[data-event-cover] img")).toHaveAttribute("src", art ?? "");
+});

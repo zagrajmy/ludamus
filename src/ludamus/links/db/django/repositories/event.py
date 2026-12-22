@@ -105,9 +105,11 @@ class LandingStatsRepository(LandingStatsRepositoryProtocol):
         # A draft, not-yet-published or unlisted event must not surface its
         # cover art or domain on the public landing page just because it
         # exists.
+        # NOTE: each column is its own subquery; the pk tie-break makes them all
+        # read the same event when two start together.
         newest = Event.objects.filter(
             listed_events(now=timezone.now()), sphere=OuterRef("pk")
-        ).order_by("-start_time")
+        ).order_by("-start_time", "-pk")
         spheres = (
             Sphere.objects.select_related("site")
             .filter(suggested_spheres(), site__domain__in=domains)
