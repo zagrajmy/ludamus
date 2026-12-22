@@ -12,9 +12,11 @@
 
   Switches (mode.js reads them from the URL, so a link reproduces a setup):
     ?fit=cover  the event page: viewport-fit=cover and .event-app-shell's
-                safe-area padding. Without it, every other page.
+                safe-area padding and overrun. Without it, every other page.
     ?extend     the shell runs 400px on past the viewport, painted green, to
                 see whether page content can reach the area by the keyboard.
+    ?strip      a cyan position:fixed strip below the viewport, which adds
+                nothing to the page's height, to see whether that is enough.
     ?site       the site's dark theme: near-black on body alone, nothing on
                 html, color-scheme dark and its theme-color.
 
@@ -24,12 +26,16 @@
   it belongs to the app around the page. The red line is position:fixed
   bottom:0; the blue line is the scroller's bottom edge; the ruler on the right
   counts CSS px from the top of the layout viewport.
+
+  The top field stays put when the keyboard opens. The low one sits where the
+  keyboard will be, so iOS pushes the whole page up to show it, and whatever
+  lies past the page's bottom edge comes into view.
 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#ff8c00">
 <title>Viewport probe</title>
-<script src="mode.js?v=2"></script>
+<script src="mode.js?v=3"></script>
 <style>
     html {
         background: #ff00ff;
@@ -92,7 +98,15 @@
     }
 
     .fit-cover .app-scroll {
-        --toolbar-cover: max(calc(100lvh - 100dvh), env(safe-area-inset-bottom));
+        --toolbar-cover: calc(max(100lvh - 100dvh, env(safe-area-inset-bottom)) + var(--shell-overrun, 0px));
+    }
+
+    @supports (-webkit-touch-callout: none) {
+        .fit-cover .app-shell {
+            --shell-overrun: 100px;
+
+            height: calc(100lvh + var(--shell-overrun));
+        }
     }
 
     .extend .app-shell {
@@ -113,6 +127,31 @@
 
     .site body {
         background: #0a0a0a;
+    }
+
+    .below-strip {
+        display: none;
+    }
+
+    .strip .below-strip {
+        position: fixed;
+        top: 100%;
+        right: 0;
+        left: 0;
+        display: block;
+        height: 100lvh;
+        background: #00e5ff;
+    }
+
+    .low-field {
+        position: absolute;
+        top: 72lvh;
+        right: 48px;
+        left: 12px;
+        z-index: 1;
+        box-sizing: border-box;
+        padding: 8px;
+        font: 16px/1.25 system-ui;
     }
 
     .rows {
@@ -282,6 +321,10 @@
 </div>
 <div class="app-shell">
     <div id="app-scroll" class="app-scroll">
+        <input class="low-field"
+               type="text"
+               aria-label="Low keyboard test"
+               placeholder="Low field: tap me in Messenger">
         <div class="rows" id="rows"></div>
         <footer id="footer">
             END OF PAGE — this line plus 24px below it is where the page ends.
@@ -289,6 +332,7 @@
     </div>
     <div class="shell-bottom" aria-hidden="true"></div>
 </div>
+<div class="below-strip" aria-hidden="true"></div>
 <div class="fixed-bottom" id="fixed-bottom" aria-hidden="true"></div>
 <div class="ruler" id="ruler" aria-hidden="true"></div>
 <div class="panel" id="panel">
@@ -299,8 +343,9 @@
         <button type="button" data-switch="fit" data-value="">Other pages</button>
         <button type="button" data-switch="fit" data-value="cover">Event page</button>
         <button type="button" data-switch="extend">Extend below</button>
+        <button type="button" data-switch="strip">Fixed strip</button>
         <button type="button" data-switch="site">Site colours</button>
     </nav>
     <pre class="readout" id="readout">measuring…</pre>
 </div>
-<script src="probe.js?v=2"></script>
+<script src="probe.js?v=3"></script>
