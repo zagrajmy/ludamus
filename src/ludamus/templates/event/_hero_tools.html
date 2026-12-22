@@ -1,25 +1,22 @@
 {% load i18n %}
 {% load tessera %}
-{# The hero's tools share one spot with two homes. `on_cover` says which: over #}
-{# a photo each button needs an opaque background, since .icon-btn draws none #}
-{# and an arbitrary image is none to draw a glyph on. Its own inset edge is #}
-{# the depth — a drop shadow on top would replace that edge rather than add to #}
-{# it. Beside the CTAs the page already provides the surface, and the button #}
-{# matches the lg CTAs it sits beside: 48px on a 16px radius. On the cover it #}
-{# is a chip on someone's photograph, so it gives 4px back. It stacks on a #}
-{# phone unless the sphere pins a horizontal row to the cover's bottom edge. #}
+{# Tools on the event cover. Each button needs an opaque background, since #}
+{# .icon-btn draws none and an arbitrary image is none to draw a glyph on. Its #}
+{# own inset edge is the depth — a drop shadow on top would replace that edge #}
+{# rather than add to it. They stack on a phone unless the sphere pins a #}
+{# horizontal row to the cover's bottom edge. #}
 {% translate "Print the program" as t_print_program %}
 {% translate "Venue maps" as t_venue_maps %}
 <div class="flex gap-1 {% if horizontal %}flex-row{% else %}flex-col max-sm:basis-full sm:flex-row{% endif %}">
     <a href="{{ print_url }}"
-       class="icon-btn shrink-0 justify-center overflow-hidden {% if on_cover %}size-11 rounded-xl bg-bg-secondary{% else %}size-12 rounded-2xl{% endif %}"
+       class="icon-btn shrink-0 justify-center overflow-hidden size-11 rounded-xl bg-bg-secondary"
        title="{{ t_print_program }}">
         {% icon "printer" class="size-5" variant="mini" %}
         <span class="sr-only">{{ t_print_program }}</span>
     </a>
     {% if maps_url %}
         <a href="{{ maps_url }}"
-           class="icon-btn shrink-0 justify-center overflow-hidden {% if on_cover %}size-11 rounded-xl bg-bg-secondary{% else %}size-12 rounded-2xl{% endif %}"
+           class="icon-btn shrink-0 justify-center overflow-hidden size-11 rounded-xl bg-bg-secondary"
            title="{{ t_venue_maps }}">
             {% icon "map" class="size-5" variant="mini" %}
             <span class="sr-only">{{ t_venue_maps }}</span>
