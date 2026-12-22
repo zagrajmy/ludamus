@@ -12,8 +12,9 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::avatar::Avatar;
 use crate::http::context::Context;
-use crate::http::handlers::crowd::{AvatarRow, ProfileTab, fields, sidebar, signed_in};
+use crate::http::handlers::crowd::{ProfileTab, fields, sidebar, signed_in};
 use crate::http::shell::{display_name, set_title, shell};
 use crate::stamp::Stamp;
 
@@ -55,7 +56,8 @@ struct PlayerRow {
     email: String,
     slug: String,
     avatar_url: String,
-    use_gravatar: bool,
+    uploaded_avatar: String,
+    avatar_source: String,
     banned: bool,
 }
 
@@ -64,15 +66,7 @@ struct PlayerRow {
 async fn candidates(owner_id: i64) -> laravel::Result<Vec<Candidate>> {
     let players: Vec<PlayerRow> = db::query!(
         "SELECT u.id AS id, u.name AS name, u.email AS email, u.slug AS slug,
-                CASE
-                  WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '' THEN '/media/' || u.uploaded_avatar
-                  WHEN u.avatar_source = 'provider' AND u.avatar_url <> '' THEN u.avatar_url
-                  WHEN u.avatar_source = 'gravatar' AND u.email <> '' THEN ''
-                  WHEN u.avatar_url <> '' THEN u.avatar_url
-                  ELSE ''
-                END AS avatar_url,
-                (u.avatar_url = '' OR u.avatar_source = 'gravatar') AND u.email <> ''
-                  AND NOT (u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '') AS use_gravatar,
+                u.avatar_source AS avatar_source, u.uploaded_avatar AS uploaded_avatar, u.avatar_url AS avatar_url,
                 EXISTS (SELECT 1 FROM shadowban b WHERE b.owner_id = {owner_id} AND b.target_id = u.id) AS banned
            FROM \"user\" u
           WHERE u.id <> {owner_id} AND (
@@ -111,10 +105,11 @@ async fn candidates(owner_id: i64) -> laravel::Result<Vec<Candidate>> {
             met_sessions.sort_by_key(|session| session.title.to_lowercase());
             let shown = display_name(&player.name, &player.email);
             Candidate {
-                avatar_url: AvatarRow {
-                    avatar_url: player.avatar_url,
-                    use_gravatar: player.use_gravatar,
-                    email: player.email,
+                avatar_url: Avatar {
+                    source: &player.avatar_source,
+                    uploaded: &player.uploaded_avatar,
+                    provider: &player.avatar_url,
+                    email: &player.email,
                 }
                 .url(),
                 name: if shown.is_empty() {

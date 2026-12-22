@@ -6,9 +6,10 @@ use laravel::db;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::avatar::gravatar;
 use crate::enrollment::{self as rules, Choice, Policy, Window};
 use crate::http::context::{Context, Locale};
-use crate::http::shell::{display_name, gravatar};
+use crate::http::shell::display_name;
 use crate::seats::{SessionRow, counts, eligible_windows, host_ids, overlapping, passes, statuses};
 use crate::stamp::Stamp;
 

@@ -7,6 +7,7 @@ use laravel::time::ZonedDateTime;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::avatar::gravatar;
 use crate::dates;
 use crate::http::context::Context;
 use crate::http::handlers::event::days::{Day, Tile, day_pieces, lay_out_days};
@@ -17,7 +18,7 @@ use crate::http::handlers::event::rows::{
 };
 use crate::http::handlers::event::{Programme, iso, programme, timestamp};
 use crate::http::handlers::feed::placeholder_cover_url;
-use crate::http::shell::{display_name, gravatar};
+use crate::http::shell::display_name;
 
 /// Below one seat left in this many (a fifth), the spots label turns coral.
 pub(super) const SCARCE_ONE_IN: i64 = 5;

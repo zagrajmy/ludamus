@@ -22,6 +22,7 @@ use crate::google;
 use crate::http::context::{parse_stored, stored};
 use crate::http::handlers::panel_konwencik::{KONWENCIK, Settings};
 use crate::job_outcomes::Outcomes;
+use crate::percent;
 use crate::stamp::Stamp;
 use crate::write;
 
@@ -701,7 +702,7 @@ async fn write_rows(secret: &[u8], spreadsheet_id: &str, rows: Vec<Vec<String>>,
     let read = |title: &str| {
         call(
             "Spreadsheet read",
-            client::get(format!("{sheet}/values/{}", google::quote(title)))
+            client::get(format!("{sheet}/values/{}", percent::component(title)))
                 .timeout(10.seconds())
                 .token(&token),
         )
@@ -739,7 +740,7 @@ async fn write_rows(secret: &[u8], spreadsheet_id: &str, rows: Vec<Vec<String>>,
         "Spreadsheet write",
         client::put(format!(
             "{sheet}/values/{}?valueInputOption=RAW",
-            google::quote(&format!("{title}!A1"))
+            percent::component(&format!("{title}!A1"))
         ))
         .timeout(30.seconds())
         .token(&token)

@@ -6,6 +6,7 @@ use std::collections::{HashMap, HashSet};
 use laravel::db;
 use laravel::time::SignedDuration;
 
+use crate::bell::{self, Bell};
 use crate::http::context::{Locale, stored};
 use crate::http::handlers::offers;
 use crate::jobs::{self, Mail};
@@ -287,20 +288,23 @@ async fn promote_party(
         else {
             continue;
         };
-        let locale = if owner.language == "en" { Locale::En } else { Locale::Pl };
+        let locale = Locale::of(&owner.language);
         let title = locale
             .t("You're in: a spot opened in %(session)s")
             .replace("%(session)s", &session.title);
         let body = locale.t("A confirmed spot opened up and you have been enrolled automatically.");
         let payload = serde_json::json!({ "session_id": session_id }).to_string();
-        let owner_id = owner.id;
-        let payload = crate::dialect::JsonText(&payload);
-        db::query!(
-            tx,
-            "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-             VALUES ('waitlist_promoted', {title}, {body}, {url}, {payload}, {now}, NULL, {owner_id})"
+        bell::ring(
+            owner.id,
+            Bell {
+                kind: "waitlist_promoted",
+                title: &title,
+                body: &body,
+                url,
+                payload: &payload,
+            },
+            now,
         )
-        .insert()
         .await?;
         if owner.email_verified && !owner.email.is_empty() {
             mails.push(Mail::new(owner.email, title, format!("{body}\n\n{url}")));

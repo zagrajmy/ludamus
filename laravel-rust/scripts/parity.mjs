@@ -594,7 +594,7 @@ const sections = [
   ],
   [
     "Account deletion cascade",
-    "Every foreign key Django's `Collector` follows from a deleted account, with its `on_delete`, against `LINKS` in src/account_deletion.rs.",
+    "Every foreign key Django's `Collector` follows from a deleted account, with its `on_delete`, against `LINKS` in src/cascade.rs.",
     cascadeRows,
   ],
   [

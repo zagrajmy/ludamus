@@ -9,6 +9,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::avatar::Avatar;
 use crate::http::context::Context;
 use crate::http::handlers::parley::{READ_ONLY_HOURS, RETENTION_HOURS};
 use crate::http::handlers::parley_api::conversations::conversations_of;
@@ -152,6 +153,8 @@ pub(super) struct HolderRow {
     pub(super) name: String,
     pub(super) email: String,
     pub(super) avatar_url: String,
+    uploaded_avatar: String,
+    avatar_source: String,
     age_band: String,
 }
 
@@ -159,8 +162,7 @@ pub(super) struct HolderRow {
 pub(super) async fn holder_row(user_id: i64) -> laravel::Result<Option<HolderRow>> {
     db::query!(
         "SELECT u.name, u.email, u.age_band,
-                CASE WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> ''
-                     THEN '/media/' || u.uploaded_avatar ELSE u.avatar_url END AS avatar_url
+                u.avatar_source, u.uploaded_avatar, u.avatar_url
            FROM \"user\" u WHERE u.id = {user_id} AND u.is_active AND u.user_type = 'active'"
     )
     .select_one_as::<HolderRow>()
@@ -202,7 +204,13 @@ pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
     let holder = Holder {
         id: user_id,
         name: full_name(&row.name, &row.email),
-        avatar: row.avatar_url.clone(),
+        avatar: Avatar {
+            source: &row.avatar_source,
+            uploaded: &row.uploaded_avatar,
+            provider: &row.avatar_url,
+            email: &row.email,
+        }
+        .url_without_gravatar(),
         direct,
     };
     let rooms = fitted(&all_rooms, now, &mut |kept| {

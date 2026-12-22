@@ -11,6 +11,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::discount_sync::{Rule, rules};
+use crate::http::forms::{above_maximum, below_minimum};
 use crate::http::panel::{Choice, Panel, panel};
 
 /// Django's `DISCOUNT_METHOD_LABELS`.
@@ -174,19 +175,9 @@ fn whole(
         return 0;
     };
     if value < min {
-        errors.add(
-            name,
-            panel
-                .t("Ensure this value is greater than or equal to %(limit_value)s.")
-                .replace("%(limit_value)s", &min.to_string()),
-        );
+        errors.add(name, below_minimum(panel.context.locale, min));
     } else if let Some(max) = max.filter(|max| value > *max) {
-        errors.add(
-            name,
-            panel
-                .t("Ensure this value is less than or equal to %(limit_value)s.")
-                .replace("%(limit_value)s", &max.to_string()),
-        );
+        errors.add(name, above_maximum(panel.context.locale, max));
     }
     value
 }

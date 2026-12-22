@@ -288,7 +288,7 @@ pub(super) async fn create_user(mut args: Args) -> Outcome {
     let email = args.text("email", EMAIL_MAX_LENGTH).trim().to_owned();
     let name = args.name("name", false).unwrap_or_default();
     let language = args.optional_choice("language", &["en", "pl"]).unwrap_or_default();
-    if args.is_string("email") && !crate::http::handlers::crowd_profile::valid_email(&email) {
+    if args.is_string("email") && !crate::email::is_valid(&email) {
         args.problem("email", "value is not a valid email address");
     }
     refuse!(args.finish());

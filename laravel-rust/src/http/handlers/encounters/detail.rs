@@ -6,12 +6,12 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::avatar::gravatar;
 use crate::http::context::{Context, parse_stored};
 use crate::http::handlers::encounters::calendar::calendar_links;
 use crate::http::handlers::encounters::{EncounterRow, encounter, taken};
-use crate::http::shell::{
-    Preview, display_name, encode_next, gravatar, page_title, set_preview, set_title, shell, summary,
-};
+use crate::http::shell::{Preview, display_name, page_title, set_preview, set_title, shell, summary};
+use crate::percent;
 use crate::{markdown, uploads};
 
 /// The organizer's invitee list; nobody else sees the addresses.
@@ -251,7 +251,7 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
         outlook_url,
         login_url: format!(
             "/crowd/auth0/do/login?next={}",
-            encode_next(&format!("/e/{}/", row.share_code))
+            percent::path(&format!("/e/{}/", row.share_code))
         ),
         share_url,
         start_iso: context.local(&row.start_time).map_or_default(|start| start.to_string()),

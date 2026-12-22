@@ -5,6 +5,7 @@ use std::collections::{HashMap, HashSet};
 use laravel::db;
 use laravel::time::SignedDuration;
 
+use crate::bell::{self, Bell};
 use crate::enrollment::{self as rules, Choice, Policy, Skip, Window};
 use crate::http::context::{Locale, stored};
 use crate::http::handlers::enroll::page::{Page, guests_brought};
@@ -443,11 +444,22 @@ pub(super) async fn announce_member_enrolled(
     origin: &str,
 ) -> laravel::Result<()> {
     let waitlisted = status == "waiting";
-    let language = offers::language(user_id).await?;
+    let language = bell::language(user_id).await?;
     let (title, body) = party_enrolled_copy(language, leader, &session.title, waitlisted);
     let url = format!("{origin}/event/{}/?session={}", session.event_slug, session.id);
     let payload = serde_json::json!({ "session_id": session.id }).to_string();
-    offers::deliver(user_id, "party_enrolled", (&title, &body), &url, &payload).await?;
+    bell::deliver(
+        user_id,
+        Bell {
+            kind: "party_enrolled",
+            title: &title,
+            body: &body,
+            url: &url,
+            payload: &payload,
+        },
+        &stored(laravel::now().timestamp()),
+    )
+    .await?;
     crate::note!(
         session_id = session.id,
         user_id,
@@ -502,7 +514,7 @@ pub(super) async fn hold_seat(
     .scalar::<i64>()
     .await?
     .unwrap_or_default();
-    let (title, body) = seat_held_copy(offers::language(user_id).await?, leader, &session.title, expires);
+    let (title, body) = seat_held_copy(bell::language(user_id).await?, leader, &session.title, expires);
     let url = format!("{origin}/offer/{token}/claim/");
     let payload = serde_json::json!({
         "session_id": session_id,
@@ -510,7 +522,18 @@ pub(super) async fn hold_seat(
         "offer_expires_at": expires.to_string(),
     })
     .to_string();
-    offers::deliver(user_id, "party_seat_held", (&title, &body), &url, &payload).await?;
+    bell::deliver(
+        user_id,
+        Bell {
+            kind: "party_seat_held",
+            title: &title,
+            body: &body,
+            url: &url,
+            payload: &payload,
+        },
+        &stored(laravel::now().timestamp()),
+    )
+    .await?;
     jobs::enqueue_at(&jobs::Job::ExpireOffer { participation_id }, expires, now).await?;
     crate::note!(session_id, user_id, participation_id, "seat held for a party member");
     Ok(())

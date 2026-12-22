@@ -4,65 +4,10 @@
 
 use laravel::db;
 
-use crate::http::handlers::panel_facilitators::slugify;
+use crate::slugs::{self, InEvent};
 use crate::stamp::Stamp;
 
 type Tx<'a, 'b> = &'a mut db::AnyTransaction<'b>;
-
-const SLUG_MAX_LENGTH: usize = 50;
-const SLUG_ATTEMPTS: usize = 8;
-const SLUG_SUFFIX_LENGTH: usize = 5;
-
-/// Django's `unique_slug` read through the transaction, so a slug this import just took is
-/// taken.
-pub(crate) async fn unique_slug(
-    tx: Tx<'_, '_>,
-    (table, event_id): (&str, i64),
-    text: &str,
-    fallback: &str,
-) -> laravel::Result<String> {
-    let base = Some(slugify(text))
-        .filter(|slug| !slug.is_empty())
-        .unwrap_or_else(|| slugify(fallback));
-    let mut slug = base.clone();
-    for _ in 0..SLUG_ATTEMPTS {
-        let taken = match table {
-            "session" => db::query!(
-                tx,
-                "SELECT COUNT(*) FROM session WHERE event_id = {event_id} AND slug = {slug}"
-            ),
-            "facilitator" => {
-                db::query!(
-                    tx,
-                    "SELECT COUNT(*) FROM facilitator WHERE event_id = {event_id} AND slug = {slug}"
-                )
-            }
-            "session_field" => {
-                db::query!(
-                    tx,
-                    "SELECT COUNT(*) FROM session_field WHERE event_id = {event_id} AND slug = {slug}"
-                )
-            }
-            _ => db::query!(
-                tx,
-                "SELECT COUNT(*) FROM personal_data_field WHERE event_id = {event_id} AND slug = {slug}"
-            ),
-        }
-        .scalar::<i64>()
-        .await?
-        .unwrap_or(0);
-        if taken == 0 {
-            return Ok(slug);
-        }
-        let suffix = laravel::str::random(SLUG_SUFFIX_LENGTH).to_lowercase();
-        let room = SLUG_MAX_LENGTH.saturating_sub(SLUG_SUFFIX_LENGTH).saturating_sub(1);
-        slug = format!(
-            "{}-{suffix}",
-            base.chars().take(room).collect::<String>().trim_end_matches('-')
-        );
-    }
-    Err(laravel::Error::msg(format!("no free slug for {base}")))
-}
 
 /// A session row to write, with its hosts and tracks (Django's `SessionRepository.create`).
 pub(crate) struct NewSession<'a> {
@@ -92,7 +37,8 @@ pub(crate) async fn insert_session(
     now: &Stamp,
     row: &NewSession<'_>,
 ) -> laravel::Result<i64> {
-    let session_slug = unique_slug(tx, ("session", event_id), row.title, row.slug_fallback).await?;
+    let session_slug =
+        slugs::unique_in_event(InEvent::Session, event_id, slugs::base(row.title, row.slug_fallback)).await?;
     let NewSession {
         title,
         category_id,

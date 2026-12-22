@@ -24,21 +24,7 @@ pub(super) const REUSABLE_SESSIONS_LIMIT: i64 = 5;
 // ---- the page ------------------------------------------------------------------------------
 
 pub(super) fn translate_errors(locale: Locale, errors: &[String]) -> Vec<String> {
-    errors
-        .iter()
-        .map(|message| {
-            if let Some(rest) = message.strip_prefix("Ensure this value has at most ") {
-                // "N characters (it has M)." keeps its numbers through the catalog.
-                let (limit, rest) = rest.split_once(" characters (it has ").unwrap_or((rest, ""));
-                let length = rest.trim_end_matches(").");
-                return locale
-                    .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
-                    .replace("%(limit_value)d", limit)
-                    .replace("%(show_value)d", length);
-            }
-            locale.t(message)
-        })
-        .collect()
+    errors.iter().map(|message| form::translated(locale, message)).collect()
 }
 
 /// Django's `field_descriptors`: what the dynamic-field component needs for one field.
@@ -83,17 +69,8 @@ pub(super) fn field_values(
     let key = format!("{prefix}_{}", field.slug);
     typed.map_or_else(
         || unfold(field, stored.get(&key)),
-        |typed| typed_values(field, &key, typed),
+        |typed| form::typed_values(field, &key, typed),
     )
-}
-
-pub(super) fn typed_values(field: &OrgField, key: &str, typed: &Input) -> (Value, String) {
-    let value = match field.field_type.as_str() {
-        "select" if field.answers.multiple => json!(form::values(typed, key)),
-        "checkbox" => json!(!form::text(typed, key).is_empty()),
-        _ => json!(form::text(typed, key)),
-    };
-    (value, form::text(typed, &format!("{key}_custom")))
 }
 
 pub(super) fn days(offers: &[&Offer], selected: &[String], locale: Locale, zone: &TimeZone) -> Vec<Value> {

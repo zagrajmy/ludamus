@@ -19,6 +19,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
+use crate::http::handlers::panel_konwencik::categories;
 use crate::http::handlers::panel_proposals::{TrackOption, selected_track, track_options};
 use crate::http::handlers::panel_timetable::sidebar::facilitator_options;
 use crate::http::panel::{Named, Panel, panel, query_pairs, query_value};
@@ -113,12 +114,6 @@ struct Filters {
     room_page: usize,
     // Django's `_print_url`: the public print page preset to this view's track and day.
     print_url: String,
-}
-
-async fn categories(event_id: i64) -> laravel::Result<Vec<Named>> {
-    db::query!("SELECT id, name FROM proposal_category WHERE event_id = {event_id} ORDER BY name, id")
-        .select_as()
-        .await
 }
 
 /// Django's `_print_url`: an active track prints that track, a picked day prints that day.

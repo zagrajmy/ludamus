@@ -8,10 +8,11 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::avatar::Avatar;
 use crate::dates;
 use crate::http::context::{Context, Viewer};
 use crate::http::handlers::board_responses;
-use crate::http::handlers::crowd::{AvatarRow, ProfileTab, sidebar, signed_in};
+use crate::http::handlers::crowd::{ProfileTab, sidebar, signed_in};
 use crate::http::handlers::event::{Card, closed_cards};
 use crate::http::shell::{display_name, set_title, shell};
 use crate::stamp::Stamp;
@@ -79,7 +80,8 @@ pub(super) struct MemberRow {
     claim_token: String,
     is_managed_by_viewer: bool,
     avatar_url: String,
-    use_gravatar: bool,
+    uploaded_avatar: String,
+    avatar_source: String,
 }
 
 #[derive(Serialize, TS)]
@@ -186,15 +188,7 @@ pub(super) async fn parties_of(
                 m.consent_mode AS consent_mode, m.status AS status,
                 CASE WHEN u.manager_id = {viewer_id} THEN u.claim_token ELSE '' END AS claim_token,
                 COALESCE(u.manager_id = {viewer_id}, FALSE) AS is_managed_by_viewer,
-                CASE
-                  WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '' THEN '/media/' || u.uploaded_avatar
-                  WHEN u.avatar_source = 'provider' AND u.avatar_url <> '' THEN u.avatar_url
-                  WHEN u.avatar_source = 'gravatar' AND u.email <> '' THEN ''
-                  WHEN u.avatar_url <> '' THEN u.avatar_url
-                  ELSE ''
-                END AS avatar_url,
-                (u.avatar_url = '' OR u.avatar_source = 'gravatar') AND u.email <> ''
-                  AND NOT (u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '') AS use_gravatar
+                u.avatar_source AS avatar_source, u.uploaded_avatar AS uploaded_avatar, u.avatar_url AS avatar_url
            FROM party_membership m JOIN \"user\" u ON u.id = m.member_id
           WHERE m.party_id IN ({...ids})
           ORDER BY m.id"
@@ -239,17 +233,19 @@ pub(super) fn summary(context: &Context, party: PartyRow, rows: Vec<MemberRow>, 
 
 impl MemberRow {
     fn into_member(self, leader_id: i64, viewer_id: i64) -> PartyMember {
-        let avatar = AvatarRow {
-            avatar_url: self.avatar_url,
-            use_gravatar: self.use_gravatar,
-            email: self.email.clone(),
-        };
+        let avatar_url = Avatar {
+            source: &self.avatar_source,
+            uploaded: &self.uploaded_avatar,
+            provider: &self.avatar_url,
+            email: &self.email,
+        }
+        .url();
         PartyMember {
             membership_id: self.membership_id,
             user_id: self.user_id,
             name: user_name(&self.name, &self.email),
             slug: self.slug,
-            avatar_url: avatar.url(),
+            avatar_url,
             is_leader: self.user_id == leader_id,
             is_login_less: self.is_login_less,
             is_viewer: self.user_id == viewer_id,
@@ -308,39 +304,31 @@ pub(super) struct CompanionRow {
     email: String,
     claim_token: String,
     avatar_url: String,
-    use_gravatar: bool,
+    uploaded_avatar: String,
+    avatar_source: String,
 }
 
 pub(super) async fn companions(viewer_id: i64) -> laravel::Result<Vec<Companion>> {
     let rows: Vec<CompanionRow> = db::query!(
         "SELECT slug, name, email, claim_token,
-                CASE
-                  WHEN avatar_source = 'uploaded' AND uploaded_avatar <> '' THEN '/media/' || uploaded_avatar
-                  WHEN avatar_source = 'provider' AND avatar_url <> '' THEN avatar_url
-                  WHEN avatar_source = 'gravatar' AND email <> '' THEN ''
-                  WHEN avatar_url <> '' THEN avatar_url
-                  ELSE ''
-                END AS avatar_url,
-                (avatar_url = '' OR avatar_source = 'gravatar') AND email <> ''
-                  AND NOT (avatar_source = 'uploaded' AND uploaded_avatar <> '') AS use_gravatar
+                avatar_source AS avatar_source, uploaded_avatar AS uploaded_avatar, avatar_url AS avatar_url
            FROM \"user\" WHERE user_type = 'connected' AND manager_id = {viewer_id} ORDER BY id"
     )
     .select_as()
     .await?;
     Ok(rows
         .into_iter()
-        .map(|row| {
-            let avatar = AvatarRow {
-                avatar_url: row.avatar_url,
-                use_gravatar: row.use_gravatar,
-                email: row.email.clone(),
-            };
-            Companion {
-                slug: row.slug,
-                name: user_name(&row.name, &row.email),
-                avatar_url: avatar.url(),
-                claim_token: row.claim_token,
+        .map(|row| Companion {
+            slug: row.slug,
+            name: user_name(&row.name, &row.email),
+            avatar_url: Avatar {
+                source: &row.avatar_source,
+                uploaded: &row.uploaded_avatar,
+                provider: &row.avatar_url,
+                email: &row.email,
             }
+            .url(),
+            claim_token: row.claim_token,
         })
         .collect())
 }

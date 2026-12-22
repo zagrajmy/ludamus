@@ -8,10 +8,8 @@ use laravel::inertia;
 use laravel::prelude::*;
 use serde_json::Value;
 
-use crate::http::handlers::panel_facilitators::slugify;
-use crate::http::handlers::panel_import::{
-    ENTITY_TARGETS, MAX_DURATION_HOURS, MAX_DURATION_MINUTES, action_target, parse_id,
-};
+use crate::http::forms::parse_id;
+use crate::http::handlers::panel_import::{ENTITY_TARGETS, MAX_DURATION_HOURS, MAX_DURATION_MINUTES, action_target};
 use crate::http::handlers::panel_proposal_form::build_duration;
 use crate::http::panel::panel;
 use crate::import;
@@ -19,6 +17,7 @@ use crate::import::settings::{
     AVAILABILITY_TARGET, AvailabilitySpec, DayPart, DurationSpec, EntityRef, FieldDefinition, ImportSettings,
     QuestionTarget, QuestionValue,
 };
+use crate::slugs::slugify;
 
 pub(super) const MAX_ROW_INDEX_DIGITS: usize = 9;
 

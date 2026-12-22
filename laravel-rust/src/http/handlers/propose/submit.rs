@@ -7,71 +7,16 @@ use laravel::{db, inertia};
 use serde_json::{Map, Value};
 
 use crate::http::context::{Locale, stored};
-use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::handlers::propose::cover::pop_cover;
 use crate::http::handlers::propose::offers::Offer;
 use crate::http::handlers::propose::wizard::{State, Track, Wizard, propose_url, read_state, refuse, session_key};
 use crate::http::shell::display_name;
 use crate::propose_form::{OrgField, answered};
+use crate::slugs::{self, InEvent};
 use crate::stamp::Stamp;
 use crate::write;
 
-pub(super) const SLUG_MAX_LENGTH: usize = 50;
-
 // ---- the submit ----------------------------------------------------------------------------
-
-pub(super) async fn slug_taken(event_id: i64, slug: &str, table: &str) -> laravel::Result<bool> {
-    let found = match table {
-        "session" => {
-            db::query!("SELECT COUNT(*) FROM session WHERE event_id = {event_id} AND slug = {slug}")
-                .scalar::<i64>()
-                .await?
-        }
-        "personal_data_field" => {
-            db::query!("SELECT COUNT(*) FROM personal_data_field WHERE event_id = {event_id} AND slug = {slug}")
-                .scalar::<i64>()
-                .await?
-        }
-        "session_field" => {
-            db::query!("SELECT COUNT(*) FROM session_field WHERE event_id = {event_id} AND slug = {slug}")
-                .scalar::<i64>()
-                .await?
-        }
-        "proposal_category" => {
-            db::query!("SELECT COUNT(*) FROM proposal_category WHERE event_id = {event_id} AND slug = {slug}")
-                .scalar::<i64>()
-                .await?
-        }
-        _ => {
-            db::query!("SELECT COUNT(*) FROM facilitator WHERE event_id = {event_id} AND slug = {slug}")
-                .scalar::<i64>()
-                .await?
-        }
-    };
-    Ok(found.unwrap_or(0) > 0)
-}
-
-/// Django's `unique_slug`: the text's slug, else a random five-character suffix, eight tries.
-pub(crate) async fn unique_slug(event_id: i64, text: &str, table: &str, fallback: &str) -> laravel::Result<String> {
-    let base = Some(slugify(text))
-        .filter(|slug| !slug.is_empty())
-        .unwrap_or_else(|| fallback.to_owned());
-    let mut slug = base.clone();
-    for _ in 0..8 {
-        if !slug_taken(event_id, &slug, table).await? {
-            return Ok(slug);
-        }
-        let suffix = laravel::str::random(5).to_lowercase();
-        slug = format!(
-            "{}-{suffix}",
-            base.chars()
-                .take(SLUG_MAX_LENGTH.saturating_sub(6))
-                .collect::<String>()
-                .trim_end_matches('-')
-        );
-    }
-    Err(laravel::abort(500))
-}
 
 /// A proposal as it will be written: every value read off the wizard's state beforehand.
 pub(super) struct Proposal<'a> {
@@ -155,9 +100,9 @@ pub(super) async fn proposal<'a>(
     Ok(Proposal {
         event_id,
         user_id: wizard.context.viewer.as_ref().map(|viewer| viewer.id),
-        host_slug: unique_slug(event_id, &host, "facilitator", "facilitator").await?,
+        host_slug: slugs::unique_in_event(InEvent::Facilitator, event_id, slugs::base(&host, "facilitator")).await?,
         host,
-        session_slug: unique_slug(event_id, &title, "session", "session").await?,
+        session_slug: slugs::unique_in_event(InEvent::Session, event_id, slugs::base(&title, "session")).await?,
         title,
         description: text("description"),
         duration: text("duration"),

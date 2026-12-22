@@ -6,8 +6,9 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::http::forms::parse_id;
 use crate::http::handlers::panel_import::save::Posted;
-use crate::http::handlers::panel_import::{ImportIntegration, action_target, load, parse_id};
+use crate::http::handlers::panel_import::{ImportIntegration, action_target, load};
 use crate::http::panel::{Panel, panel};
 use crate::import::engine::ImportResult;
 use crate::import::settings::{ImportSettings, QuestionTarget};

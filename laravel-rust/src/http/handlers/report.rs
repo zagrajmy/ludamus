@@ -133,10 +133,6 @@ fn clean_url(value: &str) -> Option<String> {
     (!host.is_empty()).then_some(full)
 }
 
-fn looks_like_email(value: &str) -> bool {
-    crate::email::is_valid(value)
-}
-
 struct Cleaned {
     url: String,
     category: &'static str,
@@ -171,7 +167,7 @@ fn clean(context: &Context, input: ReportInput) -> Result<Cleaned, InvalidInput>
         errors.add("reporter_name", t("Ensure this value has at most 255 characters."));
     }
     let email = input.reporter_email.unwrap_or_default().trim().to_owned();
-    if !email.is_empty() && !looks_like_email(&email) {
+    if !email.is_empty() && !crate::email::is_valid(&email) {
         errors.add("reporter_email", t("Enter a valid email address."));
     }
     if input.good_faith.is_none_or(|value| value.is_empty()) {

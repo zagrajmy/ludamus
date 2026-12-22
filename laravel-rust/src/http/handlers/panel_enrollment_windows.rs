@@ -2,6 +2,7 @@
 //! edit and delete views): when enrollment opens, how many seats it opens and who may enroll.
 //! Every window id the request names is scoped to the event.
 
+use crate::http::forms::{above_maximum, below_minimum};
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -12,7 +13,6 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::dates;
-use crate::http::context::Locale;
 use crate::http::panel::{Panel, panel};
 use crate::stamp::Stamp;
 
@@ -56,13 +56,6 @@ struct WindowListed {
     status: WindowStatus,
 }
 
-const fn datetime_format(locale: Locale) -> &'static str {
-    match locale {
-        Locale::En => "N j, Y, P",
-        Locale::Pl => "j E Y H:i",
-    }
-}
-
 /// The event's enrollment windows, earliest first.
 pub(crate) async fn windows(event_id: i64) -> laravel::Result<Vec<WindowRow>> {
     db::query!(
@@ -81,7 +74,7 @@ fn settings_url(panel: &Panel) -> String {
 pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     let now = panel.context.now_stored();
-    let format = datetime_format(panel.context.locale);
+    let format = dates::datetime_format(panel.context.locale);
     let label = |stored: &str| {
         panel
             .context
@@ -304,16 +297,12 @@ fn whole(panel: &Panel, typed: Option<&String>, range: (i64, Option<i64>)) -> Re
     let value: i64 = typed.parse().map_err(|_unparsed| panel.t("Enter a whole number."))?;
     let (low, high) = range;
     if value < low {
-        return Err(panel
-            .t("Ensure this value is greater than or equal to %(limit_value)s.")
-            .replace("%(limit_value)s", &low.to_string()));
+        return Err(below_minimum(panel.context.locale, low));
     }
     if let Some(high) = high
         && value > high
     {
-        return Err(panel
-            .t("Ensure this value is less than or equal to %(limit_value)s.")
-            .replace("%(limit_value)s", &high.to_string()));
+        return Err(above_maximum(panel.context.locale, high));
     }
     Ok(value)
 }

@@ -6,10 +6,11 @@ use ts_rs::TS;
 
 use crate::http::context::Context;
 use crate::http::handlers::event::faces::{Mask, RosterSeat, roster_seat, seats};
-use crate::http::handlers::event::hero::{access, form_encode, opens_label};
+use crate::http::handlers::event::hero::{access, opens_label};
 use crate::http::handlers::event::rows::{EventRow, SessionRow, effective_limit, session_rows, windows};
 use crate::http::handlers::event::{query_param, timestamp, windows_holding_passes};
 use crate::markdown;
+use crate::percent;
 
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -169,7 +170,7 @@ pub(super) async fn roster(context: &Context, event: &EventRow, code: Option<&st
             waiting: row.waiting,
             limit: effective_limit(&row),
         },
-        report_url: format!("/report/?url={}", form_encode(&session_url)),
+        report_url: format!("/report/?url={}", percent::plus(&session_url)),
         login_url: format!(
             "/crowd/auth0/do/login?next=/event/{}/%3Fsession%3D{session_id}",
             event.slug

@@ -25,7 +25,7 @@ use crate::propose_form::{self as form, Errors, Input, OrgField, answered, check
 
 pub(crate) use cover::CoverInput;
 pub(crate) use offers::{DAY_PARTS, Offer, offers, part_window, programme_day};
-pub(crate) use submit::{submit, unique_slug};
+pub(crate) use submit::submit;
 
 // ---- the routes ----------------------------------------------------------------------------
 
@@ -117,7 +117,7 @@ pub(crate) async fn personal(Params(slug): Params<String>, request: Request) -> 
     let email = form::text(&input, "contact_email");
     if email.is_empty() {
         errors.insert("contact_email".to_owned(), vec![form::REQUIRED.to_owned()]);
-    } else if !form::is_email(&email) {
+    } else if !crate::email::is_valid(&email) {
         errors.insert(
             "contact_email".to_owned(),
             vec!["Enter a valid email address.".to_owned()],

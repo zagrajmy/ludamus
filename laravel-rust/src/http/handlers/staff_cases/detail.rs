@@ -7,9 +7,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::{Context, Locale};
-use crate::http::handlers::staff_cases::{
-    CaseKind, CaseRow, CaseStatus, StaffRow, iso, kind_of, read_case, short_datetime,
-};
+use crate::http::handlers::staff_cases::{CaseKind, CaseRow, CaseStatus, StaffRow, iso, kind_of, read_case};
 use crate::http::panel::Choice;
 use crate::moderation_mail::{self, Statement, reference};
 use crate::stamp::Stamp;
@@ -227,7 +225,7 @@ pub(super) fn chat_report(context: &Context, report: ReportRow) -> CaseChatRepor
     let written = report.written_at.as_ref();
     CaseChatReport {
         written_at: written.and_then(Stamp::timestamp).map_or_default(|at| at.to_string()),
-        written: written.map_or_default(|at| short_datetime(context, at)),
+        written: written.map_or_default(|at| context.short_datetime(at)),
         author_account_age: report
             .author_joined_at
             .as_ref()
@@ -430,7 +428,7 @@ pub(super) async fn thread_of(context: &Context, case_id: i64) -> laravel::Resul
             subject: email.subject,
             body: email.body,
             sent_by_name: email.sent_by_name.unwrap_or_default(),
-            created: short_datetime(context, &email.created_at),
+            created: context.short_datetime(&email.created_at),
             created_at: iso(&email.created_at),
         })
         .collect())
@@ -457,7 +455,7 @@ pub(super) async fn detail(
         kind: kind_of(&case),
         title: case.title.clone(),
         child_safety: case.child_safety,
-        created: short_datetime(context, &case.created_at),
+        created: context.short_datetime(&case.created_at),
         created_at: iso(&case.created_at),
         reply_to: reply_to.map(|person| {
             if person.name.is_empty() {

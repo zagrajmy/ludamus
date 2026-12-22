@@ -11,6 +11,8 @@ use laravel::config::Section;
 use laravel::http::client;
 use serde::{Deserialize, Serialize};
 
+use crate::percent;
+
 /// Django's `AUTH0_CLIENT_ID`, `AUTH0_CLIENT_SECRET` and `AUTH0_DOMAIN` settings.
 #[derive(Clone, Section)]
 pub(crate) struct Auth0 {
@@ -122,24 +124,12 @@ fn email_local_part(email: &str) -> String {
         .map_or_default(|(local, _)| local.trim().to_owned())
 }
 
-/// `quote_plus`: unreserved characters stay, spaces become `+`, the rest is percent-encoded.
-fn quote_plus(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => char::from(byte).to_string(),
-            b' ' => "+".to_owned(),
-            other => format!("%{other:02X}"),
-        })
-        .collect()
-}
-
 /// `urlencode(pairs, quote_via=quote_plus)`.
 #[must_use]
 pub(crate) fn query(pairs: &[(&str, &str)]) -> String {
     pairs
         .iter()
-        .map(|(key, value)| format!("{}={}", quote_plus(key), quote_plus(value)))
+        .map(|(key, value)| format!("{}={}", percent::plus(key), percent::plus(value)))
         .collect::<Vec<_>>()
         .join("&")
 }

@@ -4,6 +4,7 @@
 //! save goes back to the event. Only the session's presenter reaches it, in this sphere, while
 //! the event (or else its sphere) lets facilitators edit.
 
+use crate::http::forms::{MAX_STORED_INTEGER, blank_zero, checked, required_text, whole_number};
 use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, StatusCode, UploadedFile};
@@ -17,18 +18,16 @@ use ts_rs::TS;
 use crate::http::context::{Context, Locale};
 use crate::http::handlers::crowd::{fields, signed_in};
 use crate::http::handlers::enroll;
-use crate::http::handlers::panel_event_settings::{checked, media_url};
+use crate::http::handlers::panel_event_settings::media_url;
 use crate::http::handlers::panel_facilitator_fields::PersonalField;
 use crate::http::handlers::panel_proposal_answers as answers;
 use crate::http::handlers::panel_proposal_form::{build_duration, change, parse_duration, resize};
 use crate::http::shell::{set_title, shell};
-use crate::propose_form::{Errors, Input, is_email};
+use crate::propose_form::{Errors, Input};
 use crate::uploads;
 
-const TEXT_MAX_LENGTH: usize = 255;
 const MAX_DURATION_HOURS: i64 = 23;
 const MAX_DURATION_MINUTES: i64 = 59;
-const MAX_STORED_PARTICIPANTS_LIMIT: i64 = 2_147_483_647;
 /// The table's check on a minimum age: 0 to 80.
 const MAX_MIN_AGE: i64 = 80;
 
@@ -104,10 +103,6 @@ pub(crate) async fn edit_url(context: &Context, slug: &str, session_id: i64) -> 
         .map(|_| format!("/event/{slug}/session/{session_id}/edit/")))
 }
 
-fn blank_zero(value: i64) -> String {
-    if value == 0 { String::new() } else { value.to_string() }
-}
-
 fn form(slug: &str, session_id: i64, row: EditRow, fields: Vec<PersonalField>) -> SessionEditForm {
     let (hours, minutes) = parse_duration(&row.duration);
     SessionEditForm {
@@ -172,94 +167,55 @@ struct Cleaned {
     duration: String,
 }
 
-fn required_text(
-    locale: Locale,
-    errors: &mut InvalidInput,
-    field: &str,
-    value: Option<&String>,
-    missing: &str,
-) -> String {
-    let value = value.map_or_default(|value| value.trim().to_owned());
-    if value.is_empty() {
-        errors.add(field, locale.t(missing));
-    } else if value.chars().count() > TEXT_MAX_LENGTH {
-        let message = locale
-            .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
-            .replace("%(limit_value)d", &TEXT_MAX_LENGTH.to_string())
-            .replace("%(show_value)d", &value.chars().count().to_string());
-        errors.add(field, message);
-    }
-    value
-}
-
-/// Django's `IntegerField(min_value=0, max_value=maximum)`: blank is zero.
-fn whole_number(locale: Locale, errors: &mut InvalidInput, field: &str, value: Option<&String>, maximum: i64) -> i64 {
-    let typed = value.map_or_default(|value| value.trim());
-    if typed.is_empty() {
-        return 0;
-    }
-    let Ok(number) = typed.parse::<i64>() else {
-        errors.add(field, locale.t("Enter a whole number."));
-        return 0;
-    };
-    if number < 0 {
-        let message = locale
-            .t("Ensure this value is greater than or equal to %(limit_value)s.")
-            .replace("%(limit_value)s", "0");
-        errors.add(field, message);
-        return 0;
-    }
-    if number > maximum {
-        let message = if maximum == MAX_STORED_PARTICIPANTS_LIMIT {
-            locale.t("Enter a smaller number.")
-        } else {
-            locale
-                .t("Ensure this value is less than or equal to %(limit_value)s.")
-                .replace("%(limit_value)s", &maximum.to_string())
-        };
-        errors.add(field, message);
-        return 0;
-    }
-    number
-}
-
 /// Django's `SessionEditForm` without a preset picker: the duration is the two steppers.
 fn clean(locale: Locale, input: &std::collections::HashMap<String, String>) -> Result<Cleaned, InvalidInput> {
     let mut errors = InvalidInput::new();
-    let title = required_text(locale, &mut errors, "title", input.get("title"), "Title is required.");
+    let title = required_text(
+        locale,
+        &mut errors,
+        "title",
+        input.get("title").map(String::as_str),
+        "Title is required.",
+    );
     let facilitator_name = required_text(
         locale,
         &mut errors,
         "facilitator_name",
-        input.get("facilitator_name"),
+        input.get("facilitator_name").map(String::as_str),
         "Presenter name is required.",
     );
     let contact_email = input
         .get("contact_email")
         .map_or_default(|email| email.trim().to_owned());
-    if !contact_email.is_empty() && !is_email(&contact_email) {
+    if !contact_email.is_empty() && !crate::email::is_valid(&contact_email) {
         errors.add("contact_email", locale.t("Enter a valid email address."));
     }
     let participants_limit = whole_number(
         locale,
         &mut errors,
         "participants_limit",
-        input.get("participants_limit"),
-        MAX_STORED_PARTICIPANTS_LIMIT,
+        input.get("participants_limit").map(String::as_str),
+        MAX_STORED_INTEGER,
     );
-    let min_age = whole_number(locale, &mut errors, "min_age", input.get("min_age"), MAX_MIN_AGE);
+    let min_age = whole_number(
+        locale,
+        &mut errors,
+        "min_age",
+        input.get("min_age").map(String::as_str),
+        MAX_MIN_AGE,
+    );
     let hours = whole_number(
         locale,
         &mut errors,
         "duration_hours",
-        input.get("duration_hours"),
+        input.get("duration_hours").map(String::as_str),
         MAX_DURATION_HOURS,
     );
     let minutes = whole_number(
         locale,
         &mut errors,
         "duration_minutes",
-        input.get("duration_minutes"),
+        input.get("duration_minutes").map(String::as_str),
         MAX_DURATION_MINUTES,
     );
     if !errors.is_empty() {

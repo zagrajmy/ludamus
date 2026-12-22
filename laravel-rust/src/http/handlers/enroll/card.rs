@@ -7,9 +7,9 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::avatar::gravatar;
 use crate::http::context::Context;
 use crate::http::handlers::feed::placeholder_cover_url;
-use crate::http::shell::gravatar;
 use crate::seats::SessionRow;
 
 /// Django's session card on the enrollment page: the same facts the event page's dialog

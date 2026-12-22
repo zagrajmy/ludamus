@@ -400,7 +400,7 @@ pub(crate) fn locate_row(
 /// Django's `dedup_ident`: `blake2b(f"e{event_id}:{identity}", digest_size=16).hexdigest()`.
 pub(crate) fn dedup_ident(event_id: i64, identity: &str) -> String {
     let digest = crate::import::blake2b::digest16(format!("e{event_id}:{identity}").as_bytes());
-    crate::import::blake2b::hex(digest)
+    crate::django_session::hex(&digest)
 }
 
 #[cfg(test)]

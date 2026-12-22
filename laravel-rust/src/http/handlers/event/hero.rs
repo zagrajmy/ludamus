@@ -9,6 +9,7 @@ use ts_rs::TS;
 use crate::http::context::{Context, Locale};
 use crate::http::handlers::event::rows::{EventRow, Window};
 use crate::http::handlers::event::{EventMoment, iso, timestamp};
+use crate::percent;
 use crate::{dates, markdown};
 
 #[derive(Serialize, TS)]
@@ -202,33 +203,10 @@ pub(super) fn google_calendar_url(context: &Context, event: &EventRow, start: Ti
     }
     let encoded = query
         .into_iter()
-        .map(|(key, value)| format!("{key}={}", form_encode(&value)))
+        .map(|(key, value)| format!("{key}={}", percent::plus(&value)))
         .collect::<Vec<_>>()
         .join("&");
     format!("https://calendar.google.com/calendar/render?{encoded}")
-}
-
-/// `urllib.parse.urlencode`'s quoting: spaces as `+`, the unreserved set kept.
-pub(super) fn form_encode(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => char::from(byte).to_string(),
-            b' ' => "+".to_owned(),
-            other => format!("%{other:02X}"),
-        })
-        .collect()
-}
-
-/// Django's `urlencode` filter, which keeps `/` and turns a space into `%20`.
-pub(super) fn path_encode(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => char::from(byte).to_string(),
-            other => format!("%{other:02X}"),
-        })
-        .collect()
 }
 
 pub(super) fn hero_when(locale: Locale, local_start: &ZonedDateTime, local_end: &ZonedDateTime) -> HeroWhen {
@@ -267,7 +245,7 @@ pub(super) fn hero(
             CoverTools::Top
         },
         when: hero_when(context.locale, &local_start, &local_end),
-        address_query: path_encode(&address_lines.join(", ")),
+        address_query: percent::path(&address_lines.join(", ")),
         address_lines,
         google_calendar_url: google_calendar_url(context, event, moment.start, moment.end),
         maps_url: event.has_maps.then(|| format!("/event/{}/maps/", event.slug)),

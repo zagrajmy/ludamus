@@ -6,6 +6,7 @@
 //! Every write reads the listing back against the root sphere and, for the author's
 //! writes, the signed-in author, and the response against that listing.
 
+use crate::bell::{self, Bell};
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -16,14 +17,13 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::board::{self, Contact};
-use crate::http::context::{Context, Locale};
+use crate::http::context::Context;
 use crate::http::handlers::crowd::fields;
 use crate::http::panel::Choice;
 use crate::http::shell::{set_title, shell};
 use crate::stamp::Stamp;
 
 const MESSAGE_MAX_LENGTH: usize = 1000;
-const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
 const PARTY_TOKEN_LENGTH: usize = 43;
 
 /// Django's `ListingResponseStage`.
@@ -288,61 +288,6 @@ pub(crate) fn can_respond(status: board::Status, author_id: i64, viewer_id: i64,
     status == board::Status::Open && author_id != viewer_id && own.is_none()
 }
 
-fn locale_of(language: &str) -> Locale {
-    if language == "en" { Locale::En } else { Locale::Pl }
-}
-
-/// Django's `Truncator(title).chars(NOTIFICATION_TITLE_MAX_LENGTH)`.
-pub(crate) fn truncate(title: &str) -> String {
-    if title.chars().count() <= NOTIFICATION_TITLE_MAX_LENGTH {
-        return title.to_owned();
-    }
-    let mut kept: String = title.chars().take(NOTIFICATION_TITLE_MAX_LENGTH - 1).collect();
-    kept.push('…');
-    kept
-}
-
-struct Bell<'a> {
-    recipient_id: i64,
-    kind: &'static str,
-    title: String,
-    body: String,
-    url: String,
-    payload: &'a str,
-}
-
-async fn language(user_id: i64) -> laravel::Result<Locale> {
-    #[derive(db::FromRow)]
-    struct Language {
-        language: String,
-    }
-    let row: Option<Language> = db::query!("SELECT language FROM \"user\" WHERE id = {user_id}")
-        .select_one_as()
-        .await?;
-    Ok(row.map_or(Locale::Pl, |row| locale_of(&row.language)))
-}
-
-/// Django's `_ring_board`: board notices land in the bell only, no mail.
-async fn ring(bell: Bell<'_>, now: &Stamp) -> laravel::Result<()> {
-    let Bell {
-        recipient_id,
-        kind,
-        title,
-        body,
-        url,
-        payload,
-    } = bell;
-    let title = truncate(&title);
-    let payload = crate::dialect::JsonText(&payload);
-    db::query!(
-        "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-         VALUES ({kind}, {title}, {body}, {url}, {payload}, {now}, NULL, {recipient_id})"
-    )
-    .insert()
-    .await?;
-    Ok(())
-}
-
 fn stale(context: &Context) -> laravel::Result<()> {
     inertia::flash(
         "error",
@@ -431,19 +376,19 @@ pub(crate) async fn respond(Params(id): Params<i64>, request: Request) -> larave
         stale(&context)?;
         return Ok(to_detail(id));
     }
-    let speaks = language(listing.author_id).await?;
+    let speaks = bell::language(listing.author_id).await?;
     let title = speaks
         .t("%(name)s is interested in %(listing)s")
         .replace("%(name)s", &viewer.name)
         .replace("%(listing)s", &listing.title);
     let payload = format!("{{\"listing_id\": {id}}}");
-    ring(
+    bell::ring(
+        listing.author_id,
         Bell {
-            recipient_id: listing.author_id,
             kind: "listing_interested",
-            title,
-            body: message,
-            url: format!("{}/board/{id}/responses/", context.root_origin()),
+            title: &title,
+            body: &message,
+            url: &format!("{}/board/{id}/responses/", context.root_origin()),
             payload: &payload,
         },
         &now,
@@ -637,7 +582,7 @@ pub(crate) async fn decline(
         stale(&context)?;
         return Ok(to_responses(id));
     }
-    let speaks = language(response.user_id).await?;
+    let speaks = bell::language(response.user_id).await?;
     let title = speaks
         .t("Not this time: %(listing)s")
         .replace("%(listing)s", &listing.title);
@@ -647,13 +592,13 @@ pub(crate) async fn decline(
         message
     };
     let payload = format!("{{\"listing_id\": {id}}}");
-    ring(
+    bell::ring(
+        response.user_id,
         Bell {
-            recipient_id: response.user_id,
             kind: "listing_declined",
-            title,
-            body,
-            url: format!("{}/board/{id}/", context.root_origin()),
+            title: &title,
+            body: &body,
+            url: &format!("{}/board/{id}/", context.root_origin()),
             payload: &payload,
         },
         &context.now_stored(),
@@ -800,7 +745,7 @@ async fn ring_invited(
     party_name: String,
     now: &Stamp,
 ) -> laravel::Result<()> {
-    let speaks = language(member_id).await?;
+    let speaks = bell::language(member_id).await?;
     let shown_party = if party_name.is_empty() {
         speaks.t("their party")
     } else {
@@ -815,14 +760,13 @@ async fn ring_invited(
         .replace("%(listing)s", &listing.title);
     let url = format!("{}/crowd/profile/parties/", context.root_origin());
     // Django's `_invite_to_party` delivers: the bell, and mail to a proven address.
-    crate::jobs::mail_account(member_id, &truncate(&title), &body, &url).await?;
-    ring(
+    bell::deliver(
+        member_id,
         Bell {
-            recipient_id: member_id,
             kind: "party_invite",
-            title,
-            body,
-            url,
+            title: &title,
+            body: &body,
+            url: &url,
             payload: "{}",
         },
         now,

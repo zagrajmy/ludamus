@@ -13,7 +13,6 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::http::context::{Context, Locale};
 use crate::http::panel::{Panel, Writes, pages, panel, query_pairs, safe_next};
 use crate::stamp::Stamp;
 use crate::write;
@@ -140,17 +139,6 @@ async fn errata_logs(event_id: i64) -> laravel::Result<Option<Vec<LogRow>>> {
     Ok(Some(rows))
 }
 
-/// Django's `SHORT_DATETIME_FORMAT` (Polish `d-m-Y  H:i`, its two spaces collapsed as HTML shows them).
-fn short_datetime(context: &Context, stored: Option<&Stamp>) -> String {
-    let format = match context.locale {
-        Locale::Pl => "d-m-Y H:i",
-        Locale::En => "m/d/Y P",
-    };
-    stored
-        .and_then(|stored| context.local(stored))
-        .map_or_default(|at| crate::dates::render(context.locale, &at, format))
-}
-
 pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     let logs = errata_logs(panel.event.id).await?;
@@ -190,11 +178,17 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
                 session_id: last.session_id,
                 session_title: last.session_title.clone(),
                 user_name: last.user_name.clone(),
-                created: short_datetime(context, Some(&last.creation_time)),
+                created: context.short_datetime(&last.creation_time),
                 old_space_name: first.old_space_name.clone(),
-                old_start: short_datetime(context, first.old_start_time.as_ref()),
+                old_start: first
+                    .old_start_time
+                    .as_ref()
+                    .map_or_default(|at| context.short_datetime(at)),
                 new_space_name: last.new_space_name.clone(),
-                new_start: short_datetime(context, last.new_start_time.as_ref()),
+                new_start: last
+                    .new_start_time
+                    .as_ref()
+                    .map_or_default(|at| context.short_datetime(at)),
                 acknowledged_by_name: read.acknowledged_by_name,
                 important: read.important,
             })

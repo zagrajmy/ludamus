@@ -4,6 +4,7 @@ use laravel::http::Redirect;
 use laravel::prelude::*;
 use laravel::{db, inertia};
 
+use crate::auth0::looks_like_email;
 use crate::http::context::Context;
 use crate::http::handlers::crowd::{fields, signed_in};
 use crate::http::handlers::crowd_parties::invites::active_membership;
@@ -111,11 +112,6 @@ pub(crate) async fn add_companion(Params(party_id): Params<i64>, request: Reques
 /// Django's `ProfileCompanionsPageView.get`: the companions live on the parties page.
 pub(crate) async fn companions_index() -> Redirect {
     Redirect::to(PARTIES_URL.to_owned())
-}
-
-pub(super) fn looks_like_email(name: &str) -> bool {
-    name.split_once('@')
-        .is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.') && !domain.contains(' '))
 }
 
 /// Django's `BaseUserForm.clean_name`, for a companion's display name.

@@ -42,8 +42,6 @@ const MAX_BACKOFF_SECONDS: i64 = 3600;
 /// How long a claim holds a job before another worker may take it again.
 pub const LEASE: SignedDuration = SignedDuration::from_mins(5);
 
-pub(crate) const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
-
 /// Adds a job, due now, to the transaction this runs in.
 ///
 /// # Errors

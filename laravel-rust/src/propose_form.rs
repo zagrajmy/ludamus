@@ -8,6 +8,8 @@ use std::collections::{BTreeMap, HashMap};
 use serde::Serialize;
 use serde_json::{Value, json};
 
+use crate::http::context::Locale;
+
 /// What a form sent: a text value, the values of a checkbox group (`name[]`), or nothing.
 pub(crate) type Input = HashMap<String, Value>;
 /// Errors per form name, in Django's wording before translation.
@@ -273,11 +275,6 @@ pub(crate) fn seats(typed: &str) -> Result<Option<i64>, &'static str> {
     normalized.parse::<i64>().ok().map(Some).ok_or("Enter a whole number.")
 }
 
-/// Django's `EmailField` check.
-pub(crate) fn is_email(value: &str) -> bool {
-    crate::email::is_valid(value)
-}
-
 /// Django's `format_field_value`: a list joined with commas, a flag as yes or no.
 pub(crate) fn display(field: &OrgField, value: &Value) -> String {
     match value {
@@ -292,6 +289,37 @@ pub(crate) fn display(field: &OrgField, value: &Value) -> String {
         Value::Bool(false) => "No".to_owned(),
         other @ (Value::Null | Value::Number(_) | Value::Object(_)) => other.to_string(),
     }
+}
+
+/// One of [`check_fields`]' refusals in the reader's language; its numbers and values stay.
+pub(crate) fn translated(locale: Locale, message: &str) -> String {
+    if let Some(stray) = message
+        .strip_prefix("Select a valid choice. ")
+        .and_then(|rest| rest.strip_suffix(" is not one of the available choices."))
+    {
+        return locale
+            .t("Select a valid choice. %(value)s is not one of the available choices.")
+            .replace("%(value)s", stray);
+    }
+    if let Some(rest) = message.strip_prefix("Ensure this value has at most ") {
+        // "N characters (it has M)." keeps its numbers through the catalog.
+        let (limit, rest) = rest.split_once(" characters (it has ").unwrap_or((rest, ""));
+        return locale
+            .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
+            .replace("%(limit_value)d", limit)
+            .replace("%(show_value)d", rest.trim_end_matches(")."));
+    }
+    locale.t(message)
+}
+
+/// What the form sent for `field`: its answer, and the text written in beside a choice.
+pub(crate) fn typed_values(field: &OrgField, key: &str, typed: &Input) -> (Value, String) {
+    let value = match field.field_type.as_str() {
+        "select" if field.answers.multiple => json!(values(typed, key)),
+        "checkbox" => json!(!text(typed, key).is_empty()),
+        _ => json!(text(typed, key)),
+    };
+    (value, text(typed, &format!("{key}_custom")))
 }
 
 #[cfg(test)]

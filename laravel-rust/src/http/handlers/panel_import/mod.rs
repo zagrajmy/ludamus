@@ -28,22 +28,11 @@ pub(crate) use save::save_row;
 
 const ENTITY_TARGETS: [&str; 2] = ["track", "category"];
 
-const MAX_ID_DIGITS: usize = 18;
-
 const MAX_DURATION_HOURS: i64 = 23;
 
 const MAX_DURATION_MINUTES: i64 = 59;
 
 const PULLER: &str = "google-proposal-puller";
-
-/// Django's `parse_id`: ASCII digits and nothing else.
-fn parse_id(raw: Option<&str>) -> Option<i64> {
-    let text = raw?.trim();
-    if text.is_empty() || text.len() > MAX_ID_DIGITS || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
-}
 
 /// The integration the tabs belong to.
 #[derive(Serialize, TS, Clone, db::FromRow)]
@@ -113,17 +102,4 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
 pub(crate) async fn show(Params((slug, pk)): Params<(String, i64)>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     summary_page(&panel, Some(pk)).await
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn ids_are_ascii_digits() {
-        assert_eq!(parse_id(Some(" 12 ")), Some(12));
-        assert_eq!(parse_id(Some("-1")), None);
-        assert_eq!(parse_id(Some("1_0")), None);
-        assert_eq!(parse_id(Some("")), None);
-    }
 }

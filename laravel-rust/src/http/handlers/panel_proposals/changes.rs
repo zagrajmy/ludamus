@@ -7,7 +7,7 @@ use laravel::{db, inertia};
 use crate::http::handlers::accept;
 use crate::http::handlers::panel_proposals::{back_to_list, not_found};
 use crate::http::panel::{Named, Panel, panel, safe_next};
-use crate::http::shell::encode_next;
+use crate::percent;
 use crate::stamp::Stamp;
 use crate::write;
 
@@ -155,7 +155,7 @@ pub(super) fn detail_with_next(panel: &Panel, request: &Request, proposal_id: i6
     if back.is_empty() {
         detail
     } else {
-        format!("{detail}?next={}", encode_next(&back))
+        format!("{detail}?next={}", percent::path(&back))
     }
 }
 

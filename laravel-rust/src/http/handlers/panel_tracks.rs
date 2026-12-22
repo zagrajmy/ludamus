@@ -1,6 +1,8 @@
 //! The event's tracks (Django's `tracks` views): thematic lanes with their spaces and the
 //! sphere managers who run them, listed, created, edited and deleted.
 
+use crate::http::forms::checked;
+use crate::slugs;
 use crate::write;
 use std::collections::BTreeSet;
 
@@ -13,11 +15,9 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::stored;
-use crate::http::handlers::panel_facilitators::slugify;
 use crate::http::panel::{Named, Panel, panel};
 
 const NAME_MAX_LENGTH: usize = 255;
-const SLUG_MAX_LENGTH: usize = 50;
 /// Where the selection error goes: Django's non-field errors.
 const FORM_ERRORS: &str = "__all__";
 
@@ -274,7 +274,7 @@ async fn clean(panel: &Panel, input: TrackInput, track_id: Option<i64>) -> larav
     }
     Ok(Cleaned {
         name,
-        is_public: matches!(input.is_public.as_deref(), Some("on" | "1" | "true")),
+        is_public: checked(input.is_public.as_deref()),
         space_ids,
         manager_ids,
     })
@@ -306,28 +306,17 @@ async fn assign(tx: &mut db::AnyTransaction<'_>, track_id: i64, cleaned: &Cleane
     Ok(())
 }
 
-/// Django's `generate_unique_slug` for a track: the name's, then `-2`, `-3` and so on.
+/// A slug free among the event's tracks: the name's, then `-2`, `-3` and so on.
 async fn free_slug(event_id: i64, name: &str, except: Option<i64>) -> laravel::Result<String> {
-    let base = Some(slugify(name))
-        .filter(|slug| !slug.is_empty())
-        .unwrap_or_else(|| "track".to_owned());
     let except = except.unwrap_or(0);
-    let mut candidate = base.clone();
-    for attempt in 2_u32.. {
-        let taken = db::query!(
-            "SELECT COUNT(*) FROM track WHERE event_id = {event_id} AND slug = {candidate} AND id != {except}"
-        )
-        .scalar::<i64>()
-        .await?
-        .unwrap_or(0);
-        if taken == 0 {
-            break;
-        }
-        let suffix = format!("-{attempt}");
-        let room = SLUG_MAX_LENGTH.saturating_sub(suffix.len());
-        candidate = format!("{}{suffix}", base.chars().take(room).collect::<String>());
-    }
-    Ok(candidate)
+    slugs::numbered(slugs::base(name, "track"), |slug| async move {
+        let taken =
+            db::query!("SELECT COUNT(*) FROM track WHERE event_id = {event_id} AND slug = {slug} AND id != {except}")
+                .scalar::<i64>()
+                .await?;
+        Ok(taken.unwrap_or(0) > 0)
+    })
+    .await
 }
 
 fn to_list(panel: &Panel) -> Response {

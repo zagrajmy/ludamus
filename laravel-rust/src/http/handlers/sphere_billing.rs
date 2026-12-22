@@ -62,10 +62,6 @@ async fn account(sphere_id: i64) -> laravel::Result<Option<Account>> {
         .await
 }
 
-async fn admitted(request: &Request, writes: impl Into<Writes>) -> laravel::Result<Result<SpherePanel, Response>> {
-    Ok(SpherePanel::load(request, writes).await?.map_err(Response::from))
-}
-
 /// Django's `_stripe_unreachable`: nothing changed, say so and go back.
 fn unreachable(panel: &SpherePanel, what: &str, back: &str) -> laravel::Result<Response> {
     tracing::warn!(sphere_id = panel.context.sphere.id, what, "billing: stripe call failed");
@@ -77,7 +73,7 @@ fn unreachable(panel: &SpherePanel, what: &str, back: &str) -> laravel::Result<R
 }
 
 pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, false).await? {
+    let panel = match SpherePanel::admit(&request, false).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -120,7 +116,7 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
 /// Django's `BillingConnectActionView`: make the sphere's Stripe account if it has none, then
 /// hand the manager to Stripe's onboarding. The event's Tickets page posts here too.
 pub(crate) async fn connect(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match SpherePanel::admit(&request, true).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -193,7 +189,7 @@ pub(crate) async fn connect(request: Request) -> laravel::Result<Response> {
 /// Django's `BillingResumeActionView`: where Stripe sends a manager whose onboarding link went
 /// stale. A GET, since Stripe only redirects, so it makes nothing.
 pub(crate) async fn resume(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, Writes::ManagerOnAnyMethod).await? {
+    let panel = match SpherePanel::admit(&request, Writes::ManagerOnAnyMethod).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -216,7 +212,7 @@ pub(crate) async fn resume(request: Request) -> laravel::Result<Response> {
 /// Django's `BillingReturnActionView`: Stripe's onboarding hands the manager back; its webhook
 /// may lag the browser, so the account is read once here.
 pub(crate) async fn finish(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, Writes::ManagerOnAnyMethod).await? {
+    let panel = match SpherePanel::admit(&request, Writes::ManagerOnAnyMethod).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -260,7 +256,7 @@ pub(crate) async fn finish(request: Request) -> laravel::Result<Response> {
 
 /// Django's `BillingPortalActionView`: the plan's invoices, in Stripe's customer portal.
 pub(crate) async fn portal(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match SpherePanel::admit(&request, true).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };

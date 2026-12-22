@@ -20,6 +20,7 @@ use ts_rs::TS;
 
 use crate::http::context::parse_stored;
 use crate::http::handlers::crowd::fields;
+use crate::http::panel::Named;
 use crate::http::panel::{Choice, Panel, panel};
 use crate::stamp::Stamp;
 
@@ -92,12 +93,6 @@ pub(crate) struct IntegrationRow {
     display_name: String,
     pub(crate) settings_json: String,
     pub(crate) last_run_json: String,
-}
-
-#[derive(db::FromRow)]
-pub(crate) struct Named {
-    pub(crate) id: i64,
-    pub(crate) name: String,
 }
 
 /// Django's `_konwencik_integrations`: the event's Konwencik exports, the one named or the

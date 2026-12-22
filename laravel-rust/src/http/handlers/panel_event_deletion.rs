@@ -2,6 +2,7 @@
 //! `_event_deletion.html` card): enough of the sphere's managers approve and the event goes.
 //! The rules are Django's `specs/event_deletion.py`; every write is scoped to the panel's event.
 
+use crate::bell::{self, Bell};
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -20,7 +21,6 @@ use crate::stamp::Stamp;
 const MAX_APPROVALS_NEEDED: usize = 4;
 /// Once a sphere has a second manager, no one deletes an event alone.
 const MIN_APPROVALS_NEEDED_IN_A_TEAM: usize = 2;
-const NOTIFICATION_TITLE_MAX_LENGTH: usize = 255;
 
 /// Django's `approvals_needed`: half the managers rounded up, at least two in a team, at most four.
 fn approvals_needed(managers: usize) -> usize {
@@ -201,18 +201,11 @@ async fn ask(
         let Some(recipient) = row else {
             continue;
         };
-        let locale = if recipient.language == "en" {
-            Locale::En
-        } else {
-            Locale::Pl
-        };
-        let title: String = locale
+        let locale = Locale::of(&recipient.language);
+        let title = locale
             .t("%(name)s wants to delete %(event)s")
             .replace("%(name)s", requester)
-            .replace("%(event)s", &event.name)
-            .chars()
-            .take(NOTIFICATION_TITLE_MAX_LENGTH)
-            .collect();
+            .replace("%(event)s", &event.name);
         let body = locale
             .n(
                 "The event is deleted once %(count)d more manager approves. Open its settings to approve or to leave it be.",
@@ -220,16 +213,18 @@ async fn ask(
                 u64::try_from(missing).unwrap_or(u64::MAX),
             )
             .replace("%(count)d", &missing.to_string());
-        let id = recipient.id;
-        let payload = crate::dialect::JsonText(&payload);
-        db::query!(
-            tx,
-            "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-             VALUES ('event_deletion_requested', {title}, {body}, {url}, {payload}, {now}, NULL, {id})"
+        bell::deliver(
+            recipient.id,
+            Bell {
+                kind: "event_deletion_requested",
+                title: &title,
+                body: &body,
+                url: &url,
+                payload: &payload,
+            },
+            &now,
         )
-        .insert()
         .await?;
-        crate::jobs::mail_account(id, &title, &body, &url).await?;
     }
     Ok(())
 }

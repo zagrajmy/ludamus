@@ -6,13 +6,13 @@ use laravel::time::{SignedDuration, Timestamp};
 use crate::encounter_mail;
 use crate::http::context::{Context, parse_stored};
 use crate::http::handlers::encounters::{EncounterRow, encounter};
+use crate::ics;
+use crate::percent;
 
 /// Django's `ENCOUNTER_DEFAULT_DURATION`: an open-ended encounter lasts two hours in a calendar.
 pub(super) const DEFAULT_DURATION_HOURS: i64 = 2;
 
 pub(super) const PRODID: &str = "-//Zagrajmy//Ludamus//PL";
-
-pub(super) const MAX_LINE_OCTETS: usize = 75;
 
 pub(super) fn end_of(row: &EncounterRow) -> Option<Timestamp> {
     row.end_time.as_deref().and_then(parse_stored).or_else(|| {
@@ -40,21 +40,6 @@ pub(crate) fn calendar_encounter(row: &EncounterRow, sphere_id: i64) -> encounte
     }
 }
 
-pub(super) fn ics_utc(at: Timestamp) -> String {
-    at.strftime("%Y%m%dT%H%M%SZ").to_string()
-}
-
-pub(super) fn query_encode(value: &str) -> String {
-    value
-        .bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => char::from(byte).to_string(),
-            b' ' => "+".to_owned(),
-            other => format!("%{other:02X}"),
-        })
-        .collect()
-}
-
 pub(super) fn details(row: &EncounterRow, page_url: &str) -> String {
     if row.description.is_empty() {
         page_url.to_owned()
@@ -70,48 +55,23 @@ pub(super) fn calendar_links(row: &EncounterRow, page_url: &str) -> (String, Str
     let location = if row.place.is_empty() {
         String::new()
     } else {
-        format!("&location={}", query_encode(&row.place))
+        format!("&location={}", percent::plus(&row.place))
     };
-    let body = query_encode(&details(row, page_url));
+    let body = percent::plus(&details(row, page_url));
     let google = format!(
         "https://calendar.google.com/calendar/render?action=TEMPLATE&text={}&dates={}/{}&details={body}{location}",
-        query_encode(&row.title),
-        ics_utc(start),
-        ics_utc(end),
+        percent::plus(&row.title),
+        ics::utc(start),
+        ics::utc(end),
     );
     let iso = |at: Timestamp| at.strftime("%Y-%m-%dT%H:%M:%S+00:00").to_string();
     let outlook = format!(
         "https://outlook.live.com/calendar/0/action/compose?rru=addevent&subject={}&startdt={}&enddt={}&body={body}{location}",
-        query_encode(&row.title),
-        query_encode(&iso(start)),
-        query_encode(&iso(end)),
+        percent::plus(&row.title),
+        percent::plus(&iso(start)),
+        percent::plus(&iso(end)),
     );
     (google, outlook)
-}
-
-pub(super) fn ics_escape(text: &str) -> String {
-    text.replace("\r\n", "\n")
-        .replace('\r', "\n")
-        .replace('\\', "\\\\")
-        .replace(';', "\\;")
-        .replace(',', "\\,")
-        .replace('\n', "\\n")
-}
-
-/// RFC 5545 folds content lines at 75 octets; continuations start with a space.
-pub(super) fn fold(line: &str) -> String {
-    let mut chunks: Vec<String> = Vec::new();
-    let mut current = String::new();
-    let mut limit = MAX_LINE_OCTETS;
-    for character in line.chars() {
-        if current.len().saturating_add(character.len_utf8()) > limit {
-            chunks.push(std::mem::take(&mut current));
-            limit = MAX_LINE_OCTETS.saturating_sub(1);
-        }
-        current.push(character);
-    }
-    chunks.push(current);
-    chunks.join("\r\n ")
 }
 
 /// Django's `CalendarEntry`: one happening as a calendar file describes it.
@@ -133,23 +93,28 @@ pub(crate) fn ics_document(entry: &CalendarEntry<'_>, stamped_at: Timestamp) -> 
         format!("PRODID:{PRODID}"),
         "BEGIN:VEVENT".to_owned(),
         format!("UID:{}", entry.uid),
-        format!("DTSTAMP:{}", ics_utc(stamped_at)),
-        format!("DTSTART:{}", ics_utc(entry.start)),
+        format!("DTSTAMP:{}", ics::utc(stamped_at)),
+        format!("DTSTART:{}", ics::utc(entry.start)),
     ];
     if let Some(end) = entry.end {
-        lines.push(format!("DTEND:{}", ics_utc(end)));
+        lines.push(format!("DTEND:{}", ics::utc(end)));
     }
-    lines.push(format!("SUMMARY:{}", ics_escape(entry.title)));
+    lines.push(format!("SUMMARY:{}", ics::escape(entry.title)));
     if !entry.location.is_empty() {
-        lines.push(format!("LOCATION:{}", ics_escape(entry.location)));
+        lines.push(format!("LOCATION:{}", ics::escape(entry.location)));
     }
     if !entry.description.is_empty() {
-        lines.push(format!("DESCRIPTION:{}", ics_escape(entry.description)));
+        lines.push(format!("DESCRIPTION:{}", ics::escape(entry.description)));
     }
     lines.push(format!("URL:{}", entry.url));
     lines.push("END:VEVENT".to_owned());
     lines.push("END:VCALENDAR".to_owned());
-    lines.iter().map(|line| fold(line)).collect::<Vec<_>>().join("\r\n") + "\r\n"
+    lines
+        .iter()
+        .map(|line| ics::fold(line))
+        .collect::<Vec<_>>()
+        .join("\r\n")
+        + "\r\n"
 }
 
 /// Django's `EncounterIcsView`: the encounter as a calendar file.

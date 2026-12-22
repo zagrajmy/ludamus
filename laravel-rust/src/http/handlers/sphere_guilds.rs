@@ -3,6 +3,8 @@
 //! names is read back against the sphere the host serves, so another sphere's guild reads
 //! as "Guild not found." and nothing is written.
 
+use crate::http::forms::checked;
+use crate::slugs;
 use crate::write;
 use laravel::db;
 use laravel::http::{Redirect, UploadedFile};
@@ -13,15 +15,13 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::handlers::panel_facilitators::slugify;
-use crate::http::panel::{Refusal, SpherePanel, safe_next};
+use crate::http::panel::{SpherePanel, safe_next};
 use crate::http::shell::{set_title, shell};
 use crate::stamp::Stamp;
 use crate::uploads;
 
 const LIST_URL: &str = "/multiverse/panel/guilds/";
 const LOGO_ACCEPT: &str = "image/jpeg,image/png,image/webp,image/avif,image/svg+xml";
-const SLUG_MAX_LENGTH: usize = 50;
 const NAME_MAX_LENGTH: usize = 255;
 
 #[derive(Serialize, TS, db::FromRow)]
@@ -94,12 +94,6 @@ fn not_found(context: &Context) -> laravel::Result<Response> {
     Ok(Redirect::to(LIST_URL.to_owned()).into_response())
 }
 
-async fn admitted(request: &Request, writes: bool) -> laravel::Result<Result<SpherePanel, Response>> {
-    Ok(SpherePanel::load(request, writes)
-        .await?
-        .map_err(|refusal: Refusal| Response::from(refusal)))
-}
-
 async fn roster(sphere_id: i64, guild_id: i64) -> laravel::Result<Vec<RosterRow>> {
     let records: Vec<RosterRecord> = db::query!(
         "SELECT gm.id AS id, FALSE AS imported, u.name AS name, COALESCE(u.email, '') AS subtitle
@@ -130,7 +124,7 @@ async fn roster(sphere_id: i64, guild_id: i64) -> laravel::Result<Vec<RosterRow>
 }
 
 pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, false).await? {
+    let panel = match SpherePanel::admit(&request, false).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -152,7 +146,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
 }
 
 pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, false).await? {
+    let panel = match SpherePanel::admit(&request, false).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -170,7 +164,7 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
 }
 
 pub(crate) async fn edit(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, false).await? {
+    let panel = match SpherePanel::admit(&request, false).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -237,7 +231,7 @@ async fn clean(context: &Context, input: &GuildInput) -> laravel::Result<(String
             }
             Ok(()) => {}
         }
-    } else if matches!(input.logo_clear.as_deref(), Some("on" | "1" | "true")) {
+    } else if checked(input.logo_clear.as_deref()) {
         logo = Some((String::new(), String::new()));
     }
     if !errors.is_empty() {
@@ -248,30 +242,18 @@ async fn clean(context: &Context, input: &GuildInput) -> laravel::Result<(String
 
 /// Django's `unique_slug` over the sphere's guilds; a rename keeps the slug it was given.
 async fn free_slug(sphere_id: i64, name: &str) -> laravel::Result<String> {
-    let base: String = Some(slugify(name))
-        .filter(|slug| !slug.is_empty())
-        .unwrap_or_else(|| "guild".to_owned())
-        .chars()
-        .take(SLUG_MAX_LENGTH)
-        .collect();
-    let mut slug = base.clone();
-    for _ in 0..8 {
+    slugs::unique(slugs::base(name, "guild"), |slug| async move {
         let taken = db::query!("SELECT COUNT(*) FROM guild WHERE sphere_id = {sphere_id} AND slug = {slug}")
             .scalar::<i64>()
-            .await?
-            .unwrap_or(0);
-        if taken == 0 {
-            return Ok(slug);
-        }
-        let suffix = laravel::str::random(5).to_lowercase();
-        let stem: String = base.chars().take(SLUG_MAX_LENGTH.saturating_sub(6)).collect();
-        slug = format!("{}-{suffix}", stem.trim_end_matches('-'));
-    }
-    Err(laravel::abort(500))
+            .await?;
+        Ok(taken.unwrap_or(0) > 0)
+    })
+    .await?
+    .ok_or_else(|| laravel::abort(500))
 }
 
 pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match SpherePanel::admit(&request, true).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -295,7 +277,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
 }
 
 pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match SpherePanel::admit(&request, true).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -322,7 +304,7 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
 }
 
 pub(crate) async fn confirm_delete(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, false).await? {
+    let panel = match SpherePanel::admit(&request, false).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -339,7 +321,7 @@ pub(crate) async fn confirm_delete(Params(id): Params<i64>, request: Request) ->
 
 /// Django's `on_delete`: the memberships go with the guild, imported rows lose the mark.
 pub(crate) async fn destroy(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match SpherePanel::admit(&request, true).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -493,7 +475,7 @@ async fn assign(sphere_id: i64, guild_id: i64, identifier: &str, now: &Stamp) ->
 }
 
 pub(crate) async fn add_member(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match SpherePanel::admit(&request, true).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -538,7 +520,7 @@ pub(crate) async fn remove_member(
     Params((id, membership)): Params<(i64, i64)>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match SpherePanel::admit(&request, true).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };
@@ -559,7 +541,7 @@ pub(crate) async fn remove_facilitator(
     Params((id, facilitator)): Params<(i64, i64)>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let panel = match admitted(&request, true).await? {
+    let panel = match SpherePanel::admit(&request, true).await? {
         Ok(panel) => panel,
         Err(response) => return Ok(response),
     };

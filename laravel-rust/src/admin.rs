@@ -3,6 +3,8 @@
 //! `UserAdmin.save_model` and the admin actions brought along, in the same transaction.
 
 use laravel::db;
+use serde::Serialize;
+use ts_rs::TS;
 
 use crate::http::context::stored;
 use crate::write;
@@ -87,8 +89,10 @@ pub(crate) async fn set_flag(identifier: &str, flag: Flag, value: bool) -> larav
     Ok(changed)
 }
 
-/// A sphere membership role, as Django's `SphereMembershipInline` offers them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Django's `SphereRole`.
+#[derive(Serialize, TS, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+#[ts(export, rename = "TeamRole")]
 pub(crate) enum Role {
     Manager,
     Comms,

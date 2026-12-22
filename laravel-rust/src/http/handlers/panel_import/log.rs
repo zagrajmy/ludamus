@@ -7,8 +7,9 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::http::forms::parse_id;
 use crate::http::handlers::panel_import::runs::{act, still_running};
-use crate::http::handlers::panel_import::{action_target, load, parse_id};
+use crate::http::handlers::panel_import::{action_target, load};
 use crate::http::panel::{Panel, panel, query_pairs, query_value};
 use crate::import::{ImportAction, Outcome};
 use crate::stamp::Stamp;

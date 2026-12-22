@@ -5,6 +5,8 @@
 //! Django's `/crowd/email/link/<token>/` page reads it. Django mails it on commit; here the mail
 //! is a job written with the bell (`crate::jobs`).
 
+use crate::bell::{self, Bell};
+use crate::percent;
 use crate::write;
 use laravel::db;
 use laravel::inertia;
@@ -76,15 +78,6 @@ async fn email_row(user_id: i64) -> laravel::Result<Option<EmailRow>> {
     .await
 }
 
-fn percent_encode(raw: &str) -> String {
-    raw.bytes()
-        .map(|byte| match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => char::from(byte).to_string(),
-            _ => format!("%{byte:02X}"),
-        })
-        .collect()
-}
-
 /// Django's `verification_mailbox`: a Gmail search for the mail, for a Gmail address only.
 fn gmail_url(email: &str) -> Option<String> {
     let domain = email.rsplit_once('@').map(|(_, domain)| domain.to_lowercase())?;
@@ -92,8 +85,8 @@ fn gmail_url(email: &str) -> Option<String> {
         let query = format!("in:anywhere from:{SENDER} to:{email}");
         format!(
             "https://mail.google.com/mail/?authuser={}#search/{}",
-            percent_encode(email).replace("%20", "+"),
-            percent_encode(&query)
+            percent::plus(email),
+            percent::component(&query)
         )
     })
 }
@@ -116,10 +109,6 @@ pub(crate) async fn verification(user_id: i64) -> laravel::Result<Option<Verific
     }))
 }
 
-fn locale_of(language: &str) -> Locale {
-    if language == "en" { Locale::En } else { Locale::Pl }
-}
-
 /// Django's `_send_confirm_link`: the signed link, the bell, then the mail to the address
 /// being proven. The caller owns the send stamp.
 pub(crate) async fn send_confirm_link(
@@ -135,7 +124,7 @@ pub(crate) async fn send_confirm_link(
         "{}/crowd/email/link/{token}/",
         crate::deployment::link_origin(root_domain)
     );
-    let locale = locale_of(language);
+    let locale = Locale::of(language);
     let title = locale.t("Confirm your email address");
     let body = locale
         .n(
@@ -144,16 +133,21 @@ pub(crate) async fn send_confirm_link(
             LINK_HOURS,
         )
         .replace("%(hours)d", &LINK_HOURS.to_string());
-    let (now, empty) = (stored(now), "{}");
+    let now = stored(now);
     let mail = Mail::new(address.to_owned(), title.clone(), format!("{body}\n\n{url}"));
     // The bell and the mail job commit together; the mail goes once they have.
     write::transaction(async |_| {
-        let empty = crate::dialect::JsonText(&empty);
-        db::query!(
-            "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-             VALUES ('email_verification', {title}, {body}, {url}, {empty}, {now}, NULL, {user_id})"
+        bell::ring(
+            user_id,
+            Bell {
+                kind: "email_verification",
+                title: &title,
+                body: &body,
+                url: &url,
+                payload: "{}",
+            },
+            &now,
         )
-        .insert()
         .await?;
         jobs::dispatch(&Job::Mail(mail.clone())).await
     })
@@ -304,12 +298,17 @@ async fn notify(
     mail_to: Option<String>,
     now: Timestamp,
 ) -> laravel::Result<()> {
-    let (at, payload) = (stored(now), crate::dialect::JsonText(payload));
-    db::query!(
-        "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-         VALUES ({kind}, {title}, {body}, {url}, {payload}, {at}, NULL, {user_id})"
+    bell::ring(
+        user_id,
+        Bell {
+            kind,
+            title,
+            body,
+            url,
+            payload,
+        },
+        &stored(now),
     )
-    .insert()
     .await?;
     if let Some(to) = mail_to {
         let mail = Mail::new(to, title.to_owned(), format!("{body}\n\n{url}"));
@@ -337,7 +336,7 @@ pub(crate) async fn notify_change_requested(
         "{}/crowd/email/link/{token}/",
         crate::deployment::link_origin(root_domain)
     );
-    let locale = locale_of(&row.language);
+    let locale = Locale::of(&row.language);
     let title = locale.t("Your email address is being changed");
     let body = locale
         .n(
@@ -455,7 +454,7 @@ async fn redeem(link: &EmailLink, root_domain: &str, now: Timestamp) -> laravel:
                 .update()
                 .await?;
             if row.email_verified && !row.email.is_empty() {
-                let locale = locale_of(&row.language);
+                let locale = Locale::of(&row.language);
                 let title = locale.t("Your email address was changed");
                 let body = locale
                     .t("Your account's email address is now %(new_address)s. Sign-in and notifications use the new address from now on.")

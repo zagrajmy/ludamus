@@ -6,6 +6,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::json;
 
+use crate::avatar::Avatar;
 use crate::http::context::Context;
 use crate::http::handlers::parley_api::{body_object, refused, signed_in};
 use crate::write;
@@ -50,6 +51,8 @@ pub(super) struct PersonRow {
     pub(super) name: String,
     pub(super) email: String,
     pub(super) avatar_url: String,
+    uploaded_avatar: String,
+    avatar_source: String,
 }
 
 impl PersonRow {
@@ -57,7 +60,13 @@ impl PersonRow {
         Person {
             id: self.id.to_string(),
             name: full_name(&self.name, &self.email),
-            avatar_url: self.avatar_url.clone(),
+            avatar_url: Avatar {
+                source: &self.avatar_source,
+                uploaded: &self.uploaded_avatar,
+                provider: &self.avatar_url,
+                email: &self.email,
+            }
+            .url_without_gravatar(),
         }
     }
 }
@@ -95,8 +104,7 @@ pub(crate) async fn people(Query(search): Query<Search>, request: Request) -> la
         // picture is missing.
         let rows: Vec<PersonRow> = db::query!(
             "SELECT u.id, u.name, u.email,
-                    CASE WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> ''
-                         THEN '/media/' || u.uploaded_avatar ELSE u.avatar_url END AS avatar_url
+                    u.avatar_source, u.uploaded_avatar, u.avatar_url
                FROM \"user\" u
               WHERE u.is_active AND u.user_type = 'active' AND u.age_band = '16_plus'
                 AND (LOWER(u.name) LIKE LOWER({pattern}) ESCAPE {ESCAPE} OR LOWER(u.username) = LOWER({query}))
@@ -119,8 +127,7 @@ pub(crate) async fn people(Query(search): Query<Search>, request: Request) -> la
 pub(super) async fn blocked_by(user_id: i64) -> laravel::Result<Vec<Person>> {
     let rows: Vec<PersonRow> = db::query!(
         "SELECT u.id, u.name, u.email,
-                CASE WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> ''
-                     THEN '/media/' || u.uploaded_avatar ELSE u.avatar_url END AS avatar_url
+                u.avatar_source, u.uploaded_avatar, u.avatar_url
            FROM parley_block b JOIN \"user\" u ON u.id = b.blocked_id
           WHERE b.blocker_id = {user_id}
           ORDER BY u.name, b.blocked_id"

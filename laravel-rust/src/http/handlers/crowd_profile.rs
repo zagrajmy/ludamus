@@ -8,10 +8,12 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::auth0::looks_like_email;
 use crate::http::context::{Context, Locale, Viewer, stored};
 use crate::http::handlers::crowd::{ProfileTab, fields, sidebar, signed_in};
 use crate::http::handlers::crowd_email;
 use crate::http::shell::{set_title, shell};
+use crate::percent;
 
 const PROFILE_URL: &str = "/crowd/profile/";
 const NAME_MAX_LENGTH: usize = 255;
@@ -53,35 +55,8 @@ async fn profile_row(user_id: i64) -> laravel::Result<ProfileRow> {
 fn safe_next(context: &Context) -> Option<String> {
     let query = context.query.as_deref()?;
     let next = query.split('&').find_map(|pair| pair.strip_prefix("next="))?;
-    let next = percent_decode(next);
+    let next = percent::decode(next);
     crate::http::panel::is_same_site_path(&next).then_some(next)
-}
-
-fn percent_decode(raw: &str) -> String {
-    let bytes = raw.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        let hex = bytes
-            .get(at.saturating_add(1)..at.saturating_add(3))
-            .and_then(|pair| std::str::from_utf8(pair).ok())
-            .and_then(|pair| u8::from_str_radix(pair, 16).ok());
-        match (byte, hex) {
-            (b'%', Some(decoded)) => {
-                out.push(decoded);
-                at = at.saturating_add(3);
-            }
-            (b'+', _) => {
-                out.push(b' ');
-                at = at.saturating_add(1);
-            }
-            _ => {
-                out.push(byte);
-                at = at.saturating_add(1);
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 async fn page(
@@ -132,16 +107,6 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
     page(&context, viewer, form, open, None).await
 }
 
-fn looks_like_email(name: &str) -> bool {
-    name.split_once('@')
-        .is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.') && !domain.contains(' '))
-}
-
-/// Django's `EmailValidator`, as far as a form ever meets it.
-pub(crate) fn valid_email(address: &str) -> bool {
-    crate::email::is_valid(address)
-}
-
 enum EmailChange {
     Unchanged,
     Cleared,
@@ -158,7 +123,7 @@ impl ProfileForm {
         } else if looks_like_email(&self.name) {
             self.name_error = Some(locale.t("Enter a display name, not an email address."));
         }
-        if !self.email.is_empty() && !valid_email(&self.email) {
+        if !self.email.is_empty() && !crate::email::is_valid(&self.email) {
             self.email_error = Some(locale.t("Enter a valid email address."));
         }
         if self.discord_username.chars().count() > DISCORD_MAX_LENGTH {

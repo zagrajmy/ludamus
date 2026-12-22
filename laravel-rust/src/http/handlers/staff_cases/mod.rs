@@ -44,7 +44,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::http::context::{Context, Locale};
+use crate::http::context::Context;
 use crate::http::handlers::staff_cases::detail::{detail, echo_from, notices_of, reply_target, reports_of};
 use crate::http::handlers::staff_thread::{self, Post};
 use crate::http::panel::{pages, query_pairs};
@@ -202,17 +202,6 @@ fn inbox_row(context: &Context, row: CaseRow) -> InboxCase {
         created_at: created.map_or_default(|at| at.to_string()),
         age: created.map_or_default(|at| crate::dates::timesince(context.locale, at, context.now)),
     }
-}
-
-/// Django's `SHORT_DATETIME_FORMAT` in the reader's language and zone.
-fn short_datetime(context: &Context, stored: &Stamp) -> String {
-    let format = match context.locale {
-        Locale::Pl => "d-m-Y H:i",
-        Locale::En => "m/d/Y P",
-    };
-    context
-        .local(stored.as_str())
-        .map_or_default(|at| crate::dates::render(context.locale, &at, format))
 }
 
 #[laravel::query]

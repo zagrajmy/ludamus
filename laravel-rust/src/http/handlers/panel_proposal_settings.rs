@@ -2,6 +2,7 @@
 //! the description shown above the proposal form, the proposal window, whether the window
 //! is copied onto every category, and anonymous submissions.
 
+use crate::http::forms::checked;
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -76,10 +77,6 @@ fn optional_time(panel: &Panel, value: Option<&str>) -> Result<Option<Stamp>, St
         .stored_from_input(value)
         .map(Some)
         .ok_or_else(|| panel.t("Enter a valid date/time."))
-}
-
-fn checked(value: Option<&str>) -> bool {
-    matches!(value, Some("on" | "1" | "true"))
 }
 
 /// Writes the event's proposal settings row, made on first save, in the caller's transaction.

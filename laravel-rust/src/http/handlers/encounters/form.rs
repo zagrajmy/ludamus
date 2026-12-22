@@ -9,6 +9,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
+use crate::http::forms::{below_minimum, too_long};
 use crate::http::handlers::crowd::signed_in;
 use crate::http::handlers::encounters::invites::{check_invite_limit, invite_all};
 use crate::http::handlers::encounters::{can_create, enabled};
@@ -149,7 +150,7 @@ pub(super) fn invitees(context: &Context, errors: &mut InvalidInput, raw: &str) 
     }
     let invalid: Vec<&str> = emails
         .iter()
-        .filter(|email| !crate::propose_form::is_email(email))
+        .filter(|email| !crate::email::is_valid(email))
         .map(String::as_str)
         .collect();
     if !invalid.is_empty() {
@@ -173,11 +174,7 @@ pub(super) fn text(context: &Context, errors: &mut InvalidInput, field: &str, va
     if required && value.is_empty() {
         errors.add(field, context.locale.t("This field is required."));
     } else if value.chars().count() > TEXT_MAX_LENGTH {
-        let message = context
-            .locale
-            .t("Ensure this value has at most %(limit_value)d characters (it has %(show_value)d).")
-            .replace("%(limit_value)d", &TEXT_MAX_LENGTH.to_string())
-            .replace("%(show_value)d", &value.chars().count().to_string());
+        let message = too_long(context.locale, TEXT_MAX_LENGTH, value.chars().count());
         errors.add(field, message);
     }
     value
@@ -229,10 +226,7 @@ pub(crate) fn clean(
         match typed.parse::<i64>() {
             Ok(number) if number >= 0 => number,
             Ok(_) => {
-                let message = context
-                    .locale
-                    .t("Ensure this value is greater than or equal to %(limit_value)s.")
-                    .replace("%(limit_value)s", "0");
+                let message = below_minimum(context.locale, 0);
                 errors.add("max_participants", message);
                 0
             }

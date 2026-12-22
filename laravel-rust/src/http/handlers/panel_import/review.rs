@@ -5,14 +5,15 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::http::handlers::panel_facilitators::slugify;
+use crate::http::forms::parse_id;
 use crate::http::handlers::panel_import::summary::{definition_name, questions, settings_of};
-use crate::http::handlers::panel_import::{ENTITY_TARGETS, MAX_DURATION_HOURS, MAX_DURATION_MINUTES, load, parse_id};
+use crate::http::handlers::panel_import::{ENTITY_TARGETS, MAX_DURATION_HOURS, MAX_DURATION_MINUTES, load};
 use crate::http::handlers::panel_proposal_form::parse_duration;
 use crate::http::panel::{panel, query_pairs};
 use crate::import::settings::{
     FieldDefinition, FieldDefinitions, ImportSettings, QuestionTarget, QuestionValue, SourceQuestion,
 };
+use crate::slugs::slugify;
 
 pub(super) const SESSION_COLUMNS: [&str; 5] = [
     "title",

@@ -54,9 +54,8 @@ a test. Still open:
   call.** Token calls are rare; it stays as it is.
 - **Structure:** some business rules live in HTTP handler files that jobs,
   MCP tools and console commands import (seats and waitlist promotion have
-  moved out, to `src/seats.rs` and `src/promotion.rs`); several helpers exist
-  in drifting copies (notification inserts, avatar URL expressions, email
-  validators). None is a known bug. They make the next bug more likely.
+  moved out, to `src/seats.rs` and `src/promotion.rs`). None is a known bug.
+  They make the next bug more likely.
 
 ### Missing inside ported pages
 

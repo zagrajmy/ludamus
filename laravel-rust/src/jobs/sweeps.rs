@@ -3,9 +3,10 @@
 use laravel::db;
 use laravel::time::{SignedDuration, Timestamp};
 
+use crate::bell::{self, Bell};
 use crate::http::context::{Locale, stored};
 use crate::jobs::kinds::Sweep;
-use crate::jobs::{NOTIFICATION_TITLE_MAX_LENGTH, mail_account, root_origin};
+use crate::jobs::root_origin;
 use crate::stamp::Stamp;
 use crate::write;
 
@@ -47,7 +48,7 @@ pub(super) async fn fanout(announcement_id: i64, now: Timestamp) -> laravel::Res
         return Ok(0);
     };
     let sphere_id = claimed.sphere_id;
-    let title: String = claimed.title.chars().take(NOTIFICATION_TITLE_MAX_LENGTH).collect();
+    let title = bell::title(&claimed.title);
     let payload = serde_json::json!({ "announcement_id": announcement_id }).to_string();
     let body = claimed.content;
     // An empty url opens the bell's overlay: an announcement is read where you are.
@@ -190,25 +191,15 @@ pub(super) async fn printables_reminders(now: Timestamp) -> laravel::Result<u64>
             .select_as()
             .await?;
             for manager in managers {
-                let locale = if manager.language == "en" { Locale::En } else { Locale::Pl };
-                let title: String = locale
+                let locale = Locale::of(&manager.language);
+                let title = locale
                     .t("Print your materials for %(event)s")
-                    .replace("%(event)s", &event.name)
-                    .chars()
-                    .take(NOTIFICATION_TITLE_MAX_LENGTH)
-                    .collect();
+                    .replace("%(event)s", &event.name);
                 let body = locale
                     .t("%(event)s starts in two days. Print the timetable and door cards for your event using the link below before it begins.")
                     .replace("%(event)s", &event.name);
                 let user_id = manager.user_id;
-                let payload = crate::dialect::JsonText(&payload);
-                db::query!(
-                    "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-                     VALUES ('printables_ready', {title}, {body}, {url}, {payload}, {at}, NULL, {user_id})"
-                )
-                .insert()
-                .await?;
-                mail_account(user_id, &title, &body, &url).await?;
+bell::deliver(user_id, Bell { kind: "printables_ready", title: &title, body: &body, url: &url, payload: &payload }, &at).await?;
             }
             crate::note!(event_id, "printables reminder sent");
             Ok(())
@@ -274,23 +265,23 @@ pub(crate) async fn dismiss_waiting_responders(ids: &[i64], at: &Stamp) -> larav
     .await?;
     let root = root_origin().await?;
     for row in waiting {
-        let locale = if row.language == "en" { Locale::En } else { Locale::Pl };
-        let title: String = locale
-            .t("%(listing)s has closed")
-            .replace("%(listing)s", &row.title)
-            .chars()
-            .take(NOTIFICATION_TITLE_MAX_LENGTH)
-            .collect();
+        let locale = Locale::of(&row.language);
+        let title = locale.t("%(listing)s has closed").replace("%(listing)s", &row.title);
         let body = locale.t("You weren't chosen this time. Thanks for responding.");
         let (listing_id, user_id) = (row.listing_id, row.user_id);
         let url = format!("{root}/board/{listing_id}/");
         let payload = serde_json::json!({ "listing_id": listing_id }).to_string();
-        let payload = crate::dialect::JsonText(&payload);
-        db::query!(
-            "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-             VALUES ('listing_not_chosen', {title}, {body}, {url}, {payload}, {at}, NULL, {user_id})"
+        bell::ring(
+            user_id,
+            Bell {
+                kind: "listing_not_chosen",
+                title: &title,
+                body: &body,
+                url: &url,
+                payload: &payload,
+            },
+            at,
         )
-        .insert()
         .await?;
     }
     Ok(())

@@ -4,7 +4,8 @@ use laravel::db;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 
-use crate::http::context::Context;
+use crate::bell::{self, Bell};
+use crate::http::context::{Context, Locale};
 use crate::http::handlers::crowd::{fields, signed_in};
 use crate::http::handlers::crowd_parties::pages::user_name;
 use crate::http::handlers::crowd_parties::{INVITE_TOKEN_LENGTH, PARTIES_URL, go, party_url};
@@ -75,11 +76,7 @@ pub(super) async fn ring_invitee(
     url: &str,
     now: &Stamp,
 ) -> laravel::Result<()> {
-    let speaks = if user.language == "en" {
-        crate::http::context::Locale::En
-    } else {
-        crate::http::context::Locale::Pl
-    };
+    let speaks = Locale::of(&user.language);
     let party_name = if lead.party_name.is_empty() {
         speaks.t("their party")
     } else {
@@ -92,14 +89,18 @@ pub(super) async fn ring_invitee(
     let body = speaks.t(
         "Join to enroll in sessions together. We ask before each signup unless you allow the leader to sign you up directly.",
     );
-    let user_id = user.id;
-    db::query!(
-        "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
-         VALUES ('party_invite', {title}, {body}, {url}, '{{}}', {now}, NULL, {user_id})"
+    bell::deliver(
+        user.id,
+        Bell {
+            kind: "party_invite",
+            title: &title,
+            body: &body,
+            url,
+            payload: "{}",
+        },
+        now,
     )
-    .insert()
-    .await?;
-    crate::jobs::mail_account(user_id, &title, &body, url).await
+    .await
 }
 
 /// Django's `PartyInviteActionView` and `PartyService.invite`, with the invitee's bell.

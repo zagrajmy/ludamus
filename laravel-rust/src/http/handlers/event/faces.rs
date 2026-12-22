@@ -7,11 +7,12 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::avatar::Avatar;
 use crate::dates;
 use crate::http::context::{Context, Locale};
 use crate::http::handlers::event::rows::{SessionRow, effective_limit};
 use crate::http::handlers::event::timestamp;
-use crate::http::shell::{display_name, gravatar};
+use crate::http::shell::display_name;
 use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
@@ -22,7 +23,8 @@ pub(crate) struct SeatRow {
     pub(super) name: String,
     pub(super) email: String,
     avatar_url: String,
-    use_gravatar: bool,
+    uploaded_avatar: String,
+    avatar_source: String,
     discord: String,
     joined: Stamp,
 }
@@ -60,15 +62,7 @@ pub(crate) async fn seats(event_id: i64, session_id: Option<i64>) -> laravel::Re
         "SELECT p.session_id AS session_id, p.user_id AS user_id, p.status AS status,
                 u.discord_username AS discord, p.creation_time AS joined,
                 COALESCE(NULLIF(u.name, ''), u.username, '') AS name, u.email AS email,
-                CASE
-                  WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '' THEN '/media/' || u.uploaded_avatar
-                  WHEN u.avatar_source = 'provider' AND u.avatar_url <> '' THEN u.avatar_url
-                  WHEN u.avatar_source = 'gravatar' AND u.email <> '' THEN ''
-                  WHEN u.avatar_url <> '' THEN u.avatar_url
-                  ELSE ''
-                END AS avatar_url,
-                (u.avatar_url = '' OR u.avatar_source = 'gravatar') AND u.email <> ''
-                  AND NOT (u.avatar_source = 'uploaded' AND u.uploaded_avatar <> '') AS use_gravatar
+                u.avatar_source AS avatar_source, u.uploaded_avatar AS uploaded_avatar, u.avatar_url AS avatar_url
            FROM session_participant p
            JOIN \"user\" u ON u.id = p.user_id
            JOIN session s ON s.id = p.session_id
@@ -84,11 +78,7 @@ pub(crate) async fn seats(event_id: i64, session_id: Option<i64>) -> laravel::Re
 pub(crate) fn viewer_face(viewer: &crate::http::context::Viewer) -> Face {
     Face {
         name: display_name(&viewer.name, &viewer.email),
-        url: if viewer.use_gravatar || viewer.avatar_url.is_empty() {
-            gravatar(&viewer.email)
-        } else {
-            Some(viewer.avatar_url.clone())
-        },
+        url: viewer.avatar(),
         flagged: false,
     }
 }
@@ -96,11 +86,13 @@ pub(crate) fn viewer_face(viewer: &crate::http::context::Viewer) -> Face {
 pub(crate) fn face(seat: &SeatRow, flagged: bool) -> Face {
     let name = display_name(&seat.name, &seat.email);
     Face {
-        url: if seat.use_gravatar || seat.avatar_url.is_empty() {
-            gravatar(&seat.email)
-        } else {
-            Some(seat.avatar_url.clone())
-        },
+        url: Avatar {
+            source: &seat.avatar_source,
+            uploaded: &seat.uploaded_avatar,
+            provider: &seat.avatar_url,
+            email: &seat.email,
+        }
+        .url(),
         name,
         flagged,
     }
@@ -259,7 +251,8 @@ impl Mask {
                 name: (*name).to_owned(),
                 email: String::new(),
                 avatar_url: String::new(),
-                use_gravatar: false,
+                uploaded_avatar: String::new(),
+                avatar_source: String::new(),
                 discord: String::new(),
                 joined: Stamp::at(Timestamp::UNIX_EPOCH),
             })

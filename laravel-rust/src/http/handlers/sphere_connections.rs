@@ -3,6 +3,7 @@
 //! looked up within the current sphere; the secret is sealed with `CREDENTIALS_ENCRYPTION_KEY`
 //! and never sent back to the browser.
 
+use crate::http::forms::checked;
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -160,7 +161,7 @@ pub(crate) struct ConnectionInput {
 /// edit only when "Replace secret" is ticked. `None` keeps the stored secret.
 fn clean(context: &Context, input: ConnectionInput, creating: bool) -> laravel::Result<(String, Option<String>)> {
     let display_name = input.display_name.unwrap_or_default().trim().to_owned();
-    let replace = creating || matches!(input.replace_secret.as_deref(), Some("on" | "1" | "true"));
+    let replace = creating || checked(input.replace_secret.as_deref());
     let secret = input.secret.unwrap_or_default();
     let mut errors = InvalidInput::new();
     if display_name.is_empty() {

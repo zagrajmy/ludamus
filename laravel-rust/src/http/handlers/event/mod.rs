@@ -156,10 +156,9 @@ async fn open_event(context: &Context, slug: &str) -> laravel::Result<Option<Eve
     let Some(event) = event_row(context.sphere.id, slug).await? else {
         return Ok(None);
     };
-    let now = context.now_stored();
-    let published = event.publication_time.as_deref().is_some_and(|at| at <= now.as_str());
-    let is_open = published || event.visibility == "unlisted";
-    Ok((is_open || context.has_panel_access()).then_some(event))
+    Ok(context
+        .may_open(event.publication_time.as_deref(), &event.visibility)
+        .then_some(event))
 }
 
 /// Where the event stands now: what the hero's dates and pills are read from.

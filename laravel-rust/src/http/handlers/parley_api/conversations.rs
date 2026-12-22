@@ -9,6 +9,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 use serde_json::json;
 
+use crate::avatar::Avatar;
 use crate::http::context::{Context, parse_stored};
 use crate::http::handlers::parley_api::directory::{Person, full_name, is_eligible};
 use crate::http::handlers::parley_api::{refused, signed_in};
@@ -30,6 +31,8 @@ pub(super) struct MemberRow {
     pub(super) name: String,
     pub(super) email: String,
     pub(super) avatar_url: String,
+    uploaded_avatar: String,
+    avatar_source: String,
 }
 
 /// Django's `ParleyConversationDTO`.
@@ -82,7 +85,13 @@ pub(super) fn person(row: &MemberRow) -> Person {
     Person {
         id: row.user_id.to_string(),
         name: full_name(&row.name, &row.email),
-        avatar_url: row.avatar_url.clone(),
+        avatar_url: Avatar {
+            source: &row.avatar_source,
+            uploaded: &row.uploaded_avatar,
+            provider: &row.avatar_url,
+            email: &row.email,
+        }
+        .url_without_gravatar(),
     }
 }
 
@@ -96,8 +105,7 @@ pub(super) async fn conversations_of(user_id: i64, direct: bool) -> laravel::Res
                               WHEN c.encounter_id IS NOT NULL THEN (SELECT title FROM encounter WHERE id = c.encounter_id)
                               ELSE c.title END, '') AS given_name,
                 c.created_at, m.id AS member_id, m.user_id, m.state, m.is_admin, u.name, u.email,
-                CASE WHEN u.avatar_source = 'uploaded' AND u.uploaded_avatar <> ''
-                     THEN '/media/' || u.uploaded_avatar ELSE u.avatar_url END AS avatar_url
+                u.avatar_source, u.uploaded_avatar, u.avatar_url
            FROM parley_conversation c
            JOIN parley_conversation_member m ON m.conversation_id = c.id
            JOIN \"user\" u ON u.id = m.user_id
