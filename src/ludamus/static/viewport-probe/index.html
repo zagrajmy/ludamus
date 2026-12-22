@@ -1,21 +1,31 @@
 <!DOCTYPE html>
 <!--
-  Viewport probe for the iPhone Safari cut-off. Open it on the phone that
-  shows the bug and screenshot it at the top and scrolled to the end.
+  Viewport probe for iPhone browsers: Safari, and the in-app ones (Messenger).
+  Open it on the phone that shows the bug and screenshot it.
 
   The shell below is base.html's app-shell verbatim, including the fix in
   index.css (the shell takes the large viewport, and the last box inside the
   scroller is padded by the strip the bar covers — painted light blue here,
-  unpainted in production so it takes that box's own surface), with the same
-  viewport meta and no viewport-fit=cover. Backgrounds are
-  deliberately loud so a screenshot says which box paints where: html is
-  magenta, body is yellow, the shell is white, the footer is grey. The red
-  line is position:fixed bottom:0; the blue line is the scroller's bottom edge;
-  the ruler on the right counts CSS px from the top of the layout viewport.
+  unpainted in production so it takes that box's own surface).
+
+  Switches (mode.js reads them from the URL, so a link reproduces a setup):
+    ?fit=cover  the event page: viewport-fit=cover and .event-app-shell's
+                safe-area padding. Without it, every other page.
+    ?extend     the shell runs 400px on past the viewport, painted green, to
+                see whether page content can reach the area by the keyboard.
+
+  Every surface has its own loud colour, so a screenshot says what paints
+  where: html is magenta, body is yellow, theme-color is orange, the scroller
+  is white, the footer is grey. Plain white by the keyboard is none of these:
+  it belongs to the app around the page. The red line is position:fixed
+  bottom:0; the blue line is the scroller's bottom edge; the ruler on the right
+  counts CSS px from the top of the layout viewport.
 -->
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ff8c00">
 <title>Viewport probe</title>
+<script src="mode.js"></script>
 <style>
     html {
         background: #ff00ff;
@@ -31,6 +41,9 @@
     }
 
     body {
+        /* In production the shell is the body, so its overflow reaches the
+           viewport and the document cannot scroll. */
+        overflow: hidden;
         background: #ffe600;
     }
 
@@ -64,6 +77,29 @@
         display: block;
         height: var(--toolbar-cover);
         background: #7fd8ff;
+    }
+
+    /* index.css's .event-app-shell, verbatim. */
+    .fit-cover .app-shell {
+        box-sizing: border-box;
+        padding-top: env(safe-area-inset-top);
+        padding-left: env(safe-area-inset-left);
+        padding-right: env(safe-area-inset-right);
+    }
+
+    .fit-cover .app-scroll {
+        --toolbar-cover: max(calc(100lvh - 100dvh), env(safe-area-inset-bottom));
+    }
+
+    .extend .app-shell {
+        box-sizing: border-box;
+        height: calc(100lvh + 400px);
+        padding-bottom: 400px;
+        background: #00c853;
+    }
+
+    .extend .shell-bottom {
+        bottom: 400px;
     }
 
     .rows {
@@ -102,17 +138,50 @@
         z-index: 3;
     }
 
-    .readout {
+    .panel {
         position: fixed;
-        top: 8px;
+        top: max(8px, env(safe-area-inset-top));
         left: 8px;
         right: 40px;
         z-index: 2;
         padding: 8px;
         background: rgb(0 0 0 / 82%);
         color: #fff;
-        white-space: pre-wrap;
         border-radius: 6px;
+    }
+
+    .panel input {
+        box-sizing: border-box;
+        width: 100%;
+        padding: 8px;
+        /* Below 16px iOS zooms the page in on focus and skews the numbers. */
+        font: 16px/1.25 system-ui;
+    }
+
+    .panel nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 8px 0;
+    }
+
+    .panel a {
+        padding: 10px 12px;
+        color: #fff;
+        text-decoration: none;
+        border: 1px solid #fff;
+        border-radius: 6px;
+    }
+
+    .panel a[aria-current] {
+        color: #111;
+        background: #fff;
+    }
+
+    .readout {
+        margin: 0;
+        font-size: 11px;
+        white-space: pre-wrap;
     }
 
     .ruler {
@@ -203,7 +272,17 @@
     </div>
     <div class="shell-bottom" aria-hidden="true"></div>
 </div>
-<div class="fixed-bottom" aria-hidden="true"></div>
+<div class="fixed-bottom" id="fixed-bottom" aria-hidden="true"></div>
 <div class="ruler" id="ruler" aria-hidden="true"></div>
-<pre class="readout" id="readout">measuring…</pre>
+<div class="panel">
+    <input type="text"
+           aria-label="Keyboard test"
+           placeholder="Tap to open the keyboard">
+    <nav aria-label="Page setup">
+        <a data-switch="fit" data-value="">Other pages</a>
+        <a data-switch="fit" data-value="cover">Event page</a>
+        <a data-switch="extend">Extend below</a>
+    </nav>
+    <pre class="readout" id="readout">measuring…</pre>
+</div>
 <script src="probe.js"></script>
