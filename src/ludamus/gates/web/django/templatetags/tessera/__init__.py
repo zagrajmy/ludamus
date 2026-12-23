@@ -39,6 +39,7 @@ from .dialog_close_button import tessera_dialog_close_button
 from .dynamic_field import dynamic_field
 from .form import (
     tessera_button,
+    tessera_cover_heading_field,
     tessera_errors,
     tessera_field,
     tessera_form,
@@ -104,6 +105,7 @@ __all__ = [
     "tessera_copy",
     "tessera_copy_chip",
     "tessera_copy_popover",
+    "tessera_cover_heading_field",
     "tessera_dialog_close_button",
     "tessera_errors",
     "tessera_field",

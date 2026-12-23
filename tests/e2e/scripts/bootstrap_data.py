@@ -800,6 +800,26 @@ def _create_facilitator_edit_scenario(sphere: Sphere, *, superuser: User) -> Non
     )
     refreshed.presenter = superuser
     refreshed.save(update_fields=["presenter"])
+    # Its own session for the edit-in-place spec, which rewrites its title and
+    # cover. The title wraps on the card and fits one line in the modal, the
+    # case where the two copies of it could ghost during the morph.
+    covered = _create_session(
+        event,
+        space,
+        title="Ten Thousand Dreams and the Insurance Company",
+        slug="ten-thousand-dreams",
+        presenter=superuser.name,
+        description="A session whose title and cover are edited where they stand.",
+        start_offset=timedelta(hours=6),
+        duration_hours=2,
+        participants_limit=8,
+        min_age=0,
+    )
+    covered.presenter = superuser
+    cover = settings.BASE_DIR / "static" / "placeholder-images" / "02.webp"
+    with cover.open("rb") as image:
+        covered.cover_image.save("ten-thousand-dreams.webp", File(image), save=False)
+    covered.save(update_fields=["presenter", "cover_image"])
     # A proposal its author still waits on: no panel access, so the event page
     # shows it under their own pending proposals, which open the edit page.
     author = User.objects.create_user(

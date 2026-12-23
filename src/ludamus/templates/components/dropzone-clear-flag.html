@@ -1,0 +1,9 @@
+{# Django ClearableFileInput convention: a checked `<name>-clear` removes the #}
+{# stored file on submit. Toggled by dropzone.ts, never by hand. #}
+<input type="checkbox"
+       name="{{ name }}-clear"
+       id="{{ id }}-clear"
+       data-dropzone-clear-flag
+       tabindex="-1"
+       aria-hidden="true"
+       class="sr-only">

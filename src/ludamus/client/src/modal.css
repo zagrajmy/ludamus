@@ -264,13 +264,32 @@
 }
 
 /* On a cover the card's title and the modal's are the same white text at the
-   same size, so they cross-fade at their own size instead of the cut above. */
+   same size, but the card is narrower, so a long title wraps there and not in
+   the modal. Cross-faded, the two wrappings ghost over each other, so the
+   title is cut to the arriving one at the start, like the title above, and
+   travels at its own size. */
 ::view-transition-old(morph-cover-title),
 ::view-transition-new(morph-cover-title) {
   inline-size: auto;
   block-size: auto;
   inset-block-start: auto;
   inset-block-end: 0;
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(morph-cover-title) {
+  opacity: 0;
+}
+
+/* Opening, the arriving title is wider than the sheet still is. The scrim is
+   as wide as the cover, so inside its group the title is cut at the edge. */
+[data-morph="cover-title"] {
+  view-transition-group: nearest;
+}
+
+::view-transition-group(morph-scrim) {
+  overflow: clip;
 }
 
 /* The close button sits on the cover, so it is a group of its own: in the
