@@ -29,7 +29,7 @@ from .checkbox import (
     render_multi_choice_field,
 )
 from .errors import render_errors, render_form_errors, render_help_text
-from .file_input import render_file_help, render_file_input
+from .file_input import render_cover_heading_field, render_file_help, render_file_input
 from .form_select import render_select
 from .inplace import InplaceShape, inplace_look
 from .input import render_input
@@ -197,6 +197,33 @@ def tessera_inplace(field: BoundField, *, fit: bool = False, unit: str = "") -> 
             unit,
         )
     return _render_controls(field, control)
+
+
+@register.simple_tag
+def tessera_cover_heading_field(
+    title: BoundField,
+    cover: BoundField,
+    *,
+    close_for: str = "",
+    autofocus: bool = False,
+) -> str:
+    """Render a session's title and cover, edited where the modal shows them.
+
+    The counterpart of `components/cover-heading.html`: the picture is the
+    dropzone and the title printed on it is the text field. ``close_for``
+    names the dialog it heads and puts that dialog's close button in the
+    corner.
+
+    Returns:
+        HTML string of the heading with both fields' errors and the hint.
+
+    Usage:
+        {% tessera_cover_heading_field form.title form.cover_image %}
+        {% tessera_cover_heading_field form.title form.cover_image close_for=id %}
+    """
+    return render_cover_heading_field(
+        title, cover, close_for=close_for, autofocus=autofocus
+    )
 
 
 @register.simple_tag

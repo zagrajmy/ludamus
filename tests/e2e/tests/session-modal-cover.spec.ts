@@ -213,7 +213,8 @@ test.describe("Session modal cover", () => {
       cover: "nearest",
       close: "nearest",
       scrim: "normal",
-      "cover-title": "normal",
+      // In the scrim's group, which clips a title too wide for the growing sheet.
+      "cover-title": "nearest",
     });
     expect(midway.names).toEqual(
       expect.arrayContaining([
@@ -222,6 +223,42 @@ test.describe("Session modal cover", () => {
         "::view-transition-group(morph-cover-title)",
       ]),
     );
+  });
+
+  test("draws one copy of the title for the whole morph, both ways", async ({ page }) => {
+    await page.goto(EVENT_URL);
+    await page.addStyleTag({
+      content: ":root { --vt-morph-duration: 5s; --vt-morph-exit-duration: 5s; }",
+    });
+    const titleLayers = async () => {
+      await page.waitForFunction(() =>
+        document
+          .getAnimations()
+          .some(
+            (animation) =>
+              (animation.effect as KeyframeEffect | null)?.pseudoElement ===
+              "::view-transition-group(morph-cover-title)",
+          ),
+      );
+      return page.evaluate(() => {
+        const opacityOf = (layer: string) =>
+          getComputedStyle(
+            document.documentElement,
+            `::view-transition-${layer}(morph-cover-title)`,
+          ).opacity;
+        return { leaving: opacityOf("old"), arriving: opacityOf("new") };
+      });
+    };
+
+    await page.getByRole("link", { name: `Open details for ${COVERED}` }).press("Enter");
+    expect(await titleLayers()).toEqual({ leaving: "0", arriving: "1" });
+    await page.evaluate(() => {
+      for (const animation of document.getAnimations()) animation.finish();
+    });
+    await settleViewTransitions(page);
+
+    await page.keyboard.press("Escape");
+    expect(await titleLayers()).toEqual({ leaving: "0", arriving: "1" });
   });
 
   test("lands the opening morph on its final frame without a jump", async ({ page }) => {
@@ -415,9 +452,10 @@ test.describe("Session modal cover", () => {
           path: factsPath,
           contentType: "application/json",
         });
+        // WCAG's minimum for large text, which this 30px bold title is.
         for (const { card, modal } of results) {
           for (const { worst } of [card.seeded, card.long, modal.seeded, modal.long]) {
-            expect(worst, JSON.stringify(results)).toBeGreaterThanOrEqual(4.5);
+            expect(worst, JSON.stringify(results)).toBeGreaterThanOrEqual(3);
           }
         }
       });
