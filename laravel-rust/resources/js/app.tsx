@@ -6,7 +6,7 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 
 import { installCommandShortcut } from "./command-menu";
 import { trackCsrfToken } from "./csrf";
-import { setAsideAddedNodes } from "./hydration";
+import { keepEnteredFields, setAsideAddedNodes } from "./hydration";
 import { loadCatalog, type Locale } from "./i18n";
 import { installNavProgress } from "./nav-progress";
 import { noteEarlyLauncherClicks } from "./parley";
@@ -53,11 +53,13 @@ void createInertiaApp({
     if (el === null) return app;
     if (el.hasAttribute("data-server-rendered")) {
       setAsideAddedNodes();
+      const enterAgain = keepEnteredFields();
       // NOTE: hydrateRoot alone hydrates in slices and yields to other tasks between them; a
       // script that adds a node then makes React discard the page and draw it again, with
       // that node gone. Inside flushSync the hydration and the shell's layout effect that puts
       // the set-aside nodes back finish in this task.
       flushSync(() => hydrateRoot(el, app));
+      enterAgain();
     } else {
       createRoot(el).render(app);
     }
