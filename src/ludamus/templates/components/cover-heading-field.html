@@ -53,10 +53,10 @@ Rendered by the tessera_cover_heading_field tag, which builds the context.
             </span>
         </span>
     </label>
-    <div class="pointer-events-none relative rounded-b-xl ps-4 pe-4 pt-20 pb-3 text-foreground peer-data-[state=image]/cover:scrim-title peer-data-[state=image]/cover:text-white"
+    <div class="pointer-events-none relative rounded-b-xl px-2.5 pt-19.5 pb-2.5 text-foreground peer-data-[state=image]/cover:scrim-title peer-data-[state=image]/cover:text-white"
          data-morph="scrim">
         <label for="{{ title.id_for_label }}" class="sr-only">{{ title.label }}</label>
-        {# The padding is undone by the margin, so the text stands where the #}
+        {# The box leaves out the field's own padding, so the text stands where the #}
         {# heading's does. text-3xl! outranks the 16px a phone gives every field. #}
         <textarea name="{{ title.html_name }}"
                   id="{{ title.id_for_label }}"
@@ -66,7 +66,7 @@ Rendered by the tessera_cover_heading_field tag, which builds the context.
                   {% if title_max_length %}maxlength="{{ title_max_length }}"{% endif %}
                   {% if autofocus %}autofocus{% endif %}
                   {% if title.errors %}aria-invalid="true" aria-describedby="{{ title.id_for_label }}_error"{% endif %}
-                  class="pointer-events-auto -mx-1.5 -my-0.5 block w-[calc(100%+0.75rem)] resize-none field-sizing-content rounded-md border-0 bg-transparent px-1.5 py-0.5 text-3xl! font-bold leading-tight tracking-tight text-inherit wrap-anywhere text-pretty not-focus:outline-1 not-focus:outline-dashed not-focus:outline-current/60 focus:outline-none aria-invalid:outline-danger">{{ title.value|default:"" }}</textarea>
+                  class="pointer-events-auto block w-full resize-none field-sizing-content rounded-md border-0 bg-transparent px-1.5 py-0.5 text-3xl! font-bold leading-tight tracking-tight text-inherit wrap-anywhere text-pretty not-focus:outline-1 not-focus:outline-dashed not-focus:outline-current/60 focus:outline-none aria-invalid:outline-danger">{{ title.value|default:"" }}</textarea>
     </div>
     {% if close_for %}
         <div class="absolute top-1 right-1 size-11 peer-data-[state=empty]/cover:[&_button]:text-foreground peer-data-[state=file]/cover:[&_button]:text-foreground"
