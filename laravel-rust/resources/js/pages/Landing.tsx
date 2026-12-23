@@ -1113,31 +1113,18 @@ export default function Landing({
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8 grid grid-cols-[minmax(0,26rem)_minmax(0,1fr)] gap-12 items-center max-[56rem]:grid-cols-1">
             <div>
-              <p className="text-[0.78rem] font-bold tracking-[0.12em] uppercase text-primary-hover mb-2">
-                {tc("landing walkthrough step", "Print")}
-              </p>
               <h2
                 id="pr-heading"
                 className="text-[clamp(1.6rem,3.4vw,2.3rem)] font-extrabold tracking-[-0.02em] leading-[1.12]"
               >
-                {t("Ctrl+P and done")}
+                {t("Print the programme")}
               </h2>
               <p className="mt-4 text-foreground-secondary">
                 {t(
                   "The full schedule, the day plan, and the door cards for every room are plain pages in the browser. You open, print, hang. A change in the programme means a fresh printout instead of an evening of assembling files.",
                 )}
               </p>
-              <p className="mt-[1.4rem] inline-flex items-center gap-2">
-                <span
-                  className="inline-flex items-center gap-[0.4rem] border border-border rounded-lg bg-bg-secondary px-[0.8rem] py-[0.45rem] font-semibold text-[0.9rem]"
-                  aria-hidden="true"
-                >
-                  <span>{"🖨"}</span> {t("Print")}
-                </span>
-                <span className="text-[0.85rem] text-foreground-muted">
-                  {t("or Ctrl+P (⌘P on a Mac)")}
-                </span>
-              </p>
+              <p className="mt-4 text-foreground-secondary">{t("Press Ctrl+P (⌘P on a Mac).")}</p>
             </div>
             <div
               className="relative w-full max-w-[36rem] justify-self-end min-h-[22rem] max-[36rem]:min-h-[26rem]"
