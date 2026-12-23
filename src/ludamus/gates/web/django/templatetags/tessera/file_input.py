@@ -63,7 +63,7 @@ def render_cover_heading_field(
     """Render a session's title and cover as the cover heading they edit.
 
     Returns:
-        HTML string of the heading, then the cover's hint and designer.
+        HTML string of the heading, then the cover's designer.
     """
     initial_url, initial_name = _initial_url_and_name(cover.value())
     heading = render_to_string(
@@ -75,11 +75,7 @@ def render_cover_heading_field(
             "accept": cover.field.widget.attrs.get("accept") or "image/*",
             "initial_url": initial_url,
             "initial_name": initial_name,
-            "designer_link": (
-                render_cover_designer_link(cover.id_for_label)
-                if isinstance(cover.field.widget, CoverDropzoneInput)
-                else ""
-            ),
+            "designer": isinstance(cover.field.widget, CoverDropzoneInput),
             "close_for": close_for,
             "autofocus": autofocus,
         },
