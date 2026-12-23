@@ -132,6 +132,8 @@ test.describe("Editing a scheduled session from its modal", () => {
 });
 
 test.describe("Editing a session's title and cover where they stand", () => {
+  // One session, which a test here renames: one at a time.
+  test.describe.configure({ mode: "default" });
   test.use({ storageState: path.join(__dirname, "..", ".auth-state-superuser.json") });
 
   const TITLE = "Ten Thousand Dreams and the Insurance Company";
@@ -143,13 +145,19 @@ test.describe("Editing a session's title and cover where they stand", () => {
     return box;
   };
 
+  // Within the dialog: it is centred, so it moves when its details arrive.
+  const placeIn = async (dialog: Locator, locator: Locator) => {
+    const [outer, inner] = [await boxOf(dialog), await boxOf(locator)];
+    return { x: inner.x - outer.x, y: inner.y - outer.y };
+  };
+
   const openEditor = async (page: Page) => {
     await page.goto("/event/facilitator-edit-demo/");
     await page.getByRole("link", { name: `Open details for ${TITLE}` }).press("Enter");
     const dialog = page.getByRole("dialog", { name: TITLE });
     await expect(dialog).toBeVisible();
     await settleViewTransitions(page);
-    const heading = await boxOf(dialog.getByRole("heading", { name: TITLE }));
+    const heading = await placeIn(dialog, dialog.getByRole("heading", { name: TITLE }));
     await dialog.getByRole("button", { name: "Edit session" }).click();
     const title = dialog.getByLabel("Title");
     await expect(title).toBeFocused();
@@ -161,7 +169,7 @@ test.describe("Editing a session's title and cover where they stand", () => {
 
     await expect(title).toHaveValue(TITLE);
     await expect(dialog.getByRole("heading", { name: TITLE })).toBeHidden();
-    const field = await boxOf(title);
+    const field = await placeIn(dialog, title);
     // The field's box is its text plus 6px of padding aside and 2px above.
     expect(Math.abs(field.x + 6 - heading.x)).toBeLessThanOrEqual(1);
     expect(Math.abs(field.y + 2 - heading.y)).toBeLessThanOrEqual(1);
@@ -183,7 +191,7 @@ test.describe("Editing a session's title and cover where they stand", () => {
     const stored = await cover.getAttribute("src");
 
     const chooser = page.waitForEvent("filechooser");
-    await dialog.getByText("Change cover").click();
+    await dialog.getByLabel("Cover image").click();
     await (await chooser).setFiles(COVER_PATH);
     await expect(cover).toHaveAttribute("src", /^blob:/);
     expect(await cover.getAttribute("src")).not.toBe(stored);
@@ -195,7 +203,7 @@ test.describe("Editing a session's title and cover where they stand", () => {
   });
 
   test("Enter in the title saves, and a pasted line break does not split it", async ({ page }) => {
-    const { dialog, title } = await openEditor(page);
+    const { title } = await openEditor(page);
     try {
       await title.fill("Ten Thousand Dreams\nRetold");
       await expect(title).toHaveValue("Ten Thousand Dreams Retold");
@@ -213,7 +221,7 @@ test.describe("Editing a session's title and cover where they stand", () => {
       await expect(page.getByLabel("Title")).toBeFocused();
       await page.getByLabel("Title").fill(TITLE);
       await page.getByRole("button", { name: "Save changes" }).click();
-      await expect(dialog).toBeHidden();
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
     }
   });
 
