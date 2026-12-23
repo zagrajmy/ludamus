@@ -269,8 +269,14 @@ test.describe("Landing", () => {
         });
 
         const print = page.getByRole("region", {
-          name: language === "pl" ? "Ctrl+P i gotowe" : "Ctrl+P and done",
+          name: language === "pl" ? "Wydrukuj program" : "Print the programme",
         });
+        await expect(
+          print.getByText(
+            language === "pl" ? "Naciśnij Ctrl+P (⌘P na Macu)." : "Press Ctrl+P (⌘P on a Mac).",
+            { exact: true },
+          ),
+        ).toBeVisible();
         const papers = print.getByRole("img");
         const boxes = await papers.evaluate((cluster) =>
           [...cluster.children].map((paper) => {
