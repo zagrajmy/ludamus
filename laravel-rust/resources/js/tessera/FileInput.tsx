@@ -35,7 +35,7 @@ const acceptsImages = (accept: string) => {
  * `dropzone.ts` as a hook: the state, preview, file name and size a pick shows, and the server
  * error a new pick leaves behind.
  */
-function usePick({
+export function usePick({
   accept,
   initialUrl,
   initialName,

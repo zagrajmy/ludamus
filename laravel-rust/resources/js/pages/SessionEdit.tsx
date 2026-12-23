@@ -48,7 +48,7 @@ export default function SessionEdit({
           onSubmit={submit}
           noValidate
         >
-          <div className="flex-auto min-h-0 overflow-y-auto px-6 py-5">
+          <div className="@container flex-auto min-h-0 overflow-y-auto">
             <SessionEditFields form={form} errors={errors} autoFocus />
           </div>
           <div className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0">
