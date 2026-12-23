@@ -88,7 +88,7 @@ const previewer = (image: HTMLImageElement | null) => {
       return false;
     }
     url = objectUrl;
-    image.src = url;
+    image.src = objectUrl;
     return true;
   };
   return { clear, show };
