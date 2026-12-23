@@ -127,6 +127,11 @@ fn distinct(ids: &[i64]) -> Vec<i64> {
 
 /// Django's `_create_session`: the session the source row already made, or a new accepted one.
 async fn create_one(event_id: i64, draft: &Draft) -> laravel::Result<Result<String, ToolError>> {
+    if !(0..=MIN_AGE_MAX).contains(&draft.min_age) {
+        return Ok(Err(ToolError::Message(format!(
+            "min_age must be between 0 and {MIN_AGE_MAX}"
+        ))));
+    }
     let found = session_by_ident(event_id, &draft.source_row_id).await?;
     let session_id = match found {
         Some((session_id, false)) => session_id,
@@ -138,7 +143,7 @@ async fn create_one(event_id: i64, draft: &Draft) -> laravel::Result<Result<Stri
             if !references_in_event(event_id, draft, &facilitator_ids, &track_ids).await? {
                 return Ok(Err(ToolError::NotFound));
             }
-            if draft.participants_limit < 0 || !(0..=MIN_AGE_MAX).contains(&draft.min_age) {
+            if draft.participants_limit < 0 {
                 return Ok(Err(ToolError::Message("Could not create session".to_owned())));
             }
             let facilitator_name = draft.facilitator_name.as_deref().unwrap_or(&draft.title);

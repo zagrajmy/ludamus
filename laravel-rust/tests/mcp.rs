@@ -1337,6 +1337,37 @@ mod mcp {
         Ok(())
     }
 
+    #[laravel::test(app = mcp_app)]
+    async fn a_batch_fails_only_the_row_with_a_minimum_age_above_the_limit(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let category = insert_category(events.ours, "rpg").await?;
+        let bearer = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+        let created = outcome(
+            &app.post("/mcp/organizer/")
+                .header("Authorization", &bearer)
+                .json(call(
+                    "create_sessions",
+                    &json!({ "sessions": [
+                        { "source_row_id": "good", "title": "Good row", "category_id": category, "min_age": 80 },
+                        { "source_row_id": "bad", "title": "Bad row", "category_id": category, "min_age": 81 },
+                    ] }),
+                ))
+                .await
+                .json(),
+        );
+        assert_eq!(created["summary"], json!({ "total": 2, "succeeded": 1, "failed": 1 }));
+        assert_eq!(
+            created["results"][1],
+            json!({ "index": 1, "source_row_id": "bad", "status": "failed",
+                    "error": "min_age must be between 0 and 80" })
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM session WHERE event_id = $1", events.ours).await?,
+            1
+        );
+        Ok(())
+    }
+
     /// Django's `AnnouncementService`: a published announcement is fanned out to subscribers at
     /// once, a draft is not.
     #[laravel::test(app = mcp_app)]
