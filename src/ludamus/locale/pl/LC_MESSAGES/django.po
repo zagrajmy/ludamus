@@ -7124,8 +7124,7 @@ msgstr ""
 "Zagrajmy. Gdy zwalnia się miejsce, dostaje je następna osoba w kolejce, bez "
 "ręcznego przepisywania list."
 
-#: src/ludamus/templates/about.html src/ludamus/templates/landing/druk.html
-#: src/ludamus/templates/landing/scena.html
+#: src/ludamus/templates/about.html src/ludamus/templates/landing/scena.html
 msgctxt "landing walkthrough step"
 msgid "Print"
 msgstr "Druk"
@@ -10380,7 +10379,6 @@ msgid "Login to Enroll"
 msgstr "Zaloguj się, aby się zapisać"
 
 #: src/ludamus/templates/event/print.html
-#: src/ludamus/templates/landing/druk.html
 #: src/ludamus/templates/panel/timetable.html
 msgid "Print"
 msgstr "Drukuj"
@@ -10869,8 +10867,8 @@ msgid "For players"
 msgstr "Dla uczestniczących"
 
 #: src/ludamus/templates/landing/druk.html
-msgid "Ctrl+P and done"
-msgstr "Ctrl+P i gotowe"
+msgid "Print the programme"
+msgstr "Wydrukuj program"
 
 #: src/ludamus/templates/landing/druk.html
 msgid ""
@@ -10883,8 +10881,8 @@ msgstr ""
 "świeży wydruk zamiast wieczoru ze składaniem plików."
 
 #: src/ludamus/templates/landing/druk.html
-msgid "or Ctrl+P (⌘P on a Mac)"
-msgstr "albo Ctrl+P (⌘P na Macu)"
+msgid "Press Ctrl+P (⌘P on a Mac)."
+msgstr "Naciśnij Ctrl+P (⌘P na Macu)."
 
 #: src/ludamus/templates/landing/druk.html
 msgid ""
