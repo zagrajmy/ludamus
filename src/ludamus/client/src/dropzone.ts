@@ -49,6 +49,55 @@ const takeDrops = (area: HTMLElement, input: HTMLInputElement): void => {
   });
 };
 
+const captionOf = (files: readonly File[]): { name: string; size: string } => {
+  // A multi-file input previews the first file and counts the rest, so the
+  // caption says how much is going up rather than naming one of several.
+  const rest = files.length > 1 ? ` +${files.length - 1}` : "";
+  const total = files.reduce((sum, one) => sum + one.size, 0);
+  return { name: `${files[0]?.name ?? ""}${rest}`, size: formatBytes(total) };
+};
+
+/**
+ * Whether the browser can show the file as the input's image. Reads the
+ * accepted formats off the input rather than restating them, so an
+ * about-to-be-rejected file (e.g. GIF) doesn't get a misleading preview.
+ */
+const isPreviewable = (input: HTMLInputElement, file: File): boolean => {
+  const accepted = new Set(input.accept.split(",").map((each) => each.trim()));
+  return accepted.has(file.type) || accepted.has("image/*");
+};
+
+/** Shows one file at a time in the image, and lets go of the one before. */
+const previewer = (image: HTMLImageElement | null) => {
+  let url: string | null = null;
+  const clear = (): void => {
+    if (url) URL.revokeObjectURL(url);
+    url = null;
+    image?.removeAttribute("src");
+  };
+  const show = (file: File): boolean => {
+    clear();
+    if (!image) return false;
+    const objectUrl = URL.createObjectURL(file);
+    // `createObjectURL` only ever returns a `blob:` URL, so this guard is
+    // not reachable at runtime — it exists as an explicit taint barrier so
+    // static analysis (CodeQL) can see the value reaching `img.src` is a
+    // same-origin blob and not a user-controlled URL.
+    if (!objectUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(objectUrl);
+      return false;
+    }
+    url = objectUrl;
+    image.src = url;
+    return true;
+  };
+  return { clear, show };
+};
+
+const setText = (elements: Iterable<HTMLElement>, text: string): void => {
+  for (const element of elements) element.textContent = text;
+};
+
 const initDropzone = (label: HTMLLabelElement): void => {
   // Idempotent: a label may be re-scanned after an HTMX swap.
   if (label.dataset.dropzoneReady === "1") return;
@@ -56,7 +105,7 @@ const initDropzone = (label: HTMLLabelElement): void => {
   const input = label.querySelector<HTMLInputElement>("[data-dropzone-input]");
   const nameEls = label.querySelectorAll<HTMLElement>("[data-dropzone-name]");
   const sizeEls = label.querySelectorAll<HTMLElement>("[data-dropzone-size]");
-  const preview = label.querySelector<HTMLImageElement>("[data-dropzone-preview]");
+  const preview = previewer(label.querySelector<HTMLImageElement>("[data-dropzone-preview]"));
   const clearBtns = label.querySelectorAll<HTMLButtonElement>("[data-dropzone-clear]");
   const clearFlag = label.querySelector<HTMLInputElement>("[data-dropzone-clear-flag]");
   if (!input || nameEls.length === 0 || sizeEls.length === 0) return;
@@ -64,58 +113,22 @@ const initDropzone = (label: HTMLLabelElement): void => {
   const area = label.closest<HTMLElement>("[data-dropzone-area]");
   if (area) takeDrops(area, input);
 
-  let previewUrl: string | null = null;
-  const revokePreview = (): void => {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      previewUrl = null;
-    }
-  };
-
   input.addEventListener("change", () => {
     clearServerError(input);
-    const chosen = [...(input.files ?? [])];
-    const file = chosen[0];
+    preview.clear();
+    const files = [...(input.files ?? [])];
+    const [file] = files;
     if (!file) {
-      revokePreview();
-      if (preview) preview.removeAttribute("src");
       label.dataset.state = "empty";
       return;
     }
     // A fresh selection cancels any pending removal of the stored file.
     if (clearFlag) clearFlag.checked = false;
-    // A multi-file input previews the first file and counts the rest, so the
-    // caption says how much is going up rather than naming one of several.
-    for (const el of nameEls) {
-      el.textContent = chosen.length > 1 ? `${file.name} +${chosen.length - 1}` : file.name;
-    }
-    const total = chosen.reduce((sum, one) => sum + one.size, 0);
-    for (const el of sizeEls) {
-      el.textContent = formatBytes(total);
-    }
-    // Read the accepted formats off the input rather than restating them, so an
-    // about-to-be-rejected file (e.g. GIF) doesn't get a misleading preview.
-    const accepted = new Set(input.accept.split(",").map((t) => t.trim()));
-    const isImage = accepted.has(file.type) || accepted.has("image/*");
-    if (preview && isImage) {
-      revokePreview();
-      const objectUrl = URL.createObjectURL(file);
-      // `createObjectURL` only ever returns a `blob:` URL, so this guard is
-      // not reachable at runtime — it exists as an explicit taint barrier so
-      // static analysis (CodeQL) can see the value reaching `img.src` is a
-      // same-origin blob and not a user-controlled URL.
-      if (!objectUrl.startsWith("blob:")) {
-        URL.revokeObjectURL(objectUrl);
-        return;
-      }
-      previewUrl = objectUrl;
-      preview.src = previewUrl;
-      label.dataset.state = "image";
-    } else {
-      revokePreview();
-      if (preview) preview.removeAttribute("src");
-      label.dataset.state = "file";
-    }
+    const caption = captionOf(files);
+    setText(nameEls, caption.name);
+    setText(sizeEls, caption.size);
+    const shown = isPreviewable(input, file) && preview.show(file);
+    label.dataset.state = shown ? "image" : "file";
   });
 
   for (const clearBtn of clearBtns) {
