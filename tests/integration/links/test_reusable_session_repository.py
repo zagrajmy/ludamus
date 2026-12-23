@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 from ludamus.links.db.django.models import Facilitator, SessionField, SessionFieldValue
-from ludamus.links.db.django.repositories import ReusableSessionRepository
+from ludamus.links.db.django.repositories import reusable_sessions
 from tests.integration.conftest import (
     EventFactory,
     ProposalCategoryFactory,
@@ -16,7 +16,7 @@ def _session(*, event, **kwargs):
 
 
 def _list(*, user, sphere, current, limit=5):
-    return ReusableSessionRepository.list_reusable(
+    return reusable_sessions.ReusableSessionRepository.list_reusable(
         user_id=user.pk, sphere_id=sphere.pk, exclude_event_id=current.pk, limit=limit
     )
 

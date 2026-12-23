@@ -8,6 +8,9 @@ jobs = 8
 # resolve yet and its self-install can leave a broken .aube store (bit the
 # macOS CI runner on aube 1.32.0), so mise's npm backend uses plain npm.
 npm.package_manager = "npm"
+# Install pipx:/pypi: tools (poetry) with the pinned `pipx` from [tools], not
+# with uvx. Without this, mise installs them through uvx.
+pypi.uvx = false
 # The default 3 retries back off ~200ms/1s/4s — under five seconds all told,
 # which covers a blip rather than an outage: consecutive 504s from the GitHub
 # release host outlasted all of them and cost a CI run that had installed
@@ -65,7 +68,6 @@ MILLS_COVERAGE_OMIT = "*/mills/event_deletion.py,*/mills/user_auth.py"
 # site-packages. Everything tracked under `.claude` lives in these two dirs.
 SCRIPT_PATHS = "scripts .claude/hooks .claude/skills"
 TOML_PATHS = "*.toml .taplo.toml docker/*.toml"
-MISE_PYPI_UVX = "false"
 
 [bootstrap.packages]
 "brew:libxml2" = "latest"

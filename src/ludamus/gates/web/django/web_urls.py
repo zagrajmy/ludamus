@@ -17,7 +17,6 @@ from ludamus.gates.web.django.event.enroll import SessionEnrollPageView
 from ludamus.gates.web.django.event.ics import EventICSView
 from ludamus.gates.web.django.event.page import EventPageView
 from ludamus.gates.web.django.event.print import PublicEventPrintView
-from ludamus.gates.web.django.event.urls import urlpatterns as event_gate_urls
 from ludamus.gates.web.django.landing import (
     index_page,
     landing_page,
@@ -146,7 +145,7 @@ urlpatterns = [
         name="staging-emails",
     ),
     path("", include((chronology_urls, "chronology"), namespace="chronology")),
-    path("", include((event_gate_urls, "event"), namespace="event")),
+    path("", include((event_urls.urlpatterns, "event"), namespace="event")),
     # Permanent redirects for links shared before the `chronology/` path segment
     # was dropped from public event URLs (issue #543, A4). View names are
     # unchanged, so only externally shared literal URLs need this shim.

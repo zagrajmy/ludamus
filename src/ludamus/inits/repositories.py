@@ -36,6 +36,7 @@ from ludamus.links.db.django.parley_owned_chats import (
 )
 from ludamus.links.db.django.party import PartyRepository
 from ludamus.links.db.django.printables import PrintablesReminderRepository
+from ludamus.links.db.django.repositories import reusable_sessions as reusable
 from ludamus.links.db.django.repositories.encounter import EncounterInviteeRepository
 from ludamus.links.db.django.repositories.session_cards import EventScheduleRepository
 from ludamus.links.db.django.safety import EventBanRepository, ShadowbanRepository
@@ -148,8 +149,8 @@ class Repositories:
         return repositories.EventProposalSettingsRepository()
 
     @cached_property
-    def reusable_sessions(self) -> repositories.ReusableSessionRepository:
-        return repositories.ReusableSessionRepository()
+    def reusable_sessions(self) -> reusable.ReusableSessionRepository:
+        return reusable.ReusableSessionRepository()
 
     @cached_property
     def sessions(self) -> repositories.SessionRepository:

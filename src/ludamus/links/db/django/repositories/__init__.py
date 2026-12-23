@@ -1,3 +1,4 @@
+from ludamus.links.db.django.repositories import reusable_sessions
 from ludamus.links.db.django.repositories.dashboard import DashboardRepository
 from ludamus.links.db.django.repositories.discounts import (
     DiscountRepository,
@@ -41,8 +42,6 @@ from ludamus.links.db.django.repositories.venues import (
     TrackRepository,
 )
 
-from .reusable_sessions import ReusableSessionRepository
-
 __all__ = [
     "AnnouncementsRepository",
     "ConnectionsRepository",
@@ -65,7 +64,6 @@ __all__ = [
     "PersonalDataFieldRepository",
     "PersonalDataFieldValueRepository",
     "ProposalCategoryRepository",
-    "ReusableSessionRepository",
     "SessionFieldRepository",
     "SessionRepository",
     "SpaceRepository",
@@ -75,4 +73,5 @@ __all__ = [
     "TrackRepository",
     "delete_stored_file",
     "is_connection_display_name_conflict",
+    "reusable_sessions",
 ]
