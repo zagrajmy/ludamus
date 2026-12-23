@@ -71,11 +71,12 @@ test.describe("Editing a scheduled session from its modal", () => {
     // Esc while the save is still in flight: its answer arrives after the
     // dialog's close event (a task after `open` turns false), so none follows.
     const cached = page.locator(`#session-${sessionId}`);
-    const closed = cached.evaluate(
-      (el) => new Promise<void>((resolve) => el.addEventListener("close", () => resolve())),
-    );
+    // Listening before the key goes out: the dialog can close within a frame.
+    const closing = await cached.evaluateHandle((el) => ({
+      closed: new Promise<void>((resolve) => el.addEventListener("close", () => resolve())),
+    }));
     await page.keyboard.press("Escape");
-    await closed;
+    await closing.evaluate(({ closed }) => closed);
     const refresh = page.waitForRequest(
       (request) =>
         request.headers()["hx-request"] === "true" &&
