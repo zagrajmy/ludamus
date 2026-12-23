@@ -5,7 +5,7 @@ edited is what is read, in the same place. Without a cover the frame is a dashed
 one and the title takes the page's own text color.
 
 The title is a sibling of the dropzone's label, not inside it, or a click on the
-title would open the file picker.
+title would open the file picker. A file dropped on either is the cover.
 
 Rendered by the tessera_cover_heading_field tag, which builds the context.
 {% endcomment %}
@@ -13,16 +13,17 @@ Rendered by the tessera_cover_heading_field tag, which builds the context.
 {% vite_asset_once 'src/dropzone.ts' %}
 {% vite_asset_once 'src/single-line.ts' %}
 <div class="relative mx-1 mt-1 flex shrink-0 flex-col justify-end cover-hero"
-     data-cover>
+     data-cover
+     data-dropzone-area>
     <label for="{{ cover.id_for_label }}"
            data-dropzone
            data-state="{{ initial_url|yesno:'image,empty' }}"
-           class="group/cover peer/cover absolute inset-0 cursor-pointer overflow-hidden rounded-xl border border-dashed border-warm-400 bg-bg-tertiary dark:border-neutral-600 data-[state=image]:border-0 data-[state=image]:bg-transparent has-[input[aria-invalid=true]]:border-danger has-[[data-dropzone-input]:focus-visible]:ring-2 has-[[data-dropzone-input]:focus-visible]:ring-primary">
+           class="group/cover peer/cover in-data-dragging:ring-2 in-data-dragging:ring-primary absolute inset-0 cursor-pointer overflow-hidden rounded-xl border border-dashed border-warm-400 bg-bg-tertiary dark:border-neutral-600 data-[state=image]:border-0 data-[state=image]:bg-transparent has-[input[aria-invalid=true]]:border-danger has-[[data-dropzone-input]:focus-visible]:ring-2 has-[[data-dropzone-input]:focus-visible]:ring-primary">
         <input type="file"
                id="{{ cover.id_for_label }}"
                name="{{ cover.html_name }}"
                data-dropzone-input
-               aria-label="{{ cover.label }}"
+               aria-label="{% translate "Upload a cover" %}"
                aria-invalid="{{ cover.errors|yesno:'true,false' }}"
                {% if cover.errors %}aria-describedby="{{ cover.id_for_label }}_error"{% endif %}
                accept="{{ accept }}"
@@ -36,22 +37,33 @@ Rendered by the tessera_cover_heading_field tag, which builds the context.
              class="pointer-events-none absolute inset-0 hidden size-full bg-neutral-800 object-cover group-data-[state=image]/cover:block"
              data-morph="cover"
              data-cover-image>
-        <span class="pointer-events-none absolute top-3 left-3 right-14 flex items-center gap-2 text-sm font-medium">
-            <span class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-bg-secondary px-3 text-foreground group-data-[state=image]/cover:border-transparent group-data-[state=image]/cover:bg-black/60 group-data-[state=image]/cover:text-white">
-                {% icon "photo" class="w-4 h-4" variant="mini" %}
-                <span class="hidden group-data-[state=empty]/cover:inline">{% translate "Add a cover" %}</span>
-                <span class="group-data-[state=empty]/cover:hidden">{% translate "Change cover" %}</span>
+        {% with chip="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-bg-secondary px-3 max-sm:px-2.5 max-sm:text-xs text-foreground group-data-[state=image]/cover:border-transparent group-data-[state=image]/cover:bg-black/60 group-data-[state=image]/cover:text-white [&_svg]:pointer-events-none" %}
+            <span class="pointer-events-none absolute top-3 left-3 right-14 flex flex-wrap items-center gap-2 max-sm:gap-1.5 text-sm font-medium">
+                <span class="{{ chip }}">
+                    {% icon "arrow-up-tray" class="w-4 h-4 max-sm:hidden" variant="mini" %}
+                    {% translate "Upload a cover" %}
+                </span>
+                {% if designer %}
+                    <button type="button"
+                            data-cover-designer-open="{{ cover.id_for_label }}"
+                            data-message-load-failed="{% translate "The cover designer did not load. Check your connection and try again." %}"
+                            aria-haspopup="dialog"
+                            class="pointer-events-auto cursor-pointer {{ chip }}">
+                        {% icon "paint-brush" class="w-4 h-4 max-sm:hidden" variant="mini" %}
+                        {% translate "Design a cover" %}
+                    </button>
+                {% endif %}
+                <button type="button"
+                        data-dropzone-clear
+                        class="pointer-events-auto cursor-pointer {{ chip }} group-data-[state=empty]/cover:hidden"
+                        aria-label="{% translate "Remove image" %}">{% icon "trash" class="w-4 h-4" variant="mini" %}</button>
+                {# Only a file with no preview is told by its name. #}
+                <span class="hidden min-w-0 gap-2 text-foreground group-data-[state=file]/cover:flex">
+                    <span data-dropzone-name class="truncate">{{ initial_name }}</span>
+                    <span data-dropzone-size class="shrink-0 font-normal text-foreground-muted"></span>
+                </span>
             </span>
-            <button type="button"
-                    data-dropzone-clear
-                    class="pointer-events-auto inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-bg-secondary text-foreground group-data-[state=empty]/cover:hidden group-data-[state=image]/cover:border-transparent group-data-[state=image]/cover:bg-black/60 group-data-[state=image]/cover:text-white [&_svg]:pointer-events-none"
-                    aria-label="{% translate "Remove image" %}">{% icon "trash" class="w-4 h-4" variant="mini" %}</button>
-            {# Only a file with no preview is told by its name. #}
-            <span class="hidden min-w-0 gap-2 text-foreground group-data-[state=file]/cover:flex">
-                <span data-dropzone-name class="truncate">{{ initial_name }}</span>
-                <span data-dropzone-size class="shrink-0 font-normal text-foreground-muted"></span>
-            </span>
-        </span>
+        {% endwith %}
     </label>
     <div class="pointer-events-none relative rounded-b-xl px-2.5 pt-19.5 pb-2.5 text-foreground peer-data-[state=image]/cover:scrim-title peer-data-[state=image]/cover:text-white"
          data-morph="scrim">
@@ -82,9 +94,4 @@ Rendered by the tessera_cover_heading_field tag, which builds the context.
            data-dropzone-error
            class="mt-1 text-sm text-danger">{{ cover.errors.0 }}</p>
     {% endif %}
-    {# Not the field's own hint: that one explains the crop guide of the 16:9 dropzone, and here the crop is what shows. #}
-    <p class="mt-1 text-xs text-foreground-muted">
-        {% translate "1280×720 (16:9) works best. Cards and shared links show about this much of it. Max 8 MB. JPG, PNG, WebP, or AVIF." %}
-        {{ designer_link }}
-    </p>
 </div>

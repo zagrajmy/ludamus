@@ -1,4 +1,5 @@
 import { type Locator, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { attachArtifacts } from "./helpers/artifacts";
@@ -191,15 +192,39 @@ test.describe("Editing a session's title and cover where they stand", () => {
     const stored = await cover.getAttribute("src");
 
     const chooser = page.waitForEvent("filechooser");
-    await dialog.getByLabel("Cover image").click();
+    await dialog.getByLabel("Upload a cover").click();
     await (await chooser).setFiles(COVER_PATH);
     await expect(cover).toHaveAttribute("src", /^blob:/);
     expect(await cover.getAttribute("src")).not.toBe(stored);
 
     await dialog.getByRole("button", { name: "Remove image" }).click();
     await expect(cover).toHaveCount(0);
-    await expect(dialog.getByText("Add a cover")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Remove image" })).toBeHidden();
     await expect(dialog.getByLabel("Title")).toHaveValue(TITLE);
+  });
+
+  test("a file dropped on the title becomes the cover", async ({ page }) => {
+    const { dialog, title } = await openEditor(page);
+    const bytes = (await readFile(COVER_PATH)).toString("base64");
+    const dataTransfer = await page.evaluateHandle((data) => {
+      const transfer = new DataTransfer();
+      const content = Uint8Array.from(atob(data), (char) => char.codePointAt(0) ?? 0);
+      transfer.items.add(new File([content], "dropped.webp", { type: "image/webp" }));
+      return transfer;
+    }, bytes);
+
+    await title.dispatchEvent("dragover", { dataTransfer });
+    await title.dispatchEvent("drop", { dataTransfer });
+
+    const cover = dialog.locator("[data-cover-image]").filter({ visible: true });
+    await expect(cover).toHaveAttribute("src", /^blob:/);
+    await expect(title).toHaveValue(TITLE);
+  });
+
+  test("the cover offers the designer", async ({ page }) => {
+    const { dialog } = await openEditor(page);
+    await dialog.getByRole("button", { name: "Design a cover" }).click();
+    await expect(page.getByRole("dialog", { name: "Design a cover" })).toBeVisible();
   });
 
   test("Enter in the title saves, and a pasted line break does not split it", async ({ page }) => {

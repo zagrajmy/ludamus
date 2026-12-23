@@ -22,6 +22,33 @@ const clearServerError = (input: HTMLInputElement): void => {
   dropDescription(input, error.id);
 };
 
+const carriesFiles = (event: DragEvent): boolean =>
+  event.dataTransfer?.types.includes("Files") ?? false;
+
+/** A file dropped anywhere in the area is the input's, over a text field too. */
+const takeDrops = (area: HTMLElement, input: HTMLInputElement): void => {
+  area.addEventListener("dragover", (event) => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    area.dataset.dragging = "";
+  });
+  area.addEventListener("dragleave", (event) => {
+    if (event.relatedTarget instanceof Node && area.contains(event.relatedTarget)) return;
+    delete area.dataset.dragging;
+  });
+  area.addEventListener("drop", (event) => {
+    if (!carriesFiles(event)) return;
+    event.preventDefault();
+    delete area.dataset.dragging;
+    const file = event.dataTransfer?.files[0];
+    if (!file) return;
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+};
+
 const initDropzone = (label: HTMLLabelElement): void => {
   // Idempotent: a label may be re-scanned after an HTMX swap.
   if (label.dataset.dropzoneReady === "1") return;
@@ -33,6 +60,9 @@ const initDropzone = (label: HTMLLabelElement): void => {
   const clearBtns = label.querySelectorAll<HTMLButtonElement>("[data-dropzone-clear]");
   const clearFlag = label.querySelector<HTMLInputElement>("[data-dropzone-clear-flag]");
   if (!input || nameEls.length === 0 || sizeEls.length === 0) return;
+
+  const area = label.closest<HTMLElement>("[data-dropzone-area]");
+  if (area) takeDrops(area, input);
 
   let previewUrl: string | null = null;
   const revokePreview = (): void => {
