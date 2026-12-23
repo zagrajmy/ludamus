@@ -88,7 +88,6 @@ export function SessionEditFields({
         }}
         cover={{
           name: "cover_image",
-          label: t("Cover image"),
           accept: COVER_ACCEPT,
           url: form.coverUrl ?? "",
           fileName: form.coverName,
@@ -97,7 +96,15 @@ export function SessionEditFields({
         }}
         dialogId={dialogId}
         autoFocus={autoFocus}
-        designer={<CoverDesignerLink inputId="id_cover_image" locale={locale} crop="card" t={t} />}
+        designer={(className) => (
+          <CoverDesignerLink
+            inputId="id_cover_image"
+            locale={locale}
+            crop="card"
+            t={t}
+            className={className}
+          />
+        )}
       />
       {coverCleared && <HiddenInput name="cover_image-clear" value="on" />}
       <div className="space-y-5 px-6 pt-4 pb-5">

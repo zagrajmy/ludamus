@@ -1,7 +1,7 @@
 import type { ChangeEvent, KeyboardEvent, ReactNode } from "react";
 
 import { Icon } from "../components/Icon";
-import { photoMini, trashMini } from "../components/icons";
+import { arrowUpTrayMini, trashMini } from "../components/icons";
 import { useT } from "../i18n";
 import { DialogCloseButton, Pressable } from "./Button";
 import { FieldError, FieldScope } from "./Field";
@@ -9,6 +9,10 @@ import { errorId } from "./field-context";
 import { type Picked, usePick } from "./FileInput";
 import { Label } from "./Label";
 import { Textarea } from "./Textarea";
+
+/** The buttons on the cover; over a picture they darken it, without one they are the page's. */
+const CHIP =
+  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-bg-secondary px-3 max-sm:px-2.5 max-sm:text-xs text-foreground group-data-[state=image]/cover:border-transparent group-data-[state=image]/cover:bg-black/60 group-data-[state=image]/cover:text-white [&_svg]:pointer-events-none";
 
 /** Enter submits the form, as in a text input. */
 const submitOnEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -30,7 +34,6 @@ const keepOneLine = (event: ChangeEvent<HTMLTextAreaElement>) => {
 type TitleField = { name: string; label: string; value: string; error?: string | undefined };
 type CoverField = {
   name: string;
-  label: string;
   accept: string;
   url: string;
   fileName: string;
@@ -44,7 +47,7 @@ type CoverField = {
  * printed on it is the text field, so what is edited is what is read, in the same place.
  *
  * NOTE: the title is a sibling of the dropzone's label, not inside it, or a click on the title
- * would open the file picker. The file input is native for the reasons `Dropzone` gives.
+ * would open the file picker. A file dropped on either is the cover. The file input is native for the reasons `Dropzone` gives.
  */
 export function CoverHeadingField({
   title,
@@ -58,7 +61,8 @@ export function CoverHeadingField({
   /** The dialog the close button on the cover closes; none on a page. */
   dialogId?: string | undefined;
   autoFocus: boolean;
-  designer: ReactNode;
+  /** The button that opens the cover designer, given the look of the buttons on the cover. */
+  designer: (className: string) => ReactNode;
 }) {
   const { t } = useT();
   const coverId = `id_${cover.name}`;
@@ -75,12 +79,13 @@ export function CoverHeadingField({
       <div
         className="relative mx-1 mt-1 flex shrink-0 flex-col justify-end cover-hero"
         data-cover=""
+        {...pick.area}
       >
         <label
           htmlFor={coverId}
           data-dropzone=""
           data-state={pick.state}
-          className="group/cover peer/cover absolute inset-0 cursor-pointer overflow-hidden rounded-xl border border-dashed border-warm-400 bg-bg-tertiary dark:border-neutral-600 data-[state=image]:border-0 data-[state=image]:bg-transparent has-[input[aria-invalid=true]]:border-danger has-[[data-dropzone-input]:focus-visible]:ring-2 has-[[data-dropzone-input]:focus-visible]:ring-primary"
+          className="group/cover peer/cover in-data-dragging:ring-2 in-data-dragging:ring-primary absolute inset-0 cursor-pointer overflow-hidden rounded-xl border border-dashed border-warm-400 bg-bg-tertiary dark:border-neutral-600 data-[state=image]:border-0 data-[state=image]:bg-transparent has-[input[aria-invalid=true]]:border-danger has-[[data-dropzone-input]:focus-visible]:ring-2 has-[[data-dropzone-input]:focus-visible]:ring-primary"
         >
           <input
             ref={pick.input}
@@ -88,7 +93,7 @@ export function CoverHeadingField({
             id={coverId}
             name={cover.name}
             data-dropzone-input=""
-            aria-label={cover.label}
+            aria-label={t("Upload a cover")}
             aria-invalid={invalid}
             aria-describedby={invalid ? errorId(coverId) : undefined}
             accept={cover.accept}
@@ -105,17 +110,18 @@ export function CoverHeadingField({
             data-morph="cover"
             data-cover-image=""
           />
-          <span className="pointer-events-none absolute top-3 left-3 right-14 flex items-center gap-2 text-sm font-medium">
-            <span className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-bg-secondary px-3 text-foreground group-data-[state=image]/cover:border-transparent group-data-[state=image]/cover:bg-black/60 group-data-[state=image]/cover:text-white">
-              <Icon icon={photoMini} className="w-4 h-4" />
-              {pick.state === "empty" ? t("Add a cover") : t("Change cover")}
+          <span className="pointer-events-none absolute top-3 left-3 right-14 flex flex-wrap items-center gap-2 max-sm:gap-1.5 text-sm font-medium">
+            <span className={CHIP}>
+              <Icon icon={arrowUpTrayMini} className="w-4 h-4 max-sm:hidden" />
+              {t("Upload a cover")}
             </span>
+            {designer(`pointer-events-auto cursor-pointer ${CHIP}`)}
             {pick.state !== "empty" && (
               <Pressable
                 data-dropzone-clear=""
                 onClick={pick.clear}
                 aria-label={t("Remove image")}
-                className="pointer-events-auto inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-bg-secondary text-foreground group-data-[state=image]/cover:border-transparent group-data-[state=image]/cover:bg-black/60 group-data-[state=image]/cover:text-white [&_svg]:pointer-events-none"
+                className={`pointer-events-auto cursor-pointer ${CHIP}`}
               >
                 <Icon icon={trashMini} className="w-4 h-4" />
               </Pressable>
@@ -167,13 +173,6 @@ export function CoverHeadingField({
             {pick.serverError}
           </p>
         )}
-        {/* Not the dropzone's hint: that one explains its crop guide, and here the crop is what shows. */}
-        <p className="mt-1 text-xs text-foreground-muted">
-          {t(
-            "1280×720 (16:9) works best. Cards and shared links show about this much of it. Max 8 MB. JPG, PNG, WebP, or AVIF.",
-          )}{" "}
-          {designer}
-        </p>
       </div>
     </FieldScope>
   );
