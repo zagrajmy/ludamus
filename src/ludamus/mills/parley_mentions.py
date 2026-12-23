@@ -145,9 +145,10 @@ class ParleyMentionMailService(ParleyMentionMailServiceProtocol):
         ]
 
     def _names(self, mentions: list[ParleyMention]) -> dict[str, str]:
-        ids = {int(mention.author) for mention in mentions} | {
-            found for mention in mentions for found in _mentioned_ids(mention.body)
-        }
+        ids = (
+            {int(mention.author) for mention in mentions}
+            | {found for mention in mentions for found in _mentioned_ids(mention.body)}
+        )
         return {str(pk): name for pk, name in self._repository.read_names(ids).items()}
 
     def _chats(

@@ -368,9 +368,10 @@ class TestListOfferedTimeViolations:
             event_pk=1, track_pk=None, tz=UTC
         )
 
-        assert [violation.session_pk for violation in violations] == [
-            _SUBJECT_SESSION_PK
-        ]
+        assert (
+            [violation.session_pk for violation in violations]
+            == [_SUBJECT_SESSION_PK]
+        )
 
     @pytest.mark.parametrize(
         ("start_hour", "end_hour", "violates"),
@@ -479,9 +480,10 @@ class TestOfferedTimeViolations:
             event_pk=1, track_pk=track_pk, tz=UTC
         )
 
-        assert [(v.session_title, v.track_name) for v in violations] == [
-            (title, None) for title in titles
-        ]
+        assert (
+            [(v.session_title, v.track_name) for v in violations]
+            == [(title, None) for title in titles]
+        )
 
     def test_a_violation_names_the_sessions_foreign_track(self, uow):
         uow.sessions.list_track_names_by_session.side_effect = subset(
@@ -493,9 +495,10 @@ class TestOfferedTimeViolations:
             event_pk=1, track_pk=3, tz=UTC
         )
 
-        assert [(v.session_pk, v.track_name, v.manager_names) for v in violations] == [
-            (20, "Beta", ["Bob"])
-        ]
+        assert (
+            [(v.session_pk, v.track_name, v.manager_names) for v in violations]
+            == [(20, "Beta", ["Bob"])]
+        )
 
 
 class TestListGridWarnings:

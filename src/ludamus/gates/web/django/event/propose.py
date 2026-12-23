@@ -235,14 +235,12 @@ def _review_fields(
     for field in fields:
         value = answers.get(f"{prefix}_{field.slug}")
         if has_field_value(value):
-            shown.append(
-                {
-                    "name": field.question,
-                    "value": _display_value(field, value),
-                    "is_public": field.is_public,
-                    "icon": field.icon,
-                }
-            )
+            shown.append({
+                "name": field.question,
+                "value": _display_value(field, value),
+                "is_public": field.is_public,
+                "icon": field.icon,
+            })
     return shown
 
 
@@ -879,7 +877,7 @@ class ProposeSessionSubmitActionView(ProposeWizardMixin):
             cover_image=cover,
             user_id=request.context.current_user_id,
             user_slug=request.context.current_user_slug,
-            language=get_language(),
+            language=get_language() or django_settings.LANGUAGE_CODE,
             tz=get_current_timezone(),
         )
 

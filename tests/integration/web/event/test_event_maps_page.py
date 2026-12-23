@@ -221,9 +221,10 @@ class TestEventMapAddActionView:
         event_map = EventMap.objects.get()
         assert event_map.event_id == event.pk
         assert event_map.name == "Site plan"
-        assert [page.image_original_name for page in event_map.pages.all()] == [
-            "plan.png"
-        ]
+        assert (
+            [page.image_original_name for page in event_map.pages.all()]
+            == ["plan.png"]
+        )
 
     def test_organizer_adds_a_two_page_map(self, organizer_client, event):
         response = organizer_client.post(
@@ -240,9 +241,10 @@ class TestEventMapAddActionView:
             url=_maps_url(event),
             messages=[(messages.SUCCESS, "Map added.")],
         )
-        assert [
-            page.image_original_name for page in EventMap.objects.get().pages.all()
-        ] == ["plan.png", "legend.png"]
+        assert (
+            [page.image_original_name for page in EventMap.objects.get().pages.all()]
+            == ["plan.png", "legend.png"]
+        )
 
     def test_missing_image_reopens_the_dialog_with_the_error(
         self, organizer_client, event
@@ -351,9 +353,10 @@ class TestEventMapEditActionView:
         )
         event_map.refresh_from_db()
         assert _page_names(event_map) != stored
-        assert [page.image_original_name for page in event_map.pages.all()] == [
-            "new.png"
-        ]
+        assert (
+            [page.image_original_name for page in event_map.pages.all()]
+            == ["new.png"]
+        )
 
     def test_map_of_another_event_is_not_found(self, organizer_client, event):
         foreign = make_map(EventFactory(), "Elsewhere")
@@ -406,9 +409,10 @@ class TestEventMapAttachActionView:
         form = response.context_data["cards"][0].attach_form
         tree = form.fields["spaces"].widget.choice_tree
         assert [(node.value, node.label) for node in tree] == [(str(hall.pk), "Hall")]
-        assert [(node.value, node.label) for node in tree[0].children] == [
-            (str(room.pk), "Room 1")
-        ]
+        assert (
+            [(node.value, node.label) for node in tree[0].children]
+            == [(str(room.pk), "Room 1")]
+        )
 
     def test_space_of_another_event_is_not_a_choice(self, organizer_client, event):
         # The checklist is the event's own tree, so a foreign pk fails form

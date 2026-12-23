@@ -133,6 +133,7 @@ class TestListReusable:
 
         found = _list(user=user, sphere=sphere, current=EventFactory(sphere=sphere))
 
-        assert [(s.public_answers, s.private_answers, s.presented) for s in found] == [
-            ({"system": "Fate"}, {"notes": "A note"}, False)
-        ]
+        assert (
+            [(s.public_answers, s.private_answers, s.presented) for s in found]
+            == [({"system": "Fate"}, {"notes": "A note"}, False)]
+        )

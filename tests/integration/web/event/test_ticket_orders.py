@@ -459,9 +459,10 @@ class TestEventTicketOrderClaimActionView:
             messages=[_link_sent(order_email)],
         )
         assert _holders(guests) == (None, {None})
-        assert [(mail.to, mail.subject) for mail in mailoutbox] == [
-            ([order_email], f"Add your tickets for {event.name} to an account?")
-        ]
+        assert (
+            [(mail.to, mail.subject) for mail in mailoutbox]
+            == [([order_email], f"Add your tickets for {event.name} to an account?")]
+        )
         intro, ask, _url, ignore = mailoutbox[0].body.split("\n\n")
         # Neutral: whoever asked, the mail names no account to the address.
         assert (intro, ask, ignore) == (
@@ -501,15 +502,13 @@ class TestEventTicketOrderClaimActionView:
             response,
             HTTPStatus.FOUND,
             url=order_url(event, guests),
-            messages=[
+            messages=[(
+                messages.INFO,
                 (
-                    messages.INFO,
-                    (
-                        "A confirmation link went to guest@example.com recently. If it"
-                        " doesn't work for this account, ask again in 10 minutes."
-                    ),
-                )
-            ],
+                    "A confirmation link went to guest@example.com recently. If it"
+                    " doesn't work for this account, ask again in 10 minutes."
+                ),
+            )],
         )
         assert [mail.to for mail in mailoutbox] == [[GUEST_EMAIL]]
         assert _holders(guests) == (None, {None})
@@ -550,15 +549,13 @@ class TestEventTicketOrderClaimActionView:
             refused_response,
             HTTPStatus.FOUND,
             url=order_url(event, guests),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "We couldn't send the confirmation link to guest@example.com."
-                        " Try again in a moment."
-                    ),
-                )
-            ],
+                    "We couldn't send the confirmation link to guest@example.com."
+                    " Try again in a moment."
+                ),
+            )],
         )
         # The order page shows, and spends, the message.
         authenticated_client.get(order_url(event, guests))
@@ -595,10 +592,9 @@ class TestEventTicketOrderClaimActionView:
 
         assert_response_404(response)
         guests.refresh_from_db()
-        assert (guests.buyer_id, guests.status, guests.claim_mailed_at) == (
-            None,
-            status,
-            None,
+        assert (
+            (guests.buyer_id, guests.status, guests.claim_mailed_at)
+            == (None, status, None)
         )
         assert not mailoutbox
 

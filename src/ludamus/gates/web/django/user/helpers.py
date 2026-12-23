@@ -40,14 +40,12 @@ def build_parties_context(
             for member in party.members
             if member.status == PartyMembershipStatus.ACTIVE
         ]
-        parties.append(
-            {
-                "party": party,
-                "stack": active_members[:STACK_LIMIT],
-                "stack_overflow": max(0, len(active_members) - STACK_LIMIT),
-                "active_count": len(active_members),
-            }
-        )
+        parties.append({
+            "party": party,
+            "stack": active_members[:STACK_LIMIT],
+            "stack_overflow": max(0, len(active_members) - STACK_LIMIT),
+            "active_count": len(active_members),
+        })
     companions = []
     for companion in request.services.companions.list_companions(
         request.context.current_user_slug

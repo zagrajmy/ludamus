@@ -54,12 +54,10 @@ class TabShellNode(template.Node):
 
     def render(self, context: template.Context) -> str:
         context_data = {str(key): value for key, value in context.flatten().items()}
-        context_data.update(
-            {
-                "tabs_partial": self.tabs_partial.resolve(context),
-                "content": self.nodelist.render(context),
-            }
-        )
+        context_data.update({
+            "tabs_partial": self.tabs_partial.resolve(context),
+            "content": self.nodelist.render(context),
+        })
         return render_to_string("components/tab-shell.html", context_data)
 
 

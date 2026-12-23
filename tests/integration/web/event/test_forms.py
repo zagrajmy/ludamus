@@ -26,12 +26,10 @@ class TestAvailabilityLabel:
 
 class TestOfferedTimesHint:
     def test_lists_every_time_the_facilitator_offered(self) -> None:
-        hint = offered_times_hint(
-            [
-                AvailabilityDTO(day=date(2026, 3, 1), offer=DayPart.MORNING),
-                AvailabilityDTO(day=date(2026, 3, 2), offer=DayPart.NIGHT),
-            ]
-        )
+        hint = offered_times_hint([
+            AvailabilityDTO(day=date(2026, 3, 1), offer=DayPart.MORNING),
+            AvailabilityDTO(day=date(2026, 3, 2), offer=DayPart.NIGHT),
+        ])
 
         assert hint == (
             "The facilitator offered: Sunday, Mar 1 morning, Monday, Mar 2 night"

@@ -19,14 +19,12 @@ class TestBuildSessionDetailsFormParticipantLimits:
         form_class = build_session_details_form(
             [], category=category(min_participants_limit=0, max_participants_limit=0)
         )
-        form = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": "0",
-            }
-        )
+        form = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": "0",
+        })
 
         assert form.is_valid()
         assert form.cleaned_data["participants_limit"] == 0
@@ -35,14 +33,12 @@ class TestBuildSessionDetailsFormParticipantLimits:
         form_class = build_session_details_form(
             [], category=category(min_participants_limit=0, max_participants_limit=0)
         )
-        form = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": "",
-            }
-        )
+        form = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": "",
+        })
 
         assert form.is_valid()
         assert form.cleaned_data["participants_limit"] is None
@@ -51,14 +47,12 @@ class TestBuildSessionDetailsFormParticipantLimits:
         form_class = build_session_details_form(
             [], category=category(min_participants_limit=5, max_participants_limit=0)
         )
-        form = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": "3",
-            }
-        )
+        form = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": "3",
+        })
 
         assert not form.is_valid()
         assert "participants_limit" in form.errors
@@ -67,14 +61,12 @@ class TestBuildSessionDetailsFormParticipantLimits:
         form_class = build_session_details_form(
             [], category=category(min_participants_limit=5, max_participants_limit=0)
         )
-        form = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": "10",
-            }
-        )
+        form = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": "10",
+        })
 
         assert form.is_valid()
 
@@ -82,14 +74,12 @@ class TestBuildSessionDetailsFormParticipantLimits:
         form_class = build_session_details_form(
             [], category=category(min_participants_limit=0, max_participants_limit=10)
         )
-        form = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": "15",
-            }
-        )
+        form = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": "15",
+        })
 
         assert not form.is_valid()
         assert "participants_limit" in form.errors
@@ -98,14 +88,12 @@ class TestBuildSessionDetailsFormParticipantLimits:
         form_class = build_session_details_form(
             [], category=category(min_participants_limit=0, max_participants_limit=10)
         )
-        form = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": "",
-            }
-        )
+        form = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": "",
+        })
 
         assert form.is_valid()
 
@@ -113,14 +101,12 @@ class TestBuildSessionDetailsFormParticipantLimits:
         form_class = build_session_details_form(
             [], category=category(min_participants_limit=0, max_participants_limit=10)
         )
-        form = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": "0",
-            }
-        )
+        form = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": "0",
+        })
 
         assert form.is_valid()
 
@@ -129,34 +115,28 @@ class TestBuildSessionDetailsFormParticipantLimits:
             [], category=category(min_participants_limit=3, max_participants_limit=10)
         )
 
-        too_low = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": "2",
-            }
-        )
+        too_low = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": "2",
+        })
         assert not too_low.is_valid()
 
-        too_high = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": "11",
-            }
-        )
+        too_high = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": "11",
+        })
         assert not too_high.is_valid()
 
-        just_right = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": "5",
-            }
-        )
+        just_right = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": "5",
+        })
         assert just_right.is_valid()
 
     def test_rejects_a_limit_wider_than_the_column(self):
@@ -165,14 +145,12 @@ class TestBuildSessionDetailsFormParticipantLimits:
         form_class = build_session_details_form(
             [], category=category(min_participants_limit=0, max_participants_limit=0)
         )
-        form = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": str(2**31),
-            }
-        )
+        form = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": str(2**31),
+        })
 
         assert not form.is_valid()
         assert form.errors["participants_limit"] == ["Enter a smaller number."]
@@ -182,14 +160,12 @@ class TestBuildSessionDetailsFormParticipantLimits:
         form_class = build_session_details_form(
             [], category=category(min_participants_limit=0, max_participants_limit=0)
         )
-        form = form_class(
-            {
-                "title": "Test",
-                "description": "A test session",
-                "facilitator_name": "Presenter",
-                "participants_limit": str(2**31 - 1),
-            }
-        )
+        form = form_class({
+            "title": "Test",
+            "description": "A test session",
+            "facilitator_name": "Presenter",
+            "participants_limit": str(2**31 - 1),
+        })
 
         assert form.is_valid()
         assert form.cleaned_data["participants_limit"] == 2**31 - 1

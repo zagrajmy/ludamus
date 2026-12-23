@@ -95,16 +95,14 @@ def _verdict(**extra):
 
 
 def _statement_body(*, decision, origin, ground, facts=DECISION_TEXT):
-    return "\n\n".join(
-        (
-            f"Zagrajmy staff decided on {decision}.",
-            f"What happened:\n{facts}",
-            origin,
-            "No automated means were used to find the content or reach this decision.",
-            f"Ground: {ground}. Terms of Service: https://testserver/terms-of-service/",
-            REDRESS,
-        )
-    )
+    return "\n\n".join((
+        f"Zagrajmy staff decided on {decision}.",
+        f"What happened:\n{facts}",
+        origin,
+        "No automated means were used to find the content or reach this decision.",
+        f"Ground: {ground}. Terms of Service: https://testserver/terms-of-service/",
+        REDRESS,
+    ))
 
 
 class TestDecideNotices:
@@ -175,13 +173,11 @@ class TestDecideNotices:
             f"[{reference}] Decision on your report",
             {"Reply-To": STAFF_EMAIL},
         )
-        assert outcome.body == "\n\n".join(
-            (
-                f"We reviewed your report {reference} and acted on the content.",
-                f"Why:\n{DECISION_TEXT}",
-                REDRESS,
-            )
-        )
+        assert outcome.body == "\n\n".join((
+            f"We reviewed your report {reference} and acted on the content.",
+            f"Why:\n{DECISION_TEXT}",
+            REDRESS,
+        ))
         assert (explanation.to, explanation.subject) == (
             ["author@example.com"],
             f"[{reference}] A moderation decision about your account",
@@ -346,14 +342,14 @@ class TestDecideChatReports:
             ],
         )
         chat_report.refresh_from_db()
-        assert (chat_report.status, chat_report.resolved_at is not None) == (
-            "actioned",
-            True,
+        assert (
+            (chat_report.status, chat_report.resolved_at is not None)
+            == ("actioned", True)
         )
         outcome, explanation = mailoutbox
-        assert (outcome.to, explanation.to) == (
-            ["reporter@example.com"],
-            ["author@example.com"],
+        assert (
+            (outcome.to, explanation.to)
+            == (["reporter@example.com"], ["author@example.com"])
         )
         assert explanation.body == _statement_body(
             decision="a warning",
@@ -487,10 +483,9 @@ class TestSendStatementOfReasons:
             messages=[(messages.INFO, "Statement of reasons mailed to 1 user(s).")],
         )
         statement = StatementOfReasons.objects.get()
-        assert (statement.user, statement.from_report, statement.case_id) == (
-            author,
-            False,
-            ModerationCase.objects.get().pk,
+        assert (
+            (statement.user, statement.from_report, statement.case_id)
+            == (author, False, ModerationCase.objects.get().pk)
         )
         (mail,) = mailoutbox
         assert mail.subject == (

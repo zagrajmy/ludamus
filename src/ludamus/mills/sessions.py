@@ -124,13 +124,11 @@ class SessionDeletionService:
                     "user_id": user_pk,
                     "action": ScheduleChangeAction.UNASSIGN,
                 }
-                log_data.update(
-                    {
-                        "old_space_id": agenda_item.space_id,
-                        "old_start_time": agenda_item.start_time,
-                        "old_end_time": agenda_item.end_time,
-                    }
-                )
+                log_data.update({
+                    "old_space_id": agenda_item.space_id,
+                    "old_start_time": agenda_item.start_time,
+                    "old_end_time": agenda_item.end_time,
+                })
                 self._schedule_change_logs.create(log_data)
             # Participations are retained as history (not cancelled).
             self._sessions.soft_delete(session_pk)
@@ -250,13 +248,11 @@ def _text_comparisons(
     if "title" in update:
         comparisons.append(("title", old_session.title, update["title"]))
     if "facilitator_name" in update:
-        comparisons.append(
-            (
-                "facilitator_name",
-                old_session.facilitator_name,
-                update["facilitator_name"],
-            )
-        )
+        comparisons.append((
+            "facilitator_name",
+            old_session.facilitator_name,
+            update["facilitator_name"],
+        ))
     if "description" in update:
         comparisons.append(
             ("description", old_session.description, update["description"])
@@ -278,13 +274,11 @@ def _core_comparisons(
     if "category_id" in update:
         comparisons.append(("category", old_session.category_id, update["category_id"]))
     if "participants_limit" in update:
-        comparisons.append(
-            (
-                "participants_limit",
-                old_session.participants_limit,
-                update["participants_limit"],
-            )
-        )
+        comparisons.append((
+            "participants_limit",
+            old_session.participants_limit,
+            update["participants_limit"],
+        ))
     if "min_age" in update:
         comparisons.append(("min_age", old_session.min_age, update["min_age"]))
     return comparisons

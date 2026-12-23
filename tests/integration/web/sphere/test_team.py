@@ -263,15 +263,13 @@ class TestTeamInviteActionView:
             response,
             HTTPStatus.FOUND,
             url=TEAM_URL,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Invitation link ready. Copy it below and send it to "
-                        "Kasia, programme."
-                    ),
-                )
-            ],
+                    "Invitation link ready. Copy it below and send it to "
+                    "Kasia, programme."
+                ),
+            )],
         )
         assert invitation.role == SphereRole.COMMS
         assert invitation.note == "Kasia, programme"
@@ -287,15 +285,13 @@ class TestTeamInviteActionView:
             response,
             HTTPStatus.FOUND,
             url=TEAM_URL,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Invitation link ready. Copy it below and send it to the "
-                        "person you're inviting."
-                    ),
-                )
-            ],
+                    "Invitation link ready. Copy it below and send it to the "
+                    "person you're inviting."
+                ),
+            )],
         )
         assert not invitation.note
 
@@ -437,12 +433,10 @@ class TestTeamInviteReissueActionView:
             response,
             HTTPStatus.FOUND,
             url=TEAM_URL,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "New link ready. Copy it below: the old one no longer works.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "New link ready. Copy it below: the old one no longer works.",
+            )],
         )
         token = response.cookies["sphere_invitation_issued"].value.split(":")[1]
         rotated = SphereInvitation.objects.get()

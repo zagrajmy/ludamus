@@ -766,10 +766,10 @@ class TestCreateGuests:
             session_id=8, count=2, party_id=4, enrolled_by_id=1, viewer_name="Viewer"
         )
 
-        assert [row["name"] for row in anonymous_users.created] == [
-            "Viewer +1",
-            "Viewer +1",
-        ]
+        assert (
+            [row["name"] for row in anonymous_users.created]
+            == ["Viewer +1", "Viewer +1"]
+        )
         assert all(
             _GUEST_SLUG.fullmatch(row["slug"]) for row in anonymous_users.created
         )

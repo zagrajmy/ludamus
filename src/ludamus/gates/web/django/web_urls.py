@@ -8,22 +8,15 @@ from ludamus.gates.web.django.auth_pages import auth_error_page
 from ludamus.gates.web.django.board.urls import urlpatterns as board_urls
 from ludamus.gates.web.django.command_menu import command_menu_entries
 from ludamus.gates.web.django.design import DesignPageView
-from ludamus.gates.web.django.encounter.urls import (
-    authenticated_urlpatterns as encounter_authenticated,
-)
-from ludamus.gates.web.django.encounter.urls import (
-    public_urlpatterns as encounter_public,
-)
+from ludamus.gates.web.django.encounter import urls as encounter_urls
 from ludamus.gates.web.django.encounter_replies import EncounterCalendarReplyView
 from ludamus.gates.web.django.event import maps, offers
+from ludamus.gates.web.django.event import urls as event_urls
 from ludamus.gates.web.django.event import views as chronology_views
 from ludamus.gates.web.django.event.enroll import SessionEnrollPageView
 from ludamus.gates.web.django.event.ics import EventICSView
 from ludamus.gates.web.django.event.page import EventPageView
 from ludamus.gates.web.django.event.print import PublicEventPrintView
-from ludamus.gates.web.django.event.urls import (
-    session_urlpatterns as chronology_gate_urls,
-)
 from ludamus.gates.web.django.event.urls import urlpatterns as event_gate_urls
 from ludamus.gates.web.django.landing import (
     index_page,
@@ -41,7 +34,7 @@ app_name = "web"  # pylint: disable=invalid-name
 crowd_urls: list[URLPattern | URLResolver] = [*crowd_gate_urls]
 
 chronology_urls = [
-    *chronology_gate_urls,
+    *event_urls.session_urlpatterns,
     path("event/<str:slug>/", EventPageView.as_view(), name="event"),
     path("event/<str:slug>/print/", PublicEventPrintView.as_view(), name="event-print"),
     path("event/<str:slug>/calendar.ics", EventICSView.as_view(), name="event-ics"),
@@ -179,8 +172,10 @@ urlpatterns = [
         include(
             (
                 [
-                    path("e/", include(encounter_public)),
-                    path("encounters/", include(encounter_authenticated)),
+                    path("e/", include(encounter_urls.public_urlpatterns)),
+                    path(
+                        "encounters/", include(encounter_urls.authenticated_urlpatterns)
+                    ),
                 ],
                 "notice-board",
             ),

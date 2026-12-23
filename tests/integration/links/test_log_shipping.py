@@ -4,9 +4,7 @@ from http import HTTPStatus
 from wsgiref.simple_server import WSGIRequestHandler, make_server
 
 import pytest
-from opentelemetry.proto.collector.logs.v1.logs_service_pb2 import (
-    ExportLogsServiceRequest,
-)
+from opentelemetry.proto.collector.logs.v1 import logs_service_pb2
 
 from ludamus.links.analytics.log_shipping import posthog_handler
 
@@ -49,7 +47,9 @@ def ship_fixture(settings):
         return [
             (resource_logs, scope_logs.scope.name, record)
             for _, _, body in RECEIVED
-            for resource_logs in ExportLogsServiceRequest.FromString(body).resource_logs
+            for resource_logs in logs_service_pb2.ExportLogsServiceRequest.FromString(
+                body
+            ).resource_logs
             for scope_logs in resource_logs.scope_logs
             for record in scope_logs.log_records
         ]
@@ -94,9 +94,10 @@ class TestPosthogHandler:
         )
         shipped = ship()
 
-        assert {(path, auth) for path, auth, _ in RECEIVED} == {
-            ("/i/v1/logs", f"Bearer {PROJECT_KEY}")
-        }
+        assert (
+            {(path, auth) for path, auth, _ in RECEIVED}
+            == {("/i/v1/logs", f"Bearer {PROJECT_KEY}")}
+        )
         ((resource_logs, scope, record),) = [
             row for row in shipped if row[1] == "mills.konwencik"
         ]
@@ -168,9 +169,10 @@ class TestPosthogHandler:
         posthog_handler().handle(record)
 
         assert _from(ship(), "mills.listing") == []
-        assert [
-            r.getMessage() for r in caplog.records if r.name.endswith("shipping")
-        ] == ["Could not ship a ludamus.mills.listing record"]
+        assert (
+            [r.getMessage() for r in caplog.records if r.name.endswith("shipping")]
+            == ["Could not ship a ludamus.mills.listing record"]
+        )
 
     def test_debug_lines_stay_on_stdout(self, ship, caplog):
         caplog.set_level(logging.DEBUG)

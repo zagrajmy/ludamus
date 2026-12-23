@@ -14,33 +14,29 @@ from tests.integration.conftest import PNG_BYTES
 # The preview and the design's two images.
 KEPT_FILES = 3
 
-DESIGN = CoverDesignData.model_validate(
-    {
-        "version": 1,
-        "backdrop": "photo",
-        "pattern": {
-            "amount": 0.4,
-            "angle": 0,
-            "custom": {"accent": "#f85a3c", "ground": "#f2ede8"},
-            "density": 4.6,
-            "palette": "hall",
-            "pattern": "dice",
-            "seed": 1,
-        },
-        "photo": {"asset": 0, "name": "hall.png", "x": 0.5, "y": 0.5},
-        "layers": [
-            {
-                "kind": "image",
-                "asset": 1,
-                "name": "logo.png",
-                "plate": False,
-                "size": 1,
-                "x": 0,
-                "y": 0,
-            }
-        ],
-    }
-)
+DESIGN = CoverDesignData.model_validate({
+    "version": 1,
+    "backdrop": "photo",
+    "pattern": {
+        "amount": 0.4,
+        "angle": 0,
+        "custom": {"accent": "#f85a3c", "ground": "#f2ede8"},
+        "density": 4.6,
+        "palette": "hall",
+        "pattern": "dice",
+        "seed": 1,
+    },
+    "photo": {"asset": 0, "name": "hall.png", "x": 0.5, "y": 0.5},
+    "layers": [{
+        "kind": "image",
+        "asset": 1,
+        "name": "logo.png",
+        "plate": False,
+        "size": 1,
+        "x": 0,
+        "y": 0,
+    }],
+})
 
 
 class UnreadableUpload:

@@ -178,17 +178,15 @@ def _worst_user() -> User:
     (REPO_ROOT / "tests" / "e2e" / ".auth-state-worst.json").write_text(
         json.dumps(
             {
-                "cookies": [
-                    {
-                        "name": "sessionid",
-                        "value": session.session_key,
-                        "domain": "localhost",
-                        "path": "/",
-                        "httpOnly": True,
-                        "secure": False,
-                        "sameSite": "Lax",
-                    }
-                ],
+                "cookies": [{
+                    "name": "sessionid",
+                    "value": session.session_key,
+                    "domain": "localhost",
+                    "path": "/",
+                    "httpOnly": True,
+                    "secure": False,
+                    "sameSite": "Lax",
+                }],
                 "origins": [],
             },
             indent=2,

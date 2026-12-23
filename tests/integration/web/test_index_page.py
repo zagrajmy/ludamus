@@ -1054,9 +1054,10 @@ class TestLandingPageView:
         with caplog.at_level(logging.WARNING, logger="ludamus.mills.event"):
             response = client.get(self.URL)
 
-        assert [
-            r.getMessage() for r in caplog.records if r.name == "ludamus.mills.event"
-        ] == ["Discarding malformed landing cache entry landing:stats"]
+        assert (
+            [r.getMessage() for r in caplog.records if r.name == "ludamus.mills.event"]
+            == ["Discarding malformed landing cache entry landing:stats"]
+        )
 
         assert_response(
             response,

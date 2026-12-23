@@ -294,9 +294,10 @@ class TestTracksPanelServiceOutcomes:
 
         listed = service.list_tracks(EVENT_PK)
 
-        assert [(t.slug, t.space_names, t.manager_names) for t in listed] == [
-            ("alpha", ["Sala 1", "Sala 2"], ["user8"])
-        ]
+        assert (
+            [(t.slug, t.space_names, t.manager_names) for t in listed]
+            == [("alpha", ["Sala 1", "Sala 2"], ["user8"])]
+        )
         assert service.list_space_pks_by_event(EVENT_PK) == {track.pk: [1, 2]}
 
     def test_form_contexts_offer_the_event_spaces_and_sphere_managers(self):
@@ -316,10 +317,9 @@ class TestTracksPanelServiceOutcomes:
         assert [m.pk for m in form.managers] == [7, 8]
         assert (edit_form.spaces, edit_form.managers) == (form.spaces, form.managers)
         assert edit_form.track == track
-        assert (edit.spaces, edit.managers, edit.track) == (
-            form.spaces,
-            form.managers,
-            track,
+        assert (
+            (edit.spaces, edit.managers, edit.track)
+            == (form.spaces, form.managers, track)
         )
         assert (edit.selected_space_pks, edit.selected_manager_pks) == ([1, 2], [8])
 

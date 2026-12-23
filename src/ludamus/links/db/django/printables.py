@@ -35,7 +35,8 @@ class PrintablesReminderRepository(PrintablesReminderRepositoryProtocol):
                 start_time__lte=now + lead_time,
                 printables_last_printed_at__isnull=True,
                 printables_reminder_sent_at__isnull=True,
-            ).select_related("sphere__site")
+            )
+            .select_related("sphere__site")
             # Printing is a manager's chore; comms members don't get nagged
             # about it.
             .prefetch_related(

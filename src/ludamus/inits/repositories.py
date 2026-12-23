@@ -1,6 +1,6 @@
 from functools import cached_property
 
-from ludamus.links.db.django import repositories
+from ludamus.links.db.django import facilitator_change_log, repositories
 from ludamus.links.db.django.agenda_item import AgendaItemRepository
 from ludamus.links.db.django.announcements import AnnouncementFanoutRepository
 from ludamus.links.db.django.billing import SpherePlanRepository
@@ -16,9 +16,6 @@ from ludamus.links.db.django.enrollment import (
 )
 from ludamus.links.db.django.event_deletion import EventDeletionRepository
 from ludamus.links.db.django.external_tools import ExternalToolRepository
-from ludamus.links.db.django.facilitator_change_log import (
-    FacilitatorChangeLogRepository,
-)
 from ludamus.links.db.django.guild import GuildRepository
 from ludamus.links.db.django.listing import ListingRepository, ListingResponseRepository
 from ludamus.links.db.django.moderation import (
@@ -243,8 +240,10 @@ class Repositories:
         return ContentChangeLogRepository()
 
     @cached_property
-    def facilitator_change_logs(self) -> FacilitatorChangeLogRepository:
-        return FacilitatorChangeLogRepository()
+    def facilitator_change_logs(
+        self,
+    ) -> facilitator_change_log.FacilitatorChangeLogRepository:
+        return facilitator_change_log.FacilitatorChangeLogRepository()
 
     @cached_property
     def spaces(self) -> repositories.SpaceRepository:

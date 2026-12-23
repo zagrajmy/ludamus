@@ -721,10 +721,9 @@ def test_the_member_list_is_signed_as_its_own_kind_of_token(world):
     )
     claims = signed[0]
     assert len(signed) == 1
-    assert (claims.aud, claims.conversation, claims.kind) == (
-        "parley-membership",
-        "1",
-        DIRECT,
+    assert (
+        (claims.aud, claims.conversation, claims.kind)
+        == ("parley-membership", "1", DIRECT)
     )
     assert claims.members == [
         {"user": "1", "state": ACTIVE, "writable": True},

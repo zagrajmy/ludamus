@@ -236,16 +236,14 @@ class TestGuestEnrollment:
             response,
             HTTPStatus.FOUND,
             url=_url(agenda_item),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "Not enough spots available. 3 spots requested, 2 available. "
-                        "Bring fewer guests or use the waiting list for account "
-                        "holders."
-                    ),
-                )
-            ],
+                    "Not enough spots available. 3 spots requested, 2 available. "
+                    "Bring fewer guests or use the waiting list for account "
+                    "holders."
+                ),
+            )],
         )
 
     @pytest.mark.usefixtures("party_companion")

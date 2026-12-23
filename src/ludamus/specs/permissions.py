@@ -7,14 +7,12 @@ from ludamus.pacts.sphere import Capability, SphereAccessDTO, SphereRole
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-ROLE_CAPABILITIES: Mapping[SphereRole, frozenset[Capability]] = MappingProxyType(
-    {
-        SphereRole.MANAGER: frozenset(Capability),
-        # Reads the panel and changes nothing but the errata feed, which is
-        # the job: announcing agenda changes and ticking off the announced.
-        SphereRole.COMMS: frozenset({Capability.ERRATUM_ACK}),
-    }
-)
+ROLE_CAPABILITIES: Mapping[SphereRole, frozenset[Capability]] = MappingProxyType({
+    SphereRole.MANAGER: frozenset(Capability),
+    # Reads the panel and changes nothing but the errata feed, which is
+    # the job: announcing agenda changes and ticking off the announced.
+    SphereRole.COMMS: frozenset({Capability.ERRATUM_ACK}),
+})
 
 
 def sphere_access(role: SphereRole | None, *, is_superuser: bool) -> SphereAccessDTO:

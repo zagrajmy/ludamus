@@ -124,15 +124,13 @@ def _discounts_context(
     assignments: list[_DiscountAssignment] = []
     for facilitator in facilitators:
         discount = discounts.get(facilitator.pk)
-        rows.append(
-            {
-                "facilitator": facilitator,
-                "accreditation_type_display": ACCREDITATION_TYPE_LABELS[
-                    AccreditationType(facilitator.accreditation_type)
-                ],
-                "discount": discount,
-            }
-        )
+        rows.append({
+            "facilitator": facilitator,
+            "accreditation_type_display": ACCREDITATION_TYPE_LABELS[
+                AccreditationType(facilitator.accreditation_type)
+            ],
+            "discount": discount,
+        })
         if discount is None:
             form = (
                 assign_form

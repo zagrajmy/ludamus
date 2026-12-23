@@ -7,12 +7,10 @@ import ludamus.links.db.django.uploads
 
 class Migration(migrations.Migration):
 
-    dependencies = [
-        (
-            "db_main",
-            "0135_alter_encounter_header_image_alter_event_cover_image_and_more",
-        )
-    ]
+    dependencies = [(
+        "db_main",
+        "0135_alter_encounter_header_image_alter_event_cover_image_and_more",
+    )]
 
     operations = [
         migrations.AlterField(

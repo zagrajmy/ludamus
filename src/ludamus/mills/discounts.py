@@ -246,14 +246,12 @@ class DiscountsService(DiscountsServiceProtocol):
                 "event_id": event_pk,
                 "facilitator_id": change.facilitator_id,
                 "user_id": user_id,
-                "changes": [
-                    {
-                        "field": "accreditation_type",
-                        "field_id": None,
-                        "old": change.accreditation_from.value,
-                        "new": change.accreditation_to.value,
-                    }
-                ],
+                "changes": [{
+                    "field": "accreditation_type",
+                    "field_id": None,
+                    "old": change.accreditation_from.value,
+                    "new": change.accreditation_to.value,
+                }],
             }
             for change in moved
         ]

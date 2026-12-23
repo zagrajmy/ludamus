@@ -122,17 +122,15 @@ class TestAssignSession:
         assert result == UNASSIGN_LOG_PK
         mock_uow.sessions.lock.assert_called_once_with(4)
         mock_uow.agenda_items.delete.assert_called_once_with(5)
-        mock_uow.schedule_change_logs.create.assert_called_once_with(
-            {
-                "event_id": 1,
-                "session_id": 4,
-                "user_id": 9,
-                "action": ScheduleChangeAction.UNASSIGN,
-                "old_space_id": 2,
-                "old_start_time": agenda_item.start_time,
-                "old_end_time": agenda_item.end_time,
-            }
-        )
+        mock_uow.schedule_change_logs.create.assert_called_once_with({
+            "event_id": 1,
+            "session_id": 4,
+            "user_id": 9,
+            "action": ScheduleChangeAction.UNASSIGN,
+            "old_space_id": 2,
+            "old_start_time": agenda_item.start_time,
+            "old_end_time": agenda_item.end_time,
+        })
 
     def test_unassign_raises_not_found_when_nothing_is_placed(self, service, mock_uow):
         mock_uow.sessions.read_event.return_value = self._event(1)
@@ -277,26 +275,22 @@ class TestAssignSession:
         mock_uow.sessions.lock.assert_called_once_with(4)
         mock_uow.spaces.lock.assert_called_once_with(1)
         mock_uow.agenda_items.delete.assert_not_called()
-        mock_uow.agenda_items.create.assert_called_once_with(
-            {
-                "session_id": 4,
-                "space_id": 1,
-                "start_time": placement.start_time,
-                "end_time": placement.end_time,
-            }
-        )
-        mock_uow.schedule_change_logs.create.assert_called_once_with(
-            {
-                "event_id": 1,
-                "session_id": 4,
-                "user_id": 9,
-                "action": ScheduleChangeAction.ASSIGN,
-                "new_space_id": 1,
-                "new_start_time": placement.start_time,
-                "new_end_time": placement.end_time,
-                "moved_from_id": None,
-            }
-        )
+        mock_uow.agenda_items.create.assert_called_once_with({
+            "session_id": 4,
+            "space_id": 1,
+            "start_time": placement.start_time,
+            "end_time": placement.end_time,
+        })
+        mock_uow.schedule_change_logs.create.assert_called_once_with({
+            "event_id": 1,
+            "session_id": 4,
+            "user_id": 9,
+            "action": ScheduleChangeAction.ASSIGN,
+            "new_space_id": 1,
+            "new_start_time": placement.start_time,
+            "new_end_time": placement.end_time,
+            "moved_from_id": None,
+        })
 
     def test_move_unconfirms_even_when_event_auto_confirms(self, service, mock_uow):
         self._arrange_acceptable_assignment(mock_uow, auto_confirm_sessions=True)
@@ -325,29 +319,25 @@ class TestAssignSession:
 
         mock_uow.agenda_items.delete.assert_called_once_with(11)
         assert mock_uow.schedule_change_logs.create.call_args_list == [
-            call(
-                {
-                    "event_id": 1,
-                    "session_id": 4,
-                    "user_id": 9,
-                    "action": ScheduleChangeAction.UNASSIGN,
-                    "old_space_id": 2,
-                    "old_start_time": existing.start_time,
-                    "old_end_time": existing.end_time,
-                }
-            ),
-            call(
-                {
-                    "event_id": 1,
-                    "session_id": 4,
-                    "user_id": 9,
-                    "action": ScheduleChangeAction.ASSIGN,
-                    "new_space_id": 1,
-                    "new_start_time": placement.start_time,
-                    "new_end_time": placement.end_time,
-                    "moved_from_id": UNASSIGN_LOG_PK,
-                }
-            ),
+            call({
+                "event_id": 1,
+                "session_id": 4,
+                "user_id": 9,
+                "action": ScheduleChangeAction.UNASSIGN,
+                "old_space_id": 2,
+                "old_start_time": existing.start_time,
+                "old_end_time": existing.end_time,
+            }),
+            call({
+                "event_id": 1,
+                "session_id": 4,
+                "user_id": 9,
+                "action": ScheduleChangeAction.ASSIGN,
+                "new_space_id": 1,
+                "new_start_time": placement.start_time,
+                "new_end_time": placement.end_time,
+                "moved_from_id": UNASSIGN_LOG_PK,
+            }),
         ]
 
 
@@ -402,18 +392,16 @@ class TestAssignSessionRejections:
         )
 
         assert [item["session_id"] for item in uow.agenda_items.created] == [1]
-        assert uow.schedule_change_logs.created == [
-            {
-                "event_id": 1,
-                "session_id": 1,
-                "user_id": 4,
-                "action": ScheduleChangeAction.ASSIGN,
-                "new_space_id": 1,
-                "new_start_time": START,
-                "new_end_time": END,
-                "moved_from_id": None,
-            }
-        ]
+        assert uow.schedule_change_logs.created == [{
+            "event_id": 1,
+            "session_id": 1,
+            "user_id": 4,
+            "action": ScheduleChangeAction.ASSIGN,
+            "new_space_id": 1,
+            "new_start_time": START,
+            "new_end_time": END,
+            "moved_from_id": None,
+        }]
 
 
 class TestUnassignSession:
@@ -481,17 +469,15 @@ class TestRevertChange:
 
         mock_uow.agenda_items.delete.assert_called_once_with(11)
         mock_uow.agenda_items.create.assert_not_called()
-        mock_uow.schedule_change_logs.create.assert_called_once_with(
-            {
-                "event_id": 1,
-                "session_id": 7,
-                "user_id": 9,
-                "action": ScheduleChangeAction.REVERT,
-                "old_space_id": 5,
-                "old_start_time": log.new_start_time,
-                "old_end_time": log.new_end_time,
-            }
-        )
+        mock_uow.schedule_change_logs.create.assert_called_once_with({
+            "event_id": 1,
+            "session_id": 7,
+            "user_id": 9,
+            "action": ScheduleChangeAction.REVERT,
+            "old_space_id": 5,
+            "old_start_time": log.new_start_time,
+            "old_end_time": log.new_end_time,
+        })
 
 
 class TestRevertChangeOutcomes:
@@ -539,17 +525,15 @@ class TestRevertChangeOutcomes:
         uow.sessions.lock.assert_called_once_with(1)
         uow.sessions.update.assert_called_once_with(1, {"schedule_confirmed": False})
         assert uow.agenda_items.rows == {}
-        assert uow.schedule_change_logs.created == [
-            {
-                "event_id": 1,
-                "session_id": 1,
-                "user_id": 4,
-                "action": ScheduleChangeAction.REVERT,
-                "old_space_id": 3,
-                "old_start_time": START,
-                "old_end_time": END,
-            }
-        ]
+        assert uow.schedule_change_logs.created == [{
+            "event_id": 1,
+            "session_id": 1,
+            "user_id": 4,
+            "action": ScheduleChangeAction.REVERT,
+            "old_space_id": 3,
+            "old_start_time": START,
+            "old_end_time": END,
+        }]
 
     def test_reverting_an_assign_of_an_already_removed_item_is_not_found(self, uow):
         uow.schedule_change_logs.rows = {1: _schedule_log()}
@@ -575,17 +559,15 @@ class TestRevertChangeOutcomes:
         assert uow.agenda_items.created == [
             {"session_id": 1, "space_id": 3, "start_time": START, "end_time": END}
         ]
-        assert uow.schedule_change_logs.created == [
-            {
-                "event_id": 1,
-                "session_id": 1,
-                "user_id": 4,
-                "action": ScheduleChangeAction.REVERT,
-                "new_space_id": 3,
-                "new_start_time": START,
-                "new_end_time": END,
-            }
-        ]
+        assert uow.schedule_change_logs.created == [{
+            "event_id": 1,
+            "session_id": 1,
+            "user_id": 4,
+            "action": ScheduleChangeAction.REVERT,
+            "new_space_id": 3,
+            "new_start_time": START,
+            "new_end_time": END,
+        }]
 
     @pytest.mark.parametrize("missing", ("old_start_time", "old_end_time"))
     def test_an_unassign_missing_any_part_of_its_placement_cannot_revert(

@@ -681,35 +681,30 @@ class TestSessionEditViewPost:
                 "event": EventDTO.model_validate(event),
                 "session": _expected_session(owned_session),
                 "form": ANY,
-                "field_descriptors": [
-                    {
-                        "field": OrganizerFieldDTO(
-                            allow_custom=True,
-                            field_type="select",
-                            help_text="",
-                            is_multiple=True,
-                            is_public=False,
-                            max_length=50,
-                            name="Genres",
-                            options=[
-                                OrganizerFieldOptionDTO(
-                                    label="Horror",
-                                    order=0,
-                                    pk=option.pk,
-                                    value="horror",
-                                )
-                            ],
-                            order=0,
-                            pk=field.pk,
-                            question="Which genres?",
-                            slug="genres",
-                        ),
-                        "name_prefix": "session_field",
-                        # The stored write-in comes back split: the option on
-                        # the control, the rest beside it.
-                        "answer": FieldAnswer(value=["horror"], custom_value="kobolds"),
-                    }
-                ],
+                "field_descriptors": [{
+                    "field": OrganizerFieldDTO(
+                        allow_custom=True,
+                        field_type="select",
+                        help_text="",
+                        is_multiple=True,
+                        is_public=False,
+                        max_length=50,
+                        name="Genres",
+                        options=[
+                            OrganizerFieldOptionDTO(
+                                label="Horror", order=0, pk=option.pk, value="horror"
+                            )
+                        ],
+                        order=0,
+                        pk=field.pk,
+                        question="Which genres?",
+                        slug="genres",
+                    ),
+                    "name_prefix": "session_field",
+                    # The stored write-in comes back split: the option on
+                    # the control, the rest beside it.
+                    "answer": FieldAnswer(value=["horror"], custom_value="kobolds"),
+                }],
                 "post_url": url,
             },
         )

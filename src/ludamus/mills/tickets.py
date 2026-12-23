@@ -162,13 +162,11 @@ def _link_verdict(
     return ConfirmLinkState.READY
 
 
-_CONFIRMED = MappingProxyType(
-    {
-        ConfirmLinkState.READY: ConfirmOutcome.CLAIMED,
-        ConfirmLinkState.ALREADY_YOURS: ConfirmOutcome.ALREADY_YOURS,
-        ConfirmLinkState.LINK_INVALID: ConfirmOutcome.LINK_INVALID,
-    }
-)
+_CONFIRMED = MappingProxyType({
+    ConfirmLinkState.READY: ConfirmOutcome.CLAIMED,
+    ConfirmLinkState.ALREADY_YOURS: ConfirmOutcome.ALREADY_YOURS,
+    ConfirmLinkState.LINK_INVALID: ConfirmOutcome.LINK_INVALID,
+})
 
 
 def _mail_event(order: OrderDTO) -> OrderMailEvent:
@@ -393,24 +391,21 @@ class TicketSalesService(TicketSalesServiceProtocol):
             if isinstance(lines, CheckoutOutcome):
                 return CheckoutStartDTO(outcome=lines)
             total = sum(line["quantity"] * line["unit_price"] for line in lines)
-            order = self._repos.orders.create(
-                {
-                    "reference": _order_reference(),
-                    "event_id": event.pk,
-                    "buyer_id": buyer.user_id,
-                    "guest_client": buyer.guest_client,
-                    "email": buyer.email,
-                    "currency": DEFAULT_CURRENCY,
-                    "total": total,
-                    "platform_fee": platform_fee(
-                        total,
-                        bps=_fee_bps(self._repos.plans, sphere_id=event.sphere_id),
-                    ),
-                    "stripe_account_id": account.stripe_account_id,
-                    "hold_until": now + CHECKOUT_HOLD,
-                    "lines": lines,
-                }
-            )
+            order = self._repos.orders.create({
+                "reference": _order_reference(),
+                "event_id": event.pk,
+                "buyer_id": buyer.user_id,
+                "guest_client": buyer.guest_client,
+                "email": buyer.email,
+                "currency": DEFAULT_CURRENCY,
+                "total": total,
+                "platform_fee": platform_fee(
+                    total, bps=_fee_bps(self._repos.plans, sphere_id=event.sphere_id)
+                ),
+                "stripe_account_id": account.stripe_account_id,
+                "hold_until": now + CHECKOUT_HOLD,
+                "lines": lines,
+            })
 
         # NOTE: outside the lock: the hold is committed, so a slow Stripe call
         # keeps nobody else waiting, and a failed one releases it below.
@@ -828,14 +823,12 @@ class TicketPanelService(TicketPanelServiceProtocol):
 
     def create_type(self, *, event_id: int, data: TicketTypeData) -> TicketTypeDTO:
         with self._transaction.atomic():
-            return self._ticket_types.create(
-                {
-                    **data,
-                    "event_id": event_id,
-                    "currency": DEFAULT_CURRENCY,
-                    "order": self._ticket_types.next_order(event_id=event_id),
-                }
-            )
+            return self._ticket_types.create({
+                **data,
+                "event_id": event_id,
+                "currency": DEFAULT_CURRENCY,
+                "order": self._ticket_types.next_order(event_id=event_id),
+            })
 
     def update_type(self, *, event_id: int, pk: int, data: TicketTypeData) -> None:
         with self._transaction.atomic():

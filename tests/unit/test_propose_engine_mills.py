@@ -698,15 +698,13 @@ class TestUpdateProposal:
             field_ids=FieldIdsByHeader(session={}, personal={"Phone": 20}),
         )
 
-        assert repos.facilitators.created == [
-            {
-                "display_name": "Anna",
-                "event_id": EVENT_ID,
-                "slug": "anna",
-                "ident": dedup_ident(event_id=EVENT_ID, identity="a@x"),
-                "user_id": None,
-            }
-        ]
+        assert repos.facilitators.created == [{
+            "display_name": "Anna",
+            "event_id": EVENT_ID,
+            "slug": "anna",
+            "ident": dedup_ident(event_id=EVENT_ID, identity="a@x"),
+            "user_id": None,
+        }]
         assert repos.sessions.links["facilitators"][100] == [50]
         assert repos.personal_data_field_values.saved == [
             {"facilitator_id": 50, "event_id": EVENT_ID, "field_id": 20, "value": "1"}

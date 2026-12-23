@@ -261,16 +261,10 @@ class TestSeatDecisionsSerialisePerPerson:
         player = _player("player")
         _hold_writes(monkeypatch, Rendezvous())
 
-        responses = _post_at_once(
-            [
-                (
-                    _client_for(player),
-                    _enroll_url(session),
-                    {f"user_{player.pk}": "enroll"},
-                )
-                for session in (first, second)
-            ]
-        )
+        responses = _post_at_once([
+            (_client_for(player), _enroll_url(session), {f"user_{player.pk}": "enroll"})
+            for session in (first, second)
+        ])
 
         statuses = [_status(player, first), _status(player, second)]
         assert sorted(statuses, key=str) == [
@@ -288,15 +282,13 @@ class TestSeatDecisionsSerialisePerPerson:
         assert_response(
             responses[1 - won],
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.WARNING,
                 (
-                    messages.WARNING,
-                    (
-                        "Skipped (already enrolled or conflicts): "
-                        f"{player.name} (time conflict)"
-                    ),
-                )
-            ],
+                    "Skipped (already enrolled or conflicts): "
+                    f"{player.name} (time conflict)"
+                ),
+            )],
             url=url,
         )
 
@@ -318,20 +310,14 @@ class TestSeatDecisionsSerialisePerPerson:
         )
         _hold_writes(monkeypatch, Rendezvous())
 
-        responses = _post_at_once(
-            [
-                (
-                    _client_for(leaver),
-                    _enroll_url(full),
-                    {f"user_{leaver.pk}": "cancel"},
-                ),
-                (
-                    _client_for(player),
-                    _enroll_url(overlapping),
-                    {f"user_{player.pk}": "enroll"},
-                ),
-            ]
-        )
+        responses = _post_at_once([
+            (_client_for(leaver), _enroll_url(full), {f"user_{leaver.pk}": "cancel"}),
+            (
+                _client_for(player),
+                _enroll_url(overlapping),
+                {f"user_{player.pk}": "enroll"},
+            ),
+        ])
 
         cancel, enroll = responses
         event_url = reverse("web:chronology:event", kwargs={"slug": event.slug})
@@ -362,15 +348,13 @@ class TestSeatDecisionsSerialisePerPerson:
             assert_response(
                 enroll,
                 HTTPStatus.FOUND,
-                messages=[
+                messages=[(
+                    messages.WARNING,
                     (
-                        messages.WARNING,
-                        (
-                            "Skipped (already enrolled or conflicts): "
-                            f"{player.name} (time conflict)"
-                        ),
-                    )
-                ],
+                        "Skipped (already enrolled or conflicts): "
+                        f"{player.name} (time conflict)"
+                    ),
+                )],
                 url=event_url,
             )
         else:
@@ -411,16 +395,14 @@ class TestSeatDecisionsSerialisePerPassOwner:
         )
         _hold_writes(monkeypatch, Rendezvous())
 
-        responses = _post_at_once(
-            [
-                (
-                    _client_for(active_user),
-                    _enroll_url(session),
-                    {f"user_{companion.pk}": "enroll"},
-                )
-                for session, companion in zip(targets, companions, strict=True)
-            ]
-        )
+        responses = _post_at_once([
+            (
+                _client_for(active_user),
+                _enroll_url(session),
+                {f"user_{companion.pk}": "enroll"},
+            )
+            for session, companion in zip(targets, companions, strict=True)
+        ])
 
         seated = [
             _status(companion, session)

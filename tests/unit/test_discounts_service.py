@@ -283,17 +283,15 @@ class TestApplyFromAgenda:
         )
 
         assert not repo.created
-        assert repo.updated == [
-            (
-                pk,
-                DiscountData(
-                    facilitator_id=1,
-                    kind=DiscountKind.PERCENT,
-                    value=percent,
-                    from_rules=True,
-                ),
-            )
-        ]
+        assert repo.updated == [(
+            pk,
+            DiscountData(
+                facilitator_id=1,
+                kind=DiscountKind.PERCENT,
+                value=percent,
+                from_rules=True,
+            ),
+        )]
         assert result.discounts_set == 1
 
     def test_unscheduled_creator_falls_back_to_no_accreditation(self):
@@ -304,23 +302,17 @@ class TestApplyFromAgenda:
         )
 
         assert facilitators.accreditations == [(EVENT_PK, [1], "none")]
-        assert change_logs.batches == [
-            [
-                {
-                    "event_id": EVENT_PK,
-                    "facilitator_id": 1,
-                    "user_id": 7,
-                    "changes": [
-                        {
-                            "field": "accreditation_type",
-                            "field_id": None,
-                            "old": "creator",
-                            "new": "none",
-                        }
-                    ],
-                }
-            ]
-        ]
+        assert change_logs.batches == [[{
+            "event_id": EVENT_PK,
+            "facilitator_id": 1,
+            "user_id": 7,
+            "changes": [{
+                "field": "accreditation_type",
+                "field_id": None,
+                "old": "creator",
+                "new": "none",
+            }],
+        }]]
         assert result == DiscountSyncResultDTO(
             marked=0, unmarked=1, discounts_set=0, discounts_cleared=0
         )

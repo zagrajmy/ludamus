@@ -156,9 +156,9 @@ class TestRouting:
         assert_response(
             response, HTTPStatus.OK, json={"outcome": "opened", "case": f"Z-{case.pk}"}
         )
-        assert (case.thread.kind, case.thread.title) == (
-            ParleyConversation.Kind.STAFF,
-            f"Z-{case.pk}",
+        assert (
+            (case.thread.kind, case.thread.title)
+            == (ParleyConversation.Kind.STAFF, f"Z-{case.pk}")
         )
         assert list(
             ParleyConversationMember.objects.filter(
@@ -166,15 +166,13 @@ class TestRouting:
             ).values_list("user_id", "state")
         ) == [(staff_user.pk, "active")]
         email = CaseEmail.objects.get()
-        assert (email.direction, email.message_id, email.body) == (
-            "in",
-            "<abc@mail.example>",
-            "Ktoś prosi mojego brata o telefon.",
+        assert (
+            (email.direction, email.message_id, email.body)
+            == ("in", "<abc@mail.example>", "Ktoś prosi mojego brata o telefon.")
         )
-        assert (email.address, email.name, email.subject) == (
-            "ola@example.com",
-            "Ola W.",
-            "Zgłoszenie treści",
+        assert (
+            (email.address, email.name, email.subject)
+            == ("ola@example.com", "Ola W.", "Zgłoszenie treści")
         )
 
     def test_a_case_number_in_the_subject_files_it_with_that_case(self, client):
@@ -233,10 +231,9 @@ class TestParsing:
         _post(client, message.as_bytes())
 
         email = CaseEmail.objects.get()
-        assert (email.body, email.attachments, email.message_id[-7:]) == (
-            "Patrz zrzut.",
-            ["zrzut.pdf"],
-            "@posta>",
+        assert (
+            (email.body, email.attachments, email.message_id[-7:])
+            == ("Patrz zrzut.", ["zrzut.pdf"], "@posta>")
         )
 
     def test_files_an_attachment_with_no_text_at_all(self, client):
@@ -260,10 +257,9 @@ class TestParsing:
         _post(client, raw)
 
         email = CaseEmail.objects.get()
-        assert (len(email.subject), len(email.name), email.message_id[-7:]) == (
-            CASE_EMAIL_LINE_MAX_LENGTH,
-            CASE_EMAIL_LINE_MAX_LENGTH,
-            "@posta>",
+        assert (
+            (len(email.subject), len(email.name), email.message_id[-7:])
+            == (CASE_EMAIL_LINE_MAX_LENGTH, CASE_EMAIL_LINE_MAX_LENGTH, "@posta>")
         )
 
     def test_reads_a_charset_python_lacks_instead_of_failing(self, client):

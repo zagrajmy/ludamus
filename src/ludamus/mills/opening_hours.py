@@ -73,12 +73,10 @@ def event_opening_hours(
         if (day := MIDNIGHT.date_of(window_start, tz)) not in seen:
             seen.add(day)
             dates.append(day)
-        minutes.extend(
-            (
-                _minutes_into_day(window_start, day, tz),
-                _minutes_into_day(window_end, day, tz),
-            )
-        )
+        minutes.extend((
+            _minutes_into_day(window_start, day, tz),
+            _minutes_into_day(window_end, day, tz),
+        ))
     lo = math.floor(min(minutes) / snap_minutes) * snap_minutes
     hi = math.ceil(max(minutes) / snap_minutes) * snap_minutes
     lo -= extend_before_hours * 60

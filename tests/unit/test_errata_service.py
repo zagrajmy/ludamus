@@ -90,14 +90,12 @@ class FakeLogs:
         )
 
     def set_acknowledged(self, *, event_pk, log_pks, user_id, acknowledged):
-        self.acknowledged_writes.append(
-            {
-                "event_pk": event_pk,
-                "log_pks": log_pks,
-                "user_id": user_id,
-                "acknowledged": acknowledged,
-            }
-        )
+        self.acknowledged_writes.append({
+            "event_pk": event_pk,
+            "log_pks": log_pks,
+            "user_id": user_id,
+            "acknowledged": acknowledged,
+        })
 
 
 def _refusal(*rows):
@@ -189,10 +187,10 @@ class TestListForEvent:
 
         errata = service.list_for_event(_EVENT_PK)
 
-        assert [erratum.kind for erratum in errata] == [
-            ErratumKind.ADDED,
-            ErratumKind.REMOVED,
-        ]
+        assert (
+            [erratum.kind for erratum in errata]
+            == [ErratumKind.ADDED, ErratumKind.REMOVED]
+        )
 
     def test_an_announced_important_change_sinks_below_the_backlog(self, service, logs):
         logs.rows = [

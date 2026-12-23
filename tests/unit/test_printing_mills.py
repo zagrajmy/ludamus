@@ -139,14 +139,14 @@ class TestBuildTimetable:
         page = document.pages[0]
         assert page.space_names == ["Alfa", "Bravo"]
         assert page.space_range_name == "Alfa - Bravo"
-        assert [(r.start_time.hour, r.end_time.hour) for r in page.rows] == [
-            (9, 10),
-            (10, 11),
-        ]
-        assert [(t.session.title, t.col, t.row, t.span) for t in page.tiles] == [
-            ("RPG", 1, 1, 1),
-            ("Larp", 2, 2, 1),
-        ]
+        assert (
+            [(r.start_time.hour, r.end_time.hour) for r in page.rows]
+            == [(9, 10), (10, 11)]
+        )
+        assert (
+            [(t.session.title, t.col, t.row, t.span) for t in page.tiles]
+            == [("RPG", 1, 1, 1), ("Larp", 2, 2, 1)]
+        )
         assert [row.minutes for row in page.rows] == [60, 60]
 
     def test_rows_measure_instants_across_the_autumn_fold(self):
@@ -210,14 +210,14 @@ class TestBuildTimetable:
 
         page = _timetable(service).pages[0]
 
-        assert [(r.start_time.hour, r.end_time.hour) for r in page.rows] == [
-            (10, 11),
-            (11, 14),
-        ]
-        assert [(t.session.title, t.row, t.span) for t in page.tiles] == [
-            ("Long", 1, 2),
-            ("Short", 1, 1),
-        ]
+        assert (
+            [(r.start_time.hour, r.end_time.hour) for r in page.rows]
+            == [(10, 11), (11, 14)]
+        )
+        assert (
+            [(t.session.title, t.row, t.span) for t in page.tiles]
+            == [("Long", 1, 2), ("Short", 1, 1)]
+        )
         assert page.spans == [1, 2]
 
     def test_large_timetables_are_chunked_by_spaces(self):
@@ -236,9 +236,10 @@ class TestBuildTimetable:
         ]
         assert document.pages[0].space_range_name == "Space 1 - Space 4"
         assert document.pages[1].space_range_name == "Space 5 - Space 7"
-        assert [(t.session.title, t.col) for t in document.pages[1].tiles] == [
-            ("Final table", 3)
-        ]
+        assert (
+            [(t.session.title, t.col) for t in document.pages[1].tiles]
+            == [("Final table", 3)]
+        )
 
     def test_chunk_without_sessions_produces_no_page(self):
         spaces = [_space(pk, f"Space {pk}", pk) for pk in range(1, 8)]
@@ -247,9 +248,10 @@ class TestBuildTimetable:
 
         document = _timetable(service)
 
-        assert [page.space_names for page in document.pages] == [
-            ["Space 5", "Space 6", "Space 7"]
-        ]
+        assert (
+            [page.space_names for page in document.pages]
+            == [["Space 5", "Space 6", "Space 7"]]
+        )
 
     def test_rows_are_chunk_local(self):
         # A session interval on another page chunk must not spawn an all-empty
@@ -290,16 +292,17 @@ class TestBuildTimetable:
 
         first, second = _timetable(service).pages
 
-        assert [(p.sheet_index, p.sheet_count) for p in (first, second)] == [
-            (1, 2),
-            (2, 2),
-        ]
+        assert (
+            [(p.sheet_index, p.sheet_count) for p in (first, second)]
+            == [(1, 2), (2, 2)]
+        )
         assert (second.day, second.space_names) == (first.day, first.space_names)
         # Filled evenly, so neither sheet is a near-empty tail.
         assert abs(len(first.rows) - len(second.rows)) <= 1
-        assert [t.session.title for t in first.tiles + second.tiles] == [
-            f"S{hour}" for hour in range(MAX_TIMETABLE_ROWS_PER_PAGE + 1)
-        ]
+        assert (
+            [t.session.title for t in first.tiles + second.tiles]
+            == [f"S{hour}" for hour in range(MAX_TIMETABLE_ROWS_PER_PAGE + 1)]
+        )
         assert (second.tiles[0].row, second.tiles[0].span) == (1, 1)
 
     def test_a_session_across_the_split_shows_on_both_sheets(self):
@@ -320,14 +323,15 @@ class TestBuildTimetable:
             next(t for t in page.tiles if t.session.title == "Marathon")
             for page in (first, second)
         ]
-        assert [(t.row, t.span) for t in marathon] == [
-            (1, len(first.rows)),
-            (1, len(second.rows)),
-        ]
+        assert (
+            [(t.row, t.span) for t in marathon]
+            == [(1, len(first.rows)), (1, len(second.rows))]
+        )
         # The tile is cut, its label is not: the reader sees the real hours.
-        assert {(t.start_time.hour, t.end_time.hour) for t in marathon} == {
-            (0, cap + 1)
-        }
+        assert (
+            {(t.start_time.hour, t.end_time.hour) for t in marathon}
+            == {(0, cap + 1)}
+        )
 
     def test_sheets_number_per_day_and_room_chunk(self):
         cap = MAX_TIMETABLE_ROWS_PER_PAGE
@@ -444,9 +448,9 @@ class TestBuildTimetable:
         assert by_title["Beside"].col == by_title["Long"].col == 1
         assert (by_title["Beside"].lane_index, by_title["Beside"].lane_count) == (0, 2)
         assert (by_title["Long"].lane_index, by_title["Long"].lane_count) == (1, 2)
-        assert (by_title["Follows"].lane_index, by_title["Follows"].lane_count) == (
-            0,
-            2,
+        assert (
+            (by_title["Follows"].lane_index, by_title["Follows"].lane_count)
+            == (0, 2)
         )
         assert (by_title["After"].lane_index, by_title["After"].lane_count) == (0, 1)
 
@@ -526,10 +530,10 @@ class TestBuildSessionList:
 
         document = _session_list(service)
 
-        assert [(p.day.day, [s.title for s in p.sessions]) for p in document.pages] == [
-            (1, ["First", "Early room", "Late room"]),
-            (2, ["Second day"]),
-        ]
+        assert (
+            [(p.day.day, [s.title for s in p.sessions]) for p in document.pages]
+            == [(1, ["First", "Early room", "Late room"]), (2, ["Second day"])]
+        )
         first = document.pages[0].sessions[0]
         assert (first.description, first.space_name) == ("Tale", "Alfa")
 
@@ -599,11 +603,10 @@ class TestBuildSessionList:
 
         document = _session_list(service)
 
-        assert [s.title for s in document.pages[0].sessions] == [
-            "Bravo",
-            "Alfa",
-            "Lobby",
-        ]
+        assert (
+            [s.title for s in document.pages[0].sessions]
+            == ["Bravo", "Alfa", "Lobby"]
+        )
 
 
 class TestBuildAreaSchedule:
@@ -651,10 +654,10 @@ class TestBuildAreaSchedule:
         )
 
         assert (document.range_start, document.range_end) == time_range
-        assert [[s.title for s in space.sessions] for space in document.spaces] == [
-            ["Morning"],
-            [],
-        ]
+        assert (
+            [[s.title for s in space.sessions] for space in document.spaces]
+            == [["Morning"], []]
+        )
 
     def test_a_track_narrows_rooms_to_the_ones_it_uses(self):
         spaces = [_space(1, "Alfa", 0), _space(2, "Bravo", 1)]
@@ -747,9 +750,10 @@ class TestBuildDoorCards:
             )
         )
 
-        assert [[e.session.title for e in card.entries] for card in document.cards] == [
-            ["Afternoon"]
-        ]
+        assert (
+            [[e.session.title for e in card.entries] for card in document.cards]
+            == [["Afternoon"]]
+        )
 
     def test_a_day_at_the_entry_cap_fits_one_card(self):
         items = [
@@ -781,9 +785,10 @@ class TestBuildDoorCards:
         ] == [("Alfa", 1, 1, 2), ("Alfa", 1, 2, 2), ("Alfa", 2, 1, 1)]
         first, second = document.cards[:2]
         assert abs(len(first.entries) - len(second.entries)) <= 1
-        assert [e.session.title for e in first.entries + second.entries] == [
-            f"S{hour}" for hour in range(MAX_DOOR_CARD_ENTRIES_PER_SHEET + 1)
-        ]
+        assert (
+            [e.session.title for e in first.entries + second.entries]
+            == [f"S{hour}" for hour in range(MAX_DOOR_CARD_ENTRIES_PER_SHEET + 1)]
+        )
 
 
 class TestListTracks:
@@ -853,9 +858,10 @@ class TestPrintablesReminderService:
         assert sent == len(due)
         assert reminders.queries == [(now, PRINTABLES_REMINDER_LEAD_TIME)]
         assert reminders.sent == [(1, now), (2, now)]
-        assert [
-            (n.recipient_user_id, n.event_slug) for n in notifier.notifications
-        ] == [(1, "konwent"), (2, "konwent")]
+        assert (
+            [(n.recipient_user_id, n.event_slug) for n in notifier.notifications]
+            == [(1, "konwent"), (2, "konwent")]
+        )
 
     def test_mark_printed_records_the_event(self):
         reminders = _Reminders([])

@@ -1258,12 +1258,10 @@ def _create_konwencik_preview_event(sphere: Sphere) -> None:
         config_json=json.dumps(
             {"spreadsheet_id": "preview-sheet", "tab": "harmonogram"}
         ),
-        settings_json=json.dumps(
-            {
-                "category_icons": {category.pk: "fa.dice-d20"},
-                "track_colors": {track.pk: "#1e88e5"},
-            }
-        ),
+        settings_json=json.dumps({
+            "category_icons": {category.pk: "fa.dice-d20"},
+            "track_colors": {track.pk: "#1e88e5"},
+        }),
     )
 
 
@@ -1608,18 +1606,16 @@ def _create_earlier_edition(sphere: Sphere) -> None:
                 "seed": 1,
             },
             "photo": None,
-            "layers": [
-                {
-                    "kind": "text",
-                    "align": "left",
-                    "color": "auto",
-                    "plate": True,
-                    "size": 1.2,
-                    "value": "Edycja wiosenna",
-                    "x": 0,
-                    "y": 0.5,
-                }
-            ],
+            "layers": [{
+                "kind": "text",
+                "align": "left",
+                "color": "auto",
+                "plate": True,
+                "size": 1.2,
+                "value": "Edycja wiosenna",
+                "x": 0,
+                "y": 0.5,
+            }],
         },
     )
     preview = settings.BASE_DIR / "static" / "placeholder-images" / "03.webp"
@@ -2595,17 +2591,15 @@ def _create_age_scenarios() -> None:
         }
         session.create()
         state = {
-            "cookies": [
-                {
-                    "name": "sessionid",
-                    "value": session.session_key,
-                    "domain": _cookie_domain(),
-                    "path": "/",
-                    "httpOnly": True,
-                    "secure": False,
-                    "sameSite": "Lax",
-                }
-            ],
+            "cookies": [{
+                "name": "sessionid",
+                "value": session.session_key,
+                "domain": _cookie_domain(),
+                "path": "/",
+                "httpOnly": True,
+                "secure": False,
+                "sameSite": "Lax",
+            }],
             "origins": [],
         }
         (REPO_ROOT / f"tests/e2e/.auth-state-age-{scenario}.json").write_text(
@@ -2752,17 +2746,15 @@ def main() -> None:
     empty_session.create()
 
     empty_state = {
-        "cookies": [
-            {
-                "name": "sessionid",
-                "value": empty_session.session_key,
-                "domain": "another.localhost",
-                "path": "/",
-                "httpOnly": True,
-                "secure": False,
-                "sameSite": "Lax",
-            }
-        ],
+        "cookies": [{
+            "name": "sessionid",
+            "value": empty_session.session_key,
+            "domain": "another.localhost",
+            "path": "/",
+            "httpOnly": True,
+            "secure": False,
+            "sameSite": "Lax",
+        }],
         "origins": [],
     }
     empty_state_path = REPO_ROOT / "tests" / "e2e" / ".auth-state-empty.json"

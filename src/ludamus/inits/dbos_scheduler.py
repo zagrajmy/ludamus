@@ -206,16 +206,14 @@ def _staff_thread_workflow(entry_json: str) -> None:
 def _apply_schedules() -> None:
     # Upsert by name, so every launch (and every worker) converges on the same
     # definitions; cadence edits in `inits.sweeps` take effect on the next launch.
-    DBOS.apply_schedules(
-        [
-            {
-                "schedule_name": sweep.workflow,
-                "workflow_fn": workflow,
-                "schedule": sweep.cron,
-            }
-            for workflow, sweep in _cron_workflows
-        ]
-    )
+    DBOS.apply_schedules([
+        {
+            "schedule_name": sweep.workflow,
+            "workflow_fn": workflow,
+            "schedule": sweep.cron,
+        }
+        for workflow, sweep in _cron_workflows
+    ])
 
 
 def _ensure_launched() -> None:

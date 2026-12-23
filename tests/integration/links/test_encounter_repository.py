@@ -93,9 +93,10 @@ def test_an_encounter_in_progress_is_still_upcoming(sphere):
         end_time=now + timedelta(hours=1),
     )
 
-    assert [
-        e.pk for e in EncounterRepository.list_visible_upcoming(sphere.pk, None)
-    ] == [running.pk]
+    assert (
+        [e.pk for e in EncounterRepository.list_visible_upcoming(sphere.pk, None)]
+        == [running.pk]
+    )
     assert EncounterRepository.list_visible_past(sphere.pk, None, limit=10) == []
 
 
@@ -108,12 +109,14 @@ def test_an_encounter_without_an_end_time_ends_when_it_starts(sphere):
         sphere=sphere, is_public=True, start_time=now - timedelta(days=1), end_time=None
     )
 
-    assert [
-        e.pk for e in EncounterRepository.list_visible_upcoming(sphere.pk, None)
-    ] == [ahead.pk]
-    assert [
-        e.pk for e in EncounterRepository.list_visible_past(sphere.pk, None, limit=10)
-    ] == [behind.pk]
+    assert (
+        [e.pk for e in EncounterRepository.list_visible_upcoming(sphere.pk, None)]
+        == [ahead.pk]
+    )
+    assert (
+        [e.pk for e in EncounterRepository.list_visible_past(sphere.pk, None, limit=10)]
+        == [behind.pk]
+    )
 
 
 def test_list_visible_past_stops_at_the_limit(sphere):

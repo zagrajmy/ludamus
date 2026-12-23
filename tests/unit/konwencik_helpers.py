@@ -55,17 +55,15 @@ def venue_space(**overrides):
 
 
 def event_track(**overrides):
-    return track_dto(
-        **{
-            "creation_time": NOW,
-            "event_id": EVENT_PK,
-            "modification_time": NOW,
-            "name": "Main block",
-            "pk": TRACK_PK,
-            "slug": "main-block",
-            **overrides,
-        }
-    )
+    return track_dto(**{
+        "creation_time": NOW,
+        "event_id": EVENT_PK,
+        "modification_time": NOW,
+        "name": "Main block",
+        "pk": TRACK_PK,
+        "slug": "main-block",
+        **overrides,
+    })
 
 
 def _by_event(rows):

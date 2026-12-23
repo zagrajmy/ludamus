@@ -210,20 +210,16 @@ class TestFacilitatorEditPageView:
             self.get_url(event), data={"accreditation_type": "bogus"}
         )
 
+        expected_error = (
+            "Select a valid choice. bogus is not one of the available choices."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
             template_name="panel/facilitator-edit.html",
             context_data={
                 **panel_context(event, active_nav="facilitators"),
-                "form": FormErrorsMatcher(
-                    accreditation_type=[
-                        (
-                            "Select a valid choice. bogus is not one of the"
-                            " available choices."
-                        )
-                    ]
-                ),
+                "form": FormErrorsMatcher(accreditation_type=[expected_error]),
                 "facilitator": FacilitatorDTO.model_validate(facilitator),
                 "field_descriptors": [],
                 "guild": None,
@@ -285,14 +281,12 @@ class TestFacilitatorEditPageView:
         assert facilitator.internal_comment == "Possible duplicate of Bob"
         log = FacilitatorChangeLog.objects.get(facilitator=facilitator)
         assert log.user_id == active_user.pk
-        assert log.changes == [
-            {
-                "field": "internal_comment",
-                "field_id": None,
-                "old": "",
-                "new": "Possible duplicate of Bob",
-            }
-        ]
+        assert log.changes == [{
+            "field": "internal_comment",
+            "field_id": None,
+            "old": "",
+            "new": "Possible duplicate of Bob",
+        }]
 
     def test_post_marks_facilitator_as_collective(
         self, panel_client, active_user, event
@@ -475,32 +469,30 @@ class TestFacilitatorEditPageView:
                 **panel_context(event, active_nav="facilitators"),
                 "form": ANY,
                 "facilitator": FacilitatorDTO.model_validate(facilitator),
-                "field_descriptors": [
-                    {
-                        "field": OrganizerFieldDTO(
-                            allow_custom=True,
-                            field_type="select",
-                            help_text="",
-                            is_multiple=True,
-                            is_public=False,
-                            max_length=50,
-                            name="Languages",
-                            options=[
-                                OrganizerFieldOptionDTO(
-                                    label="English", order=0, pk=option.pk, value="en"
-                                )
-                            ],
-                            order=0,
-                            pk=field.pk,
-                            question="Which languages?",
-                            slug="languages",
-                        ),
-                        "name_prefix": "personal",
-                        # The stored write-in comes back split: the option on
-                        # the control, the rest beside it.
-                        "answer": FieldAnswer(value=["en"], custom_value="śląski"),
-                    }
-                ],
+                "field_descriptors": [{
+                    "field": OrganizerFieldDTO(
+                        allow_custom=True,
+                        field_type="select",
+                        help_text="",
+                        is_multiple=True,
+                        is_public=False,
+                        max_length=50,
+                        name="Languages",
+                        options=[
+                            OrganizerFieldOptionDTO(
+                                label="English", order=0, pk=option.pk, value="en"
+                            )
+                        ],
+                        order=0,
+                        pk=field.pk,
+                        question="Which languages?",
+                        slug="languages",
+                    ),
+                    "name_prefix": "personal",
+                    # The stored write-in comes back split: the option on
+                    # the control, the rest beside it.
+                    "answer": FieldAnswer(value=["en"], custom_value="śląski"),
+                }],
                 "guild": None,
                 "guild_options": [],
             },

@@ -142,11 +142,9 @@ class TestSessionFields:
             _session(cover_image_url="http://img/old.png"), {"cover_image": ""}, [], []
         )
 
-        assert changes == [
-            {
-                "field": "cover_image",
-                "field_id": None,
-                "old": "http://img/old.png",
-                "new": "",
-            }
-        ]
+        assert changes == [{
+            "field": "cover_image",
+            "field_id": None,
+            "old": "http://img/old.png",
+            "new": "",
+        }]

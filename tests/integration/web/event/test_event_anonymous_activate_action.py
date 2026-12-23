@@ -39,12 +39,10 @@ class TestEventAnonymousActivateActionView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "Anonymous enrollment is not available for this event.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Anonymous enrollment is not available for this event.",
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
 

@@ -25,15 +25,13 @@ from ludamus.pacts.event import EventDTO
 from ludamus.pacts.user import UserDTO, UserType
 from tests.integration.conftest import AgendaItemFactory, SessionFactory, UserFactory
 
-households = st.fixed_dictionaries(
-    {
-        "allowed": st.integers(min_value=1, max_value=3),
-        "companions": st.integers(min_value=0, max_value=2),
-        # Indexes into the household: 0 is the owner, then each companion.
-        "seated": st.sets(st.integers(min_value=0, max_value=2)),
-        "waiter": st.integers(min_value=0, max_value=2),
-    }
-)
+households = st.fixed_dictionaries({
+    "allowed": st.integers(min_value=1, max_value=3),
+    "companions": st.integers(min_value=0, max_value=2),
+    # Indexes into the household: 0 is the owner, then each companion.
+    "seated": st.sets(st.integers(min_value=0, max_value=2)),
+    "waiter": st.integers(min_value=0, max_value=2),
+})
 
 
 @pytest.mark.usefixtures("enrollment_config")

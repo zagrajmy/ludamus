@@ -106,12 +106,10 @@ class TestProposalPanelService:
     def test_field_filters_guard_foreign_and_blank_values(
         self, service, sessions, session_fields
     ):
-        session_fields.list_by_event.side_effect = _by_event(
-            [
-                organizer_field_dto(pk=1, field_type="select", order=0, name="A"),
-                organizer_field_dto(pk=2, field_type="text", order=1, name="B"),
-            ]
-        )
+        session_fields.list_by_event.side_effect = _by_event([
+            organizer_field_dto(pk=1, field_type="select", order=0, name="A"),
+            organizer_field_dto(pk=2, field_type="text", order=1, name="B"),
+        ])
 
         service.list_context(
             event_id=1,
@@ -225,9 +223,9 @@ class TestProposalPanelService:
 
         filters = sessions.list_sessions_by_event.call_args[0][1]
         assert (result.category_pk, result.status) == (None, "accepted")
-        assert (filters["status"], filters["scheduled"]) == (
-            SessionStatus.ACCEPTED,
-            False,
+        assert (
+            (filters["status"], filters["scheduled"])
+            == (SessionStatus.ACCEPTED, False)
         )
 
     def test_junk_status_shows_every_proposal(self, service, sessions):
@@ -274,12 +272,10 @@ class TestProposalPanelService:
         context = service.columns_context(1)
 
         assert [c.key for c in context.chosen] == ["field_4", "title"]
-        assert [c.key for c in context.available] == [
-            "host",
-            "category",
-            "status",
-            "created",
-        ]
+        assert (
+            [c.key for c in context.available]
+            == ["host", "category", "status", "created"]
+        )
 
     def test_set_columns_refuses_an_empty_selection(self, service, panel_settings):
         with pytest.raises(EmptyColumnSelectionError):

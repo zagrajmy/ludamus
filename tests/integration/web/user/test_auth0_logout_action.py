@@ -16,13 +16,10 @@ class TestAuth0LogoutActionView:
             response,
             HTTPStatus.FOUND,
             messages=[],
-            url="https://auth0.example.com/v2/logout?"
-            + urlencode(
-                {
-                    "returnTo": (
-                        "http://testserver/crowd/auth0/do/logout/redirect?last_domain=testserver&redirect_to=/"
-                    ),
-                    "client_id": settings.AUTH0_CLIENT_ID,
-                }
-            ),
+            url="https://auth0.example.com/v2/logout?" + urlencode({
+                "returnTo": (
+                    "http://testserver/crowd/auth0/do/logout/redirect?last_domain=testserver&redirect_to=/"
+                ),
+                "client_id": settings.AUTH0_CLIENT_ID,
+            }),
         )

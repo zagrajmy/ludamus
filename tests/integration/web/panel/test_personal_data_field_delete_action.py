@@ -94,12 +94,10 @@ class TestPersonalDataFieldDeleteActionView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "Cannot delete a field that people have already answered.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Cannot delete a field that people have already answered.",
+            )],
             url=f"/panel/event/{event.slug}/cfp/personal-data/",
         )
         assert PersonalDataField.objects.filter(pk=field.pk).exists()

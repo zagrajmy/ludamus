@@ -26,27 +26,23 @@ _SELECT_RELATED = ("session", "user", "old_space", "new_space", "acknowledged_by
 
 
 def _to_dto(log: ScheduleChangeLog) -> ScheduleChangeLogDTO:
-    return ScheduleChangeLogDTO.model_validate(
-        {
-            **base_log_fields(log),
-            "action": ScheduleChangeAction(log.action),
-            "old_space_id": log.old_space_id,
-            "old_space_name": log.old_space.name if log.old_space else None,
-            "new_space_id": log.new_space_id,
-            "new_space_name": log.new_space.name if log.new_space else None,
-            "old_start_time": log.old_start_time,
-            "old_end_time": log.old_end_time,
-            "new_start_time": log.new_start_time,
-            "new_end_time": log.new_end_time,
-            "creation_time": log.creation_time,
-            "moved_from_id": log.moved_from_id,
-            "acknowledgement_time": log.acknowledgement_time,
-            "acknowledged_by_name": (
-                log.acknowledged_by.name if log.acknowledged_by else ""
-            ),
-            "important": log.important,
-        }
-    )
+    return ScheduleChangeLogDTO.model_validate({
+        **base_log_fields(log),
+        "action": ScheduleChangeAction(log.action),
+        "old_space_id": log.old_space_id,
+        "old_space_name": log.old_space.name if log.old_space else None,
+        "new_space_id": log.new_space_id,
+        "new_space_name": log.new_space.name if log.new_space else None,
+        "old_start_time": log.old_start_time,
+        "old_end_time": log.old_end_time,
+        "new_start_time": log.new_start_time,
+        "new_end_time": log.new_end_time,
+        "creation_time": log.creation_time,
+        "moved_from_id": log.moved_from_id,
+        "acknowledgement_time": log.acknowledgement_time,
+        "acknowledged_by_name": log.acknowledged_by.name if log.acknowledged_by else "",
+        "important": log.important,
+    })
 
 
 class ScheduleChangeLogRepository(ScheduleChangeLogRepositoryProtocol):

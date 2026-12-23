@@ -54,13 +54,11 @@ _EMAIL_MAX_LENGTH = 254
 # Subscription states Stripe still bills: a failed renewal is retried
 # (past_due) before the subscription ends.
 _LIVE_SUBSCRIPTION_STATUSES = frozenset({"active", "trialing", "past_due"})
-_SUBSCRIPTION_EVENTS = frozenset(
-    {
-        "customer.subscription.created",
-        "customer.subscription.updated",
-        "customer.subscription.deleted",
-    }
-)
+_SUBSCRIPTION_EVENTS = frozenset({
+    "customer.subscription.created",
+    "customer.subscription.updated",
+    "customer.subscription.deleted",
+})
 
 
 def build_client(api_key: str) -> stripe.StripeClient | None:

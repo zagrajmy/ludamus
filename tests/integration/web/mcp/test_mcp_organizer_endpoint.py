@@ -670,15 +670,13 @@ class TestOrganizerProgrammeTools:
     ):
         spaces = call_org_json(client, org_token, "list_spaces", {"event_id": event.pk})
 
-        assert spaces == [
-            {
-                "pk": programme["room"]["pk"],
-                "name": "Aula A",
-                "path": "Venue > Aula A",
-                "capacity": None,
-                "parent_id": programme["venue"]["pk"],
-            }
-        ]
+        assert spaces == [{
+            "pk": programme["room"]["pk"],
+            "name": "Aula A",
+            "path": "Venue > Aula A",
+            "capacity": None,
+            "parent_id": programme["venue"]["pk"],
+        }]
 
     def test_list_spaces_include_internal_returns_the_whole_tree(
         self, client, org_token, event, programme
@@ -1724,14 +1722,14 @@ class TestOrganizerMaps:
         event_map = EventMap.objects.get()
         assert event_map.event_id == event.pk
         assert event_map.name == "Site plan"
-        assert [page.image_original_name for page in event_map.pages.all()] == [
-            "plan-0.png",
-            "plan-1.png",
-        ]
-        assert [page["image_original_name"] for page in created["pages"]] == [
-            "plan-0.png",
-            "plan-1.png",
-        ]
+        assert (
+            [page.image_original_name for page in event_map.pages.all()]
+            == ["plan-0.png", "plan-1.png"]
+        )
+        assert (
+            [page["image_original_name"] for page in created["pages"]]
+            == ["plan-0.png", "plan-1.png"]
+        )
 
     def test_list_maps_reports_pages_and_spaces(self, client, org_token, event):
         room = SpaceFactory(event=event, name="Room 1")
@@ -1745,9 +1743,10 @@ class TestOrganizerMaps:
 
         listed = call_org_json(client, org_token, "list_maps", {"event_id": event.pk})
 
-        assert [(one["name"], one["space_pks"]) for one in listed] == [
-            ("Site plan", [room.pk])
-        ]
+        assert (
+            [(one["name"], one["space_pks"]) for one in listed]
+            == [("Site plan", [room.pk])]
+        )
 
     def test_update_map_renames_without_touching_pages(self, client, org_token):
         created = self._create(client, org_token)

@@ -269,9 +269,10 @@ class EncounterGuests:
         return added
 
     def guests(self, encounter: EncounterDTO) -> list[Guest]:
-        member_ids = [encounter.creator_id] + [
-            rsvp.user_id for rsvp in self._rsvps.list_by_encounter(encounter.pk)
-        ]
+        member_ids = (
+            [encounter.creator_id]
+            + [rsvp.user_id for rsvp in self._rsvps.list_by_encounter(encounter.pk)]
+        )
         invitees = self.invitees.list_by_encounter(encounter.pk)
         account_ids = [i.user_id for i in invitees if i.user_id is not None]
         users: dict[int, UserDTO] = {
@@ -324,24 +325,22 @@ class EncounterGuests:
         # DTSTAMP), worker clock skew can step back, and it outgrows the
         # int32 RFC 5545 INTEGER in 2038.
         sequence = int(datetime.now(tz=UTC).timestamp())  # pragma: no mutate
-        self._mailer.send(
-            [
-                EncounterInvite(
-                    reason=reason,
-                    partstat=guest.partstat,
-                    asks_reply=guest.asks_reply,
-                    uid=encounter_calendar_uid(encounter.share_code),
-                    sequence=sequence,
-                    encounter=encounter,
-                    end_time=encounter_end(encounter),
-                    organizer_name=(creator.name if creator else "") or sphere.name,
-                    attendee_name=guest.name,
-                    attendee_email=guest.email,
-                    sphere_domain=sphere.site.domain,
-                )
-                for guest in guests
-            ]
-        )
+        self._mailer.send([
+            EncounterInvite(
+                reason=reason,
+                partstat=guest.partstat,
+                asks_reply=guest.asks_reply,
+                uid=encounter_calendar_uid(encounter.share_code),
+                sequence=sequence,
+                encounter=encounter,
+                end_time=encounter_end(encounter),
+                organizer_name=(creator.name if creator else "") or sphere.name,
+                attendee_name=guest.name,
+                attendee_email=guest.email,
+                sphere_domain=sphere.site.domain,
+            )
+            for guest in guests
+        ])
 
     def _charge(self, creator: UserDTO, count: int) -> None:
         """Count `count` invitee messages against the creator's daily budget.

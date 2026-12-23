@@ -125,10 +125,10 @@ class TestBuildHeatmap:
 
         assert [s.pk for s in result.spaces] == [3, 4]
         assert [c.space_pk for c in result.rows[0].cells] == [3, 4]
-        assert [c.status for c in result.rows[0].cells] == [
-            HeatmapCellStatus.SCHEDULED,
-            HeatmapCellStatus.EMPTY,
-        ]
+        assert (
+            [c.status for c in result.rows[0].cells]
+            == [HeatmapCellStatus.SCHEDULED, HeatmapCellStatus.EMPTY]
+        )
 
     def test_build_heatmap_marks_both_ends_of_a_clash(self, mock_uow):
         mock_uow.spaces.list_by_event.return_value = [space_dto(pk=3), space_dto(pk=4)]
@@ -149,10 +149,10 @@ class TestBuildHeatmap:
             event_pk=1, tz=UTC, conflicts=[conflict]
         )
 
-        assert [c.status for c in result.rows[0].cells] == [
-            HeatmapCellStatus.CONFLICT,
-            HeatmapCellStatus.CONFLICT,
-        ]
+        assert (
+            [c.status for c in result.rows[0].cells]
+            == [HeatmapCellStatus.CONFLICT, HeatmapCellStatus.CONFLICT]
+        )
 
     def test_all_conflicts_grouped_keeps_every_conflict_under_its_type(self):
         def conflict(kind, subject):
@@ -435,15 +435,13 @@ class TestTrackProgress:
         uow.tracks.list_by_event.side_effect = lookup(
             {1: [numbered_track(1, "Busy"), numbered_track(2, "Empty")]}
         )
-        uow.sessions.count_by_track.side_effect = lookup(
-            {
-                1: {
-                    1: TrackSessionCountsDTO(
-                        pending=1, accepted=3, scheduled=2, on_hold=1, rejected=5
-                    )
-                }
+        uow.sessions.count_by_track.side_effect = lookup({
+            1: {
+                1: TrackSessionCountsDTO(
+                    pending=1, accepted=3, scheduled=2, on_hold=1, rejected=5
+                )
             }
-        )
+        })
         uow.tracks.list_manager_names_by_tracks.side_effect = subset({1: ["Ann"]})
 
         assert overview_service(uow).track_progress(event_pk=1) == [

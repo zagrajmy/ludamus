@@ -78,10 +78,9 @@ class TestProposalImportService:
         assert session.facilitator_name == "GM Bob"
         (facilitator,) = world.facilitators.values()
         assert session.facilitator_ids == [facilitator.pk]
-        assert (facilitator.display_name, facilitator.slug, facilitator.ident) == (
-            "GM Bob",
-            "gm-bob",
-            "",
+        assert (
+            (facilitator.display_name, facilitator.slug, facilitator.ident)
+            == ("GM Bob", "gm-bob", "")
         )
         assert facilitator.user_id is None
 
@@ -134,16 +133,14 @@ class TestProposalImportService:
             facilitator_key_columns=["Email"],
         )
 
-        assert world.facilitator_change_logs == [
-            {
-                "event_id": EVENT_ID,
-                "facilitator_id": dead,
-                "user_id": None,
-                "changes": [
-                    {"field": "deleted", "field_id": None, "old": "yes", "new": ""}
-                ],
-            }
-        ]
+        assert world.facilitator_change_logs == [{
+            "event_id": EVENT_ID,
+            "facilitator_id": dead,
+            "user_id": None,
+            "changes": [
+                {"field": "deleted", "field_id": None, "old": "yes", "new": ""}
+            ],
+        }]
 
     def test_run_adopts_a_pre_ident_facilitator_and_stamps_the_ident(self, world):
         # A slug match from a pre-key-column import (ident="") is adopted and
@@ -223,9 +220,9 @@ class TestProposalImportService:
         )
 
         (facilitator,) = world.facilitators.values()
-        assert (facilitator.slug, facilitator.ident) == (
-            "gm-bob",
-            event_ident("bob@x.z"),
+        assert (
+            (facilitator.slug, facilitator.ident)
+            == ("gm-bob", event_ident("bob@x.z"))
         )
 
     def test_run_falls_back_to_a_generic_facilitator_slug(self, world):
@@ -421,10 +418,10 @@ class TestProposalImportService:
             created=2, fields_created=0, skipped=0, duplicates=2
         )
         session_a, session_b = world.sessions
-        assert [s.ident for s in world.sessions.values()] == [
-            event_ident("10:00-a@x.z"),
-            event_ident("10:30-b@x.z"),
-        ]
+        assert (
+            [s.ident for s in world.sessions.values()]
+            == [event_ident("10:00-a@x.z"), event_ident("10:30-b@x.z")]
+        )
         assert [
             (e.row_index, e.status, e.session_id, e.title, e.display_name)
             for e in world.entries()

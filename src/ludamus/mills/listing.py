@@ -366,14 +366,12 @@ class ListingService(ListingServiceProtocol):
             ):
                 raise ListingStatusError
             self._check_contact(user_id, contact)
-            self._responses.create(
-                {
-                    "listing_id": pk,
-                    "user_id": user_id,
-                    "message": message,
-                    "contact": contact,
-                }
-            )
+            self._responses.create({
+                "listing_id": pk,
+                "user_id": user_id,
+                "message": message,
+                "contact": contact,
+            })
             self._notifier.notify_listing_interested(
                 ListingInterestedNotification(
                     recipient_user_id=listing.author_id,

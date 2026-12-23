@@ -240,9 +240,10 @@ class TestProposalExportPageView:
             f"Session {index}" for index in range(count)
         )
         # The badge and the localized date the list renders itself arrive as text.
-        assert {tuple(row[1:]) for row in rows[1:]} == {
-            ("Host", "RPG", "Pending", str(timezone.localdate()))
-        }
+        assert (
+            {tuple(row[1:]) for row in rows[1:]}
+            == {("Host", "RPG", "Pending", str(timezone.localdate()))}
+        )
 
     def test_scheduled_column_reads_yes_or_no(self, panel_client, event):
         category = _category(event)
@@ -420,9 +421,10 @@ class TestFacilitatorExportPageView:
         _assert_download(response, event=event, part="facilitators")
         rows = _sheet(response)
         assert rows[0] == _FACILITATOR_HEADERS
-        assert [row[0] for row in rows[1:]] == [
-            f"Person{index:02d}" for index in range(count)
-        ]
+        assert (
+            [row[0] for row in rows[1:]]
+            == [f"Person{index:02d}" for index in range(count)]
+        )
         assert {tuple(row[1:]) for row in rows[1:]} == {("None", "", "0", "None", "—")}
 
     def test_accreditation_and_organizer_filters_narrow_the_rows(
