@@ -299,6 +299,7 @@ test.describe("Board parties", () => {
     const email = playerPage.getByLabel("Account email");
     if (await email.isVisible()) await email.check();
     await playerPage.getByRole("button", { name: "I'm interested" }).click();
+    await expect(playerPage.getByText("The author will see you're interested.")).toBeVisible();
 
     await page.goto(listingUrl);
     await page.getByRole("link", { name: "Interested (1)" }).click();
@@ -323,6 +324,7 @@ test.describe("Board parties", () => {
       .filter({ hasText: title })
       .getByRole("button", { name: "Join party" })
       .click();
+    await expect(playerPage.getByText("You joined the party.")).toBeVisible();
     await playerPage.goto(listingUrl);
     await expect(playerPage.getByText("You're in the author's party.")).toBeVisible();
     await expect(playerPage.getByText(/Author's (Discord|email): \S+/)).toBeVisible();
