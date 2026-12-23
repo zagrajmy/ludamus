@@ -301,6 +301,18 @@
   );
 }
 
+/* The height of a session cover heading a dialog (cover-heading.html and
+   cover-heading-field.html, so editing moves nothing). It is measured against
+   the scroller around it, which is the @container.
+   NOTE: 100cqw/6 is the floor, so no viewport crops this past an event cover's
+   6:1 upload guide. A session cover's guide is 3:1; at about 3.8:1 on desktop
+   this header trims a little off its top and bottom. The cover's 16:9 height,
+   its width less the 0.5rem inset, is the ceiling, so a narrow phone never
+   crops the sides; a long title still grows the header past it. */
+@utility cover-hero {
+  min-height: max(min(13rem, 30dvh, (100cqw - 0.5rem) * 9 / 16), 100cqw / 6);
+}
+
 @utility scrollbar-none {
   scrollbar-width: none;
 

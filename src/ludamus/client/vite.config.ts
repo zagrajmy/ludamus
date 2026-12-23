@@ -125,6 +125,7 @@ export default defineConfig({
         "session-filters": resolve(rootDir, "src/session-filters.ts"),
         "session-roster": resolve(rootDir, "src/session-roster.ts"),
         "show-when": resolve(rootDir, "src/show-when.ts"),
+        "single-line": resolve(rootDir, "src/single-line.ts"),
         sound: resolve(rootDir, "src/sound.ts"),
         "space-tree": resolve(rootDir, "src/space-tree.ts"),
         "staging-inbox": resolve(rootDir, "src/staging-inbox.ts"),

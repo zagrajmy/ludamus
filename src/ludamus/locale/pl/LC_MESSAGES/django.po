@@ -135,7 +135,6 @@ msgstr "Szukam"
 #: src/ludamus/gates/web/django/forms.py
 #: src/ludamus/gates/web/django/sphere/panel/forms.py
 #: src/ludamus/gates/web/django/templatetags/cfp_tags.py
-#: src/ludamus/templates/event/parts/session-edit-form.html
 #: src/ludamus/templates/event/propose/parts/review.html
 #: src/ludamus/templates/panel/proposals.html
 #: src/ludamus/templates/sphere/panel/announcements/list.html
@@ -8684,6 +8683,27 @@ msgstr "Losuj"
 msgid "Use cover"
 msgstr "Użyj okładki"
 
+#: src/ludamus/templates/components/cover-heading-field.html
+msgid "Add a cover"
+msgstr "Dodaj okładkę"
+
+#: src/ludamus/templates/components/cover-heading-field.html
+msgid "Change cover"
+msgstr "Zmień okładkę"
+
+#: src/ludamus/templates/components/cover-heading-field.html
+#: src/ludamus/templates/components/file-dropzone.html
+msgid "Remove image"
+msgstr "Usuń obraz"
+
+#: src/ludamus/templates/components/cover-heading-field.html
+msgid ""
+"1280×720 (16:9) works best. Cards and shared links show about this much of "
+"it. Max 8 MB. JPG, PNG, WebP, or AVIF."
+msgstr ""
+"Najlepiej 1280×720 (16:9). Karty i udostępnione linki pokazują mniej więcej "
+"tyle obrazu. Maks. 8 MB. JPG, PNG, WebP lub AVIF."
+
 #: src/ludamus/templates/components/create_button.html
 msgid "Organize"
 msgstr "Zorganizuj"
@@ -8798,10 +8818,6 @@ msgstr "Kliknij, aby przesłać"
 #: src/ludamus/templates/components/file-dropzone.html
 msgid "or drag and drop"
 msgstr "lub przeciągnij i upuść"
-
-#: src/ludamus/templates/components/file-dropzone.html
-msgid "Remove image"
-msgstr "Usuń obraz"
 
 #: src/ludamus/templates/components/file-dropzone.html
 msgid "Remove file"
