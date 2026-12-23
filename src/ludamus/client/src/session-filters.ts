@@ -26,6 +26,12 @@ const ageParam = intParam(0, 99);
 // enough (~100 calls per 30s) that typing unthrottled could trip it.
 const URL_SYNC_DEBOUNCE_MS = 300;
 
+// Under this height the filters are not worth opening where they are: about
+// three rows of them.
+const USABLE_PANEL_HEIGHT = 320;
+// What stays above the toggle: the sticky navigation bar and a little air.
+const TOGGLE_CLEARANCE = 72;
+
 const byId = <T extends HTMLElement = HTMLElement>(id: string): T => {
   const el = document.getElementById(id);
   if (!el) throw new Error(`Event filters: missing #${id}`);
@@ -795,12 +801,28 @@ const initSessionFilters = (): void => {
     signal: documentListeners.signal,
   });
 
-  const sizePanelToViewport = (): void => {
-    if (sheetWidth.matches || !isPanelOpen()) return;
+  const roomBelowToggle = (): number => {
     const viewport = globalThis.visualViewport;
     const bottom = viewport ? viewport.offsetTop + viewport.height : globalThis.innerHeight;
-    const room = Math.max(0, bottom - filterToggle.getBoundingClientRect().bottom - 4 - 16);
-    filterPanel.style.setProperty("--filter-panel-room", `${room}px`);
+    return Math.max(0, bottom - filterToggle.getBoundingClientRect().bottom - 4 - 16);
+  };
+
+  const sizePanelToViewport = (): void => {
+    if (sheetWidth.matches || !isPanelOpen()) return;
+    filterPanel.style.setProperty("--filter-panel-room", `${roomBelowToggle()}px`);
+  };
+
+  // A cover can leave the toggle on the last line of the screen, where the
+  // panel would open with no height at all. The page moves up to show it.
+  const makeRoomForPanel = (): void => {
+    if (sheetWidth.matches) return;
+    const wanted = filterPanel.scrollHeight;
+    const room = roomBelowToggle();
+    if (room >= Math.min(wanted, USABLE_PANEL_HEIGHT)) return;
+    const above = filterToggle.getBoundingClientRect().top - TOGGLE_CLEARANCE;
+    document
+      .querySelector("#app-scroll")
+      ?.scrollBy({ behavior: "instant", top: Math.max(0, Math.min(wanted - room, above)) });
   };
 
   let panelResizeQueued = false;
@@ -826,6 +848,7 @@ const initSessionFilters = (): void => {
 
   const openPanel = (): void => {
     filterPanel.classList.add("is-open");
+    makeRoomForPanel();
     sizePanelToViewport();
     filterToggle.setAttribute("aria-expanded", "true");
     syncDialogSemantics();
