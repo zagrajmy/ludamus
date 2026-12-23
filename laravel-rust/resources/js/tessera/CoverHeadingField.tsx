@@ -12,7 +12,7 @@ import { Textarea } from "./Textarea";
 
 /** The buttons on the cover; over a picture they darken it, without one they are the page's. */
 const CHIP =
-  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-bg-secondary px-3 max-sm:px-2.5 max-sm:text-xs text-foreground group-data-[state=image]/cover:border-transparent group-data-[state=image]/cover:bg-black/60 group-data-[state=image]/cover:text-white [&_svg]:pointer-events-none";
+  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-bg-secondary px-3 max-sm:px-2.5 max-sm:text-xs text-foreground group-data-[state=image]/cover:border-transparent group-data-[state=image]/cover:bg-[color-mix(in_srgb,var(--color-coral-500)_0.5%,black)]/60 group-data-[state=image]/cover:text-white [&_svg]:pointer-events-none";
 
 /** Enter submits the form, as in a text input. */
 const submitOnEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
