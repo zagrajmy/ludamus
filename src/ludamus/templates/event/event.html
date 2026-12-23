@@ -593,6 +593,9 @@
     {% vite_asset 'src/modal.ts' %}
     {% vite_asset 'src/tabs.ts' %}
     {% vite_asset 'src/session-edit.ts' %}
+    {# The edit form is swapped in ready to use, so its fields' scripts are here before it. #}
+    {% vite_asset 'src/dropzone.ts' %}
+    {% vite_asset 'src/single-line.ts' %}
     {% vite_asset 'src/session-roster.ts' %}
     {% vite_asset 'src/session-filters.ts' %}
     {% vite_asset 'src/session-bookmarks.ts' %}

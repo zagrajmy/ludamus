@@ -273,7 +273,7 @@ export function CoverHeading({
   title,
   titleId,
   dialogId,
-  titleInset = "ps-4",
+  titleInset = "ps-4 pb-3",
   floor,
 }: {
   url: string;
@@ -285,7 +285,7 @@ export function CoverHeading({
 }) {
   return (
     <div
-      className={`relative mx-1 mt-1 flex shrink-0 flex-col justify-end overflow-hidden rounded-xl bg-neutral-800 ${floor}`}
+      className={`relative mx-1 mt-1 flex shrink-0 flex-col justify-end overflow-hidden rounded-xl ${floor}`}
       data-cover=""
     >
       <img
@@ -293,12 +293,12 @@ export function CoverHeading({
         alt=""
         width={640}
         height={360}
-        className="absolute inset-0 size-full rounded-xl object-cover"
+        className="absolute inset-0 size-full rounded-xl bg-neutral-800 object-cover"
         data-morph="cover"
         data-cover-image=""
       />
       <div
-        className={`relative scrim-title rounded-b-xl ${titleInset} pt-16 pb-4 ${dialogId === undefined ? "pe-4" : "pe-14"}`}
+        className={`relative scrim-title rounded-b-xl ${titleInset} pt-20 ${dialogId === undefined ? "pe-4" : "pe-14"}`}
         data-morph="scrim"
       >
         <h3
@@ -519,16 +519,11 @@ export function SessionDialog({
     >
       {editing !== null ? (
         <>
-          <div className="px-6 py-4 border-b border-border flex items-center justify-between shrink-0">
-            <h3
-              id={titleId}
-              className="min-w-0 wrap-break-word text-lg font-semibold text-foreground"
-            >
-              {session.title}
-            </h3>
-            <DialogCloseButton dialogId={dialogId} />
-          </div>
-          <EditPane form={editing} onCancel={() => setEditing(null)} />
+          {/* The title on screen is the field in the form; this one, unseen, names the dialog. */}
+          <h3 id={titleId} hidden>
+            {session.title}
+          </h3>
+          <EditPane form={editing} dialogId={dialogId} onCancel={() => setEditing(null)} />
         </>
       ) : cover === null ? (
         <>
@@ -554,7 +549,7 @@ export function SessionDialog({
             title={session.title}
             titleId={titleId}
             dialogId={dialogId}
-            floor="min-h-[max(min(13rem,30dvh,(100cqw_-_0.5rem)*9/16),100cqw/6)]"
+            floor="cover-hero"
           />
           <Body session={session} roster={loaded} live={live} slug={slug} covered />
         </div>
@@ -637,7 +632,15 @@ export function SessionDialog({
 
 /** Django's `session-edit-form.html` in the dialog: a save answers `204` with the
  * `session-saved` trigger, which the event page turns into a closed dialog and fresh cards. */
-function EditPane({ form, onCancel }: { form: SessionEditForm; onCancel: () => void }) {
+function EditPane({
+  form,
+  dialogId,
+  onCancel,
+}: {
+  form: SessionEditForm;
+  dialogId: string;
+  onCancel: () => void;
+}) {
   const { t } = useT();
   const [errors, setErrors] = useState<EditErrors>({});
   const [busy, setBusy] = useState(false);
@@ -690,13 +693,13 @@ function EditPane({ form, onCancel }: { form: SessionEditForm; onCancel: () => v
       onSubmit={(event) => void submit(event)}
       noValidate
     >
-      <div className="flex-auto min-h-0 overflow-y-auto px-6 py-5">
+      <div className="@container flex-auto min-h-0 overflow-y-auto">
         {failed && (
-          <div role="alert" className="mb-4 alert alert-danger text-sm">
+          <div role="alert" className="mx-6 my-4 alert alert-danger text-sm">
             {t("Something went wrong. Try again.")}
           </div>
         )}
-        <SessionEditFields form={form} errors={errors} autoFocus />
+        <SessionEditFields form={form} errors={errors} dialogId={dialogId} autoFocus />
       </div>
       <div className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0">
         <Button type="button" variant="secondary" fullWidthMobile={false} onClick={onCancel}>

@@ -40,7 +40,7 @@
         {% endif %}
         {% session_cover_image data.session as cover_image_url %}
         {% if cover_image_url %}
-            {% include "components/cover-heading.html" with url=cover_image_url title=data.session.title title_inset="ps-3" extra_class="min-h-40" only %}
+            {% include "components/cover-heading.html" with url=cover_image_url title=data.session.title title_inset="ps-3 pb-2" extra_class="min-h-40" only %}
         {% endif %}
         <div class="relative z-10 flex min-h-0 flex-1 flex-col px-4 pb-4 pointer-events-none pt-4 print:px-3 print:pb-3 print:pt-2">
             <header>

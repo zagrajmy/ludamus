@@ -1,4 +1,12 @@
-import { type MouseEvent, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import {
+  type DragEvent,
+  type MouseEvent,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { Icon } from "../components/Icon";
 import { arrowUpTrayOutline, documentOutline, xMarkOutline } from "../components/icons";
@@ -35,7 +43,7 @@ const acceptsImages = (accept: string) => {
  * `dropzone.ts` as a hook: the state, preview, file name and size a pick shows, and the server
  * error a new pick leaves behind.
  */
-function usePick({
+export function usePick({
   accept,
   initialUrl,
   initialName,
@@ -99,7 +107,33 @@ function usePick({
     setServerError(undefined);
     onPick?.({ file: null, clear: true, files: [] });
   };
-  return { input, state, src, name, size, serverError, onChange, clear };
+  const [dragging, setDragging] = useState(false);
+  /** For an area around the input: a file dropped anywhere in it is the input's. */
+  const area = {
+    "data-dragging": dragging ? "" : undefined,
+    onDragOver: (event: DragEvent<HTMLElement>) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      setDragging(true);
+    },
+    onDragLeave: (event: DragEvent<HTMLElement>) => {
+      const to = event.relatedTarget;
+      if (to instanceof Node && event.currentTarget.contains(to)) return;
+      setDragging(false);
+    },
+    onDrop: (event: DragEvent<HTMLElement>) => {
+      if (!event.dataTransfer.types.includes("Files")) return;
+      event.preventDefault();
+      setDragging(false);
+      const [file] = event.dataTransfer.files;
+      if (!file || !input.current) return;
+      const transfer = new DataTransfer();
+      transfer.items.add(file);
+      input.current.files = transfer.files;
+      onChange();
+    },
+  };
+  return { input, state, src, name, size, serverError, onChange, clear, area };
 }
 
 type Props = {

@@ -1,0 +1,97 @@
+{% comment %}
+components/cover-heading.html with its two parts editable: the picture is the
+dropzone (dropzone.ts) and the title printed on it is the text field, so what is
+edited is what is read, in the same place. Without a cover the frame is a dashed
+one and the title takes the page's own text color.
+
+The title is a sibling of the dropzone's label, not inside it, or a click on the
+title would open the file picker. A file dropped on either is the cover.
+
+Rendered by the tessera_cover_heading_field tag, which builds the context.
+{% endcomment %}
+{% load i18n tessera vite_tags %}
+{% vite_asset_once 'src/dropzone.ts' %}
+{% vite_asset_once 'src/single-line.ts' %}
+<div class="relative mx-1 mt-1 flex shrink-0 flex-col justify-end cover-hero"
+     data-cover
+     data-dropzone-area>
+    <label for="{{ cover.id_for_label }}"
+           data-dropzone
+           data-state="{{ initial_url|yesno:'image,empty' }}"
+           class="group/cover peer/cover in-data-dragging:ring-2 in-data-dragging:ring-primary absolute inset-0 cursor-pointer overflow-hidden rounded-xl border border-dashed border-warm-400 bg-bg-tertiary dark:border-neutral-600 data-[state=image]:border-0 data-[state=image]:bg-transparent has-[input[aria-invalid=true]]:border-danger has-[[data-dropzone-input]:focus-visible]:ring-2 has-[[data-dropzone-input]:focus-visible]:ring-primary">
+        <input type="file"
+               id="{{ cover.id_for_label }}"
+               name="{{ cover.html_name }}"
+               data-dropzone-input
+               aria-label="{% translate "Upload a cover" %}"
+               aria-invalid="{{ cover.errors|yesno:'true,false' }}"
+               {% if cover.errors %}aria-describedby="{{ cover.id_for_label }}_error"{% endif %}
+               accept="{{ accept }}"
+               class="absolute inset-0 size-full cursor-pointer opacity-0">
+        {% include "components/dropzone-clear-flag.html" with name=cover.html_name id=cover.id_for_label only %}
+        <img data-dropzone-preview
+             {% if initial_url %}src="{{ initial_url }}"{% endif %}
+             alt=""
+             width="640"
+             height="360"
+             class="pointer-events-none absolute inset-0 hidden size-full bg-neutral-800 object-cover group-data-[state=image]/cover:block"
+             data-morph="cover"
+             data-cover-image>
+        {% with chip="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-bg-secondary px-3 max-sm:px-2.5 max-sm:text-xs text-foreground group-data-[state=image]/cover:border-transparent group-data-[state=image]/cover:bg-[color-mix(in_srgb,var(--color-coral-500)_0.5%,black)]/60 group-data-[state=image]/cover:text-white [&_svg]:pointer-events-none" %}
+            <span class="pointer-events-none absolute top-3 left-3 right-14 flex flex-wrap items-center gap-2 max-sm:gap-1.5 text-sm font-medium">
+                <span class="{{ chip }}">
+                    {% icon "arrow-up-tray" class="w-4 h-4 max-sm:hidden" variant="mini" %}
+                    {% translate "Upload a cover" %}
+                </span>
+                {% if designer %}
+                    <button type="button"
+                            data-cover-designer-open="{{ cover.id_for_label }}"
+                            data-message-load-failed="{% translate "The cover designer did not load. Check your connection and try again." %}"
+                            aria-haspopup="dialog"
+                            class="pointer-events-auto cursor-pointer {{ chip }}">
+                        {% icon "paint-brush" class="w-4 h-4 max-sm:hidden" variant="mini" %}
+                        {% translate "Design a cover" %}
+                    </button>
+                {% endif %}
+                <button type="button"
+                        data-dropzone-clear
+                        class="pointer-events-auto cursor-pointer {{ chip }} group-data-[state=empty]/cover:hidden"
+                        aria-label="{% translate "Remove image" %}">{% icon "trash" class="w-4 h-4" variant="mini" %}</button>
+                {# Only a file with no preview is told by its name. #}
+                <span class="hidden min-w-0 gap-2 text-foreground group-data-[state=file]/cover:flex">
+                    <span data-dropzone-name class="truncate">{{ initial_name }}</span>
+                    <span data-dropzone-size class="shrink-0 font-normal text-foreground-muted"></span>
+                </span>
+            </span>
+        {% endwith %}
+    </label>
+    <div class="pointer-events-none relative rounded-b-xl px-2.5 pt-19.5 pb-2.5 text-foreground peer-data-[state=image]/cover:scrim-title peer-data-[state=image]/cover:text-white"
+         data-morph="scrim">
+        <label for="{{ title.id_for_label }}" class="sr-only">{{ title.label }}</label>
+        {# The box leaves out the field's own padding, so the text stands where the #}
+        {# heading's does. text-3xl! outranks the 16px a phone gives every field. #}
+        <textarea name="{{ title.html_name }}"
+                  id="{{ title.id_for_label }}"
+                  rows="1"
+                  data-single-line
+                  data-morph="cover-title"
+                  {% if title_max_length %}maxlength="{{ title_max_length }}"{% endif %}
+                  {% if autofocus %}autofocus{% endif %}
+                  {% if title.errors %}aria-invalid="true" aria-describedby="{{ title.id_for_label }}_error"{% endif %}
+                  class="pointer-events-auto block w-full resize-none field-sizing-content rounded-md border-0 bg-transparent px-1.5 py-0.5 text-3xl! font-bold leading-tight tracking-tight text-inherit wrap-anywhere text-pretty not-focus:outline-1 not-focus:outline-dashed not-focus:outline-current/60 focus:outline-none aria-invalid:outline-danger">{{ title.value|default:"" }}</textarea>
+    </div>
+    {% if close_for %}
+        <div class="absolute top-1 right-1 size-11 peer-data-[state=empty]/cover:[&_button]:text-foreground peer-data-[state=file]/cover:[&_button]:text-foreground"
+             data-morph="close">{% tessera_dialog_close_button close_for on_cover=True %}</div>
+    {% endif %}
+</div>
+<div class="px-6">
+    {% if title.errors %}
+        <p id="{{ title.id_for_label }}_error" class="mt-1 text-sm text-danger">{{ title.errors.0 }}</p>
+    {% endif %}
+    {% if cover.errors %}
+        <p id="{{ cover.id_for_label }}_error"
+           data-dropzone-error
+           class="mt-1 text-sm text-danger">{{ cover.errors.0 }}</p>
+    {% endif %}
+</div>
