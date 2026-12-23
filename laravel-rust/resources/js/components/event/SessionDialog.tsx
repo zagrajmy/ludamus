@@ -519,8 +519,8 @@ export function SessionDialog({
     >
       {editing !== null ? (
         <>
-          {/* The title on screen is the field in the form; this one names the dialog. */}
-          <h3 id={titleId} className="sr-only">
+          {/* The title on screen is the field in the form; this one, unseen, names the dialog. */}
+          <h3 id={titleId} hidden>
             {session.title}
           </h3>
           <EditPane form={editing} dialogId={dialogId} onCancel={() => setEditing(null)} />
