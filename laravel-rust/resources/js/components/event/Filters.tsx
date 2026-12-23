@@ -396,6 +396,17 @@ function ViewTabs({
   );
 }
 
+/** Under this height the filters are not worth opening where they are: about three rows of them. */
+const USABLE_PANEL_HEIGHT = 320;
+/** What stays above the toggle: the sticky navigation bar and a little air. */
+const TOGGLE_CLEARANCE = 72;
+
+const roomBelow = (trigger: HTMLElement) => {
+  const viewport = globalThis.visualViewport;
+  const bottom = viewport ? viewport.offsetTop + viewport.height : globalThis.innerHeight;
+  return Math.max(0, bottom - trigger.getBoundingClientRect().bottom - 4 - 16);
+};
+
 const isSheet = () => globalThis.matchMedia?.(SHEET_QUERY).matches === true;
 
 /** Django's filter panel: a dropdown at most widths, a modal sheet on a phone. */
@@ -412,10 +423,26 @@ function usePanel(
     if (!element || !trigger || isSheet()) {
       return;
     }
-    const viewport = globalThis.visualViewport;
-    const bottom = viewport ? viewport.offsetTop + viewport.height : globalThis.innerHeight;
-    const room = Math.max(0, bottom - trigger.getBoundingClientRect().bottom - 4 - 16);
-    element.style.setProperty("--filter-panel-room", `${room}px`);
+    element.style.setProperty("--filter-panel-room", `${roomBelow(trigger)}px`);
+  };
+
+  // A cover can leave the toggle on the last line of the screen, where the panel would open with
+  // no height at all. The page moves up to show it.
+  const makeRoom = () => {
+    const element = panel.current;
+    const trigger = toggle.current;
+    if (!element || !trigger || isSheet()) {
+      return;
+    }
+    const wanted = element.scrollHeight;
+    const room = roomBelow(trigger);
+    if (room >= Math.min(wanted, USABLE_PANEL_HEIGHT)) {
+      return;
+    }
+    const above = trigger.getBoundingClientRect().top - TOGGLE_CLEARANCE;
+    document
+      .getElementById("app-scroll")
+      ?.scrollBy({ behavior: "instant", top: Math.max(0, Math.min(wanted - room, above)) });
   };
 
   const syncSemantics = () => {
@@ -440,6 +467,7 @@ function usePanel(
     if (!open) {
       return;
     }
+    makeRoom();
     sizeToViewport();
     if (isSheet() && panel.current) {
       focusableIn(panel.current).at(0)?.focus();
