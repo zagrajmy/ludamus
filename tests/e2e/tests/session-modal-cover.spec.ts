@@ -452,9 +452,10 @@ test.describe("Session modal cover", () => {
           path: factsPath,
           contentType: "application/json",
         });
+        // WCAG's minimum for large text, which this 30px bold title is.
         for (const { card, modal } of results) {
           for (const { worst } of [card.seeded, card.long, modal.seeded, modal.long]) {
-            expect(worst, JSON.stringify(results)).toBeGreaterThanOrEqual(4.5);
+            expect(worst, JSON.stringify(results)).toBeGreaterThanOrEqual(3);
           }
         }
       });

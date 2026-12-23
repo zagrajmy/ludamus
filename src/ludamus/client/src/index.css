@@ -283,25 +283,26 @@
   );
 }
 
-/* The scrim behind a session cover's title, on a box with pt-16 above the text.
-   Over those 4rem it eases in slowly and is still deepening where the text
-   starts, so no edge shows there. It is 0.56 at that point, which keeps white
-   text at about 5:1 on a white cover. */
+/* The scrim behind a session cover's title, on a box with pt-20 above the text.
+   Over those 5rem it eases in, and it goes on deepening under the text, so the
+   text stands on the gradient and no line shows across the cover. At the top
+   of the text it is 0.45, which keeps large white text above 3:1 on a white
+   cover. */
 @utility scrim-title {
   background-image: linear-gradient(
     to bottom,
     rgb(0 0 0 / 0) 0,
-    rgb(0 0 0 / 0.012) 0.4rem,
-    rgb(0 0 0 / 0.045) 0.8rem,
-    rgb(0 0 0 / 0.096) 1.2rem,
-    rgb(0 0 0 / 0.159) 1.6rem,
-    rgb(0 0 0 / 0.23) 2rem,
-    rgb(0 0 0 / 0.305) 2.4rem,
-    rgb(0 0 0 / 0.38) 2.8rem,
-    rgb(0 0 0 / 0.451) 3.2rem,
-    rgb(0 0 0 / 0.512) 3.6rem,
-    rgb(0 0 0 / 0.56) 4rem,
-    rgb(0 0 0 / 0.72) 100%
+    rgb(0 0 0 / 0.009) 0.5rem,
+    rgb(0 0 0 / 0.034) 1rem,
+    rgb(0 0 0 / 0.072) 1.5rem,
+    rgb(0 0 0 / 0.12) 2rem,
+    rgb(0 0 0 / 0.175) 2.5rem,
+    rgb(0 0 0 / 0.234) 3rem,
+    rgb(0 0 0 / 0.294) 3.5rem,
+    rgb(0 0 0 / 0.352) 4rem,
+    rgb(0 0 0 / 0.405) 4.5rem,
+    rgb(0 0 0 / 0.45) 5rem,
+    rgb(0 0 0 / 0.7) 100%
   );
 }
 
