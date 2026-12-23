@@ -265,6 +265,7 @@ test.describe("Panel facilitator + proposal CRUD", () => {
       page.getByText("This facilitator is deleted — they show up nowhere in the program."),
     ).toBeVisible();
     await page.getByRole("button", { name: "Restore" }).click();
+    await expect(page.getByText("Facilitator restored.")).toBeVisible();
 
     await page.goto(FACILITATORS_URL);
     await expect(page.getByRole("link", { name: spare, exact: true })).toBeVisible();
