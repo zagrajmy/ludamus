@@ -4,8 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import type { Crop } from "../cover-designer/designer";
 import type { Locale } from "../generated/Locale";
 
-import { Button } from "../tessera/Button";
-import { paintBrushOutline } from "./icons";
+import { Button, Pressable } from "../tessera/Button";
+import { Icon } from "./Icon";
+import { paintBrushMini, paintBrushOutline } from "./icons";
 
 type Designer = typeof import("../cover-designer/designer");
 
@@ -31,12 +32,15 @@ export function CoverDesignerLink({
   designsUrl,
   crop = "top-and-bottom",
   t,
+  className,
 }: {
   inputId: string;
   locale: Locale;
   designsUrl?: string;
   crop?: Crop;
   t: (msgid: string) => string;
+  /** The look of a button on the cover itself, in place of the quiet link. */
+  className?: string;
 }) {
   const [failed, setFailed] = useState(false);
   // Django reloads the page after a save, so the next opening mounts a fresh designer that
@@ -72,22 +76,33 @@ export function CoverDesignerLink({
       },
     );
   };
+  const press = {
+    "aria-haspopup": "dialog",
+    onPointerOver: warm,
+    onFocus: warm,
+    onClick: open,
+  } as const;
   return (
     <>
-      <Button
-        type="button"
-        variant="link"
-        size="sm"
-        icon={paintBrushOutline}
-        aria-haspopup="dialog"
-        onPointerOver={warm}
-        onFocus={warm}
-        onClick={open}
-      >
-        {t("Design a cover")}
-      </Button>
+      {className === undefined ? (
+        <Button type="button" variant="link" size="sm" icon={paintBrushOutline} {...press}>
+          {t("Design a cover")}
+        </Button>
+      ) : (
+        <Pressable className={className} {...press}>
+          <Icon icon={paintBrushMini} className="w-4 h-4 max-sm:hidden" />
+          {t("Design a cover")}
+        </Pressable>
+      )}
       {failed && (
-        <span role="alert" className="mt-1 block text-sm text-danger">
+        <span
+          role="alert"
+          className={
+            className === undefined
+              ? "mt-1 block text-sm text-danger"
+              : "basis-full rounded-lg bg-bg-secondary px-3 py-2 text-sm text-danger"
+          }
+        >
           {t("The cover designer did not load. Check your connection and try again.")}
         </span>
       )}

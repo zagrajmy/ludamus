@@ -53,7 +53,12 @@ export function Proposal({ card, own }: { card: ProposalCard; own: boolean }) {
           </a>
         )}
         {card.coverUrl !== null && (
-          <CoverHeading url={card.coverUrl} title={card.title} titleInset="ps-3" floor="min-h-40" />
+          <CoverHeading
+            url={card.coverUrl}
+            title={card.title}
+            titleInset="ps-3 pb-2"
+            floor="min-h-40"
+          />
         )}
         <div className="relative z-10 flex min-h-0 flex-1 flex-col px-4 pb-4 pointer-events-none pt-4">
           <header>

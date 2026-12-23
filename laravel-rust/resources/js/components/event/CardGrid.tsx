@@ -100,7 +100,7 @@ export function Card({
           <CoverHeading
             url={session.coverUrl}
             title={session.title}
-            titleInset="ps-3"
+            titleInset="ps-3 pb-2"
             floor="min-h-40"
           />
         )}

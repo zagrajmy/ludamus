@@ -135,7 +135,6 @@ msgstr "Szukam"
 #: src/ludamus/gates/web/django/forms.py
 #: src/ludamus/gates/web/django/sphere/panel/forms.py
 #: src/ludamus/gates/web/django/templatetags/cfp_tags.py
-#: src/ludamus/templates/event/parts/session-edit-form.html
 #: src/ludamus/templates/event/propose/parts/review.html
 #: src/ludamus/templates/panel/proposals.html
 #: src/ludamus/templates/sphere/panel/announcements/list.html
@@ -8427,10 +8426,12 @@ msgstr ""
 
 #: src/ludamus/templates/components/cover-designer-link.html
 #: src/ludamus/templates/components/cover-designer.html
+#: src/ludamus/templates/components/cover-heading-field.html
 msgid "Design a cover"
 msgstr "Zaprojektuj okładkę"
 
 #: src/ludamus/templates/components/cover-designer-link.html
+#: src/ludamus/templates/components/cover-heading-field.html
 msgid "The cover designer did not load. Check your connection and try again."
 msgstr "Edytor okładki się nie wczytał. Sprawdź połączenie i spróbuj ponownie."
 
@@ -8684,6 +8685,15 @@ msgstr "Losuj"
 msgid "Use cover"
 msgstr "Użyj okładki"
 
+#: src/ludamus/templates/components/cover-heading-field.html
+msgid "Upload a cover"
+msgstr "Prześlij okładkę"
+
+#: src/ludamus/templates/components/cover-heading-field.html
+#: src/ludamus/templates/components/file-dropzone.html
+msgid "Remove image"
+msgstr "Usuń obraz"
+
 #: src/ludamus/templates/components/create_button.html
 msgid "Organize"
 msgstr "Zorganizuj"
@@ -8798,10 +8808,6 @@ msgstr "Kliknij, aby przesłać"
 #: src/ludamus/templates/components/file-dropzone.html
 msgid "or drag and drop"
 msgstr "lub przeciągnij i upuść"
-
-#: src/ludamus/templates/components/file-dropzone.html
-msgid "Remove image"
-msgstr "Usuń obraz"
 
 #: src/ludamus/templates/components/file-dropzone.html
 msgid "Remove file"

@@ -280,24 +280,39 @@
   );
 }
 
-/* A session cover's title (cover-heading): dark under every line of it, so
-   white text keeps about 7:1 even on a white cover. */
+/* The scrim behind a session cover's title, on a box with pt-20 above the text.
+   Over those 5rem it eases in, and it goes on deepening under the text, so the
+   text stands on the gradient and no line shows across the cover. At the top
+   of the text it is 0.45, which keeps large white text above 3:1 on a white
+   cover. */
 @utility scrim-title {
   background-image: linear-gradient(
     to bottom,
     rgb(0 0 0 / 0) 0,
-    rgb(0 0 0 / 0.018) 0.4rem,
-    rgb(0 0 0 / 0.068) 0.8rem,
-    rgb(0 0 0 / 0.14) 1.2rem,
-    rgb(0 0 0 / 0.229) 1.6rem,
-    rgb(0 0 0 / 0.325) 2rem,
-    rgb(0 0 0 / 0.421) 2.4rem,
-    rgb(0 0 0 / 0.51) 2.8rem,
-    rgb(0 0 0 / 0.582) 3.2rem,
-    rgb(0 0 0 / 0.632) 3.6rem,
-    rgb(0 0 0 / 0.65) 4rem,
-    rgb(0 0 0 / 0.75) 100%
+    rgb(0 0 0 / 0.009) 0.5rem,
+    rgb(0 0 0 / 0.034) 1rem,
+    rgb(0 0 0 / 0.072) 1.5rem,
+    rgb(0 0 0 / 0.12) 2rem,
+    rgb(0 0 0 / 0.175) 2.5rem,
+    rgb(0 0 0 / 0.234) 3rem,
+    rgb(0 0 0 / 0.294) 3.5rem,
+    rgb(0 0 0 / 0.352) 4rem,
+    rgb(0 0 0 / 0.405) 4.5rem,
+    rgb(0 0 0 / 0.45) 5rem,
+    rgb(0 0 0 / 0.7) 100%
   );
+}
+
+/* The height of a session cover heading a dialog (CoverHeading and
+   CoverHeadingField, so editing moves nothing). It is measured against
+   the scroller around it, which is the @container.
+   NOTE: 100cqw/6 is the floor, so no viewport crops this past an event cover's
+   6:1 upload guide. A session cover's guide is 3:1; at about 3.8:1 on desktop
+   this header trims a little off its top and bottom. The cover's 16:9 height,
+   its width less the 0.5rem inset, is the ceiling, so a narrow phone never
+   crops the sides; a long title still grows the header past it. */
+@utility cover-hero {
+  min-height: max(min(13rem, 30dvh, (100cqw - 0.5rem) * 9 / 16), 100cqw / 6);
 }
 
 @utility scrollbar-none {
