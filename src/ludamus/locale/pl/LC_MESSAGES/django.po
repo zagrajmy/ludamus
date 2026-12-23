@@ -8426,10 +8426,12 @@ msgstr ""
 
 #: src/ludamus/templates/components/cover-designer-link.html
 #: src/ludamus/templates/components/cover-designer.html
+#: src/ludamus/templates/components/cover-heading-field.html
 msgid "Design a cover"
 msgstr "Zaprojektuj okładkę"
 
 #: src/ludamus/templates/components/cover-designer-link.html
+#: src/ludamus/templates/components/cover-heading-field.html
 msgid "The cover designer did not load. Check your connection and try again."
 msgstr "Edytor okładki się nie wczytał. Sprawdź połączenie i spróbuj ponownie."
 
