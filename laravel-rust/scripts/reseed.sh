@@ -39,6 +39,8 @@ rm -rf ./tests/e2e/.e2e-mail
 # Reads nothing the seed writes, so it runs beside it.
 aubr -C src/ludamus/client build &
 client_build=$!
+# A seed that fails still waits for it, so that no build outlives this script.
+trap wait EXIT
 
 django-admin migrate --noinput
 django-admin createcachetable

@@ -20,7 +20,8 @@ export const traceFailures = async (
   resultsDirectory: string,
   serverEnvironment: NodeJS.ProcessEnv,
 ): Promise<void> => {
-  if (args.some((arg) => isFlag(arg, "--trace"))) {
+  // NOTE: this run would empty a chosen output directory of the first run's artifacts.
+  if (args.some((arg) => isFlag(arg, "--trace") || isFlag(arg, "--output"))) {
     return;
   }
 
@@ -32,7 +33,7 @@ export const traceFailures = async (
       "--last-failed",
       `--last-failed-file=${path.join(resultsDirectory, "artifacts", ".last-run.json")}`,
       `--max-failures=${TRACED_AT_MOST}`,
-      "--trace=retain-on-failure",
+      "--trace=on",
     ],
     path.join(resultsDirectory, "traced"),
     serverEnvironment,

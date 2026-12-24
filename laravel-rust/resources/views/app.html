@@ -69,12 +69,18 @@
           if (window.preHydrationFields) window.preHydrationFields.add(event.target);
         });
         // A menu button pressed before its menu works; ActionDropdown.tsx opens it once it does.
-        window.earlyMenuPresses = new WeakSet();
+        // What closes an open menu takes the press back: a second one, a press or the focus
+        // elsewhere, and Escape.
+        window.earlyMenuPress = null;
         document.addEventListener("click", function (event) {
           var button = event.target instanceof Element && event.target.closest("[data-menu-button]");
-          if (!button) return;
-          // A second press closes what the first would have opened.
-          if (!window.earlyMenuPresses.delete(button)) window.earlyMenuPresses.add(button);
+          window.earlyMenuPress = button && button !== window.earlyMenuPress ? button : null;
+        });
+        document.addEventListener("focusin", function (event) {
+          if (window.earlyMenuPress && !window.earlyMenuPress.contains(event.target)) window.earlyMenuPress = null;
+        });
+        document.addEventListener("keydown", function (event) {
+          if (event.key === "Escape") window.earlyMenuPress = null;
         });
         // The event page's hour rail shows every 2nd, 3rd, ... hour of a day until its markers
         // fit the screen, and hides a day left without one. It runs here first, so that no

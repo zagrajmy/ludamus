@@ -62,3 +62,21 @@ test("a menu opened and closed again before the scripts run stays closed", async
   await page.keyboard.press("Enter");
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
 });
+
+for (const [how, leave] of [
+  ["Escape", (page: Page) => page.keyboard.press("Escape")],
+  ["moving on", (page: Page) => page.getByRole("link", { name: "zagrajmy" }).first().focus()],
+] as const) {
+  test(`a menu left by ${how} before the scripts run stays closed`, async ({ page }) => {
+    const release = await openWithoutScripts(page, "/");
+    const trigger = page.getByRole("button", { name: "Account menu" });
+
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    await leave(page);
+    release();
+    await page.waitForLoadState("networkidle");
+
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+}

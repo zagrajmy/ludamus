@@ -16,7 +16,7 @@ declare global {
     // Set by app.html's head script.
     preHydrationNodes?: Noted;
     preHydrationFields?: Set<EventTarget>;
-    earlyMenuPresses?: WeakSet<Element>;
+    earlyMenuPress?: Element | null;
   }
 }
 
@@ -74,8 +74,11 @@ const enter = (
 };
 
 /** Whether a menu's button was pressed before its menu worked; asked once, when it does. */
-export const takeEarlyMenuPress = (button: Element): boolean =>
-  window.earlyMenuPresses?.delete(button) === true;
+export const takeEarlyMenuPress = (button: Element): boolean => {
+  if (window.earlyMenuPress !== button) return false;
+  window.earlyMenuPress = null;
+  return true;
+};
 
 /** Right before hydrating: what people entered so far. The returned function enters it again. */
 export function keepEnteredFields(): () => void {

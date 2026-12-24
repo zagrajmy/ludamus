@@ -93,7 +93,8 @@ Each run writes its JSON report, Playwright's artifacts and the server log to
 `harness/results/<time>-<target>/` (git-ignored). A run records no traces,
 because they make it about a quarter longer: what failed runs once more, and
 that run's trace is under `traced/`. The first result stands, also when the
-test passes the second time. The harness is plain TypeScript that Node runs as
+test passes the second time. With `--trace` or `--output` there is no second
+run. The harness is plain TypeScript that Node runs as
 it is; `npm run types:check` covers it.
 
 ### Rollout checks

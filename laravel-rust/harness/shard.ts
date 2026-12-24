@@ -65,11 +65,12 @@ const splitFiles = (total: number): readonly Shard[] => {
 export const withBalancedShard = (args: readonly string[]): readonly string[] => {
   const flag = args.find((arg) => /^--shard=\d+\/\d+$/u.test(arg));
 
-  // A choice of specs is Playwright's to split.
+  // A choice of specs is Playwright's to split. NOTE: the value of a flag written apart from it
+  // (`--workers 4`) counts as one too, which only costs the balance.
   if (
     flag === undefined ||
     process.env.E2E_SPECS_DIR !== undefined ||
-    args.some((arg) => arg.includes(".spec"))
+    args.some((arg) => !arg.startsWith("-"))
   ) {
     return args;
   }
