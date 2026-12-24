@@ -29,7 +29,7 @@ export default function Feed({
   const { t } = translator(shell.locale);
   const create = <CreateControl kinds={createOptions} t={t} />;
   return (
-    <Shell shell={shell} header={null}>
+    <Shell shell={shell}>
       {announcements.length > 0 && (
         <section id="announcements" className="mb-12" aria-labelledby="announcements-heading">
           <h2 id="announcements-heading" className="text-2xl font-bold mb-6 text-foreground">

@@ -14,7 +14,6 @@ import { Label } from "../tessera/Label";
 import { Textarea } from "../tessera/Textarea";
 
 const BASE = "/multiverse/panel/announcements";
-const LABEL = "block text-sm font-medium text-foreground";
 
 /** Django's `sphere/panel/announcements/create.html` and `edit.html`. */
 export default function SphereAnnouncementForm({
@@ -56,7 +55,7 @@ export default function SphereAnnouncementForm({
         <form onSubmit={submit} className="card card-body max-w-xl space-y-4" noValidate>
           <FormErrors errors={[errors.__all__]} />
           <div className="space-y-1">
-            <Label bare className={LABEL} htmlFor="id_title">
+            <Label htmlFor="id_title" required>
               {t("Title")}
             </Label>
             <Input
@@ -75,7 +74,7 @@ export default function SphereAnnouncementForm({
             )}
           </div>
           <div className="space-y-1">
-            <Label bare className={LABEL} htmlFor="id_content">
+            <Label htmlFor="id_content" required>
               {t("Content")}
             </Label>
             <Textarea

@@ -674,12 +674,11 @@ export function Shell({
   /** Django's `parley_room` block: the chat this page belongs to. */
   parleyRoom?: string;
   /**
-   * Django's `header` block inside `header_section`: the centred band above the body. `null`
-   * is a page that leaves the block empty, which still draws the band's margins; leaving the
-   * prop out is a page that drops `header_section` altogether.
+   * Django's `header` block inside `header_section`: the centred band above the body. A page
+   * that leaves it out has no band.
    */
   header?: ReactNode;
-  /** What replaces the band's `description` paragraph; left out, the paragraph stays, empty. */
+  /** Django's `description` block: what the band says below the header. */
   description?: ReactNode;
 }) {
   const [theme, setThemeState] = useState<Theme>("system");
@@ -756,7 +755,7 @@ export function Shell({
             {header !== undefined && (
               <div className="mb-6 text-center">
                 {header}
-                {description ?? <p className={HEADER_DESCRIPTION} />}
+                {description}
               </div>
             )}
             {children}

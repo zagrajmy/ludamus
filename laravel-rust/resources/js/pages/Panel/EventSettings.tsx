@@ -17,7 +17,7 @@ import { Checkbox } from "../../tessera/Checkbox";
 import { Field, FieldError, FieldScope, HelpText } from "../../tessera/Field";
 import { FileField, HiddenFileInput, type Picked } from "../../tessera/FileInput";
 import { HiddenInput, Input } from "../../tessera/Input";
-import { Label, Legend } from "../../tessera/Label";
+import { Legend } from "../../tessera/Label";
 import { ChoiceList, ChoiceOption } from "../../tessera/Radio";
 import { Select } from "../../tessera/Select";
 import { Textarea } from "../../tessera/Textarea";
@@ -108,6 +108,7 @@ function TextField({
   help,
   error,
   rows,
+  maxLength,
   required = false,
   markdown = false,
 }: {
@@ -117,6 +118,7 @@ function TextField({
   help?: string;
   error: string | undefined;
   rows?: number;
+  maxLength?: number;
   required?: boolean;
   /** Django's `MarkdownTextarea` widget. */
   markdown?: boolean;
@@ -126,7 +128,7 @@ function TextField({
       {markdown ? (
         <MarkdownTextarea rows={rows} defaultValue={value} published />
       ) : rows === undefined ? (
-        <Input defaultValue={value} />
+        <Input defaultValue={value} maxLength={maxLength} />
       ) : (
         <Textarea rows={rows} defaultValue={value} />
       )}
@@ -250,13 +252,14 @@ function Basics({
   return (
     <Card title={t("Basic Information")}>
       <div className="space-y-6">
-        <FieldScope name="name" required error={errors.name}>
-          <div>
-            <Label look="legacy">{t("Event Name")}</Label>
-            <Input look="legacy" defaultValue={settings.name} />
-            <FieldError />
-          </div>
-        </FieldScope>
+        <TextField
+          name="name"
+          label={t("Event Name")}
+          required
+          maxLength={255}
+          value={settings.name}
+          error={errors.name}
+        />
         <FileField
           name="cover_image"
           label={t("Cover image")}
