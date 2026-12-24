@@ -23,6 +23,7 @@ import django
 django.setup()
 
 from django.conf import settings
+from django.contrib.auth.hashers import PBKDF2PasswordHasher
 from django.contrib.sessions.backends.db import SessionStore
 from django.contrib.sites.models import Site
 from django.core.files import File
@@ -862,6 +863,28 @@ def _create_promotion_scenario(sphere: Sphere, *, superuser: User) -> None:
     )
     SessionParticipation.objects.create(
         session=session, user=waiter, status=SessionParticipationStatus.WAITING.value
+    )
+    # A seat the superuser keeps. The chat opens to who takes part in an event,
+    # and parley.auth.spec.ts must not depend on whether the seat above is
+    # already given back.
+    kept = Session.objects.create(
+        event=event,
+        facilitator_name="Demo GM",
+        title="Waitlist Demo Epilogue",
+        slug="waitlist-demo-epilogue",
+        description="Keeps the superuser among the event's players.",
+        participants_limit=1,
+        min_age=0,
+        schedule_confirmed=True,
+    )
+    AgendaItem.objects.create(
+        space=space,
+        session=kept,
+        start_time=event.start_time + timedelta(hours=3),
+        end_time=event.start_time + timedelta(hours=5),
+    )
+    SessionParticipation.objects.create(
+        session=kept, user=superuser, status=SessionParticipationStatus.CONFIRMED.value
     )
 
     _write_storage_state(
@@ -2315,6 +2338,28 @@ def _create_party_refusals_scenario() -> None:
         )
 
 
+# NOTE: dedicated to party-leader-enrollment.auth.spec.ts. The enrollment form
+# opens on the leader's oldest party, so a party another spec has open for the
+# same leader would show in place of this one's.
+def _create_party_enrollment_scenario() -> None:
+    for slug, name in (
+        ("e2e-seat-leader", "Edda Marlow"),
+        ("e2e-seat-member", "Corin Vale"),
+    ):
+        user = User.objects.create_user(
+            username=slug,
+            email=f"{slug}@test.local",
+            password=f"{slug}-123",
+            name=name,
+            slug=slug,
+        )
+        _write_storage_state(
+            user,
+            domain=_cookie_domain(),
+            path=REPO_ROOT / "tests" / "e2e" / f".auth-state-{slug}.json",
+        )
+
+
 # NOTE: facilitator-merge.spec.ts and facilitator-merge-target.spec.ts each
 # sign up and merge their own facilitators on an event of their own. The two
 # answers are what the merge has to reconcile and what its defaults follow.
@@ -3494,6 +3539,10 @@ def _create_privacy_scenarios() -> None:
 
 
 def main() -> None:
+    # NOTE: the seed's passwords guard nothing, and hashing them at full
+    # strength took most of this script's time. A hash names its own rounds, so
+    # signing in with one still works.
+    PBKDF2PasswordHasher.iterations = 1
     root_domain = _root_domain_for_seed()
     call_command("flush", verbosity=0, interactive=False)
 
@@ -3820,6 +3869,7 @@ def main() -> None:
     _create_email_verification_profiles()
     _create_email_change_profile()
     _create_party_refusals_scenario()
+    _create_party_enrollment_scenario()
     _create_merge_event(
         sphere,
         name="Mistvale Meet",

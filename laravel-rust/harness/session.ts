@@ -8,6 +8,7 @@ import type { Server, Target } from "./servers.ts";
 import { runPlaywright } from "./playwright-run.ts";
 import { readReport, totalOf } from "./report.ts";
 import { HarnessError, acquireServer, requireSeed, stopServer } from "./servers.ts";
+import { traceFailures } from "./traced-rerun.ts";
 
 export interface SessionResult {
   readonly report: ReadReport | undefined;
@@ -48,14 +49,14 @@ export const runAgainst = async (
   process.once("SIGTERM", onTerminate);
 
   try {
-    const run = await runPlaywright(
-      args,
-      resultsDirectory,
-      // NOTE: behind the front door the privacy spec keeps the suite's own (Django) server.
-      target === "rust" ? rustPrivacyServer : {},
-    );
-
+    // NOTE: behind the front door the privacy spec keeps the suite's own (Django) server.
+    const serverEnvironment = target === "rust" ? rustPrivacyServer : {};
+    const run = await runPlaywright(args, resultsDirectory, serverEnvironment);
     const report = existsSync(run.reportFile) ? readReport(run.reportFile) : undefined;
+
+    if (report !== undefined && totalOf(report.byFile.values()).failed > 0) {
+      await traceFailures(args, resultsDirectory, serverEnvironment);
+    }
 
     return { report, run };
   } finally {

@@ -51,6 +51,7 @@ test.describe("Board listings", () => {
     await expect(page.getByText("Listing reopened.")).toBeVisible();
     await expect(page.getByText(/Open listings close 30 days after publishing/)).toBeVisible();
     await page.getByRole("button", { name: "Close listing" }).click();
+    await expect(page.getByText("Listing closed.")).toBeVisible();
 
     await page.getByRole("main").getByRole("link", { name: "Board", exact: true }).click();
     await expect(page).toHaveURL(/\/board\/$/);
