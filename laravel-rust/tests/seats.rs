@@ -770,6 +770,30 @@ mod seats {
         Ok(())
     }
 
+    /// A confirmed seat is kept or cancelled. A `waitlist` posted from a page that is out of date
+    /// must not cost the person their seat.
+    #[laravel::test(app = seats_app)]
+    async fn a_confirmed_seat_cannot_move_to_the_waiting_list(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 1, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_participant(1, 1, "confirmed").await?;
+        // The seed's window has no waiting list, so without this no row would offer the move.
+        db::query!("UPDATE enrollment_config SET max_waitlist_sessions = 5")
+            .update()
+            .await?;
+
+        app.post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(1))
+            .form([("user_1", "waitlist")])
+            .await
+            .assert_redirect_to("/event/con/session/1/enrollment/");
+
+        let rows = statuses_of(1).await?;
+        assert_eq!(rows.len(), 1, "one row stays: {rows:?}");
+        assert_eq!((rows[0].0, rows[0].1.as_str()), (1, "confirmed"));
+        Ok(())
+    }
+
     /// A member who holds their own row manages it: their leader cannot post it away.
     #[laravel::test(app = seats_app)]
     async fn a_leader_cannot_cancel_a_member_who_enrolled_themselves(app: Application) -> laravel::Result<()> {

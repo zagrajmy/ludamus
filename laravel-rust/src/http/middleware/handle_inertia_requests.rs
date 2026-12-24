@@ -28,9 +28,9 @@ impl inertia::Middleware for HandleInertiaRequests {
     }
 
     /// The framework's root view with `page` cut to what `app.html` reads (the component, the
-    /// shell's locale and its analytics configuration). The default copies every prop into the
-    /// template's data, which on the dense event page is a few hundred kilobytes walked twice per
-    /// first visit.
+    /// shell's locale and analytics configuration, and whether no one is signed in). The default
+    /// copies every prop into the template's data, which on the dense event page is a few hundred
+    /// kilobytes walked twice per first visit.
     fn root_view(&self, page: &RootPage<'_>) -> laravel::Result<Html> {
         let object = page.page();
         let shell = object.props.get("shell");
@@ -43,10 +43,12 @@ impl inertia::Middleware for HandleInertiaRequests {
             .and_then(|shell| shell.get("posthog"))
             .cloned()
             .unwrap_or(Value::Null);
+        // A page without a shell does not say who is signed in.
+        let signed_out = shell.and_then(|shell| shell.get("viewer")).is_some_and(Value::is_null);
         let mut data: Map<String, Value> = page.view_data().clone();
         data.insert(
             "page".to_owned(),
-            json!({ "component": object.component, "props": { "shell": { "locale": locale, "posthog": posthog } } }),
+            json!({ "component": object.component, "props": { "shell": { "locale": locale, "posthog": posthog, "signedOut": signed_out } } }),
         );
         view("app", data)
             .with_html("inertia", page.body())

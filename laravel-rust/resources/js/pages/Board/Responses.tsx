@@ -176,7 +176,7 @@ export default function Responses({
   ];
   const [emptyTitle, emptyText] = emptyCopy(tab, t);
   return (
-    <Shell shell={shell} header={null}>
+    <Shell shell={shell}>
       <div className="max-w-3xl w-full mx-auto">
         <Link
           href={`/board/${listingId}/`}

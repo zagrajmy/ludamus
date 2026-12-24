@@ -1112,10 +1112,6 @@ msgid "Cancel enrollment"
 msgstr "Anuluj zapis"
 
 #: src/ludamus/gates/web/django/event/enroll_forms.py
-msgid "Move to waiting list"
-msgstr "Przenieś na listę oczekujących"
-
-#: src/ludamus/gates/web/django/event/enroll_forms.py
 msgid "Enroll (if spots available)"
 msgstr "Zapisz się (jeśli są miejsca)"
 

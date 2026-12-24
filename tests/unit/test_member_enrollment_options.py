@@ -65,17 +65,9 @@ class TestOwnRow:
                 [("", Label.NO_CHANGE), ("cancel", Label.DECLINE_OFFER)],
                 EnrollHelp.NONE,
             ),
+            # A confirmed seat is kept or given back, never swapped for a wait.
             (
                 {"status": Status.CONFIRMED},
-                [
-                    ("", Label.NO_CHANGE),
-                    ("cancel", Label.CANCEL_ENROLLMENT),
-                    ("waitlist", Label.MOVE_TO_WAITLIST),
-                ],
-                EnrollHelp.NONE,
-            ),
-            (
-                {"status": Status.CONFIRMED, "can_join_wl": False},
                 [("", Label.NO_CHANGE), ("cancel", Label.CANCEL_ENROLLMENT)],
                 EnrollHelp.NONE,
             ),

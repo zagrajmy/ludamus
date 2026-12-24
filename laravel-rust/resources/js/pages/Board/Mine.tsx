@@ -11,7 +11,7 @@ import { Card } from "./Index";
 export default function Mine({ shell, listings }: { shell: ShellProps; listings: ListingCard[] }) {
   const { t } = translator(shell.locale);
   return (
-    <Shell shell={shell} header={null}>
+    <Shell shell={shell}>
       <div className="max-w-3xl w-full mx-auto">
         <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
           <h1 className="text-2xl sm:text-3xl font-bold text-foreground">{t("My listings")}</h1>

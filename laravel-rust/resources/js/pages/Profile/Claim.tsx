@@ -21,7 +21,7 @@ export default function Claim({
   const { t } = translator(shell.locale);
   const manager = claimable.managerName;
   return (
-    <Shell shell={shell} header={null}>
+    <Shell shell={shell}>
       <div className="max-w-md mx-auto">
         <div className="card">
           <div className="card-body px-6 py-8 sm:px-8 text-center">
