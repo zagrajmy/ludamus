@@ -65,8 +65,10 @@ runs:
         if [ -n "$E2E_DATABASE_URL" ]; then
           psql -q "${E2E_DATABASE_URL%/*}/postgres" \
             -c "CREATE DATABASE \"${E2E_DATABASE_URL##*/}\""
-          pg_restore --exit-on-error --no-owner --jobs=4 \
-            --dbname="$E2E_DATABASE_URL" "$FROM/seed.dump"
+          # NOTE: as in laravel-rust.yml's `seed`, not the runner's newer one.
+          docker run --rm --network=host --volume="$FROM:/seed:ro" \
+            postgres:16 pg_restore --exit-on-error --no-owner --jobs=4 \
+            --dbname="$E2E_DATABASE_URL" /seed/seed.dump
         fi
     # Browsers map *.localhost to loopback themselves; requests a spec makes
     # from Node go through the system resolver.

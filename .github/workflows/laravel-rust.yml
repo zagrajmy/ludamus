@@ -139,11 +139,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # The build takes minutes and most pull requests change no Rust.
       # NOTE: the key names what the crate is not built from, so a new kind of
-      # input makes a new binary instead of going unnoticed.
+      # input makes a new binary instead of going unnoticed. The binary is kept
+      # outside target/, which rust-cache empties before this step can save it.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: binary
         with:
-          path: laravel-rust/target/release/zagrajmy-rust
+          path: rust-server/zagrajmy-rust
           key: rust-server-${{ runner.os }}-${{ env.RUSTUP_TOOLCHAIN }}-${{
             hashFiles('laravel-rust/**', '!laravel-rust/resources/js/**',
             '!laravel-rust/resources/css/**', '!laravel-rust/harness/**',
@@ -164,11 +165,13 @@ jobs:
       - name: Release build
         if: steps.binary.outputs.cache-hit != 'true'
         working-directory: laravel-rust
-        run: cargo build --release --locked
+        run: |
+          cargo build --release --locked
+          install -D target/release/zagrajmy-rust ../rust-server/zagrajmy-rust
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: laravel-rust-server
-          path: laravel-rust/target/release/zagrajmy-rust
+          path: rust-server/zagrajmy-rust
           if-no-files-found: error
           retention-days: 3
 
@@ -226,7 +229,10 @@ jobs:
             ':!:**/node_modules/**' ':!:**/__pycache__/**' |
             tar -czf seed/seed.tgz --null --files-from=-
           if [ -n "$E2E_DATABASE_URL" ]; then
-            pg_dump --format=custom --file=seed/seed.dump "$E2E_DATABASE_URL"
+            # NOTE: the server image's own tools: the runner's are newer, and
+            # Postgres 16 refuses a setting their dumps make.
+            docker run --rm --network=host postgres:16 \
+              pg_dump --format=custom "$E2E_DATABASE_URL" > seed/seed.dump
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
