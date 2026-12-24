@@ -162,7 +162,12 @@ test("A message the room took without answering shows once when sent again", asy
 test("Once someone else signed in, a waiting message is not sent as them", async ({ page }) => {
   await routeBootstrap(page, [
     twoRooms,
-    { ...twoRooms, user: { avatarUrl: "", id: "2", name: "Someone Else" } },
+    // Every pass names its person, so no two people's are the same.
+    {
+      ...twoRooms,
+      capabilityToken: "their-token",
+      user: { avatarUrl: "", id: "2", name: "Someone Else" },
+    },
   ]);
   const worker = await FakeWorker.install(page);
   worker.on("sendMessage", () => {
