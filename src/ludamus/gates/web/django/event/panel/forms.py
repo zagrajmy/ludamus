@@ -244,7 +244,6 @@ class TicketTypeForm(forms.Form):
     quantity = forms.IntegerField(
         label=_("Tickets available"),
         min_value=1,
-        validators=[STORAGE_LIMIT_VALIDATOR],
         max_value=MAX_TICKET_QUANTITY,
         required=False,
         help_text=_("Leave empty to sell without a limit."),
