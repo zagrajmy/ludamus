@@ -1,0 +1,371 @@
+//! The event page's reads: the event, its windows, sessions, spaces and field answers.
+
+use std::collections::{HashMap, HashSet};
+
+use laravel::db;
+use serde::Serialize;
+use ts_rs::TS;
+
+use crate::stamp::Stamp;
+
+#[derive(db::FromRow)]
+pub(super) struct EventRow {
+    pub(super) id: i64,
+    pub(super) name: String,
+    pub(super) slug: String,
+    pub(super) description: String,
+    pub(super) start_time: Stamp,
+    pub(super) end_time: Stamp,
+    pub(super) publication_time: Option<Stamp>,
+    pub(super) proposal_start_time: Option<Stamp>,
+    pub(super) proposal_end_time: Option<Stamp>,
+    pub(super) visibility: String,
+    pub(super) cover_image: String,
+    pub(super) address: String,
+    pub(super) use_session_cover_placeholders: bool,
+    pub(super) has_maps: bool,
+    pub(super) cover_buttons_at_bottom: bool,
+}
+
+#[derive(db::FromRow)]
+pub(super) struct Window {
+    pub(super) id: i64,
+    pub(super) start_time: Stamp,
+    pub(super) end_time: Stamp,
+    pub(super) limit_to_end_time: bool,
+    pub(super) banner_text: String,
+    pub(super) restrict_to_configured_users: bool,
+}
+
+#[derive(db::FromRow)]
+pub(super) struct SessionRow {
+    pub(super) id: i64,
+    pub(super) title: String,
+    pub(super) description: String,
+    pub(super) participants_limit: i64,
+    pub(super) presenter_id: Option<i64>,
+    pub(super) min_age: i64,
+    pub(super) duration: String,
+    pub(super) cover_image: String,
+    pub(super) host: String,
+    pub(super) host_email: String,
+    pub(super) category_name: Option<String>,
+    pub(super) space_id: Option<i64>,
+    pub(super) start_time: Stamp,
+    pub(super) end_time: Stamp,
+    pub(super) enrolled: i64,
+    pub(super) waiting: i64,
+    pub(super) max_percentage: Option<i64>,
+    pub(super) eligible_windows: String,
+    pub(super) bookmarks: i64,
+    pub(super) tracks: Option<String>,
+}
+
+#[derive(db::FromRow)]
+pub(super) struct LocationRow {
+    pub(super) space_id: i64,
+    pub(super) parent_id: i64,
+    pub(super) space_name: String,
+    pub(super) parent_name: String,
+    pub(super) programme_order: i64,
+    pub(super) sort_path: Option<String>,
+}
+
+#[derive(db::FromRow)]
+pub(super) struct FieldValueRow {
+    pub(super) session_id: i64,
+    pub(super) field_slug: String,
+    pub(super) field_type: String,
+    pub(super) field_icon: String,
+    pub(super) show_on_cards: bool,
+    pub(super) value: String,
+}
+
+#[derive(db::FromRow)]
+pub(super) struct FieldOptionRow {
+    pub(super) field_slug: String,
+    pub(super) field_name: String,
+    pub(super) value: String,
+}
+
+#[derive(db::FromRow)]
+pub(super) struct ViewerSeatRow {
+    pub(super) session_id: i64,
+    pub(super) status: String,
+}
+
+#[derive(db::FromRow)]
+pub(super) struct BookmarkRow {
+    pub(super) session_id: i64,
+}
+
+/// What one viewer holds on this event's sessions, theirs and their companions' together.
+#[derive(Default)]
+pub(super) struct Held {
+    pub(super) enrolled: HashSet<i64>,
+    pub(super) waiting: HashSet<i64>,
+    pub(super) bookmarked: HashSet<i64>,
+}
+
+/// Django's `_set_user_participations` and the bookmark marks, for a signed-in viewer.
+pub(super) async fn held(event_id: i64, user_id: i64) -> laravel::Result<Held> {
+    let seats: Vec<ViewerSeatRow> = db::query!(
+        "SELECT p.session_id AS session_id, p.status AS status
+           FROM session_participant p
+           JOIN session s ON s.id = p.session_id
+           JOIN \"user\" u ON u.id = p.user_id
+          WHERE s.event_id = {event_id}
+            AND (u.id = {user_id} OR (u.user_type = 'connected' AND u.manager_id = {user_id}))"
+    )
+    .select_as()
+    .await?;
+    let bookmarks: Vec<BookmarkRow> = db::query!(
+        "SELECT b.session_id AS session_id
+           FROM session_bookmark b
+           JOIN session s ON s.id = b.session_id
+          WHERE s.event_id = {event_id} AND b.user_id = {user_id}"
+    )
+    .select_as()
+    .await?;
+    let mut held = Held::default();
+    for seat in seats {
+        match seat.status.as_str() {
+            "confirmed" => held.enrolled.insert(seat.session_id),
+            "waiting" => held.waiting.insert(seat.session_id),
+            _ => false,
+        };
+    }
+    held.bookmarked = bookmarks.into_iter().map(|row| row.session_id).collect();
+    Ok(held)
+}
+
+/// Django's `GuildMarkDTO` on a card, kept only when the guild has a mark to draw.
+#[derive(Serialize, TS, Clone, db::FromRow)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub(super) struct CardGuild {
+    #[serde(skip)]
+    pub(super) session_id: i64,
+    pub(super) name: String,
+    logo_url: String,
+}
+
+/// Django's `marks_for_sessions`: the guild of the presenter's account in this sphere; for a
+/// session without one, the guild of its first co-facilitator that has any, by name.
+pub(super) async fn guild_marks(sphere_id: i64, event_id: i64) -> laravel::Result<HashMap<i64, CardGuild>> {
+    let presenters: Vec<CardGuild> = db::query!(
+        "SELECT s.id AS session_id, g.name AS name, g.logo AS logo_url
+           FROM session s
+           JOIN guild_membership gm ON gm.member_id = s.presenter_id AND gm.sphere_id = {sphere_id}
+           JOIN guild g ON g.id = gm.guild_id AND g.sphere_id = {sphere_id}
+          WHERE s.event_id = {event_id} AND s.presenter_id IS NOT NULL"
+    )
+    .select_as()
+    .await?;
+    // NOTE: as Django's `_facilitators_in_sphere`, a row naming another sphere's guild is
+    // left out whole, account or not.
+    let crews: Vec<CardGuild> = db::query!(
+        "SELECT sf.session_id AS session_id, g.name AS name, g.logo AS logo_url
+           FROM session_facilitators sf
+           JOIN session s ON s.id = sf.session_id
+           JOIN facilitator f ON f.id = sf.facilitator_id AND f.deleted_at IS NULL
+           JOIN event fe ON fe.id = f.event_id AND fe.sphere_id = {sphere_id}
+           LEFT JOIN guild own ON own.id = f.guild_id
+           LEFT JOIN guild_membership gm
+                  ON f.user_id IS NOT NULL AND gm.member_id = f.user_id AND gm.sphere_id = {sphere_id}
+           JOIN guild g ON g.sphere_id = {sphere_id}
+                AND g.id = CASE WHEN f.user_id IS NULL THEN f.guild_id ELSE gm.guild_id END
+          WHERE s.event_id = {event_id} AND s.presenter_id IS NULL
+            AND (f.guild_id IS NULL OR own.sphere_id = {sphere_id})
+          ORDER BY f.display_name, f.id"
+    )
+    .select_as()
+    .await?;
+    let mut marks = HashMap::new();
+    for mark in presenters.into_iter().chain(crews) {
+        marks.entry(mark.session_id).or_insert(mark);
+    }
+    marks.retain(|_, mark| !mark.logo_url.is_empty());
+    for mark in marks.values_mut() {
+        mark.logo_url = crate::uploads::url(&mark.logo_url);
+    }
+    Ok(marks)
+}
+
+pub(super) async fn event_row(sphere_id: i64, slug: &str) -> laravel::Result<Option<EventRow>> {
+    db::query!(
+        "SELECT event.id AS id, event.name AS name, event.slug AS slug,
+                event.description AS description, event.start_time AS start_time,
+                event.end_time AS end_time, event.publication_time AS publication_time,
+                event.proposal_start_time AS proposal_start_time,
+                event.proposal_end_time AS proposal_end_time, event.visibility AS visibility,
+                event.cover_image AS cover_image, event.address AS address,
+                event.use_session_cover_placeholders AS use_session_cover_placeholders,
+                EXISTS (SELECT 1 FROM event_map WHERE event_map.event_id = event.id) AS has_maps,
+                sphere.event_cover_buttons_at_bottom AS cover_buttons_at_bottom
+           FROM event JOIN sphere ON sphere.id = event.sphere_id
+          WHERE event.sphere_id = {sphere_id} AND event.slug = {slug} AND event.deleted_at IS NULL
+          LIMIT 1"
+    )
+    .select_one_as()
+    .await
+}
+
+pub(super) async fn windows(event_id: i64) -> laravel::Result<Vec<Window>> {
+    db::query!(
+        "SELECT id, start_time, end_time, limit_to_end_time, banner_text, restrict_to_configured_users
+           FROM enrollment_config WHERE event_id = {event_id} ORDER BY id LIMIT 200"
+    )
+    .select_as()
+    .await
+}
+
+/// The sessions the schedule lists, as the Node port's `listScheduledCards` reads them: one
+/// statement for the rows and their seat counts, the rest keyed by event. Seats, bookmarks and
+/// tracks are counted once for the event and joined, not once per session.
+pub(super) async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) -> laravel::Result<Vec<SessionRow>> {
+    let every_session = only.is_none();
+    let only = only.unwrap_or(0);
+    db::query!(
+        "SELECT s.id AS id, s.title AS title, s.description AS description,
+                s.participants_limit AS participants_limit, s.presenter_id AS presenter_id,
+                s.min_age AS min_age, s.duration AS duration, s.cover_image AS cover_image,
+                COALESCE(NULLIF(u.name, ''), s.facilitator_name, '') AS host,
+                COALESCE(u.email, '') AS host_email,
+                c.name AS category_name, a.space_id AS space_id,
+                a.start_time AS start_time, a.end_time AS end_time,
+                COALESCE(seats.enrolled, 0) AS enrolled,
+                COALESCE(seats.waiting, 0) AS waiting,
+                (SELECT MAX(ec.percentage_slots) FROM enrollment_config ec
+                  WHERE ec.event_id = s.event_id AND ec.start_time < {now} AND {now} < ec.end_time
+                    AND s.participants_limit <> 0
+                    AND (ec.limit_to_end_time = FALSE OR a.start_time < ec.end_time)) AS max_percentage,
+                (SELECT COALESCE(string_agg(CAST(ec.id AS TEXT), ','), '') FROM enrollment_config ec
+                  WHERE ec.event_id = s.event_id AND ec.start_time < {now} AND {now} < ec.end_time
+                    AND s.participants_limit <> 0
+                    AND (ec.limit_to_end_time = FALSE OR a.start_time < ec.end_time)) AS eligible_windows,
+                COALESCE(saved.bookmarks, 0) AS bookmarks,
+                listed.tracks AS tracks
+           FROM session s
+           JOIN agenda_item a ON a.session_id = s.id
+           LEFT JOIN proposal_category c ON c.id = s.category_id
+           LEFT JOIN \"user\" u ON u.id = s.presenter_id
+           LEFT JOIN (
+             SELECT p.session_id AS session_id,
+                    SUM(CASE WHEN p.status IN ('confirmed', 'offered') THEN 1 ELSE 0 END) AS enrolled,
+                    SUM(CASE WHEN p.status = 'waiting' THEN 1 ELSE 0 END) AS waiting
+               FROM session_participant p JOIN session ps ON ps.id = p.session_id
+              WHERE ps.event_id = {event_id}
+              GROUP BY p.session_id) seats ON seats.session_id = s.id
+           LEFT JOIN (
+             SELECT b.session_id AS session_id, COUNT(*) AS bookmarks
+               FROM session_bookmark b JOIN session bs ON bs.id = b.session_id
+              WHERE bs.event_id = {event_id}
+              GROUP BY b.session_id) saved ON saved.session_id = s.id
+           LEFT JOIN (
+             SELECT st.session_id AS session_id, string_agg(t.name, {UNIT} ORDER BY t.name, t.id) AS tracks
+                FROM session_tracks st JOIN track t ON t.id = st.track_id
+               JOIN session ts ON ts.id = st.session_id
+              WHERE ts.event_id = {event_id}
+              GROUP BY st.session_id) listed ON listed.session_id = s.id
+          WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
+            AND ({every_session} OR s.id = {only})
+            AND NOT EXISTS (
+              SELECT 1 FROM session_tracks pst JOIN track pt ON pt.id = pst.track_id
+               WHERE pst.session_id = s.id AND pt.is_public = FALSE)
+          ORDER BY a.start_time, s.id
+          LIMIT 2000"
+    )
+    .select_as()
+    .await
+}
+
+pub(super) async fn locations(event_id: i64) -> laravel::Result<Vec<LocationRow>> {
+    db::query!(
+        "WITH RECURSIVE chain(leaf_id, id, parent_id, name, ord, depth) AS (
+           SELECT id, id, parent_id, name, \"order\", 0 FROM space WHERE event_id = {event_id}
+           UNION ALL
+           SELECT chain.leaf_id, p.id, p.parent_id, p.name, p.\"order\", chain.depth + 1
+             FROM chain JOIN space p ON p.id = chain.parent_id
+            WHERE p.event_id = {event_id} AND chain.depth < 7
+         )
+         SELECT leaf.id AS space_id, COALESCE(leaf.parent_id, 0) AS parent_id,
+                leaf.name AS space_name, COALESCE(parent.name, '') AS parent_name,
+                leaf.programme_order AS programme_order,
+                (SELECT string_agg(CAST(chain.ord AS TEXT) || {UNIT} || chain.name || {UNIT} || CAST(chain.id AS TEXT),
+                          {RECORD} ORDER BY chain.depth DESC)
+                   FROM chain WHERE chain.leaf_id = leaf.id) AS sort_path
+           FROM space leaf
+           LEFT JOIN space parent ON parent.id = leaf.parent_id AND parent.event_id = leaf.event_id
+          WHERE leaf.event_id = {event_id}
+          LIMIT 2000"
+    )
+    .select_as()
+    .await
+}
+
+pub(super) async fn field_values(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<FieldValueRow>> {
+    let every_session = only.is_none();
+    let only = only.unwrap_or(0);
+    db::query!(
+        "SELECT v.session_id AS session_id, f.slug AS field_slug,
+                f.field_type AS field_type, f.icon AS field_icon, f.show_on_cards AS show_on_cards,
+                CAST(v.value AS TEXT) AS value
+           FROM session_field_value v
+           JOIN session_field f ON f.id = v.field_id
+           JOIN session s ON s.id = v.session_id
+          WHERE s.event_id = {event_id} AND f.is_public = TRUE AND ({every_session} OR s.id = {only})
+          ORDER BY f.\"order\", f.name, v.id
+          LIMIT 20000"
+    )
+    .select_as()
+    .await
+}
+
+pub(super) async fn field_options(event_id: i64) -> laravel::Result<Vec<FieldOptionRow>> {
+    db::query!(
+        "SELECT f.slug AS field_slug, f.name AS field_name, o.value AS value
+           FROM session_field f JOIN session_field_option o ON o.field_id = f.id
+          WHERE f.event_id = {event_id} AND f.field_type = 'select' AND f.is_public = TRUE
+          ORDER BY f.\"order\", f.name, o.\"order\", o.label
+          LIMIT 5000"
+    )
+    .select_as()
+    .await
+}
+
+/// Separates the fields of an aggregated row (ASCII unit separator).
+pub(super) const UNIT: &str = "\u{1f}";
+
+/// Separates the rows of an aggregate (ASCII record separator).
+pub(super) const RECORD: &str = "\u{1e}";
+
+/// A space's chain from its root, each step `order UNIT name UNIT id`, steps apart by `RECORD`.
+pub(super) fn sort_path(aggregated: &str) -> Vec<(i64, String, i64)> {
+    aggregated
+        .split(RECORD)
+        .filter_map(|step| {
+            let mut fields = step.splitn(3, UNIT);
+            let order = fields.next()?.parse().ok()?;
+            let name = fields.next()?.to_owned();
+            let id = fields.next()?.parse().ok()?;
+            Some((order, name, id))
+        })
+        .collect()
+}
+
+/// Django's `max_participants`: the session's limit, cut to the share the event keeps open.
+pub(super) const fn effective_limit(row: &SessionRow) -> i64 {
+    match (row.participants_limit, row.max_percentage) {
+        (0, _) => 0,
+        (limit, None) => limit,
+        (limit, Some(percentage)) => limit.saturating_mul(percentage).saturating_add(99) / 100,
+    }
+}
+
+/// The session's tracks, stored joined by the unit separator.
+pub(super) fn track_names(row: &SessionRow) -> Vec<String> {
+    row.tracks
+        .as_deref()
+        .map_or_default(|tracks| tracks.split(UNIT).map(str::to_owned).collect())
+}
