@@ -130,6 +130,11 @@ fn quoted_printable(text: &str) -> Vec<u8> {
     decoded
 }
 
+/// Bytes as text, less the NUL characters no Postgres column keeps.
+fn without_nul(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).replace('\0', "")
+}
+
 fn decoded_body(found: &[(String, String)], body: &str) -> String {
     let encoding = header(found, "content-transfer-encoding").to_ascii_lowercase();
     let bytes = match encoding.as_str() {
@@ -143,7 +148,7 @@ fn decoded_body(found: &[(String, String)], body: &str) -> String {
         }
         _ => body.as_bytes().to_vec(),
     };
-    String::from_utf8_lossy(&bytes).into_owned()
+    without_nul(&bytes)
 }
 
 /// Django's `strip_tags`, enough for an HTML-only mail.
@@ -261,7 +266,7 @@ pub(crate) struct InboundEmail {
 
 /// Django's `parse_mail`.
 pub(crate) fn parse_mail(raw: &[u8]) -> InboundEmail {
-    let text = String::from_utf8_lossy(raw);
+    let text = without_nul(raw);
     let (head, body) = split_message(&text);
     let found = headers(head);
     let (name, from_address) = address(header(&found, "from"));
@@ -294,7 +299,7 @@ pub(crate) fn parse_mail(raw: &[u8]) -> InboundEmail {
 /// Every `text/calendar` or `application/ics` part of a raw message, decoded, in order.
 #[must_use]
 pub(crate) fn calendar_parts(raw: &[u8]) -> Vec<String> {
-    let text = String::from_utf8_lossy(raw);
+    let text = without_nul(raw);
     let (head, body) = split_message(&text);
     let mut parsed = Parsed::new();
     walk(&headers(head), body, &mut parsed, 0);
@@ -439,6 +444,18 @@ mod tests {
         assert_eq!(mail.subject, "Re: [Z-12] Question continued");
         assert_eq!(mail.body, "Hello\nthere");
         assert_eq!(subject_reference(&mail.subject), Some(12));
+    }
+
+    /// Postgres keeps none, and a mail the hook cannot file is sent to it again and again.
+    #[test]
+    fn a_mail_loses_its_nul_characters() {
+        let raw = "From: O\0la <ola@example.com>\r\nSubject: Hi\0 there\r\nMessage-ID: <a\0@b>\r\n\
+                   Content-Transfer-Encoding: quoted-printable\r\n\r\nHel=00lo\0\r\n";
+        let mail = parse_mail(raw.as_bytes());
+        assert_eq!(
+            [mail.from_name, mail.subject, mail.message_id, mail.body],
+            ["Ola", "Hi there", "<a@b>", "Hello"]
+        );
     }
 
     #[test]

@@ -13,6 +13,7 @@ use crate::http::handlers::crowd_parties::pages::{
 use crate::http::handlers::crowd_parties::{NAME_MAX_LENGTH, PARTIES_URL, go, party_url};
 use crate::parley_owned::Owner;
 use crate::workos::looks_like_email;
+use crate::write;
 
 #[derive(db::FromRow)]
 pub(super) struct OwnedCompanion {
@@ -50,7 +51,8 @@ pub(crate) async fn add_companion(Params(party_id): Params<i64>, request: Reques
     }
     let viewer_id = viewer.id;
     let wanted = name.to_lowercase();
-    let outcome: laravel::Result<CompanionOutcome> = async {
+    let outcome = write::transaction(async |_| {
+        write::lock_row("party", party_id).await?;
         if active_membership(viewer_id, party_id).await?.is_none() {
             return Ok(CompanionOutcome::NoSuchCompanion);
         }
@@ -83,9 +85,8 @@ pub(crate) async fn add_companion(Params(party_id): Params<i64>, request: Reques
         }
         crate::parley_owned::sync(Owner::Party, party_id).await?;
         Ok(CompanionOutcome::Added)
-    }
-    .await;
-    let outcome = outcome?;
+    })
+    .await?;
     let refused = |message: &str| {
         let echo = FieldEcho {
             value: typed.clone(),

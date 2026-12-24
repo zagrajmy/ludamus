@@ -610,6 +610,8 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         slug_fallback: "session",
     };
     let session_id = write::transaction(async |tx| {
+        write::lock_row("event", event_id).await?;
+        write::lock_rows("facilitator", row.facilitator_ids).await?;
         let id = insert_session(tx, event_id, &now, &row).await?;
         answers::save(tx, id, &cleaned.answers, &[]).await?;
         extras::save_times(tx, id, &offered).await?;
@@ -807,6 +809,8 @@ pub(crate) async fn update(
     let now = panel.context.now_stored();
     let user_id = panel.user_id;
     let frees_seats = write::transaction(async |tx| {
+        write::lock_row("session", proposal_id).await?;
+        write::lock_rows("facilitator", &cleaned.facilitator_ids).await?;
         let Some(old) = session(event_id, proposal_id).await? else {
             return Ok(None);
         };

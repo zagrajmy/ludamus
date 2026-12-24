@@ -486,9 +486,17 @@ async fn announcements(
     Ok(mails)
 }
 
+/// What [`place`] came to.
+enum Placing {
+    Placed,
+    AlreadyAccepted,
+    /// The chosen room was deleted or split up since the form was read.
+    NoRoom,
+}
+
 /// Django's `accept_session` for a pending proposal: status, placement, its log, the
 /// event's dates widened to fit, and the people behind it told, in one transaction.
-async fn place(context: &Context, slug: &str, row: &SessionRow, placement: &Placement) -> laravel::Result<Option<()>> {
+async fn place(context: &Context, slug: &str, row: &SessionRow, placement: &Placement) -> laravel::Result<Placing> {
     let (session_id, event_id) = (row.id, row.event_id);
     let user_id = context.viewer.as_ref().map(|viewer| viewer.id);
     let now = context.now_stored();
@@ -499,6 +507,7 @@ async fn place(context: &Context, slug: &str, row: &SessionRow, placement: &Plac
     write::transaction(async |tx| {
         // SAFETY: the second of two organizers accepting at once waits here, then reads
         // `accepted` and stops, where it would insert a second agenda item and fail.
+        write::lock_row("event", event_id).await?;
         write::lock_row("session", session_id).await?;
         let status = db::query!(
             tx,
@@ -511,7 +520,12 @@ async fn place(context: &Context, slug: &str, row: &SessionRow, placement: &Plac
             .await?
             .unwrap_or(0);
         if status.as_deref() != Some("pending") || placed > 0 {
-            return Ok(None);
+            return Ok(Placing::AlreadyAccepted);
+        }
+        if let Some(space_id) = space_id
+            && !space_options(event_id).await?.iter().any(|space| space.id == space_id)
+        {
+            return Ok(Placing::NoRoom);
         }
         db::query!(
             tx,
@@ -552,7 +566,8 @@ async fn place(context: &Context, slug: &str, row: &SessionRow, placement: &Plac
             contact_language: &row.contact_language,
             placed: true,
         };
-        announce(tx, &accepted, &url, &now).await.map(Some)
+        announce(tx, &accepted, &url, &now).await?;
+        Ok(Placing::Placed)
     })
     .await
 }
@@ -565,10 +580,18 @@ pub(crate) async fn store(
     let input: AcceptInput = request.parse()?;
     let placement = validated(&context, &row, &input).await?;
     let event_url = format!("/event/{slug}/");
-    let Some(()) = place(&context, &slug, &row, &placement).await? else {
-        inertia::flash("error", context.locale.t("This proposal has already been accepted."))?;
-        return Ok(Redirect::to(event_url).into_response());
-    };
+    match place(&context, &slug, &row, &placement).await? {
+        Placing::Placed => {}
+        Placing::AlreadyAccepted => {
+            inertia::flash("error", context.locale.t("This proposal has already been accepted."))?;
+            return Ok(Redirect::to(event_url).into_response());
+        }
+        Placing::NoRoom => {
+            return Err(InvalidInput::new()
+                .with("space", context.locale.t("Invalid space selection."))
+                .into());
+        }
+    }
     crate::note!(
         event_id = row.event_id,
         session_id,

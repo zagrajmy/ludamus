@@ -191,6 +191,8 @@ pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> larav
     let (session_id, space_id) = (target.session_id, target.space_id);
     let (start, end) = (stored(target.start), stored(target.end));
     write::transaction(async |tx| {
+        // SAFETY: the event's lock keeps its rooms as they are read here until the session is in.
+        write::lock_row("event", event_id).await?;
         write::lock_row("session", session_id).await?;
         if let Some(refused) = refusal(event_id, target).await? {
             return Ok(Some(refused));
@@ -316,12 +318,18 @@ pub(crate) async fn confirm(Params(slug): Params<String>, request: Request) -> l
         Some("false") => false,
         _ => return Ok(unprocessable()),
     };
-    let updated = db::query!(
-        "UPDATE session SET schedule_confirmed = {confirmed}
-          WHERE id = {session_id} AND event_id = {event_id} AND deleted_at IS NULL
-            AND EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = session.id)"
-    )
-    .update()
+    let updated = write::transaction(async |tx| {
+        // SAFETY: without the lock the placement filter can miss a removal not yet committed.
+        write::lock_row("session", session_id).await?;
+        db::query!(
+            tx,
+            "UPDATE session SET schedule_confirmed = {confirmed}
+              WHERE id = {session_id} AND event_id = {event_id} AND deleted_at IS NULL
+                AND EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = session.id)"
+        )
+        .update()
+        .await
+    })
     .await?;
     if updated == 0 {
         return Ok(unprocessable());
@@ -357,6 +365,7 @@ async fn revert(panel: &Panel, log: &LogRow) -> laravel::Result<bool> {
     let now = stored(laravel::now().timestamp());
     let undo_assign = log.action == "assign";
     write::transaction(async |tx| {
+        write::lock_row("event", event_id).await?;
         write::lock_row("session", session_id).await?;
         if !revertible(panel, log).await? {
             return Ok(false);

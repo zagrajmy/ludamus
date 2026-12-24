@@ -11,18 +11,19 @@
 mod support;
 
 #[cfg(test)]
+#[path = "support/session.rs"]
+mod session;
+
+#[cfg(test)]
 mod seats {
-    use base64::Engine;
-    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use hmac::{Hmac, KeyInit, Mac};
     use laravel::db;
     use laravel::testing::TestResponse;
     use laravel::testing::prelude::*;
-    use sha2::{Digest, Sha256};
+
+    use crate::session::{PASSWORD, session_data};
 
     const SECRET: &str = "seats-test-secret";
     const HOST: &str = "seats.test";
-    const PASSWORD: &str = "pbkdf2_sha256$1$salt$hash";
     /// People who race; each signs in with a session of their own. Six, as the last-seat race
     /// joins six requests.
     const RACERS: i64 = 6;
@@ -63,36 +64,6 @@ mod seats {
         Ok(())
     }
 
-    fn salted_hmac(salt: &str, value: &[u8]) -> Vec<u8> {
-        let key = Sha256::digest(format!("{salt}{SECRET}").as_bytes());
-        let mut mac = Hmac::<Sha256>::new_from_slice(&key).expect("HMAC takes a key of any length");
-        mac.update(value);
-        mac.finalize().into_bytes().to_vec()
-    }
-
-    fn hex(bytes: &[u8]) -> String {
-        bytes
-            .iter()
-            .flat_map(|byte| [byte >> 4, byte & 0x0f])
-            .filter_map(|nibble| char::from_digit(u32::from(nibble), 16))
-            .collect()
-    }
-
-    /// What `django.contrib.sessions` stores for a signed-in user, signed as Django signs it.
-    fn session_data(user_id: i64) -> String {
-        let auth_hash = hex(&salted_hmac(
-            "django.contrib.auth.models.AbstractBaseUser.get_session_auth_hash",
-            PASSWORD.as_bytes(),
-        ));
-        let payload = format!(r#"{{"_auth_user_id":"{user_id}","_auth_user_hash":"{auth_hash}"}}"#);
-        let value = format!("{}:1tUZ7a", URL_SAFE_NO_PAD.encode(payload));
-        let signature = URL_SAFE_NO_PAD.encode(salted_hmac(
-            "django.contrib.sessions.SessionStoresigner",
-            value.as_bytes(),
-        ));
-        format!("{value}:{signature}")
-    }
-
     fn session_key(user_id: i64) -> String {
         format!("racer-{user_id}-session-key")
     }
@@ -122,7 +93,7 @@ mod seats {
                 format!("racer{id}@seats.test"),
                 format!("racer{id}"),
                 session_key(id),
-                session_data(id),
+                session_data(SECRET, id),
             );
             db::query!(
                 "INSERT INTO \"user\" (id, password, is_superuser, date_joined, email, is_active, is_staff, name, slug,

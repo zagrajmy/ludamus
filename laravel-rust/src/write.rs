@@ -55,22 +55,44 @@ where
 
 /// Django's `select_for_update` on one row, first in a transaction that reads and then decides:
 /// on Postgres the row's lock, so a second request about the same row waits and then reads what
-/// the first one wrote. On SQLite the transaction holds the write lock already.
+/// the first one wrote. On SQLite the transaction holds the write lock already. `false` when the
+/// row is gone.
+///
+/// SAFETY: a transaction that locks several rows takes them in this order, or two of them can
+/// wait for each other: `event`, `session`, `listing`, `facilitator`, then `party` and
+/// `encounter`; rows of one table by id.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
-pub(crate) async fn lock_row(table: &'static str, id: i64) -> laravel::Result<()> {
+pub(crate) async fn lock_row(table: &'static str, id: i64) -> laravel::Result<bool> {
     let connection = db::default_connection()?;
-    if connection.driver() != db::Driver::Postgres {
-        return Ok(());
-    }
-    connection
-        .query(AssertSqlSafe(format!(
-            "SELECT id FROM \"{table}\" WHERE id = $1 FOR UPDATE"
-        )))
+    // NOTE: `NO KEY`, as a plain FOR UPDATE also stops every insert that only refers to the row:
+    // a session's sign-up would wait for the timetable to be done with its event.
+    let lock = if connection.driver() == db::Driver::Postgres {
+        " FOR NO KEY UPDATE"
+    } else {
+        ""
+    };
+    let found = connection
+        .query(AssertSqlSafe(format!("SELECT id FROM \"{table}\" WHERE id = $1{lock}")))
         .bind(id)
         .select_as::<(i64,)>()
         .await?;
+    Ok(!found.is_empty())
+}
+
+/// [`lock_row`] on several rows of one table, in the order every caller takes them.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn lock_rows(table: &'static str, ids: &[i64]) -> laravel::Result<()> {
+    let mut ordered = ids.to_vec();
+    ordered.sort_unstable();
+    ordered.dedup();
+    for id in ordered {
+        lock_row(table, id).await?;
+    }
     Ok(())
 }

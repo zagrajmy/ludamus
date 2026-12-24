@@ -119,6 +119,7 @@ pub(crate) async fn destroy(Params(party_id): Params<i64>, request: Request) -> 
     let viewer = viewer_or_login!(context);
     let leader_id = viewer.id;
     let deleted = write::transaction(async |tx| {
+        write::lock_row("party", party_id).await?;
         let owned = db::query!(
             tx,
             "SELECT COUNT(*) FROM party WHERE id = {party_id} AND leader_id = {leader_id}"
@@ -175,6 +176,7 @@ pub(crate) async fn remove_member(
     let viewer = viewer_or_login!(context);
     let leader_id = viewer.id;
     let status: Option<String> = write::transaction(async |tx| {
+        write::lock_row("party", party_id).await?;
         let status = db::query!(
             tx,
             "SELECT m.status FROM party_membership m JOIN party p ON p.id = m.party_id
@@ -241,6 +243,7 @@ pub(crate) async fn leave(Params(party_id): Params<i64>, request: Request) -> la
     let viewer = viewer_or_login!(context);
     let viewer_id = viewer.id;
     let left = write::transaction(async |_| {
+        write::lock_row("party", party_id).await?;
         let left = db::query!(
             "DELETE FROM party_membership
               WHERE party_id = {party_id} AND member_id = {viewer_id} AND status = 'active'

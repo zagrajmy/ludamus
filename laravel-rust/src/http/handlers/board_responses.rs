@@ -364,36 +364,47 @@ pub(crate) async fn respond(Params(id): Params<i64>, request: Request) -> larave
         return Err(errors.into());
     }
     let now = context.now_stored();
-    let inserted = db::query!(
-        "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id, user_id, party_id)
-         SELECT {message}, {contact}, 'waiting', '', {now}, {id}, {user_id}, NULL
-          WHERE EXISTS (SELECT 1 FROM listing WHERE id = {id} AND status = 'open')
-         ON CONFLICT (listing_id, user_id) DO NOTHING"
-    )
-    .update()
+    let created = write::transaction(async |tx| {
+        // SAFETY: a close dismisses everyone still waiting; this response comes before it and is
+        // dismissed too, or after it and is refused.
+        write::lock_row("listing", id).await?;
+        let inserted = db::query!(
+            tx,
+            "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id, user_id, party_id)
+             SELECT {message}, {contact}, 'waiting', '', {now}, {id}, {user_id}, NULL
+              WHERE EXISTS (SELECT 1 FROM listing WHERE id = {id} AND status = 'open')
+             ON CONFLICT (listing_id, user_id) DO NOTHING"
+        )
+        .update()
+        .await?;
+        if inserted == 0 {
+            return Ok(false);
+        }
+        let speaks = bell::language(listing.author_id).await?;
+        let title = speaks
+            .t("%(name)s is interested in %(listing)s")
+            .replace("%(name)s", &viewer.name)
+            .replace("%(listing)s", &listing.title);
+        let payload = format!("{{\"listing_id\": {id}}}");
+        bell::ring(
+            listing.author_id,
+            Bell {
+                kind: "listing_interested",
+                title: &title,
+                body: &message,
+                url: &format!("{}/board/{id}/responses/", context.root_origin()),
+                payload: &payload,
+            },
+            &now,
+        )
+        .await?;
+        Ok(true)
+    })
     .await?;
-    if inserted == 0 {
+    if !created {
         stale(&context)?;
         return Ok(to_detail(id));
     }
-    let speaks = bell::language(listing.author_id).await?;
-    let title = speaks
-        .t("%(name)s is interested in %(listing)s")
-        .replace("%(name)s", &viewer.name)
-        .replace("%(listing)s", &listing.title);
-    let payload = format!("{{\"listing_id\": {id}}}");
-    bell::ring(
-        listing.author_id,
-        Bell {
-            kind: "listing_interested",
-            title: &title,
-            body: &message,
-            url: &format!("{}/board/{id}/responses/", context.root_origin()),
-            payload: &payload,
-        },
-        &now,
-    )
-    .await?;
     crate::note!(listing = id, user = user_id, "listing response created");
     inertia::flash("success", context.locale.t("The author will see you're interested."))?;
     Ok(to_detail(id))
@@ -572,38 +583,47 @@ pub(crate) async fn decline(
         stale(&context)?;
         return Ok(to_responses(id));
     }
-    let declined = db::query!(
-        "UPDATE listing_response SET status = 'declined', decline_message = {message}
-          WHERE id = {response_id} AND listing_id = {id} AND status = 'waiting'"
-    )
-    .update()
+    // The answer and its bell commit together.
+    let declined = write::transaction(async |tx| {
+        let declined = db::query!(
+            tx,
+            "UPDATE listing_response SET status = 'declined', decline_message = {message}
+              WHERE id = {response_id} AND listing_id = {id} AND status = 'waiting'"
+        )
+        .update()
+        .await?;
+        if declined == 0 {
+            return Ok(false);
+        }
+        let speaks = bell::language(response.user_id).await?;
+        let title = speaks
+            .t("Not this time: %(listing)s")
+            .replace("%(listing)s", &listing.title);
+        let body = if message.is_empty() {
+            speaks.t("The author went with other people this time.")
+        } else {
+            message
+        };
+        let payload = format!("{{\"listing_id\": {id}}}");
+        bell::ring(
+            response.user_id,
+            Bell {
+                kind: "listing_declined",
+                title: &title,
+                body: &body,
+                url: &format!("{}/board/{id}/", context.root_origin()),
+                payload: &payload,
+            },
+            &context.now_stored(),
+        )
+        .await?;
+        Ok(true)
+    })
     .await?;
-    if declined == 0 {
+    if !declined {
         stale(&context)?;
         return Ok(to_responses(id));
     }
-    let speaks = bell::language(response.user_id).await?;
-    let title = speaks
-        .t("Not this time: %(listing)s")
-        .replace("%(listing)s", &listing.title);
-    let body = if message.is_empty() {
-        speaks.t("The author went with other people this time.")
-    } else {
-        message
-    };
-    let payload = format!("{{\"listing_id\": {id}}}");
-    bell::ring(
-        response.user_id,
-        Bell {
-            kind: "listing_declined",
-            title: &title,
-            body: &body,
-            url: &format!("{}/board/{id}/", context.root_origin()),
-            payload: &payload,
-        },
-        &context.now_stored(),
-    )
-    .await?;
     crate::note!(listing = id, response = response_id, "listing response declined");
     inertia::flash("success", context.locale.t("They'll be told it's not this time."))?;
     Ok(to_responses(id))
@@ -645,15 +665,22 @@ pub(crate) async fn invite(
     }
     let now = context.now_stored();
     let member_id = response.user_id;
-    let Some((party_id, party_name, already_member)) =
-        join_party(&listing, party, (id, response_id, member_id), &now).await?
-    else {
+    // The invitation, its bell and its mail job commit together.
+    let invited = write::transaction(async |tx| {
+        let joined = join_party(tx, &listing, party, (id, response_id, member_id), &now).await?;
+        let Some((party_id, party_name, already_member)) = joined else {
+            return Ok(None);
+        };
+        if !already_member {
+            ring_invited(&context, &listing, member_id, party_name, &now).await?;
+        }
+        Ok(Some(party_id))
+    })
+    .await?;
+    let Some(party_id) = invited else {
         stale(&context)?;
         return Ok(to_responses(id));
     };
-    if !already_member {
-        ring_invited(&context, &listing, member_id, party_name, &now).await?;
-    }
     crate::note!(
         listing = id,
         response = response_id,
@@ -670,8 +697,10 @@ pub(crate) async fn invite(
 /// The party a responder is invited to: one the author leads, or a new one named after the
 /// listing with the author as its active leader. Returns it with whether the responder
 /// was already an active member. `None` when the response no longer waits: another request
-/// answered it since this one read it, as Django's row lock on the response would show.
+/// answered it, or the party was deleted, since this one read them, as Django's row lock on the
+/// listing would show.
 async fn join_party(
+    tx: &mut db::AnyTransaction<'_>,
     listing: &board::ListingRow,
     party: Option<LedParty>,
     (id, response_id, member_id): (i64, i64, i64),
@@ -679,62 +708,64 @@ async fn join_party(
 ) -> laravel::Result<Option<(i64, String, bool)>> {
     let author_id = listing.author_id;
     let title = listing.title.clone();
-    write::transaction(async |tx| {
-        let claimed = db::query!(
-            tx,
-            "UPDATE listing_response SET status = 'invited'
+    if let Some(party) = &party
+        && !write::lock_row("party", party.id).await?
+    {
+        return Ok(None);
+    }
+    let claimed = db::query!(
+        tx,
+        "UPDATE listing_response SET status = 'invited'
               WHERE id = {response_id} AND listing_id = {id} AND status = 'waiting'"
-        )
-        .update()
-        .await?;
-        if claimed == 0 {
-            return Ok(None);
-        }
-        let (party_id, party_name) = if let Some(party) = party {
-            (party.id, party.name)
-        } else {
-            let token = laravel::str::random(PARTY_TOKEN_LENGTH);
-            let party_id = db::query!(
-                tx,
-                "INSERT INTO party (name, created_at, leader_id, invite_token)
+    )
+    .update()
+    .await?;
+    if claimed == 0 {
+        return Ok(None);
+    }
+    let (party_id, party_name) = if let Some(party) = party {
+        (party.id, party.name)
+    } else {
+        let token = laravel::str::random(PARTY_TOKEN_LENGTH);
+        let party_id = db::query!(
+            tx,
+            "INSERT INTO party (name, created_at, leader_id, invite_token)
                  VALUES ({title}, {now}, {author_id}, {token}) RETURNING id"
-            )
-            .insert_returning_id()
-            .await?
-            .ok_or_else(|| laravel::abort(500))?;
-            db::query!(
-                tx,
-                "INSERT INTO party_membership (consent_mode, status, member_id, party_id)
-                 VALUES ('accept_by_default', 'active', {author_id}, {party_id})"
-            )
-            .insert()
-            .await?;
-            (party_id, title.clone())
-        };
-        db::query!(
-            tx,
-            "UPDATE listing_response SET party_id = {party_id} WHERE id = {response_id} AND listing_id = {id}"
         )
-        .update()
-        .await?;
-        let active = db::query!(
-            tx,
-            "SELECT 1 FROM party_membership WHERE party_id = {party_id} AND member_id = {member_id} AND status = 'active'"
-        )
-        .scalar::<i64>()
+        .insert_returning_id()
         .await?
-        .is_some();
+        .ok_or_else(|| laravel::abort(500))?;
         db::query!(
             tx,
             "INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+                 VALUES ('accept_by_default', 'active', {author_id}, {party_id})"
+        )
+        .insert()
+        .await?;
+        (party_id, title.clone())
+    };
+    db::query!(
+        tx,
+        "UPDATE listing_response SET party_id = {party_id} WHERE id = {response_id} AND listing_id = {id}"
+    )
+    .update()
+    .await?;
+    let active = db::query!(
+        tx,
+        "SELECT 1 FROM party_membership WHERE party_id = {party_id} AND member_id = {member_id} AND status = 'active'"
+    )
+    .scalar::<i64>()
+    .await?
+    .is_some();
+    db::query!(
+        tx,
+        "INSERT INTO party_membership (consent_mode, status, member_id, party_id)
              VALUES ('accept_invites', 'invited', {member_id}, {party_id})
              ON CONFLICT (party_id, member_id) DO NOTHING"
-        )
-        .update()
-        .await?;
-        Ok(Some((party_id, party_name, active)))
-    })
-    .await
+    )
+    .update()
+    .await?;
+    Ok(Some((party_id, party_name, active)))
 }
 
 /// Django's `notify_listing_party_invited`: the invitee's bell, in their language.

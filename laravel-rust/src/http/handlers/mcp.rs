@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use ts_rs::TS;
 
 use crate::http::context::Context;
+use crate::http::middleware::drop_nul;
 use crate::http::panel::panel;
 use crate::http::shell::{set_title, shell};
 use crate::mcp::json::dumps;
@@ -53,7 +54,11 @@ fn unauthorized(request: &Request, scope: Scope) -> Response {
 /// Django's `_dispatch`: one JSON-RPC message in, one answer out (none for a notification).
 async fn dispatch(request: &Request, actor: &Actor) -> laravel::Result<Response> {
     let raw = request.content().map_or_default(|bytes| bytes.to_vec());
-    let message = match serde_json::from_slice::<Value>(&raw) {
+    let mut parsed = serde_json::from_slice::<Value>(&raw);
+    if let Ok(message) = &mut parsed {
+        drop_nul(message);
+    }
+    let message = match parsed {
         Ok(Value::Object(message)) => message,
         Ok(_) => {
             let error = error_response(&Value::Null, PARSE_ERROR, "Expected a JSON-RPC object");

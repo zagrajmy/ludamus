@@ -103,7 +103,6 @@ pub(crate) async fn needs_confirmation(
 /// Django's `SpherePanelService._save`: the patch, and the passes a chat switched off takes
 /// back, queued in the same transaction.
 pub(crate) async fn save(sphere_id: i64, patch: &SpherePatch) -> laravel::Result<()> {
-    let was = chat_settings(sphere_id).await?;
     let SpherePatch {
         allow_facilitator_session_edit: allow_edit,
         require_session_space: require_space,
@@ -117,13 +116,16 @@ pub(crate) async fn save(sphere_id: i64, patch: &SpherePatch) -> laravel::Result
     } = patch;
     let replaces_logo = logo.is_some();
     let (logo_path, logo_name) = logo.clone().unwrap_or_default();
-    let closes = closes_chat(
-        &was,
-        chat.unwrap_or(was.parley_enabled),
-        organizers_room.unwrap_or(was.parley_organizers_enabled),
-        event_chats.unwrap_or(was.parley_events_enabled),
-    );
     write::transaction(async |_tx| {
+        // SAFETY: two saves at once must not both read the chat as it was before either.
+        write::lock_row("sphere", sphere_id).await?;
+        let was = chat_settings(sphere_id).await?;
+        let closes = closes_chat(
+            &was,
+            chat.unwrap_or(was.parley_enabled),
+            organizers_room.unwrap_or(was.parley_organizers_enabled),
+            event_chats.unwrap_or(was.parley_events_enabled),
+        );
         db::query!(
             "UPDATE sphere SET
                  allow_facilitator_session_edit = COALESCE({allow_edit}, allow_facilitator_session_edit),

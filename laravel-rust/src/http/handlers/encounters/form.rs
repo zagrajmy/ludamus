@@ -9,7 +9,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::forms::{below_minimum, too_long};
+use crate::http::forms::{MAX_STORED_INTEGER, too_long, whole_number};
 use crate::http::handlers::crowd::signed_in;
 use crate::http::handlers::encounters::invites::{check_invite_limit, invite_all};
 use crate::http::handlers::encounters::{can_create, enabled};
@@ -219,23 +219,13 @@ pub(crate) fn clean(
     {
         errors.add("end_time", context.locale.t("End time must be after start time."));
     }
-    let typed = get("max_participants").trim();
-    let max_participants = if typed.is_empty() {
-        0
-    } else {
-        match typed.parse::<i64>() {
-            Ok(number) if number >= 0 => number,
-            Ok(_) => {
-                let message = below_minimum(context.locale, 0);
-                errors.add("max_participants", message);
-                0
-            }
-            Err(_) => {
-                errors.add("max_participants", context.locale.t("Enter a whole number."));
-                0
-            }
-        }
-    };
+    let max_participants = whole_number(
+        context.locale,
+        &mut errors,
+        "max_participants",
+        Some(get("max_participants")),
+        MAX_STORED_INTEGER,
+    );
     if !errors.is_empty() {
         return Err(errors);
     }

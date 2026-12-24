@@ -119,6 +119,7 @@ pub(crate) async fn invite(Params(party_id): Params<i64>, request: Request) -> l
     let url = format!("{}{PARTIES_URL}", context.root_origin());
     // The membership, its bell and its mail job commit together.
     let outcome = write::transaction(async |_| {
+        write::lock_row("party", party_id).await?;
         let Some(lead) = active_membership(viewer_id, party_id).await? else {
             return Ok(InviteOutcome::NoSuchUser);
         };
@@ -191,6 +192,14 @@ pub(crate) async fn accept_invite(Params(membership_id): Params<i64>, request: R
     let viewer = viewer_or_login!(context);
     let viewer_id = viewer.id;
     let accepted = write::transaction(async |_| {
+        let party_id =
+            db::query!("SELECT party_id FROM party_membership WHERE id = {membership_id} AND member_id = {viewer_id}")
+                .scalar::<i64>()
+                .await?
+                .unwrap_or_default();
+        // SAFETY: every write to a party's members takes the party first, or this and the
+        // party's deletion wait for each other.
+        write::lock_row("party", party_id).await?;
         let accepted = db::query!(
             "UPDATE party_membership SET status = 'active'
               WHERE id = {membership_id} AND member_id = {viewer_id} AND status = 'invited'"
@@ -198,7 +207,7 @@ pub(crate) async fn accept_invite(Params(membership_id): Params<i64>, request: R
         .update()
         .await?;
         if accepted > 0 {
-            crate::parley_owned::sync_owners_of(viewer_id).await?;
+            crate::parley_owned::sync(Owner::Party, party_id).await?;
         }
         Ok(accepted)
     })
@@ -286,6 +295,9 @@ pub(super) async fn join_via_link(token: &str, user_id: i64) -> laravel::Result<
         else {
             return Ok(None);
         };
+        if !write::lock_row("party", party_id).await? {
+            return Ok(None);
+        }
         let created = db::query!(
             "INSERT INTO party_membership (consent_mode, status, member_id, party_id)
              VALUES ('accept_invites', 'active', {user_id}, {party_id})

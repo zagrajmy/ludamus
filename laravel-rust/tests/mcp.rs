@@ -217,6 +217,13 @@ mod mcp {
             .await
             .assert_ok()
             .assert_json_path("result.isError", false);
+        // A NUL character, which no Postgres column keeps, is left out of what a tool is asked.
+        app.post("/mcp/organizer/")
+            .header("Authorization", &bearer)
+            .json(call("get_event", &json!({ "slug": "ou\0rs" })))
+            .await
+            .assert_ok()
+            .assert_json_path("result.isError", false);
         app.post("/mcp/organizer/")
             .header("Authorization", &bearer)
             .json(call("get_event", &json!({ "slug": "theirs" })))

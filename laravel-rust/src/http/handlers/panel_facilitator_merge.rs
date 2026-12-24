@@ -598,6 +598,16 @@ async fn apply(panel: &Panel, merge: &Merge) -> laravel::Result<()> {
     let now = panel.context.now_stored();
     let target_id = merge.target.id;
     write::transaction(async |tx| {
+        // SAFETY: a session naming a source meanwhile would point at a row this deletes; a
+        // merge that already took one of these leaves nothing to merge.
+        let mut merged: Vec<i64> = merge.sources.iter().map(|source| source.id).collect();
+        merged.push(target_id);
+        merged.sort_unstable();
+        for id in merged {
+            if !write::lock_row("facilitator", id).await? {
+                return Err(laravel::abort(404));
+            }
+        }
         let old: Vec<ValueRow> = db::query!(
             tx,
             "SELECT facilitator_id, field_id, CAST(value AS TEXT) AS value FROM personal_data_field_value

@@ -19,6 +19,7 @@ use crate::http::handlers::panel_proposals::{TrackOption, selected_track, track_
 use crate::http::handlers::panel_timetable_writes::unprocessable;
 use crate::http::panel::{Panel, panel, query_pairs, safe_next};
 use crate::stamp::Stamp;
+use crate::write;
 
 /// Django's `SessionStatus`.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -719,15 +720,28 @@ pub(crate) async fn confirm(Params(slug): Params<String>, request: Request) -> l
     let (confirmed, any_email, any_session) = (confirm.confirmed, confirm.email.is_none(), confirm.session.is_none());
     let email = confirm.email.unwrap_or_default();
     let session = confirm.session.unwrap_or_default();
-    let matched = db::query!(
-        "UPDATE session SET schedule_confirmed = {confirmed}
-          WHERE event_id = {event_id} AND deleted_at IS NULL
-            AND id IN (SELECT session_id FROM session_facilitators WHERE facilitator_id = {facilitator})
-            AND EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = session.id)
-            AND ({any_email} OR contact_email = {email})
-            AND ({any_session} OR id = {session})"
-    )
-    .update()
+    let matched = write::transaction(async |tx| {
+        let named: Vec<(i64,)> = db::query!(
+            tx,
+            "SELECT session_id FROM session_facilitators WHERE facilitator_id = {facilitator}"
+        )
+        .select_as()
+        .await?;
+        let named: Vec<i64> = named.into_iter().map(|(id,)| id).collect();
+        // SAFETY: without the locks the placement filter can miss a removal not yet committed.
+        write::lock_rows("session", &named).await?;
+        db::query!(
+            tx,
+            "UPDATE session SET schedule_confirmed = {confirmed}
+              WHERE event_id = {event_id} AND deleted_at IS NULL
+                AND id IN (SELECT session_id FROM session_facilitators WHERE facilitator_id = {facilitator})
+                AND EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = session.id)
+                AND ({any_email} OR contact_email = {email})
+                AND ({any_session} OR id = {session})"
+        )
+        .update()
+        .await
+    })
     .await?;
     // Naming one session and hitting nothing means it is not this facilitator's, or unplaced.
     if !any_session && matched == 0 {

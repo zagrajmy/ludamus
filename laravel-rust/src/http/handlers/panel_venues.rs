@@ -3,7 +3,7 @@
 //! reparenting it, duplicating a subtree, copying it to another event of the sphere,
 //! deleting it, and reordering siblings. Every space id is read within the URL's event.
 
-use crate::http::forms::too_long;
+use crate::http::forms::{MAX_STORED_INTEGER, too_long};
 use crate::slugs;
 use crate::write;
 use std::collections::{HashMap, HashSet};
@@ -299,6 +299,8 @@ fn clean(panel: &Panel, input: &SpaceInput, errors: &mut InvalidInput) -> Cleane
     } else if let Ok(number) = raw.parse::<i64>() {
         if number < 1 {
             errors.add("capacity", panel.t("Capacity must be at least 1."));
+        } else if number > MAX_STORED_INTEGER {
+            errors.add("capacity", panel.t("Enter a smaller number."));
         }
         Some(number)
     } else {
@@ -401,7 +403,26 @@ pub(crate) async fn write_space(
     parent: Option<i64>,
     fields: &Cleaned,
 ) -> laravel::Result<Result<i64, String>> {
+    write::transaction(async |_tx| {
+        write::lock_row("event", event_id).await?;
+        written(locale, event_id, (space, parent), fields).await
+    })
+    .await
+}
+
+/// [`write_space`] under the event's lock, which every write to its rooms, and every placement
+/// in one of them, takes first.
+async fn written(
+    locale: Locale,
+    event_id: i64,
+    (space, parent): (Option<i64>, Option<i64>),
+    fields: &Cleaned,
+) -> laravel::Result<Result<i64, String>> {
     let spaces = event_spaces(event_id).await?;
+    let known = |id: &i64| spaces.iter().any(|row| row.id == *id);
+    if !space.iter().chain(&parent).all(known) {
+        return Err(laravel::abort(404));
+    }
     let current = space.and_then(|id| spaces.iter().find(|row| row.id == id));
     let moved = current.is_none_or(|row| row.parent_id != parent);
     if let (Some(row), Some(parent)) = (current, parent)
@@ -568,15 +589,16 @@ pub(crate) async fn destroy(
     let panel = panel!(request, slug, true);
     let space = space!(panel, space_id);
     let event_id = panel.event.id;
-    let spaces = event_spaces(event_id).await?;
-    let with_sessions = spaces_with_sessions(event_id).await?;
-    let doomed = subtree(&spaces, space.id);
-    if doomed.iter().any(|id| with_sessions.contains(id)) {
-        inertia::flash("error", panel.t(DELETE_REFUSED))?;
-        return Ok(Redirect::to(panel.url("venues/")).into_response());
-    }
-    let ids = crate::dialect::id_list(&doomed);
-    write::transaction(async |tx| {
+    let removed = write::transaction(async |tx| {
+        // SAFETY: a session placed in one of these rooms meanwhile would lose its room.
+        write::lock_row("event", event_id).await?;
+        let spaces = event_spaces(event_id).await?;
+        let with_sessions = spaces_with_sessions(event_id).await?;
+        let doomed = subtree(&spaces, space.id);
+        if doomed.iter().any(|id| with_sessions.contains(id)) {
+            return Ok(None);
+        }
+        let ids = crate::dialect::id_list(&doomed);
         db::query!(tx, "DELETE FROM track_spaces WHERE space_id IN ({...ids})")
             .delete()
             .await?;
@@ -604,16 +626,14 @@ pub(crate) async fn destroy(
         db::query!(tx, "DELETE FROM space WHERE event_id = {event_id} AND id IN ({...ids})")
             .delete()
             .await?;
-        Ok(())
+        Ok(Some(doomed.len()))
     })
     .await?;
-    crate::note!(
-        event_id,
-        space_id,
-        removed = doomed.len(),
-        user_id = panel.user_id,
-        "space deleted"
-    );
+    let Some(removed) = removed else {
+        inertia::flash("error", panel.t(DELETE_REFUSED))?;
+        return Ok(Redirect::to(panel.url("venues/")).into_response());
+    };
+    crate::note!(event_id, space_id, removed, user_id = panel.user_id, "space deleted");
     inertia::flash("success", panel.t("Space deleted successfully."))?;
     Ok(Redirect::to(panel.url("venues/")).into_response())
 }
@@ -707,8 +727,9 @@ pub(crate) async fn duplicate(
     let panel = panel!(request, slug, true);
     let space = space!(panel, space_id);
     let event_id = panel.event.id;
-    let spaces = event_spaces(event_id).await?;
     let copy = write::transaction(async |_tx| {
+        write::lock_row("event", event_id).await?;
+        let spaces = event_spaces(event_id).await?;
         clone_subtree(&spaces, &space, event_id, space.parent_id, copy_name(&space.name)).await
     })
     .await?;
@@ -779,7 +800,11 @@ pub(crate) async fn copy(
         laravel::abort(400)
     })?;
     let spaces = event_spaces(panel.event.id).await?;
-    write::transaction(async |_tx| clone_subtree(&spaces, &space, target_id, None, space.name.clone()).await).await?;
+    write::transaction(async |_tx| {
+        write::lock_row("event", target_id).await?;
+        clone_subtree(&spaces, &space, target_id, None, space.name.clone()).await
+    })
+    .await?;
     crate::note!(
         event_id = panel.event.id,
         space_id,
@@ -818,12 +843,13 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
             .into_response());
     };
     let event_id = panel.event.id;
-    let spaces = event_spaces(event_id).await?;
-    // NOTE: as Django's repository does, an id that is not a child of `parent_pk` in this
-    // event is skipped, and the others take their position in the list sent.
-    let siblings: HashSet<i64> = children_of(&spaces, input.parent_pk).map(|space| space.id).collect();
     let now = crate::http::context::stored(laravel::now().timestamp());
     write::transaction(async |tx| {
+        write::lock_row("event", event_id).await?;
+        let spaces = event_spaces(event_id).await?;
+        // NOTE: as Django's repository does, an id that is not a child of `parent_pk` in this
+        // event is skipped, and the others take their position in the list sent.
+        let siblings: HashSet<i64> = children_of(&spaces, input.parent_pk).map(|space| space.id).collect();
         for (order, id) in (0_i64..).zip(&ids).filter(|(_, id)| siblings.contains(id)) {
             db::query!(
                 tx,
@@ -860,20 +886,32 @@ pub(crate) async fn move_to_root(Params(slug): Params<String>, request: Request)
         return Ok(json_error(StatusCode::BAD_REQUEST, "Invalid space_id"));
     };
     let event_id = panel.event.id;
-    let spaces = event_spaces(event_id).await?;
-    let Some(space) = spaces.iter().find(|space| space.id == space_id) else {
-        return Ok(json_error(StatusCode::NOT_FOUND, "Space not found"));
-    };
-    if space.parent_id.is_some() {
+    let moved = write::transaction(async |tx| {
+        write::lock_row("event", event_id).await?;
+        let spaces = event_spaces(event_id).await?;
+        let Some(space) = spaces.iter().find(|space| space.id == space_id) else {
+            return Ok(None);
+        };
+        if space.parent_id.is_none() {
+            return Ok(Some(false));
+        }
         let new_slug = free_slug(event_id, None, &space.name, Some(space_id)).await?;
         let order = next_order(children_of(&spaces, None));
         let now = crate::http::context::stored(laravel::now().timestamp());
         db::query!(
+            tx,
             r#"UPDATE space SET parent_id = NULL, slug = {new_slug}, "order" = {order}, modification_time = {now}
                WHERE id = {space_id} AND event_id = {event_id}"#
         )
         .update()
         .await?;
+        Ok(Some(true))
+    })
+    .await?;
+    let Some(moved) = moved else {
+        return Ok(json_error(StatusCode::NOT_FOUND, "Space not found"));
+    };
+    if moved {
         crate::note!(
             event_id,
             space_id,

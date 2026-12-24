@@ -2,7 +2,7 @@
 //! edit and delete views): when enrollment opens, how many seats it opens and who may enroll.
 //! Every window id the request names is scoped to the event.
 
-use crate::http::forms::{above_maximum, below_minimum};
+use crate::http::forms::{MAX_STORED_INTEGER, above_maximum, below_minimum};
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -289,19 +289,16 @@ fn checked(value: Option<&String>) -> bool {
     value.is_some_and(|raw| !raw.is_empty() && raw != "false" && raw != "0")
 }
 
-fn whole(panel: &Panel, typed: Option<&String>, range: (i64, Option<i64>)) -> Result<i64, String> {
+fn whole(panel: &Panel, typed: Option<&String>, (low, high): (i64, i64)) -> Result<i64, String> {
     let typed = typed.map_or("", |raw| raw.trim());
     if typed.is_empty() {
         return Err(panel.t("This field is required."));
     }
     let value: i64 = typed.parse().map_err(|_unparsed| panel.t("Enter a whole number."))?;
-    let (low, high) = range;
     if value < low {
         return Err(below_minimum(panel.context.locale, low));
     }
-    if let Some(high) = high
-        && value > high
-    {
+    if value > high {
         return Err(above_maximum(panel.context.locale, high));
     }
     Ok(value)
@@ -324,10 +321,10 @@ fn clean(panel: &Panel, input: &WindowInput) -> Result<Cleaned, InvalidInput> {
     };
     let start = moment("start_time", input.start_time.as_ref());
     let end = moment("end_time", input.end_time.as_ref());
-    let percentage = whole(panel, input.percentage_slots.as_ref(), (1, Some(100)))
+    let percentage = whole(panel, input.percentage_slots.as_ref(), (1, 100))
         .map_err(|message| errors.add("percentage_slots", message))
         .ok();
-    let waitlist = whole(panel, input.max_waitlist_sessions.as_ref(), (0, None))
+    let waitlist = whole(panel, input.max_waitlist_sessions.as_ref(), (0, MAX_STORED_INTEGER))
         .map_err(|message| errors.add("max_waitlist_sessions", message))
         .ok();
     if let (Some(start), Some(end)) = (&start, &end)

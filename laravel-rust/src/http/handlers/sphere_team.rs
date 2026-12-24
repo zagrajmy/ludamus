@@ -408,6 +408,8 @@ pub(crate) async fn accept(Params(token): Params<String>, request: Request) -> l
     let now = context.now_stored();
     let hash = token_hash(&token);
     let joined = write::transaction(async |tx| {
+        // SAFETY: one person opening two invitations at once joins by one of them.
+        write::lock_row("user", user_id).await?;
         let already: Option<String> = db::query!(
             tx,
             "SELECT role FROM sphere_managers WHERE sphere_id = {sphere_id} AND user_id = {user_id} LIMIT 1"
