@@ -23,7 +23,7 @@ import { DynamicField } from "../../tessera/DynamicField";
 import { Field, FieldError, FieldScope, FormErrors } from "../../tessera/Field";
 import { FileField, type Picked } from "../../tessera/FileInput";
 import { HiddenInput, Input } from "../../tessera/Input";
-import { Label, Legend } from "../../tessera/Label";
+import { Label, Legend, RequiredMark } from "../../tessera/Label";
 import { Select } from "../../tessera/Select";
 import { Stepper } from "../../tessera/Stepper";
 
@@ -551,7 +551,12 @@ export default function ProposalForm({
             <div className="card-body">
               <h3 className="text-lg font-semibold text-foreground mb-2">
                 {t("Facilitators")}
-                {!proposal && <span className="text-danger ml-0.5">*</span>}
+                {!proposal && (
+                  <>
+                    {" "}
+                    <RequiredMark />
+                  </>
+                )}
               </h3>
               <FacilitatorPicker
                 facilitators={facilitators}
@@ -565,8 +570,7 @@ export default function ProposalForm({
             <div className="card">
               <div className="card-body">
                 <h3 className="text-lg font-semibold text-foreground mb-2">
-                  {t("Facilitators")}
-                  <span className="text-danger ml-0.5">*</span>
+                  {t("Facilitators")} <RequiredMark />
                 </h3>
                 <p className="text-sm text-foreground-muted">
                   {t("This event has no facilitators yet.")}

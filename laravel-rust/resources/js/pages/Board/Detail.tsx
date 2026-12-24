@@ -173,7 +173,7 @@ export default function Detail({
   const responds =
     listing.ownResponse || listing.canRespond || (!signedIn && card.status === "open");
   return (
-    <Shell shell={shell} header={null}>
+    <Shell shell={shell}>
       <div className="max-w-5xl mx-auto">
         <Link
           href="/board/"

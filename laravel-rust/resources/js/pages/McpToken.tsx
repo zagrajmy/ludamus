@@ -9,7 +9,7 @@ export default function McpToken({ shell, access }: { shell: ShellProps; access:
   const { t } = translator(shell.locale);
   const days = { token_max_age_days: access.tokenMaxAgeDays };
   return (
-    <Shell shell={shell} header={null}>
+    <Shell shell={shell}>
       <div className="max-w-2xl mx-auto px-4 py-10">
         <h1 className="text-3xl font-bold mb-3 text-foreground">{t("MCP access token")}</h1>
         <McpTokenForm

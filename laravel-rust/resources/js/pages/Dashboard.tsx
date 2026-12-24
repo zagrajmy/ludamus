@@ -205,7 +205,7 @@ export default function Dashboard({
   const { t, n } = translator(shell.locale);
   const [asking, setAsking] = useState<DashboardSphere | null>(null);
   return (
-    <Shell shell={shell} header={null}>
+    <Shell shell={shell}>
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-3xl font-bold tracking-tight text-foreground">{t("Your dashboard")}</h1>
         <div className="flex flex-wrap gap-2">
