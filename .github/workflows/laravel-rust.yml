@@ -217,9 +217,23 @@ jobs:
       - name: Install system packages
         timeout-minutes: 8
         run: mise bootstrap packages apply --yes
-      - name: Seed (Django's migrations and bootstrap scripts)
+      # The pages build beside the seed: each uses one core or two of the four.
+      - name: Seed (Django's migrations and bootstrap scripts), and the pages
         timeout-minutes: 10
-        run: mise exec -- bash laravel-rust/scripts/reseed.sh
+        env:
+          WITH_PAGES: ${{ matrix.database == 'sqlite' }}
+        run: |
+          if [ "$WITH_PAGES" = true ]; then
+            (cd laravel-rust && npm ci && npm run build:ssr) > pages.log 2>&1 &
+            pages=$!
+          fi
+          mise exec -- bash laravel-rust/scripts/reseed.sh
+          if [ "$WITH_PAGES" = true ]; then
+            status=0
+            wait "$pages" || status=$?
+            cat pages.log
+            [ "$status" = 0 ]
+          fi
       # Every ignored file the prep wrote, so one it starts to write ships too.
       - name: Pack the seed
         run: |
@@ -240,11 +254,10 @@ jobs:
           path: seed/
           if-no-files-found: error
           retention-days: 3
-      - name: Build the pages and the SSR bundle
+      - name: Pack the pages and the SSR bundle
         if: matrix.database == 'sqlite'
-        run: |
-          (cd laravel-rust && npm ci && npm run build:ssr)
-          tar -czf pages.tgz laravel-rust/public/build \
+        run: >-
+          tar -czf pages.tgz laravel-rust/public/build
             laravel-rust/bootstrap/ssr laravel-rust/resources/js/i18n
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.database == 'sqlite'

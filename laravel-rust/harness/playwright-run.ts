@@ -6,8 +6,10 @@ import path from "node:path";
 import { readEnvFile } from "./env-file.ts";
 import { harnessPaths } from "./paths.ts";
 import { BASE_URL, HarnessError } from "./servers.ts";
+import { withBalancedShard } from "./shard.ts";
 
-export const DEFAULT_PROJECTS = ["chromium", "chromium-auth"] as const;
+/** In the order they start: playwright.config.ts says why. */
+export const DEFAULT_PROJECTS = ["chromium-serial", "chromium-auth", "chromium"] as const;
 
 const SIGNALLED_EXIT = 128;
 
@@ -19,10 +21,13 @@ export const timestamp = () =>
     .replaceAll(":", "-")
     .replace(/\.\d+Z$/u, "Z");
 
+const namesProject = (args: readonly string[]) =>
+  args.some((arg) => arg === "--project" || arg.startsWith("--project="));
+
 const withDefaultProjects = (args: readonly string[]) =>
-  args.some((arg) => arg === "--project" || arg.startsWith("--project="))
+  namesProject(args)
     ? args
-    : [...args, ...DEFAULT_PROJECTS.flatMap((project) => ["--project", project])];
+    : [...args, ...DEFAULT_PROJECTS.map((project) => `--project=${project}`)];
 
 export interface PlaywrightRun {
   readonly exitCode: number;
@@ -54,6 +59,7 @@ export const runPlaywright = async (
     COVERAGE_FILE: path.join(resultsDirectory, "coverage.disabled"),
     E2E_BASE_URL: BASE_URL,
     E2E_RESULTS_DIR: resultsDirectory,
+    E2E_SERIAL_FIRST: namesProject(args) ? "" : "1",
     E2E_SKIP_WEBKIT: "1",
   };
 
@@ -61,7 +67,7 @@ export const runPlaywright = async (
 
   const child = spawn(
     harnessPaths.playwright,
-    ["test", "--config", HARNESS_CONFIG, ...withDefaultProjects(args)],
+    ["test", "--config", HARNESS_CONFIG, ...withDefaultProjects(withBalancedShard(args))],
     { cwd: harnessPaths.e2e, env: environment, stdio: "inherit" },
   );
 

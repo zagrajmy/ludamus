@@ -36,6 +36,10 @@ export PATH="$PWD/.venv/bin:$PATH"
 rm -f ./dev.e2e.sqlite3*
 rm -rf ./tests/e2e/.e2e-mail
 
+# Reads nothing the seed writes, so it runs beside it.
+aubr -C src/ludamus/client build &
+client_build=$!
+
 django-admin migrate --noinput
 django-admin createcachetable
 django-admin downloadvendor
@@ -48,6 +52,6 @@ python tests/e2e/scripts/bootstrap_confirmations.py
 python tests/e2e/scripts/bootstrap_dynamic_fields.py
 python tests/e2e/scripts/bootstrap_worst_case.py
 
-aubr -C src/ludamus/client build
+wait "$client_build"
 
 date -u +"seeded at %Y-%m-%dT%H:%M:%SZ"
