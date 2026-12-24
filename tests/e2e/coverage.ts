@@ -55,9 +55,10 @@ export const coverageOptions: CoverageReportOptions = {
     );
     return entry.url.includes(site.assets) && !isImportStub && !isViteChunk;
   },
-  // Only the Rust site's maps are files; Django's are inline. NOTE: from disk: specs visit hosts
-  // that Node cannot resolve, and the privacy spec's server may be gone when a map is read.
-  sourceMapResolver: async (url) => {
+  // NOTE: the Rust site's come from disk: specs visit hosts that Node cannot resolve, and the
+  // privacy spec's server may be gone when a map is read.
+  sourceMapResolver: async (url, defaultResolver) => {
+    if (site !== rustPages) return defaultResolver(url);
     const { pathname } = new URL(url);
     return readFile(path.join(repoRoot, "laravel-rust/public", pathname), "utf8");
   },
