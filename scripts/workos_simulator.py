@@ -6,6 +6,9 @@ code carries the identity, so any running copy serves any worktree.
 
 Never reachable in production: it binds to loopback and idles unless
 `WORKOS_BASE_URL` names a loopback address.
+
+NOTE: Standard library only. The Laravel Rust e2e job runs it from a `.venv`
+that has no project packages installed.
 """
 
 from __future__ import annotations
@@ -20,21 +23,22 @@ import signal
 import sys
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import TypedDict
 from urllib.parse import parse_qs, urlencode, urlsplit
-
-from pydantic import TypeAdapter
 
 LOOPBACK_HOSTS = frozenset({"localhost", "127.0.0.1"})
 DEFAULT_EMAIL = "default@example.com"
 DEFAULT_NAME = "Local Manager"
 
 
-class _AuthenticateBody(TypedDict):
-    code: str
+def _authorization_code(raw: bytes) -> str:
+    body: object = json.loads(raw)
+    match body:
+        case {"code": str() as code}:
+            return code
+        case _:
+            msg = "The body names no authorization code"
+            raise ValueError(msg)
 
-
-_BODY = TypeAdapter(_AuthenticateBody)
 
 _FORM = """<!doctype html>
 <html lang="en">
@@ -111,7 +115,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         length = int(self.headers.get("Content-Length", "0"))
         try:
-            code = _BODY.validate_json(self.rfile.read(length))["code"]
+            code = _authorization_code(self.rfile.read(length))
             identity = parse_qs(base64.urlsafe_b64decode(code + "==").decode())
         except ValueError:
             self._json(HTTPStatus.BAD_REQUEST, {"error": "invalid_grant"})
