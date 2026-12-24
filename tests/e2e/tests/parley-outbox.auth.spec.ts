@@ -134,6 +134,24 @@ test("A message another tab queued meanwhile is kept and sent", async ({ page })
   await expect.poll(() => queuedKeys(page)).toEqual([]);
 });
 
+test("A message another tab discarded meanwhile is not sent", async ({ page }) => {
+  await routeBootstrap(page, [twoRooms]);
+  const worker = await FakeWorker.install(page);
+  worker.on("sendMessage", () => "silent");
+  await page.goto("/");
+  await queueOffline(page, worker, "Never mind");
+  // As above, this tab has not heard of the change yet.
+  await page.evaluate(() => {
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith("parley.outbox.")) localStorage.removeItem(key);
+  });
+
+  worker.reachable();
+  const panel = page.getByRole("dialog", { name: "Chat" });
+  await expect(panel.getByText("Never mind")).toHaveCount(0, { timeout: 15_000 });
+  expect(worker.called("sendMessage")).toHaveLength(0);
+});
+
 test("A message the room took without answering shows once when sent again", async ({ page }) => {
   await routeBootstrap(page, [twoRooms]);
   const worker = await FakeWorker.install(page);

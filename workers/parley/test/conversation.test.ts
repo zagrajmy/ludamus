@@ -131,7 +131,11 @@ describe("a conversation", () => {
     const sender = await open(`parley-conversation-agent/${id}`, await direct("7"));
     const recipient = await open(`parley-conversation-agent/${id}`, await direct("8"));
 
-    expect(await say(sender, "Hi, fancy a game?")).toMatchObject({ ok: true });
+    const first = { body: "Hi, fancy a game?", nonce: "first" };
+    const taken = await sender.call<Result>("sendMessage", first);
+    expect(taken).toMatchObject({ ok: true });
+    // Sent again because its answer was lost, it is the same message.
+    expect(await sender.call<Result>("sendMessage", first)).toEqual(taken);
     expect(await say(sender, "Hello?")).toEqual({ code: "pending", ok: false });
     expect(await say(recipient, "Who is this?")).toEqual({ code: "forbidden", ok: false });
     // Nobody moderates a conversation.
@@ -339,7 +343,13 @@ describe("a mention", () => {
       unread: true,
     });
 
-    await inbox.call("markRead", { messageId: 2, roomId: room });
+    // Reading what they had not is enough: their own message is no news.
+    await inbox.call("markRead", { messageId: 1, roomId: room });
+    expect((await inbox.call<Activity>("getActivity")).value[room]).toMatchObject({
+      mentionedBy: [],
+      unread: false,
+    });
+
     await say(mentioned, "On my way");
     await settle(300);
     expect((await inbox.call<Activity>("getActivity")).value[room]).toMatchObject({

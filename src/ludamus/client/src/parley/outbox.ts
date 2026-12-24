@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { load, outboxKey, type Queued, save, subscribe } from "./outbox-store";
 import { answerOf, type Message, type Result } from "./protocol";
@@ -48,7 +48,8 @@ export function useOutbox({
   userId: string;
 }) {
   const key = outboxKey(userId, roomId);
-  const [queue, setQueue] = useState(() => load(key));
+  const stored = useSyncExternalStore(subscribe, () => JSON.stringify(load(key)));
+  const queue = useMemo<Queued[]>(() => JSON.parse(stored), [stored]);
   const [wake, setWake] = useState(0);
   const latest = useRef({ onMuted, onRefused, onSent, queue });
   useEffect(() => {
@@ -56,21 +57,9 @@ export function useOutbox({
   });
 
   const change = useCallback(
-    (edit: (current: Queued[]) => Queued[]) => {
-      const next = edit(load(key));
-      save(key, next);
-      setQueue(next);
-    },
+    (edit: (current: Queued[]) => Queued[]) => save(key, edit(load(key))),
     [key],
   );
-
-  useEffect(() => {
-    const changed = (event: StorageEvent) => {
-      if (event.key === key) setQueue(load(key));
-    };
-    globalThis.addEventListener("storage", changed);
-    return () => globalThis.removeEventListener("storage", changed);
-  }, [key]);
 
   useEffect(() => {
     const opened = () => setWake((count) => count + 1);

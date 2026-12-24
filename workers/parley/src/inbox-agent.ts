@@ -124,9 +124,14 @@ export class ParleyInboxAgent extends Agent<Env> {
           ${input.authorName}, ${snippet(input.body)}, ${now})
         ON CONFLICT(room_id, message_id) DO NOTHING`;
     }
+    // One's own message is never news, but says nothing of those before it: the
+    // chat also sends what waited for a room that is not open. Those stay the
+    // latest to read, so reading them is enough.
+    const own = input.authorId === this.name;
     const caughtUp = this.caughtUpWith(input.roomId);
+    const latest = own && !caughtUp ? 0 : input.latestMessageId;
     void this.sql`INSERT INTO room_activity (room_id, latest_message_id, updated_at)
-      VALUES (${input.roomId}, ${input.latestMessageId}, ${now})
+      VALUES (${input.roomId}, ${latest}, ${now})
       ON CONFLICT(room_id) DO UPDATE SET
         latest_message_id = MAX(latest_message_id, excluded.latest_message_id),
         updated_at = excluded.updated_at`;
@@ -140,9 +145,7 @@ export class ParleyInboxAgent extends Agent<Env> {
       type: "room.activity",
       v: 1,
     });
-    // One's own message is read by definition, but says nothing of those before
-    // it: the chat also sends what waited for a room that is not open.
-    if (input.authorId === this.name && caughtUp) this.read(input.roomId, input.latestMessageId);
+    if (own && caughtUp) this.read(input.roomId, input.latestMessageId);
     if (mentioned && this.env.PARLEY_MENTIONS_SECRET) {
       await this.schedule(new Date(now + MAIL_AFTER_MS), "mailMentions", undefined, {
         idempotent: true,
