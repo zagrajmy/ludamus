@@ -36,6 +36,10 @@ coverage:
       client:
         flags: [client]
         informational: true
+      # The Rust site's pages (laravel-rust/resources/js), from its e2e jobs.
+      rust-client:
+        flags: [rust-client]
+        informational: true
     patch:
       default:
         target: 96%
@@ -44,3 +48,12 @@ coverage:
       client:
         flags: [client]
         informational: true
+      rust-client:
+        flags: [rust-client]
+        informational: true
+
+# laravel-rust.yml runs only when its paths change. Without this, every other
+# commit would read as if the Rust site's pages had lost all coverage.
+flags:
+  rust-client:
+    carryforward: true

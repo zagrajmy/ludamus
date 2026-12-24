@@ -45,6 +45,8 @@ export default defineConfig({
   // Django's page loads it: the privacy spec holds that one request back to keep a document
   // older than a consent change.
   build: {
+    // For the e2e suite's coverage (README.md, End-to-end suite); a release ships no sources.
+    sourcemap: process.env.E2E_COVERAGE === "1",
     rolldownOptions: {
       output: {
         codeSplitting: {

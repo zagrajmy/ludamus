@@ -97,6 +97,9 @@ test passes the second time. With `--trace` or `--output` there is no second
 run. The harness is plain TypeScript that Node runs as
 it is; `npm run types:check` covers it.
 
+With `E2E_COVERAGE=1`, `npm run build:ssr` adds source maps and a run writes
+which lines of the pages the browsers ran to `coverage-rust-client/lcov.info`.
+
 ### Rollout checks
 
 `--front-door` starts the rollout's shape (`RELEASE.md`, Rollout): this server
