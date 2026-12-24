@@ -90,8 +90,11 @@ With `E2E_DATABASE_URL=postgres://user:password@host:5432/name` the server
 runs on that Postgres database; `mise run rust:e2e:reseed`
 (`scripts/reseed.sh`) with the same variable seeds it with Django's prep.
 Each run writes its JSON report, Playwright's artifacts and the server log to
-`harness/results/<time>-<target>/` (git-ignored). The harness is plain
-TypeScript that Node runs as it is; `npm run types:check` covers it.
+`harness/results/<time>-<target>/` (git-ignored). A run records no traces,
+because they make it about a quarter longer: what failed runs once more, and
+that run's trace is under `traced/`. The first result stands, also when the
+test passes the second time. The harness is plain TypeScript that Node runs as
+it is; `npm run types:check` covers it.
 
 ### Rollout checks
 

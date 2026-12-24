@@ -1,0 +1,81 @@
+---
+name: Rust e2e setup
+description: >-
+  Ready a runner for laravel-rust/harness/e2e.ts from what the laravel-rust.yml
+  jobs `server` and `seed` made: the release server, the pages and one seeded
+  database. Nothing here needs Python; mise must be set up first.
+
+inputs:
+  database:
+    description: The seed to restore, sqlite or postgres
+    required: true
+  database-url:
+    description: The Postgres database to restore into (postgres seed only)
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.local/share/aube/store
+        key: aube-${{ runner.os }}-${{ hashFiles('aube-lock.yaml') }}
+        restore-keys: |
+          aube-${{ runner.os }}-
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-shell-${{ runner.os }}-${{ hashFiles(
+          'tests/e2e/package.json') }}
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.npm
+        key: npm-rust-${{ runner.os }}-${{ hashFiles(
+          'laravel-rust/package-lock.json') }}
+    - name: Node packages
+      shell: bash
+      run: mise run test:e2e:install:node
+    # NOTE: without its system deps: the runner's own Chrome brought them, and
+    # apt takes 16 to 35 seconds to say so.
+    - name: Chromium
+      shell: bash
+      run: aube exec --no-install -C tests/e2e playwright install
+        --only-shell chromium
+    # The SSR bundle resolves React from node_modules.
+    - name: The pages' runtime packages
+      shell: bash
+      working-directory: laravel-rust
+      run: npm ci --omit=dev --prefer-offline --no-audit --no-fund
+    - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: laravel-rust-{server,pages,seed-${{ inputs.database }}}
+        path: ${{ runner.temp }}/laravel-rust
+        merge-multiple: true
+    - name: Put the server, the pages and the seed in place
+      shell: bash
+      env:
+        FROM: ${{ runner.temp }}/laravel-rust
+        E2E_DATABASE_URL: ${{ inputs.database-url }}
+      run: |
+        install -D "$FROM/zagrajmy-rust" \
+          laravel-rust/target/release/zagrajmy-rust
+        tar -xzf "$FROM/pages.tgz"
+        tar -xzf "$FROM/seed.tgz"
+        ln -s ../../src/ludamus/static laravel-rust/public/static
+        if [ -n "$E2E_DATABASE_URL" ]; then
+          psql -q "${E2E_DATABASE_URL%/*}/postgres" \
+            -c "CREATE DATABASE \"${E2E_DATABASE_URL##*/}\""
+          pg_restore --exit-on-error --no-owner --jobs=4 \
+            --dbname="$E2E_DATABASE_URL" "$FROM/seed.dump"
+        fi
+    # Browsers map *.localhost to loopback themselves; requests a spec makes
+    # from Node go through the system resolver.
+    - name: Sphere hostnames
+      shell: bash
+      run: |
+        names=""
+        for host in council ludamus another foreign feed crew another.ludamus; do
+          names="$names $host.localhost"
+        done
+        echo "127.0.0.1$names" | sudo tee -a /etc/hosts
+        getent hosts another.ludamus.localhost
