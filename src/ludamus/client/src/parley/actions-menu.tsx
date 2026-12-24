@@ -2,11 +2,10 @@ import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from "react-dom";
 
 import { Icon, type IconName } from "./icons";
+import { targetsInside } from "../dom";
 
 type PaletteOption = { checked: boolean; label: string; onSelect: () => void; symbol: string };
 
-// A palette is a row of checkable glyphs, the arrow keys walking it like any
-// item, and a last "+" that opens more of them beside the menu's button.
 export type MenuEntry =
   | { heading: string }
   | { icon: IconName; label: string; onSelect: () => void; tone?: "danger" }
@@ -30,7 +29,8 @@ export function ActionsMenu({
   entries: MenuEntry[];
   label: string;
 }) {
-  const [open, setOpen] = useState(false);
+  const [host, setHost] = useState<Element | null>(null);
+  const open = host !== null;
   const [position, setPosition] = useState<{
     left: number;
     maxHeight: number;
@@ -39,11 +39,7 @@ export function ActionsMenu({
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
   const placedTop = useRef(0);
-  // NOTE: the trigger is mounted whenever this runs, and the menu whenever
-  // it is open, so their refs are never null where they are read.
   const items = () => [...menu.current!.querySelectorAll<HTMLElement>(ITEMS)];
-  // Roving focus: only the item last focused is tabbable, which keeps a menu
-  // tall enough to scroll within reach of the keyboard.
   const [active, setActive] = useState<string | null>(null);
   const first = entries.flatMap((entry) =>
     "heading" in entry
@@ -58,20 +54,15 @@ export function ActionsMenu({
   });
 
   const close = (refocus: boolean) => {
-    setOpen(false);
+    setHost(null);
     setPosition(null);
     if (refocus) trigger.current!.focus();
   };
 
-  // The thread scrolls and clips, so the menu is fixed to the viewport, beside
-  // its trigger and inside the thread's box (data-menu-bounds): below the
-  // trigger when it fits, else on the roomier side, scrolling if neither fits.
   useLayoutEffect(() => {
     if (!open) return;
     const anchor = trigger.current!.getBoundingClientRect();
     placedTop.current = anchor.top;
-    // Layout size, not the box: the menu scales in from 97%, and a measured
-    // box would place it that much over its trigger.
     const { offsetHeight: height, offsetWidth: width } = menu.current!;
     const box = trigger.current!.closest("[data-menu-bounds]")!.getBoundingClientRect();
     const below = box.bottom - EDGE - (anchor.bottom + MENU_GAP);
@@ -87,8 +78,6 @@ export function ActionsMenu({
     });
   }, [align, open]);
 
-  // Focus waits for the measured position: the menu is invisible while it is
-  // measured, and a hidden element cannot take focus.
   const placed = position !== null;
   useEffect(() => {
     if (placed) items()[0]!.focus();
@@ -97,14 +86,9 @@ export function ActionsMenu({
   useEffect(() => {
     if (!open) return;
     const dismiss = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!menu.current!.contains(target) && !trigger.current!.contains(target)) close(false);
+      if (!targetsInside(event, menu.current!) && !targetsInside(event, trigger.current!))
+        close(false);
     };
-    // The menu is fixed to the viewport, so it closes once its message moves:
-    // the thread scrolls it away or the window changes size. A scroll that
-    // leaves the trigger where it was (the thread keeping its place while a
-    // reaction grows a bubble above) keeps it, as does scrolling the menu
-    // itself when it is too tall to fit.
     const thread = trigger.current!.closest("[data-menu-scroller]")!;
     const moved = () => close(false);
     const scrolled = () => {
@@ -123,7 +107,8 @@ export function ActionsMenu({
 
   const keydown = (event: KeyboardEvent<HTMLDivElement>) => {
     const all = items();
-    const at = all.indexOf(document.activeElement as HTMLElement);
+    const { activeElement } = document;
+    const at = activeElement instanceof HTMLElement ? all.indexOf(activeElement) : -1;
     const move = (index: number) => all[(index + all.length) % all.length]!.focus();
     if (event.key === "ArrowDown" || event.key === "ArrowRight") move(at + 1);
     else if (event.key === "ArrowUp" || event.key === "ArrowLeft") move(at - 1);
@@ -137,8 +122,6 @@ export function ActionsMenu({
     if (event.key !== "Tab") event.preventDefault();
   };
 
-  const host = trigger.current?.closest("[data-parley-root]") ?? document.body;
-
   return (
     <>
       <button
@@ -146,13 +129,17 @@ export function ActionsMenu({
         aria-haspopup="menu"
         aria-label={label}
         className={`grid size-8 shrink-0 place-items-center rounded-full text-foreground-muted transition-opacity duration-150 group-focus-within/message:opacity-100 group-hover/message:opacity-100 hover:bg-bg-tertiary hover:text-foreground focus-visible:outline-2 focus-visible:outline-border-focus pointer-coarse:opacity-100 ${open ? "bg-bg-tertiary opacity-100" : "opacity-0"}`}
-        onClick={() => (open ? close(false) : setOpen(true))}
+        onClick={({ currentTarget }) =>
+          open
+            ? close(false)
+            : setHost(currentTarget.closest("[data-parley-root]") ?? document.body)
+        }
         ref={trigger}
         type="button"
       >
         <Icon className="size-5" name="More" />
       </button>
-      {open &&
+      {host !== null &&
         createPortal(
           <div
             aria-label={label}
@@ -165,6 +152,7 @@ export function ActionsMenu({
                 ? { left: 0, top: 0, visibility: "hidden" }
                 : { ...position, overflowY: "auto" }
             }
+            tabIndex={-1}
           >
             {entries.map((entry) =>
               "heading" in entry ? (

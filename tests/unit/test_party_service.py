@@ -536,6 +536,7 @@ class TestMembership:
             session_id=3,
             session_title="Game",
             event_slug="con",
+            waitlisted=False,
         )
 
         _service(FakeParties(), notifier).announce_member_enrolled(notification)

@@ -1,8 +1,11 @@
+import { type Locator, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { attachArtifacts } from "./helpers/artifacts";
 import { expect, test } from "./helpers/fixtures";
 import { DENSE_EVENT_URL } from "./helpers/urls";
+import { settleViewTransitions } from "./helpers/view-transitions";
 
 const SEEDED_DESCRIPTION = "A session whose card a saved edit refreshes.";
 
@@ -68,11 +71,12 @@ test.describe("Editing a scheduled session from its modal", () => {
     // Esc while the save is still in flight: its answer arrives after the
     // dialog's close event (a task after `open` turns false), so none follows.
     const cached = page.locator(`#session-${sessionId}`);
-    const closed = cached.evaluate(
-      (el) => new Promise<void>((resolve) => el.addEventListener("close", () => resolve())),
-    );
+    // Listening before the key goes out: the dialog can close within a frame.
+    const closing = await cached.evaluateHandle((el) => ({
+      closed: new Promise<void>((resolve) => el.addEventListener("close", () => resolve())),
+    }));
     await page.keyboard.press("Escape");
-    await closed;
+    await closing.evaluate(({ closed }) => closed);
     const refresh = page.waitForRequest(
       (request) =>
         request.headers()["hx-request"] === "true" &&
@@ -126,6 +130,135 @@ test.describe("Editing a scheduled session from its modal", () => {
       region: rows.first(),
       facts: { sessionId, starts },
     });
+  });
+});
+
+test.describe("Editing a session's title and cover where they stand", () => {
+  // One session, which a test here renames: one at a time.
+  test.describe.configure({ mode: "default" });
+  test.use({ storageState: path.join(__dirname, "..", ".auth-state-superuser.json") });
+
+  const TITLE = "Ten Thousand Dreams and the Insurance Company";
+  const COVER_PATH = path.join(__dirname, "..", "assets", "busy-cover.webp");
+
+  const boxOf = async (locator: Locator) => {
+    const box = await locator.boundingBox();
+    if (!box) throw new Error("element has no box");
+    return box;
+  };
+
+  // Within the dialog: it is centred, so it moves when its details arrive.
+  const placeIn = async (dialog: Locator, locator: Locator) => {
+    const [outer, inner] = [await boxOf(dialog), await boxOf(locator)];
+    return { x: inner.x - outer.x, y: inner.y - outer.y };
+  };
+
+  const openEditor = async (page: Page) => {
+    await page.goto("/event/facilitator-edit-demo/");
+    await page.getByRole("link", { name: `Open details for ${TITLE}` }).press("Enter");
+    const dialog = page.getByRole("dialog", { name: TITLE });
+    await expect(dialog).toBeVisible();
+    await settleViewTransitions(page);
+    const heading = await placeIn(dialog, dialog.getByRole("heading", { name: TITLE }));
+    await dialog.getByRole("button", { name: "Edit session" }).click();
+    const title = dialog.getByLabel("Title");
+    await expect(title).toBeFocused();
+    return { dialog, heading, title };
+  };
+
+  test("the title and the cover are the fields, not a copy above them", async ({ page }) => {
+    const { dialog, heading, title } = await openEditor(page);
+
+    await expect(title).toHaveValue(TITLE);
+    await expect(dialog.getByRole("heading", { name: TITLE })).toBeHidden();
+    const field = await placeIn(dialog, title);
+    // The field's box is its text plus 6px of padding aside and 2px above.
+    expect(Math.abs(field.x + 6 - heading.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs(field.y + 2 - heading.y)).toBeLessThanOrEqual(1);
+    await expect(dialog.getByRole("button", { name: "Close" })).toHaveCount(1);
+    await attachArtifacts(test.info(), {
+      name: "session-edit-in-place",
+      region: dialog,
+      facts: { field, heading },
+    });
+
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog.getByRole("heading", { name: TITLE })).toBeVisible();
+    await expect(dialog.getByLabel("Title")).toHaveCount(0);
+  });
+
+  test("a picked cover shows in place, and Remove image empties it", async ({ page }) => {
+    const { dialog } = await openEditor(page);
+    const cover = dialog.locator("[data-cover-image]").filter({ visible: true });
+    const stored = await cover.getAttribute("src");
+
+    const chooser = page.waitForEvent("filechooser");
+    await dialog.getByLabel("Upload a cover").click();
+    await (await chooser).setFiles(COVER_PATH);
+    await expect(cover).toHaveAttribute("src", /^blob:/);
+    expect(await cover.getAttribute("src")).not.toBe(stored);
+
+    await dialog.getByRole("button", { name: "Remove image" }).click();
+    await expect(cover).toHaveCount(0);
+    await expect(dialog.getByRole("button", { name: "Remove image" })).toBeHidden();
+    await expect(dialog.getByLabel("Title")).toHaveValue(TITLE);
+  });
+
+  test("a file dropped on the title becomes the cover", async ({ page }) => {
+    const { dialog, title } = await openEditor(page);
+    const bytes = (await readFile(COVER_PATH)).toString("base64");
+    const dataTransfer = await page.evaluateHandle((data) => {
+      const transfer = new DataTransfer();
+      const content = Uint8Array.from(atob(data), (char) => char.codePointAt(0) ?? 0);
+      transfer.items.add(new File([content], "dropped.webp", { type: "image/webp" }));
+      return transfer;
+    }, bytes);
+
+    await title.dispatchEvent("dragover", { dataTransfer });
+    await title.dispatchEvent("drop", { dataTransfer });
+
+    const cover = dialog.locator("[data-cover-image]").filter({ visible: true });
+    await expect(cover).toHaveAttribute("src", /^blob:/);
+    await expect(title).toHaveValue(TITLE);
+  });
+
+  test("the cover offers the designer", async ({ page }) => {
+    const { dialog } = await openEditor(page);
+    await dialog.getByRole("button", { name: "Design a cover" }).click();
+    await expect(page.getByRole("dialog", { name: "Design a cover" })).toBeVisible();
+  });
+
+  test("Enter in the title saves, and a pasted line break does not split it", async ({ page }) => {
+    const { title } = await openEditor(page);
+    try {
+      await title.fill("Ten Thousand Dreams\nRetold");
+      await expect(title).toHaveValue("Ten Thousand Dreams Retold");
+      await title.press("Enter");
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+      await expect(
+        page.getByRole("link", { name: "Open details for Ten Thousand Dreams Retold" }),
+      ).toBeAttached();
+    } finally {
+      await page.goto("/event/facilitator-edit-demo/");
+      await page
+        .getByRole("link", { name: /^Open details for Ten Thousand Dreams/ })
+        .press("Enter");
+      await page.getByRole("button", { name: "Edit session" }).click();
+      await expect(page.getByLabel("Title")).toBeFocused();
+      await page.getByLabel("Title").fill(TITLE);
+      await page.getByRole("button", { name: "Save changes" }).click();
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+    }
+  });
+
+  test("an empty title is refused beside the field, with the cover kept", async ({ page }) => {
+    const { title } = await openEditor(page);
+    const dialog = page.locator("dialog[open]");
+    await title.fill("");
+    await dialog.getByRole("button", { name: "Save changes" }).click();
+    await expect(dialog.getByText("Title is required.")).toBeVisible();
+    await expect(dialog.getByLabel("Title")).toHaveAttribute("aria-invalid", "true");
+    await expect(dialog.locator("[data-cover-image]").filter({ visible: true })).toHaveCount(1);
   });
 });
 

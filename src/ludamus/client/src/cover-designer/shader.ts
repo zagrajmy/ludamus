@@ -1,8 +1,3 @@
-/**
- * The cover patterns as one fragment shader, written in WGSL and assembled with
- * TypeGPU. Each pattern is a function of the plane; the uniform picks one and
- * carries its palette, size, accent share, angle and layout number.
- */
 import tgpu, { d, type TgpuUniform } from "typegpu";
 
 export const Params = d.struct({
@@ -14,17 +9,14 @@ export const Params = d.struct({
   ground: d.vec4f,
   ink: d.vec4f,
   light: d.vec4f,
+  motif: d.vec4f,
+  motifQuiet: d.vec4f,
   pad: d.f32,
   pattern: d.u32,
   res: d.vec2f,
   seed: d.f32,
-  shape: d.vec4f,
-  shape2: d.vec4f,
 });
 
-// NOTE: the WGSL stays in template strings because the client build has no
-// unplugin-typegpu step; the shader is one module and its helpers are tgpu.fn
-// externals so TypeGPU resolves names and dead code.
 export const buildShader = (P: TgpuUniform<typeof Params>) => {
   const hash21 = tgpu.fn([d.vec2f], d.f32)`(p: vec2f) -> f32 {
     var q = fract(p * vec2f(123.34, 456.21));
@@ -39,7 +31,6 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
     let c = cos(a); let s = sin(a);
     return mat2x2f(c, s, -s, c);
   }`;
-  // Superellipse: the squircle of the mark's table and chairs.
   const sdSq = tgpu.fn([d.vec2f, d.vec2f, d.f32], d.f32)`(p: vec2f, b: vec2f, n: f32) -> f32 {
     let q = max(abs(p) / b, vec2f(1e-4));
     let k = pow(pow(q.x, n) + pow(q.y, n), 1.0 / n);
@@ -76,7 +67,6 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
     return v;
   }`.$uses({ vnoise });
 
-  // Three octaves only: contour lines over full fbm turn into scribbles.
   const relief = tgpu.fn([d.vec2f], d.f32)`(p: vec2f) -> f32 {
     var v = 0.0; var a = 0.5; var q = p;
     for (var i = 0; i < 3; i++) {
@@ -89,7 +79,6 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
 
   const base = { cover, fbm, hash21, hash22, lum, onColor, P, relief, rot2, sdBox, sdSq };
 
-  // Dice: the mark's hover form. Squircle d6 seen from above, with a soft shadow.
   const patDice = tgpu.fn([d.vec2f, d.f32], d.vec3f)`(p: vec2f, aa: f32) -> vec3f {
     var col = P.ground.rgb;
     let s = vec2f(P.seed * 0.0173, P.seed * 0.0219);
@@ -104,7 +93,7 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
     let shade = mix(P.ground.rgb, P.ink.rgb, 0.2);
     col = mix(col, shade, clamp(0.5 - sdSq(sc, vec2f(b), 5.0) / 0.06, 0.0, 1.0) * 0.65);
     let isAccent = hash21(id + s + vec2f(4.4, 4.9)) < P.amount;
-    let body = select(P.shape.rgb, P.accent.rgb, isAccent);
+    let body = select(P.motif.rgb, P.accent.rgb, isAccent);
     col = mix(col, body, cover(sdSq(c, vec2f(b), 5.0), aa));
     let face = i32(floor(hash21(id + s + vec2f(8.3, 0.6)) * 6.0)) + 1;
     let o = 0.105;
@@ -117,7 +106,6 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
     return col;
   }`.$uses(base);
 
-  // Hex map: terrain from noise in three tones, tokens in the accent, one rare town.
   const patHexes = tgpu.fn([d.vec2f, d.f32], d.vec3f)`(p: vec2f, aa: f32) -> vec3f {
     var col = P.ground.rgb;
     let s = vec2f(P.seed * 0.0113, P.seed * 0.0157);
@@ -132,12 +120,12 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
     let hd = max(abs(gv.x), dot(abs(gv), vec2f(0.5, 0.8660254)));
     let n = fbm(id * 0.33 + s * 40.0);
     if (n < 0.41) {
-      col = mix(col, P.shape2.rgb, cover(abs(hd - 0.5) - 0.012, aa) * 0.9);
+      col = mix(col, P.motifQuiet.rgb, cover(abs(hd - 0.5) - 0.012, aa) * 0.9);
       return col;
     }
-    var land = P.shape2.rgb;
-    if (n > 0.51) { land = P.shape.rgb; }
-    if (n > 0.6) { land = mix(P.shape.rgb, P.ink.rgb, 0.35); }
+    var land = P.motifQuiet.rgb;
+    if (n > 0.51) { land = P.motif.rgb; }
+    if (n > 0.6) { land = mix(P.motif.rgb, P.ink.rgb, 0.35); }
     col = mix(col, land, cover(hd - 0.455, aa));
     let t = hash21(id + s + vec2f(3.3, 7.7));
     if (t < P.amount * 0.45) {
@@ -149,8 +137,6 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
     return col;
   }`.$uses(base);
 
-  // Trail map: contour lines with stepped elevation tints and a dashed route
-  // between two squircle pins. The route lives in screen space so it always fits.
   const patTrail = tgpu.fn(
     [d.vec2f, d.vec2f, d.f32, d.f32],
     d.vec3f,
@@ -164,8 +150,8 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
     let g = max(length(vec2f(hx - h, hy - h)) / e, 1e-4);
     let L = 14.0;
     let v = h * L;
-    var col = mix(P.ground.rgb, P.shape2.rgb, cover((0.47 - h) / g, aa));
-    col = mix(col, mix(P.shape2.rgb, P.shape.rgb, 0.55), cover((0.6 - h) / g, aa));
+    var col = mix(P.ground.rgb, P.motifQuiet.rgb, cover((0.47 - h) / g, aa));
+    col = mix(col, mix(P.motifQuiet.rgb, P.motif.rgb, 0.55), cover((0.6 - h) / g, aa));
     let ld = abs(fract(v + 0.5) - 0.5) / (L * g);
     let isIndex = (abs(i32(round(v))) % 5) == 0;
     let lw = select(0.0012, 0.0024, isIndex) * P.density;
@@ -200,7 +186,6 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
     return col;
   }`.$uses(base);
 
-  // Paths: quarter-circle tiles that join into roads, two-tone regions, accent stops.
   const patPaths = tgpu.fn([d.vec2f, d.f32], d.vec3f)`(p: vec2f, aa: f32) -> vec3f {
     let s = vec2f(P.seed * 0.0141, P.seed * 0.0263);
     let id = floor(p);
@@ -212,9 +197,9 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
     let inside = (d1 < 0.5) || (d2 < 0.5);
     let par = fract((id.x + id.y) * 0.5) > 0.25;
     let k = (inside != flip) != par;
-    var col = select(P.ground.rgb, P.shape2.rgb, k);
+    var col = select(P.ground.rgb, P.motifQuiet.rgb, k);
     let road = min(abs(d1 - 0.5), abs(d2 - 0.5));
-    col = mix(col, P.shape.rgb, cover(road - 0.075, aa));
+    col = mix(col, P.motif.rgb, cover(road - 0.075, aa));
     let mid = vec2f(0.5 - 0.35355339);
     var sd = 1e3;
     if (hash21(id + s + vec2f(1.7, 3.9)) < P.amount * 0.5) { sd = min(sd, length(f - mid)); }
@@ -224,7 +209,6 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
     return col;
   }`.$uses(base);
 
-  // Cards: overlapping cards with squircle pips, some face down.
   const patCards = tgpu.fn([d.vec2f, d.f32], d.vec3f)`(p: vec2f, aa: f32) -> vec3f {
     let s = vec2f(P.seed * 0.0157, P.seed * 0.0119);
     var col = P.ground.rgb;
@@ -256,7 +240,7 @@ export const buildShader = (P: TgpuUniform<typeof Params>) => {
       var face = P.light.rgb;
       if (hash21(nid + s + vec2f(9.9, 0.4)) < 0.35) {
         let stripe = step(0.5, fract((lc.x + lc.y) * 9.0));
-        let back = mix(P.shape.rgb, P.shape2.rgb, stripe * 0.6);
+        let back = mix(P.motif.rgb, P.motifQuiet.rgb, stripe * 0.6);
         face = mix(P.light.rgb, back, cover(sdBox(lc, half - vec2f(0.04), 0.03), aa));
       } else {
         face = mix(face, edge, cover(abs(sdBox(lc, half - vec2f(0.035), 0.025)) - 0.004, aa));

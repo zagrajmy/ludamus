@@ -1,22 +1,10 @@
-// data-confirm: a styled replacement for native confirm() on destructive
-// actions. Put `data-confirm="<message>"` on a <form> or an <a href> and the
-// action is gated behind the shared #confirm-dialog modal (see
-// components/confirm-dialog.html). `data-confirm-action` optionally overrides
-// the accept button label; `data-confirm-icon` picks one of the icons
-// pre-rendered in the dialog (default: the warning triangle). With no
-// #confirm-dialog on the page, falls back to native confirm() so the action is
-// never silently let through.
-//
-// This module only consumes modal.ts's public API; modal.ts knows nothing
-// about it.
-
 import { closeModal, openModal } from "./modal";
 
 const CONFIRM_DIALOG_ID = "confirm-dialog";
 
 let pendingConfirm: (() => void) | null = null;
 
-const getConfirmDialog = (): HTMLDialogElement | null => {
+const getConfirmDialog = () => {
   const element = document.getElementById(CONFIRM_DIALOG_ID);
   return element instanceof HTMLDialogElement ? element : null;
 };
@@ -27,7 +15,7 @@ interface ConfirmOptions {
   variant?: string | null;
 }
 
-const confirmOptions = (dataset: DOMStringMap): ConfirmOptions => ({
+const confirmOptions = (dataset: DOMStringMap) => ({
   icon: dataset.confirmIcon,
   title: dataset.confirmTitle,
   variant: dataset.confirmVariant,
@@ -38,7 +26,7 @@ export const requestConfirm = (
   acceptLabel: string | null,
   run: () => void,
   options: ConfirmOptions = {},
-): void => {
+) => {
   const text = message
     .replaceAll(String.raw`\n`, "\n")
     .split("\n")
@@ -83,8 +71,6 @@ export const requestConfirm = (
   openModal(CONFIRM_DIALOG_ID, { updateUrl: false });
 };
 
-// Forms reach our submit listener twice: once intercepted, then again after
-// requestSubmit() once confirmed. The WeakSet marks the second pass.
 const confirmedForms = new WeakSet<HTMLFormElement>();
 
 document.addEventListener(
@@ -152,7 +138,6 @@ document.addEventListener("click", (event) => {
   confirmed?.();
 });
 
-// Escape, backdrop click or the Cancel trigger all dismiss the action.
 getConfirmDialog()?.addEventListener("close", () => {
   pendingConfirm = null;
 });

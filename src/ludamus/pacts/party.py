@@ -158,6 +158,7 @@ class PartyEnrolledNotification(BaseModel):
     session_id: int
     session_title: str
     event_slug: str
+    waitlisted: bool
 
 
 class HeldSeatNotification(BaseModel):

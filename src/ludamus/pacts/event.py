@@ -159,6 +159,7 @@ class EventListItemDTO(BaseModel):
     is_proposal_active: bool
     is_published: bool
     name: str
+    pk: int
     session_count: int
     slug: str
     start_time: datetime
@@ -491,6 +492,7 @@ class LandingConventionDTO(BaseModel):
 
     name: str
     domain: str
+    event_pk: int
     event_slug: str
     cover_image_url: str
 

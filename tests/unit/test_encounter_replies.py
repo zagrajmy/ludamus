@@ -68,6 +68,22 @@ class TestReplyGate:
 
         assert outcome == ReplyOutcome.IGNORED
 
+    def test_a_reply_for_an_encounter_deleted_meanwhile_is_ignored(self, monkeypatch):
+        world = _world(invitees={(1, OTHER_EMAIL): InviteeStatus.INVITED})
+        found = world.encounters.read_by_share_code_in_any_sphere
+
+        def found_then_deleted(share_code):
+            return world.encounters.rows.pop(found(share_code).pk)
+
+        monkeypatch.setattr(
+            world.encounters, "read_by_share_code_in_any_sphere", found_then_deleted
+        )
+
+        outcome = _answer(world, email=OTHER_EMAIL, partstat=PartStat.ACCEPTED)
+
+        assert outcome == ReplyOutcome.IGNORED
+        assert not world.rsvps.signups
+
     def test_a_sphere_that_stopped_running_encounters_ignores_replies(self):
         world = _world(
             policy=EncountersPolicy.NONE,

@@ -7,7 +7,9 @@ rule:
   # about); a person's address always arrives dotted (proposal.contact_email).
   # A bare .name is mostly events, tracks and spaces; only these receivers
   # name a person. A blocktranslate binding a person's name renders it too.
-  regex: '\{\{[^}]*(full_name|\.email\s*[|}]|\.contact_email\s*[|}]|name_value\s*[|}]|\b(companion|claimable|manager|presenter|linked_user|member|participant|attendee|invitee)\.name\s*[|}]|\bmanager_names?\b)|\{%\s*blocktranslate\b[^%]*\b(full_name|manager_names?)\b'
+  # The organizer panel records its pages in replay, so its rows that name a
+  # user (log authors, bans, confirmations) and staff notes are covered too.
+  regex: '\{\{[^}]*(full_name|\.email\s*[|}]|\.contact_email\s*[|}]|name_value\s*[|}]|\b(companion|claimable|manager|presenter|linked_user|member|participant|attendee|invitee)\.name\s*[|}]|\bmanager_names?\b|\b(user_name|organizer_name|internal_comment|verification_email)\b)|\{%\s*blocktranslate\b[^%]*(\b(full_name|manager_names?|user_name|organizer_name|assignee_name)\b|\.email\b|\.contact_email\b)'
   not:
     inside:
       stopBy: end
@@ -16,7 +18,7 @@ rule:
         kind: start_tag
         has:
           kind: attribute
-          regex: 'data-ph-(mask|block)'
+          regex: 'data-ph-(mask|block|public|no-capture)'
 message: |
   A rendered name or email needs session-replay masking.
   PostHog session replay records every text node; {{ ...full_name }} /
@@ -26,4 +28,7 @@ message: |
   ancestor:
     <span class="font-medium" data-ph-mask>{{ user.full_name }}</span>
   Content that is public by choice (e.g. a session's display_name chosen for
-  the programme) is not covered by this rule and needs no attribute.
+  the programme) is not covered by this rule and needs no attribute. A
+  person's name that the page publishes on purpose (a host on the public
+  schedule, an encounter's organizer on its share page) carries
+  data-ph-public instead: replay records it, and the rule sees it was meant.

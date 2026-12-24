@@ -139,7 +139,10 @@ _SAMPLES = {
         for party in ("", "Smoki")
     ],
     "notify_party_enrolled": [
-        lambda r: PartyEnrolledNotification(**r.seat, actor_name="Kasia")
+        lambda r, waitlisted=waitlisted: PartyEnrolledNotification(
+            **r.seat, actor_name="Kasia", waitlisted=waitlisted
+        )
+        for waitlisted in (False, True)
     ],
     "notify_seat_held": [
         lambda r: HeldSeatNotification(**r.held_seat, actor_name="Kasia")

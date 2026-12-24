@@ -4,6 +4,7 @@ from http import HTTPStatus
 from secrets import token_urlsafe
 from unittest.mock import patch
 
+import pytest
 from django.contrib import messages
 from django.core.cache import cache
 from django.urls import reverse
@@ -144,6 +145,63 @@ class TestAuth0LoginCallbackActionView:
 
         assert_response(
             response, HTTPStatus.FOUND, url="http://testserver/", messages=[]
+        )
+
+    @patch("ludamus.gates.web.django.user.auth.oauth.auth0.authorize_access_token")
+    def test_nameless_user_with_relative_redirect_to_lands_on_profile(
+        self, authorize_access_token_mock, client, complete_user_factory, faker
+    ):
+        sub = faker.uuid4()
+        authorize_access_token_mock.return_value = {"userinfo": {"sub": sub}}
+        username = f"auth0|{sub}"
+        complete_user_factory(username=username, slug=slugify(username), name="")
+        state_token = self._setup_valid_state("/a/b/c")
+
+        response = client.get(self.URL, {"state": state_token})
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            url="http://testserver/crowd/profile/?next=%2F",
+            messages=[(messages.SUCCESS, "Please complete your profile.")],
+        )
+
+    @pytest.mark.parametrize(
+        ("redirect_to", "profile_url"),
+        (
+            (
+                "https://sphere.testserver/a/b/c",
+                "https://sphere.testserver/crowd/profile/?next=%2F",
+            ),
+            (
+                "//sphere.testserver/a/b/c",
+                "http://sphere.testserver/crowd/profile/?next=%2F",
+            ),
+        ),
+    )
+    @patch("ludamus.gates.web.django.user.auth.oauth.auth0.authorize_access_token")
+    def test_nameless_user_lands_on_profile_of_the_host_they_came_from(
+        self,
+        authorize_access_token_mock,
+        client,
+        complete_user_factory,
+        faker,
+        redirect_to,
+        profile_url,
+    ):
+        sub = faker.uuid4()
+        authorize_access_token_mock.return_value = {"userinfo": {"sub": sub}}
+        username = f"auth0|{sub}"
+        complete_user_factory(username=username, slug=slugify(username), name="")
+        state_token = self._setup_valid_state(redirect_to)
+
+        response = client.get(self.URL, {"state": state_token})
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            url=profile_url,
+            messages=[(messages.SUCCESS, "Please complete your profile.")],
         )
 
     @patch("ludamus.gates.web.django.user.auth.oauth.auth0.authorize_access_token")
@@ -536,6 +594,35 @@ class TestAuth0LoginCallbackActionView:
         )
         user = User.objects.get(username=username)
         assert user.email_verified is True
+
+    @patch("ludamus.gates.web.django.user.auth.oauth.auth0.authorize_access_token")
+    def test_ok_replaced_address_drops_the_pending_one(
+        self, authorize_access_token_mock, client, complete_user_factory, faker
+    ):
+        sub = faker.uuid4()
+        username = f"auth0|{sub}"
+        complete_user_factory(
+            username=username,
+            slug=slugify(username),
+            email="old@example.com",
+            email_verified=False,
+            pending_email="new@example.com",
+            email_verification_sent_at=datetime.now(UTC),
+        )
+        authorize_access_token_mock.return_value = {
+            "userinfo": {"sub": sub, "email": "new@example.com", "email_verified": True}
+        }
+        state_token = self._setup_valid_state()
+
+        response = client.get(self.URL, {"state": state_token})
+
+        assert_response(
+            response, HTTPStatus.FOUND, url="http://testserver/", messages=[]
+        )
+        user = User.objects.get(username=username)
+        assert user.email == "new@example.com"
+        assert user.email_verified is True
+        assert not user.pending_email
 
     @patch("ludamus.gates.web.django.user.auth.oauth.auth0.authorize_access_token")
     def test_ok_verified_address_is_not_reverted(

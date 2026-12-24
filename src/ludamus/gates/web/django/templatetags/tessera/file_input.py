@@ -44,6 +44,45 @@ def _render_avatar_dropzone(field: BoundField) -> str:
     )
 
 
+def _render_designer(field: BoundField) -> str:
+    widget = field.field.widget
+    if not isinstance(widget, CoverDropzoneInput):
+        return ""
+    return render_cover_designer(
+        field.id_for_label, designs=widget.designs, crop=widget.crop or "top-and-bottom"
+    )
+
+
+def render_cover_heading_field(
+    title: BoundField,
+    cover: BoundField,
+    *,
+    close_for: str = "",
+    autofocus: bool = False,
+) -> str:
+    """Render a session's title and cover as the cover heading they edit.
+
+    Returns:
+        HTML string of the heading, then the cover's designer.
+    """
+    initial_url, initial_name = _initial_url_and_name(cover.value())
+    heading = render_to_string(
+        "components/cover-heading-field.html",
+        {
+            "title": title,
+            "title_max_length": getattr(title.field, "max_length", None),
+            "cover": cover,
+            "accept": cover.field.widget.attrs.get("accept") or "image/*",
+            "initial_url": initial_url,
+            "initial_name": initial_name,
+            "designer": isinstance(cover.field.widget, CoverDropzoneInput),
+            "close_for": close_for,
+            "autofocus": autofocus,
+        },
+    )
+    return format_html("{}\n{}", heading, _render_designer(cover))
+
+
 def render_file_input(field: BoundField, *, inplace: bool = False) -> str:
     """Render a styled drag-and-drop file input.
 
@@ -83,12 +122,8 @@ def render_file_input(field: BoundField, *, inplace: bool = False) -> str:
             "inplace_class": INPLACE_DROPZONE_LOOK if inplace else "",
         },
     )
-    widget = field.field.widget
-    if not isinstance(widget, CoverDropzoneInput):
+    if not (designer := _render_designer(field)):
         return dropzone
-    designer = render_cover_designer(
-        field.id_for_label, designs=widget.designs, crop=widget.crop or "top-and-bottom"
-    )
     return format_html("{}\n{}", dropzone, designer)
 
 

@@ -29,9 +29,6 @@ export function IconButton({
   );
 }
 
-// The top of every view, which drags the window where it floats and pulls
-// the phone's full-screen list down to close it. One height
-// for all of them keeps close in one spot as the views change.
 export function TitleBar({
   children,
   className = "",
@@ -49,8 +46,6 @@ export function TitleBar({
   );
 }
 
-// A panel's own title bar: back to where it came from, its name, whatever
-// it adds, and close.
 export function PanelHeader({
   back,
   backRef,

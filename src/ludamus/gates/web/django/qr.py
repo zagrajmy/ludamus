@@ -15,7 +15,9 @@ import segno
 def qr_svg(
     url: str, *, scale: int = 4, dark: str = "#111827", xmldecl: bool = True
 ) -> str:
-    qr = segno.make(url)
+    # NOTE: never a Micro QR, which segno picks for a short ticket code: phone
+    # camera apps do not read it.
+    qr = segno.make(url, micro=False)
     buffer = io.BytesIO()
     # pragma: no mutate start
     qr.save(buffer, kind="svg", scale=scale, dark=dark, xmldecl=xmldecl)

@@ -298,6 +298,8 @@ test.describe("Event schedule views", () => {
     const cursorOf = (locator: typeof grid): Promise<string> =>
       locator.evaluate((el) => getComputedStyle(el).cursor);
 
+    // The event's cover leaves the grid below the fold.
+    await outside.evaluate((tab) => tab.scrollIntoView({ block: "start" }));
     const box = await grid.boundingBox();
     expect(box).not.toBeNull();
     const x = box!.x + box!.width / 2;
@@ -468,6 +470,8 @@ test.describe("Event schedule views", () => {
       document.dispatchEvent(new CustomEvent("schedule:filtered"));
     });
 
+    // elementFromPoint sees only what is on screen.
+    await first.evaluate((cell) => cell.scrollIntoView({ block: "center" }));
     const [firstBox, secondBox] = await Promise.all([first.boundingBox(), second.boundingBox()]);
     expect(firstBox).not.toBeNull();
     expect(secondBox).not.toBeNull();

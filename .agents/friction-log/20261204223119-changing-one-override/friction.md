@@ -22,3 +22,8 @@ Raise the `dompurify` override in `package.json`, run `mise exec -- aube install
 ## Context
 
 A one-package security fix needs a manual lockfile edit to stay reviewable.
+
+2026-12-17: recurred while patching Vite to 8.1.7. The regenerated lockfile
+changed unrelated peer resolutions. Keeping the generated Vite and Rolldown
+entries and their required dependencies retained the existing resolutions for
+the rest of the graph.

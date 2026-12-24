@@ -1,8 +1,9 @@
 import { postJson } from "./post-json";
+import { closestTarget } from "./dom";
 
 const list = document.getElementById("programme-space-list");
 
-const rows = (): HTMLElement[] =>
+const rows = () =>
   list
     ? [...list.children].filter(
         (element): element is HTMLElement =>
@@ -10,7 +11,7 @@ const rows = (): HTMLElement[] =>
       )
     : [];
 
-const announcePosition = (moved: HTMLElement): void => {
+const announcePosition = (moved: HTMLElement) => {
   if (!list) return;
   const ordered = rows();
   for (const [index, row] of ordered.entries()) {
@@ -28,15 +29,13 @@ const announcePosition = (moved: HTMLElement): void => {
 
 let saving = false;
 
-const saveOrder = async (focusAfterSave?: HTMLElement): Promise<void> => {
+const saveOrder = async (focusAfterSave?: HTMLElement) => {
   if (!list || saving) return;
   saving = true;
   list.setAttribute("aria-busy", "true");
   for (const handle of list.querySelectorAll<HTMLButtonElement>("[data-programme-drag-handle]")) {
     handle.disabled = true;
   }
-  // NOTE: a refused save leaves the new order on screen; the next move posts
-  // the whole order again, so it lands then.
   await postJson({
     body: { space_ids: rows().map((row) => Number.parseInt(row.dataset.spaceId ?? "", 10)) },
     csrfFrom: list,
@@ -51,7 +50,7 @@ const saveOrder = async (focusAfterSave?: HTMLElement): Promise<void> => {
   focusAfterSave?.focus();
 };
 
-const moveRow = (row: HTMLElement, direction: -1 | 1, focusAfterSave: HTMLElement): void => {
+const moveRow = (row: HTMLElement, direction: -1 | 1, focusAfterSave: HTMLElement) => {
   const ordered = rows();
   const target = ordered[ordered.indexOf(row) + direction];
   if (!target) return;
@@ -65,16 +64,14 @@ let dragged: HTMLElement | null = null;
 
 if (list) {
   list.addEventListener("dragstart", (event) => {
-    const row = (event.target as HTMLElement).closest<HTMLElement>("[data-programme-space-node]");
+    const row = closestTarget(event, "[data-programme-space-node]");
     if (!row || !rows().includes(row)) return;
     dragged = row;
     row.style.opacity = "0.5";
   });
   list.addEventListener("dragover", (event) => {
     if (!dragged) return;
-    const target = (event.target as HTMLElement).closest<HTMLElement>(
-      "[data-programme-space-node]",
-    );
+    const target = closestTarget(event, "[data-programme-space-node]");
     if (!target || target === dragged || !rows().includes(target)) return;
     event.preventDefault();
     const rect = target.getBoundingClientRect();
@@ -91,9 +88,7 @@ if (list) {
   });
   list.addEventListener("keydown", (event) => {
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-    const handle = (event.target as HTMLElement).closest<HTMLElement>(
-      "[data-programme-drag-handle]",
-    );
+    const handle = closestTarget(event, "[data-programme-drag-handle]");
     const row = handle?.closest<HTMLElement>("[data-programme-space-node]");
     if (!handle || !row) return;
     event.preventDefault();

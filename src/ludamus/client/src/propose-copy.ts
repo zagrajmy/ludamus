@@ -1,12 +1,12 @@
+import { embeddedJson, isText } from "./json";
+
 type Value = string[] | boolean | string | null;
 type Values = Record<string, Value>;
 
 const snapshots = new WeakMap<HTMLFormElement, Values>();
 
-const asText = (value: Value): string => (typeof value === "string" ? value : "");
+const asText = (value: Value) => (isText(value) ? value : "");
 
-// write-in-chips.ts keeps a write-in's answer in a hidden mirror input; any
-// other hidden input is the form's own (a one-option choice) and stays.
 const isChipsMirror = (el: Element): el is HTMLInputElement =>
   el instanceof HTMLInputElement && el.dataset.writeInMirror !== undefined;
 
@@ -17,14 +17,14 @@ const isControl = (el: Element): el is Control =>
   el instanceof HTMLSelectElement ||
   el instanceof HTMLTextAreaElement;
 
-const controls = (form: HTMLFormElement, name: string): Control[] =>
+const controls = (form: HTMLFormElement, name: string) =>
   [...form.elements]
     .filter(isControl)
     .filter(
       (el) => el.name === name && el.type !== "file" && (el.type !== "hidden" || isChipsMirror(el)),
     );
 
-const read = (form: HTMLFormElement, names: string[]): Values =>
+const read = (form: HTMLFormElement, names: string[]) =>
   Object.fromEntries(
     names.map((name) => {
       const els = controls(form, name);
@@ -38,7 +38,7 @@ const read = (form: HTMLFormElement, names: string[]): Values =>
     }),
   );
 
-const write = (form: HTMLFormElement, values: Values): void => {
+const write = (form: HTMLFormElement, values: Values) => {
   for (const [name, value] of Object.entries(values)) {
     const els = controls(form, name);
     for (const el of els) {
@@ -62,7 +62,7 @@ const write = (form: HTMLFormElement, values: Values): void => {
   }
 };
 
-const markCopied = (panel: HTMLElement, copied: boolean): void => {
+const markCopied = (panel: HTMLElement, copied: boolean) => {
   for (const el of panel.querySelectorAll<HTMLElement>(
     "[data-propose-copied], [data-propose-copy-undo]",
   )) {
@@ -93,11 +93,7 @@ document.addEventListener("click", (event) => {
     return;
   }
 
-  // SAFETY: the panel's own json_script of reusable_form_values, which the
-  // gate builds as a {pk: {field name: value}} map of the form's fields.
-  const all = JSON.parse(
-    panel.querySelector('script[type="application/json"]')?.textContent ?? "{}",
-  ) as Record<string, Values>;
+  const all: Record<string, Values> = embeddedJson('script[type="application/json"]', panel);
   const values = all[pk];
   if (!values) return;
   if (!snapshots.has(form)) snapshots.set(form, read(form, Object.keys(values)));
@@ -105,6 +101,5 @@ document.addEventListener("click", (event) => {
   markCopied(panel, true);
   if (status)
     status.textContent = panel.querySelector("[data-propose-copied]")?.textContent?.trim() ?? "";
-  // Focus leaving the menu closes it (menu.ts).
   panel.querySelector<HTMLElement>("[data-propose-copy-undo]")?.focus();
 });

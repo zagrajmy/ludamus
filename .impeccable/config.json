@@ -11,6 +11,51 @@
         ],
         "createdAt": "2026-11-28T20:03:07.318Z",
         "reason": "Claude: the img sits in the inert <template data-cover-designer-history-item>; history.ts sets src to the design's preview on every clone before it is shown"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "text-neutral-900 on bg-teal-400",
+        "files": [
+          "laravel-rust/resources/js/components/Avatar.tsx"
+        ],
+        "createdAt": "2026-12-22T21:41:41Z",
+        "reason": "Piotr: the initials are near-black, 9.5:1 on this teal; same as avatar_tags.py"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "text-neutral-900 on bg-teal-500",
+        "files": [
+          "laravel-rust/resources/js/components/Avatar.tsx"
+        ],
+        "createdAt": "2026-12-22T21:41:41Z",
+        "reason": "Piotr: the initials are near-black, 7.1:1 on this teal; same as avatar_tags.py"
+      },
+      {
+        "rule": "pure-black-white",
+        "value": "bg-black",
+        "files": [
+          "laravel-rust/resources/js/components/event/Ledger.tsx"
+        ],
+        "createdAt": "2026-12-22T21:41:41Z",
+        "reason": "Piotr: the current hour marker in the dark theme; same as event/_compact_schedule.html"
+      },
+      {
+        "rule": "pure-black-white",
+        "value": "bg-black",
+        "files": [
+          "laravel-rust/resources/js/pages/Propose.tsx"
+        ],
+        "createdAt": "2026-12-22T21:41:41Z",
+        "reason": "Piotr: bg-black/25 is a translucent shade, not solid black; same as event/propose/parts/details.html"
+      },
+      {
+        "rule": "pure-black-white",
+        "value": "bg-black",
+        "files": [
+          "laravel-rust/resources/js/tessera/FileInput.tsx"
+        ],
+        "createdAt": "2026-12-22T21:41:41Z",
+        "reason": "Piotr: bg-black/45 is a translucent shade over a photo; same as components/avatar-dropzone.html"
       }
     ]
   }

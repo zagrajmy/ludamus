@@ -1,19 +1,10 @@
-/**
- * Cover designer: draws a cover from a pattern, colors, texts and images (a
- * venue's or organizer's logo), and puts the result into a cover dropzone's
- * file input as if it were uploaded. Loaded on demand by src/cover-designer.ts.
- *
- * Markup: components/cover-designer.html renders the dialog inside a
- * <template>. The dialog moves into <body> on first open, outside the
- * surrounding form, and stays there. It opens on the same calm design every
- * time.
- */
 import { closeModal, MODAL_CLOSING, openModal, wireCloseButtons } from "../modal";
 import {
   ANCHORS,
   backgroundPhoto,
   type Design,
   isFull,
+  isTool,
   NEW_IMAGE,
   NEW_TEXT,
   newSeed,
@@ -28,25 +19,19 @@ import { type Box, contains, placeCentred, placeFor, type Point } from "./geomet
 import { EarlierDesigns } from "./history";
 import { type CoverImage, imageBox, readPicture } from "./image";
 import type { Layer } from "./layers";
-import type { PatternId } from "./palettes";
+import { isPatternId } from "./palettes";
 import { findParts, type Message, message, type Parts } from "./parts";
 import { type CoverPhoto, focusAfterDrag } from "./photo";
 import { drawLettering, drawPatterns, drawPhotoThumb } from "./preview";
-import {
-  type CoverParts,
-  renderCoverFile,
-  type Renderer,
-  sharedRenderer,
-  WORDS_FONT,
-} from "./render";
+import { renderCoverFile, type Renderer, sharedRenderer, WORDS_FONT } from "./render";
 import { fromSaved } from "./saved";
 import { dropDesign, keepDesign, keptDesign, putCover, scaledPictures } from "./save";
 import { wireStage } from "./stage";
-import { type Align, type CoverText, placeTextAround, type TextColor } from "./text";
+import { type CoverText, isAlign, isTextColor, placeTextAround } from "./text";
 import { Turns } from "./turns";
 import { buildRamps, paintChips, showFailure, showStatus, syncSave, syncView } from "./view";
+import { targetElement } from "../dom";
 
-/** Settings that only touch the texts and images: they redraw those, not the pattern. */
 const LAYER_FIELDS = new Set([
   "align",
   "anchor",
@@ -59,25 +44,25 @@ const LAYER_FIELDS = new Set([
   "words",
 ]);
 
-/** Whether a key press lands in a field that takes typing, where letters are not shortcuts. */
-const typing = (target: EventTarget | null): boolean =>
+const typing = (target: EventTarget | null) =>
   target instanceof HTMLInputElement
     ? !["checkbox", "radio", "range"].includes(target.type)
     : target instanceof HTMLTextAreaElement;
 
-const SHORTCUTS: Record<string, Tool> = { t: "text", T: "text", v: "select", V: "select" };
+const SHORTCUTS = new Map<string, Tool>([
+  ["t", "text"],
+  ["T", "text"],
+  ["v", "select"],
+  ["V", "select"],
+]);
 
-const ignoresKey = (event: KeyboardEvent): boolean =>
+const ignoresKey = (event: KeyboardEvent) =>
   typing(event.target) || event.ctrlKey || event.metaKey || event.altKey;
 
-/**
- * T picks the Text tool and V the Select tool, as in drawing apps. Escape puts
- * the Text tool down; with the Select tool it is left to close the dialog.
- */
-const shortcutFor = (event: KeyboardEvent, tool: Tool): Tool | undefined => {
-  if (ignoresKey(event)) return undefined;
+const shortcutFor = (event: KeyboardEvent, tool: Tool) => {
+  if (ignoresKey(event)) return;
   if (event.key === "Escape") return tool === "text" ? "select" : undefined;
-  return SHORTCUTS[event.key];
+  return SHORTCUTS.get(event.key);
 };
 
 class Designer {
@@ -85,48 +70,34 @@ class Designer {
   private design: Design = structuredClone(STARTER);
   private renderer: Renderer | null = null;
   private frame = 0;
-  /** Whether the next frame must redraw the pattern too, not only the lettering. */
   private patternStale = true;
-  /** The layer being edited, as an index into `design.layers`; -1 for none. */
   private selected = -1;
   private tool: Tool = "select";
-  /** Where each layer landed in the last preview frame, in the lettering canvas's pixels. */
   private boxes: (Box | null)[] = [];
-  /** The picked layer's box when a drag began. */
   private dragFrom: Box | null = null;
-  /** The photo a drag on the empty preview moves, and its focal point when the drag began. */
   private photoDrag: { from: Point; photo: CoverPhoto } | null = null;
-  /** Whether a save is encoding, which holds "Use cover" down. */
   private busy = false;
-  /** The sphere's earlier designs, where the page keeps designs at all. */
   private readonly history: EarlierDesigns | null;
-  /** Every open, close and save takes a turn: a save fills the input only while its turn holds. */
   private readonly saves = new Turns();
-  /** Every pick of an earlier design and every edit takes a turn: a pick applies only while its turn holds. */
   private readonly picks = new Turns();
-  /** Every background change takes a turn: a photo still decoding yields to a later one. */
   private readonly backdrops = new Turns();
-  /**
-   * Every photo asked for takes a turn, and an earlier design or the photo
-   * already on its tile skips one: only the latest becomes the photo.
-   */
   private readonly photos = new Turns();
-  /** The layer a drag on the preview moves, whatever gets selected meanwhile. */
   private dragged: Layer | null = null;
-  /** The cover this designer last put in the input; any other file there drops the design. */
   private placed: File | null = null;
 
-  private readonly actions: Record<string, (button: HTMLButtonElement) => void> = {
-    "add-image": () => this.parts.imageInput.click(),
-    "add-text": () => this.addText(nextSpot(this.design)),
-    "new-layout": () => this.change({ seed: newSeed() }),
-    "remove-layer": (button) => this.removeLayer(Number(button.dataset.index)),
-    "replace-photo": () => this.parts.photoInput.click(),
-    reroll: () => this.change(rerolled()),
-    "select-layer": (button) => this.select(Number(button.dataset.index)),
-    use: () => void this.use(),
-    "use-design": (button) => void this.startFrom(Number(button.dataset.index)),
-  };
+  private readonly actions = new Map<string, (button: HTMLButtonElement) => void>(
+    Object.entries({
+      "add-image": () => this.parts.imageInput.click(),
+      "add-text": () => this.addText(nextSpot(this.design)),
+      "new-layout": () => this.change({ seed: newSeed() }),
+      "remove-layer": (button) => this.removeLayer(Number(button.dataset.index)),
+      "replace-photo": () => this.parts.photoInput.click(),
+      reroll: () => this.change(rerolled()),
+      "select-layer": (button) => this.select(Number(button.dataset.index)),
+      use: () => void this.use(),
+      "use-design": (button) => void this.startFrom(Number(button.dataset.index)),
+    }),
+  );
 
   constructor(dialog: HTMLDialogElement, inputId: string) {
     this.parts = findParts(dialog, inputId);
@@ -138,12 +109,11 @@ class Designer {
     this.wireFileInputs();
   }
 
-  private listen(): void {
+  private listen() {
     const { dialog, lettering, stage } = this.parts;
     dialog.addEventListener("input", (event) => this.onInput(event));
     dialog.addEventListener("click", (event) => this.onClick(event));
     dialog.addEventListener("keydown", (event) => this.onKey(event));
-    // NOTE: modal.ts wires close buttons at page load; this dialog arrives later.
     wireCloseButtons(dialog);
     dialog.addEventListener(MODAL_CLOSING, () => this.dismiss());
     new ResizeObserver(() => this.render()).observe(stage);
@@ -157,7 +127,7 @@ class Designer {
     wireDrop(dialog, lettering, (files, where) => void this.take(files, where));
   }
 
-  private wireFileInputs(): void {
+  private wireFileInputs() {
     const { imageInput, inputId, photoInput } = this.parts;
     photoInput.addEventListener("change", () => {
       void this.addPhoto(photoInput.files?.[0]);
@@ -165,7 +135,6 @@ class Designer {
     });
     imageInput.addEventListener("change", () => {
       void this.addImages([...(imageInput.files ?? [])]);
-      // Clear it, so choosing the same file again still counts as a change.
       imageInput.value = "";
     });
     const cover = document.getElementById(inputId);
@@ -173,12 +142,11 @@ class Designer {
       cover.addEventListener("change", () => this.forget(cover));
   }
 
-  /** Drops any save in flight the moment the person leaves, however they leave. */
-  private dismiss(): void {
+  private dismiss() {
     this.saves.skip();
   }
 
-  async open(): Promise<void> {
+  async open() {
     this.saves.skip();
     this.busy = false;
     this.tool = "select";
@@ -196,7 +164,7 @@ class Designer {
     }
   }
 
-  private async loadHistory(): Promise<void> {
+  private async loadHistory() {
     try {
       await this.history?.load();
     } catch (error) {
@@ -205,8 +173,7 @@ class Designer {
     }
   }
 
-  /** Replaces the design with an earlier one; a picture that will not load is left out. */
-  private async startFrom(index: number): Promise<void> {
+  private async startFrom(index: number) {
     const fresh = this.picks.take();
     const opened = await this.history?.open(index);
     if (!opened || !fresh()) return;
@@ -216,7 +183,7 @@ class Designer {
     this.status(this.text("messageStarted").replace("{name}", opened.earlier.event));
   }
 
-  private async startRenderer(): Promise<void> {
+  private async startRenderer() {
     const renderer = await sharedRenderer();
     if (renderer !== this.renderer) void renderer.lost.then(() => this.fail("messageLost"));
     this.renderer = renderer;
@@ -224,23 +191,21 @@ class Designer {
     this.syncSave();
   }
 
-  private text(key: Message): string {
+  private text(key: Message) {
     return message(this.parts, key);
   }
 
-  /** A message about one file, with its name put in. */
-  private aboutFile(key: Message, file: File): string {
+  private aboutFile(key: Message, file: File) {
     return this.text(key).replace("{name}", file.name);
   }
 
-  private current(): Layer | undefined {
+  private current() {
     return this.design.layers[this.selected];
   }
 
-  private onInput(event: Event): void {
+  private onInput(event: Event) {
     const { target } = event;
     if (!(target instanceof HTMLInputElement)) return;
-    // An edit outruns any earlier design still loading its pictures.
     this.picks.skip();
     const field = target.name.slice(this.parts.inputId.length + 1);
     this.apply(field, target);
@@ -248,40 +213,41 @@ class Designer {
     this.render(!LAYER_FIELDS.has(field));
   }
 
-  private apply(field: string, target: HTMLInputElement): void {
+  private apply(field: string, target: HTMLInputElement) {
     const { design } = this;
     const { value } = target;
-    const updates: Record<string, () => void> = {
-      accent: () =>
-        Object.assign(design, { custom: { ...design.custom, accent: value }, palette: "custom" }),
-      align: () => this.edit({ align: value as Align }),
-      amount: () => (design.amount = Number(value)),
-      anchor: () => this.edit({ ...ANCHORS[value] }),
-      angle: () => (design.angle = Number(value)),
-      color: () => this.edit({ color: value as TextColor }),
-      density: () => (design.density = Number(value)),
-      ground: () =>
-        Object.assign(design, { custom: { ...design.custom, ground: value }, palette: "custom" }),
-      "image-plate": () => this.edit({ plate: target.checked }),
-      "image-size": () => this.edit({ size: Number(value) }),
-      palette: () => (design.palette = value),
-      pattern: () => this.choose(value),
-      plate: () => this.edit({ plate: target.checked }),
-      "text-size": () => this.edit({ size: Number(value) }),
-      tool: () => (this.tool = value as Tool),
-      words: () => {
-        this.edit({ value });
-        this.loadGlyphs(value);
-      },
-    };
-    updates[field]?.();
+    const updates = new Map<string, () => void>(
+      Object.entries({
+        accent: () =>
+          Object.assign(design, { custom: { ...design.custom, accent: value }, palette: "custom" }),
+        align: () => isAlign(value) && this.edit({ align: value }),
+        amount: () => (design.amount = Number(value)),
+        anchor: () => this.edit({ ...ANCHORS[value] }),
+        angle: () => (design.angle = Number(value)),
+        color: () => isTextColor(value) && this.edit({ color: value }),
+        density: () => (design.density = Number(value)),
+        ground: () =>
+          Object.assign(design, { custom: { ...design.custom, ground: value }, palette: "custom" }),
+        "image-plate": () => this.edit({ plate: target.checked }),
+        "image-size": () => this.edit({ size: Number(value) }),
+        palette: () => (design.palette = value),
+        pattern: () => this.choose(value),
+        plate: () => this.edit({ plate: target.checked }),
+        "text-size": () => this.edit({ size: Number(value) }),
+        tool: () => isTool(value) && (this.tool = value),
+        words: () => {
+          this.edit({ value });
+          this.loadGlyphs(value);
+        },
+      }),
+    );
+    updates.get(field)?.();
   }
 
-  /** A pattern tile sets the pattern; "Your image" uses the photo, asking for one first. */
-  private choose(value: string): void {
+  private choose(value: string) {
     this.backdrops.skip();
-    if (value !== "photo") {
-      Object.assign(this.design, { backdrop: "pattern", pattern: value as PatternId });
+    if (isPatternId(value)) {
+      Object.assign(this.design, { backdrop: "pattern", pattern: value });
     } else if (this.design.photo) {
       this.photos.skip();
       this.design.backdrop = "photo";
@@ -290,66 +256,58 @@ class Designer {
     }
   }
 
-  /** Changes the selected layer; the panel shows only the settings its kind has. */
-  private edit(update: Partial<CoverImage> | Partial<CoverText>): void {
+  private edit(update: Partial<CoverImage> | Partial<CoverText>) {
     const layer = this.current();
     if (layer) Object.assign(layer, update);
   }
 
-  private onClick(event: Event): void {
-    const button = (event.target as Element).closest<HTMLButtonElement>(
-      "[data-cover-designer-action]",
-    );
+  private onClick(event: Event) {
+    const button = targetElement(event)?.closest<HTMLButtonElement>("[data-cover-designer-action]");
     if (!button) return;
     this.picks.skip();
-    this.actions[button.dataset.coverDesignerAction ?? ""]?.(button);
+    this.actions.get(button.dataset.coverDesignerAction ?? "")?.(button);
   }
 
-  private onKey(event: KeyboardEvent): void {
+  private onKey(event: KeyboardEvent) {
     const tool = shortcutFor(event, this.tool);
     if (!tool) return;
-    // Escape would otherwise close the dialog too.
     if (event.key === "Escape") event.preventDefault();
     this.useTool(tool);
   }
 
-  private useTool(tool: Tool): void {
+  private useTool(tool: Tool) {
     this.tool = tool;
     this.sync();
     this.render(false);
   }
 
-  private change(update: Partial<Design>): void {
-    // A reroll or an earlier design changes the background too.
+  private change(update: Partial<Design>) {
     if (update.backdrop !== undefined) this.backdrops.skip();
     Object.assign(this.design, update);
     this.sync();
     this.render();
   }
 
-  /** Puts a new layer on top and selects it. */
-  private insert(layer: Layer): void {
+  private insert(layer: Layer) {
     const { layers } = this.design;
     layers.push(layer);
     this.selected = layers.length - 1;
     this.useTool("select");
   }
 
-  private addText(at: Point): void {
+  private addText(at: Point) {
     if (isFull(this.design)) return;
     this.insert({ ...NEW_TEXT, ...at });
     this.parts.words.focus();
   }
 
-  /** Dropped files: on the "Your image" tile, the background; elsewhere, images on the cover. */
-  private async take(files: File[], where: DropZone): Promise<void> {
+  private async take(files: File[], where: DropZone) {
     this.picks.skip();
     if (where.zone === "photo") return this.addPhoto(files[0]);
     return this.addImages(files, where.zone === "preview" ? where.share : undefined);
   }
 
-  /** Reads a picture, or says in the status line why the file is turned away. */
-  private async read(file: File): Promise<HTMLImageElement | null> {
+  private async read(file: File) {
     if (!file.type.startsWith("image/")) {
       this.note(this.aboutFile("messageNotImage", file));
       return null;
@@ -365,40 +323,34 @@ class Designer {
     }
   }
 
-  /** Adds image files one by one, while there is room. */
-  private async addImages(files: readonly File[], share?: Point): Promise<void> {
+  private async addImages(files: readonly File[], share?: Point) {
     for (const file of files) await this.addImage(file, share);
   }
 
-  private async addImage(file: File, share?: Point): Promise<void> {
+  private async addImage(file: File, share?: Point) {
     if (isFull(this.design)) return;
     const picture = await this.read(file);
-    // Another layer may have taken the last place while the file decoded.
     if (!picture || isFull(this.design)) return;
     this.insert(
       this.placeImage({ ...NEW_IMAGE, kind: "image", name: file.name, picture, x: 0, y: 0 }, share),
     );
   }
 
-  /** Makes the file the background, centred until the preview is dragged. */
-  private async addPhoto(file: File | undefined): Promise<void> {
+  private async addPhoto(file: File | undefined) {
     if (!file) return;
     const backdropHolds = this.backdrops.take();
     const latest = this.photos.take();
     const picture = await this.read(file);
-    // A photo asked for later wins, whichever decodes first.
     if (picture && latest()) {
       this.usePhoto({ name: file.name, picture, x: 0.5, y: 0.5 }, backdropHolds());
     }
   }
 
-  /** A background picked while the photo decoded stays; the photo then waits on its tile. */
-  private usePhoto(photo: CoverPhoto, asBackdrop: boolean): void {
+  private usePhoto(photo: CoverPhoto, asBackdrop: boolean) {
     this.change(asBackdrop ? { backdrop: "photo", photo } : { photo });
   }
 
-  /** Centres an image on the drop point (shares of the preview), or puts it on the next free spot. */
-  private placeImage(image: CoverImage, share?: Point): CoverImage {
+  private placeImage(image: CoverImage, share?: Point) {
     const { lettering } = this.parts;
     const spot = share
       ? placeCentred(lettering, imageBox(lettering, image), {
@@ -409,7 +361,7 @@ class Designer {
     return { ...image, ...spot };
   }
 
-  private removeLayer(index: number): void {
+  private removeLayer(index: number) {
     const { layers } = this.design;
     layers.splice(index, 1);
     if (this.selected >= index)
@@ -419,8 +371,7 @@ class Designer {
     this.focusAfterRemoval();
   }
 
-  /** The removed row took focus with it; hand it to the layer now selected, or to Add text. */
-  private focusAfterRemoval(): void {
+  private focusAfterRemoval() {
     const { dialog } = this.parts;
     const row = dialog.querySelector<HTMLButtonElement>(
       `[data-cover-designer-action="select-layer"][data-index="${this.selected}"]`,
@@ -430,24 +381,21 @@ class Designer {
     )?.focus();
   }
 
-  private select(index: number): void {
+  private select(index: number) {
     this.selected = index;
     this.sync();
     this.render(false);
   }
 
-  /** Whether a press here would move something: a layer, or the photo behind. */
-  private movable(point: Point): boolean {
+  private movable(point: Point) {
     return this.layerAt(point) >= 0 || backgroundPhoto(this.design) !== null;
   }
 
-  /** The topmost layer under a point, or -1. */
-  private layerAt(point: Point): number {
+  private layerAt(point: Point) {
     return this.boxes.findLastIndex((box) => box !== null && contains(box, point));
   }
 
-  /** Picks the layer under the point, or, over nothing with a photo background, the photo. */
-  private pickAt(point: Point): boolean {
+  private pickAt(point: Point) {
     const index = this.layerAt(point);
     this.select(index);
     this.dragged = this.design.layers[index] ?? null;
@@ -456,21 +404,19 @@ class Designer {
     return this.dragFrom !== null || this.photoDrag !== null;
   }
 
-  /** The photo a drag moves, and where its focus starts: only a press on no layer moves it. */
-  private photoStart(index: number): { from: Point; photo: CoverPhoto } | null {
+  private photoStart(index: number) {
     const photo = index < 0 ? backgroundPhoto(this.design) : null;
     return photo && { from: { x: photo.x, y: photo.y }, photo };
   }
 
-  private drag(moved: Point): void {
+  private drag(moved: Point) {
     this.picks.skip();
     if (this.dragFrom) this.dragLayer(this.dragFrom, moved);
     else if (this.photoDrag) this.dragPhoto(this.photoDrag, moved);
   }
 
-  private dragLayer(from: Box, moved: Point): void {
+  private dragLayer(from: Box, moved: Point) {
     const layer = this.dragged;
-    // The layer may be gone: removed, or replaced by an earlier design.
     if (!layer || !this.design.layers.includes(layer)) {
       this.dragFrom = null;
       return;
@@ -483,8 +429,7 @@ class Designer {
     this.render(false);
   }
 
-  private dragPhoto({ from, photo }: { from: Point; photo: CoverPhoto }, moved: Point): void {
-    // A photo that finished decoding mid-drag replaced the one being moved.
+  private dragPhoto({ from, photo }: { from: Point; photo: CoverPhoto }, moved: Point) {
     if (this.design.photo !== photo) {
       this.photoDrag = null;
       return;
@@ -493,7 +438,7 @@ class Designer {
     this.render(false);
   }
 
-  private placeAt(point: Point): void {
+  private placeAt(point: Point) {
     const ctx = this.parts.lettering.getContext("2d");
     if (!ctx) return;
     this.picks.skip();
@@ -505,24 +450,22 @@ class Designer {
     return { busy, canSave: this.canSave(), design, selected, tool };
   }
 
-  private sync(): void {
+  private sync() {
     syncView(this.parts, this.viewState());
   }
 
-  private syncSave(): void {
+  private syncSave() {
     syncSave(this.parts, this.viewState());
   }
 
-  /** Redraws on the next frame; `patterns` false when only the lettering changed. */
-  private render(patterns = true): void {
+  private render(patterns = true) {
     this.patternStale ||= patterns;
     cancelAnimationFrame(this.frame);
     this.frame = requestAnimationFrame(() => this.draw());
   }
 
-  private draw(): void {
+  private draw() {
     if (!this.parts.dialog.open) return;
-    // Texts, images, the photo and the crop note need no GPU, so they stay live without one.
     this.boxes = drawLettering(this.parts, this.design, {
       placeholder: this.text("textPlaceholder"),
       selected: this.selected,
@@ -534,25 +477,20 @@ class Designer {
     }
   }
 
-  /** Redraws once Outfit has every glyph the words use (Polish letters live in another file). */
-  private loadGlyphs(text: string): void {
+  private loadGlyphs(text: string) {
     document.fonts.load(WORDS_FONT, text).then(
       () => this.render(false),
-      (error: unknown) => console.warn("cover designer: Outfit did not load", error),
+      (error) => console.warn("cover designer: Outfit did not load", error),
     );
   }
 
-  /** Whether a cover can be saved now: a photo background needs no GPU, a pattern does. */
-  private canSave(): boolean {
+  private canSave() {
     return backgroundPhoto(this.design) !== null || Boolean(this.renderer?.alive());
   }
 
-  /** What the click saw is what gets saved, whatever changes during the encode. */
-  private coverParts(): CoverParts {
+  private coverParts() {
     const photo = backgroundPhoto(this.design);
     return {
-      // NOTE: shallow copies: a loaded picture never changes, and an <img>
-      // cannot be structured-cloned.
       layers: this.design.layers.map((layer) => ({ ...layer })),
       photo: photo ? { ...photo } : null,
       renderer: photo ? null : this.renderer,
@@ -560,7 +498,7 @@ class Designer {
     };
   }
 
-  private async use(): Promise<void> {
+  private async use() {
     const input = document.getElementById(this.parts.inputId);
     if (!(input instanceof HTMLInputElement) || !this.canSave()) return;
     const cover = this.coverParts();
@@ -580,15 +518,13 @@ class Designer {
     this.settle(current);
   }
 
-  /** Drops the kept design once the cover input holds a file this designer did not make. */
-  private forget(input: HTMLInputElement): void {
+  private forget(input: HTMLInputElement) {
     if (input.files?.[0] === this.placed) return;
     this.placed = null;
     dropDesign(input, this.parts.dialog.dataset);
   }
 
-  /** Runs one save; on failure says so, unless the dialog has moved on since. */
-  private async attempt(current: () => boolean, render: () => Promise<File>): Promise<File | null> {
+  private async attempt(current: () => boolean, render: () => Promise<File>) {
     try {
       return await render();
     } catch (error) {
@@ -598,50 +534,40 @@ class Designer {
     }
   }
 
-  /**
-   * Whether a finished save still belongs in the input: it made a file, its
-   * dialog is the one open (Cancel drops it), and the GPU it drew with survived.
-   */
   private stillWanted(
     current: () => boolean,
     file: File | null,
     renderer: Renderer | null,
   ): file is File {
-    // NOTE: a lost GPU device draws nothing and raises no error, so a save
-    // made across the loss would hold the words alone.
     return file !== null && this.owns(current) && (renderer?.alive() ?? true);
   }
 
-  /** Whether the save started in the dialog still open, with no open, close or save since. */
-  private owns(current: () => boolean): boolean {
+  private owns(current: () => boolean) {
     return this.parts.dialog.open && current();
   }
 
-  /** Hands the button back once the save is done, unless the dialog has moved on since. */
-  private settle(current: () => boolean): void {
+  private settle(current: () => boolean) {
     if (!current()) return;
     this.busy = false;
     this.syncSave();
   }
 
-  private fill(input: HTMLInputElement, file: File): void {
-    // NOTE: set before the input's `change`, which drops any design not made here.
+  private fill(input: HTMLInputElement, file: File) {
     this.placed = file;
     putCover(input, file);
     this.status("");
     closeModal(this.parts.dialog.id, { updateUrl: false });
   }
 
-  private status(text: string): void {
+  private status(text: string) {
     showStatus(this.parts, text);
   }
 
-  /** A side note for the status line, held back while a save owns it: its outcome matters more. */
-  private note(text: string): void {
+  private note(text: string) {
     if (!this.busy) this.status(text);
   }
 
-  private fail(key: Message): void {
+  private fail(key: Message) {
     showFailure(this.parts, key);
     this.syncSave();
   }
@@ -649,18 +575,17 @@ class Designer {
 
 const designers = new Map<string, Designer>();
 
-const liveDesigner = (inputId: string): Designer | undefined =>
+const liveDesigner = (inputId: string) =>
   document.getElementById(`cover-designer-${inputId}`)?.isConnected
     ? designers.get(inputId)
     : undefined;
 
-/** Moves the dialog out of its <template> into <body>, replacing a stale copy. */
-const mountDesigner = (inputId: string): Designer | undefined => {
+const mountDesigner = (inputId: string) => {
   const template = document.querySelector<HTMLTemplateElement>(
     `template[data-cover-designer-template="${CSS.escape(inputId)}"]`,
   );
   const dialog = template?.content.firstElementChild?.cloneNode(true);
-  if (!(dialog instanceof HTMLDialogElement)) return undefined;
+  if (!(dialog instanceof HTMLDialogElement)) return;
   document.getElementById(dialog.id)?.remove();
   document.body.append(dialog);
   const designer = new Designer(dialog, inputId);
@@ -669,5 +594,5 @@ const mountDesigner = (inputId: string): Designer | undefined => {
 };
 
 /** Opens the designer for the file input `inputId`, mounting its dialog the first time. */
-export const openDesigner = (inputId: string): Promise<void> | undefined =>
+export const openDesigner = (inputId: string) =>
   (liveDesigner(inputId) ?? mountDesigner(inputId))?.open();

@@ -1,10 +1,10 @@
+import { superuserState } from "./helpers/auth";
 import { expect, test } from "./helpers/fixtures";
 
+test.use({ storageState: superuserState });
+
 test("an unverifiable MCP client gets a readable error instead of a redirect", async ({ page }) => {
-  await page.goto("/admin/login/", { waitUntil: "domcontentloaded" });
-  await page.getByLabel("Username:").fill("admin");
-  await page.getByLabel("Password:").fill("admin");
-  await page.getByRole("button", { name: /Log in/i }).click();
+  await page.goto("/");
 
   const query = new URLSearchParams({
     response_type: "code",

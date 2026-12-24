@@ -18,6 +18,9 @@ export const REVOCATION_AUDIENCE = "parley-revocation";
 export const MEMBERSHIP_AUDIENCE = "parley-membership";
 export const LOOKUP_AUDIENCE = "parley-message";
 export const POST_AUDIENCE = "parley-post";
+// A room deleted whole, because the row it belonged to is gone for good.
+export const ROOM_DELETION_AUDIENCE = "parley-room-deletion";
+export const ROOM_DELETION_MAX = 50;
 export const POSTED_MESSAGE_MAX = 4_000;
 const CONVERSATION_KINDS: readonly unknown[] = [
   "direct",
@@ -290,6 +293,21 @@ export async function verifyThreadPost(token: string, env: AuthEnv): Promise<Thr
   };
 }
 
+export async function verifyRoomDeletion(token: string, env: AuthEnv): Promise<string[]> {
+  // A deletion names rooms, not a person.
+  const payload = await verified(token, env, ROOM_DELETION_AUDIENCE, ["exp", "iat"]);
+  const rooms: unknown = payload.rooms;
+  if (
+    !Array.isArray(rooms) ||
+    rooms.length === 0 ||
+    rooms.length > ROOM_DELETION_MAX ||
+    !rooms.every((room): room is string => typeof room === "string")
+  ) {
+    throw new Error("Invalid room deletion");
+  }
+  return rooms;
+}
+
 async function tokenFromBody(request: Request): Promise<string | null> {
   try {
     const body: unknown = await request.json();
@@ -346,6 +364,21 @@ export async function lookupFromRequest(
     return await verifyLookup(token, env, audience);
   } catch {
     return new Response("Invalid lookup", { status: 401 });
+  }
+}
+
+// The app deleting rooms for good, server to server like a revocation.
+// Replaying one only deletes what is already gone.
+export async function roomDeletionFromRequest(
+  request: Request,
+  env: AuthEnv,
+): Promise<string[] | Response> {
+  const token = await tokenFromBody(request);
+  if (token === null) return new Response("Invalid request", { status: 400 });
+  try {
+    return await verifyRoomDeletion(token, env);
+  } catch {
+    return new Response("Invalid room deletion", { status: 401 });
   }
 }
 

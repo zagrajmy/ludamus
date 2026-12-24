@@ -37,7 +37,7 @@
                 {% for response in responses %}
                     <li class="flex flex-col gap-3 p-4">
                         <div>
-                            <p class="font-medium text-foreground-primary">{{ response.user_name }}</p>
+                            <p class="font-medium text-foreground-primary" data-ph-mask>{{ response.user_name }}</p>
                             <p class="text-xs text-foreground-muted">
                                 <time datetime="{{ response.creation_time|date:'c' }}">{{ response.creation_time|date:"SHORT_DATETIME_FORMAT" }}</time>
                             </p>

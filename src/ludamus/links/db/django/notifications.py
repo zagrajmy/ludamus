@@ -381,14 +381,24 @@ class DjangoUserNotifier:
     def notify_party_enrolled(notification: PartyEnrolledNotification) -> None:
         with speaking_to(notification.recipient_user_id) as recipient:
             url = _session_url(notification.event_slug, notification.session_id)
-            title = _("%(leader)s enrolled you in %(session)s") % {
+            names = {
                 "leader": notification.actor_name,
                 "session": notification.session_title,
             }
-            body = _(
-                "You have a confirmed spot. If it does not fit your plans, you "
-                "can cancel on the session page."
-            )
+            if notification.waitlisted:
+                title = _("%(leader)s put you on the waiting list for %(session)s") % (
+                    names
+                )
+                body = _(
+                    "We will tell you if a spot opens. If it does not fit your "
+                    "plans, you can leave the list on the session page."
+                )
+            else:
+                title = _("%(leader)s enrolled you in %(session)s") % names
+                body = _(
+                    "You have a confirmed spot. If it does not fit your plans, "
+                    "you can cancel on the session page."
+                )
             _deliver(
                 recipient,
                 Bell(

@@ -1,29 +1,16 @@
-// Show or hide part of a form by the value of another control in it.
-//
-//   <div data-show-when="field_type=select">…</div>
-//   <option data-hide-when="field_type=checkbox">…</option>
-//
-// The left side names the controlling control (a select, or a radio group);
-// the right side lists the values, space-separated, that the server rendered
-// from the form that owns the rule. A hidden part is out of the answer: its
-// controls are disabled so they don't submit, and a hidden option that was
-// selected hands the selection to the next option still offered.
-
-type Condition = { name: string; showOnMatch: boolean; values: Set<string> };
-
-const parse = (spec: string, showOnMatch: boolean): Condition | undefined => {
+const parse = (spec: string, showOnMatch: boolean) => {
   const [name, values = ""] = spec.split("=", 2);
-  if (!name) return undefined;
+  if (!name) return;
   return { name, showOnMatch, values: new Set(values.split(" ").filter(Boolean)) };
 };
 
-const conditionOf = (el: HTMLElement): Condition | undefined => {
+const conditionOf = (el: HTMLElement) => {
   if (el.dataset.showWhen !== undefined) return parse(el.dataset.showWhen, true);
   if (el.dataset.hideWhen !== undefined) return parse(el.dataset.hideWhen, false);
-  return undefined;
+  return;
 };
 
-const valueOf = (form: HTMLFormElement, name: string): string => {
+const valueOf = (form: HTMLFormElement, name: string) => {
   const control = form.elements.namedItem(name);
   if (control instanceof RadioNodeList || control instanceof HTMLSelectElement) {
     return control.value;
@@ -31,13 +18,11 @@ const valueOf = (form: HTMLFormElement, name: string): string => {
   return control instanceof HTMLInputElement ? control.value : "";
 };
 
-// Only controls this module disabled are re-enabled, so one the server
-// rendered disabled stays that way.
 const disabledHere = new WeakSet<Element>();
 
 type Toggleable = HTMLButtonElement | HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
-const setOut = (control: HTMLOptionElement | Toggleable, out: boolean): void => {
+const setOut = (control: HTMLOptionElement | Toggleable, out: boolean) => {
   if (out && !control.disabled) {
     control.disabled = true;
     disabledHere.add(control);
@@ -47,14 +32,14 @@ const setOut = (control: HTMLOptionElement | Toggleable, out: boolean): void => 
   }
 };
 
-const handOffSelection = (option: HTMLOptionElement): void => {
+const handOffSelection = (option: HTMLOptionElement) => {
   if (!option.selected) return;
   let next = option.nextElementSibling;
   while (next instanceof HTMLOptionElement && next.disabled) next = next.nextElementSibling;
   if (next instanceof HTMLOptionElement) next.selected = true;
 };
 
-const apply = (el: HTMLElement, shown: boolean): void => {
+const apply = (el: HTMLElement, shown: boolean) => {
   el.hidden = !shown;
   if (el instanceof HTMLOptionElement) {
     setOut(el, !shown);
@@ -66,7 +51,7 @@ const apply = (el: HTMLElement, shown: boolean): void => {
   }
 };
 
-const sync = (form: HTMLFormElement): void => {
+const sync = (form: HTMLFormElement) => {
   for (const el of form.querySelectorAll<HTMLElement>("[data-show-when], [data-hide-when]")) {
     const condition = conditionOf(el);
     if (!condition) continue;

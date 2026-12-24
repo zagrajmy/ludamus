@@ -56,11 +56,10 @@ fi
 
 # The container's resolver maps no `*.localhost` subdomain to loopback, and
 # /etc/hosts takes no wildcard. Browsers resolve them on their own; Node and
-# Python do not, so Playwright's readiness probe of the :8001 e2e server
-# (which redirects to ludamus.localhost) times out after 180 s. These are the
-# fixed names the e2e suite serves. portless needs no entry here: its proxy
+# Python do not, so a Node-side request a spec makes to one fails with
+# ENOTFOUND. These are the fixed names the e2e suite serves. portless needs no entry here: its proxy
 # writes each route's hostname to /etc/hosts itself (PORTLESS_SYNC_HOSTS).
-for host in ludamus another foreign feed crew; do
+for host in ludamus another foreign feed crew council; do
   grep -Eq "^[^#]*[[:space:]]$host\.localhost([[:space:]]|\$)" /etc/hosts 2> /dev/null \
     || echo "127.0.0.1 $host.localhost" >> /etc/hosts \
     || echo "WARN: could not add $host.localhost to /etc/hosts; e2e on it will not resolve"

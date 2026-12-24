@@ -5,10 +5,9 @@ from secrets import token_urlsafe
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlencode
 
-from django import forms
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import Http404, HttpResponseRedirect
+from django.http import Http404
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse, reverse_lazy
@@ -37,6 +36,7 @@ from ludamus.pacts.user import (
 )
 
 if TYPE_CHECKING:
+    from django import forms
     from django.http import HttpRequest, HttpResponse
 
     from ludamus.gates.web.django.entities import AuthenticatedRootRequest, RootRequest
@@ -222,33 +222,19 @@ class ProfileCompanionUpdateActionView(
         return super().form_invalid(form)
 
 
-class ProfileCompanionDeleteActionView(
-    LoginRequiredMixin,
-    SingleObjectTemplateResponseMixin,
-    FormMixin,  # type: ignore [type-arg]
-    ContextMixin,
-    ProcessFormView,
-):
-    context_object_name = None
-    form_class = forms.Form
-    model = UserDTO
-    pk_url_kwarg = "pk"
-    query_pk_and_slug = False
-    queryset = None
+class ProfileCompanionDeleteActionView(LoginRequiredMixin, View):
     request: AuthenticatedRootRequest
-    slug_field = "slug"
-    slug_url_kwarg = "slug"
-    success_url = reverse_lazy("web:crowd:profile-parties")
-    template_name_suffix = "_confirm_delete"
 
-    def form_valid(self, _form: forms.Form) -> HttpResponseRedirect:
-        success_url = self.get_success_url()
-        self.request.services.companions.delete(
-            manager_slug=self.request.context.current_user_slug,
-            user_slug=self.kwargs["slug"],
-        )
-        messages.success(self.request, _("Companion deleted successfully."))
-        return HttpResponseRedirect(success_url)
+    @staticmethod
+    def post(request: AuthenticatedRootRequest, slug: str) -> HttpResponse:
+        try:
+            request.services.companions.delete(
+                manager_slug=request.context.current_user_slug, user_slug=slug
+            )
+        except NotFoundError as exc:
+            raise Http404 from exc
+        messages.success(request, _("Companion deleted successfully."))
+        return redirect("web:crowd:profile-parties")
 
 
 class ProfileCompanionClaimLinkActionView(LoginRequiredMixin, View):

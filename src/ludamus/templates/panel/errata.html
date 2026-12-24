@@ -69,7 +69,7 @@
                                     {% endif %}
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm text-foreground-muted">
-                                    {{ erratum.user_name }}
+                                    <span data-ph-mask>{{ erratum.user_name }}</span>
                                     <span class="block text-xs">{{ erratum.creation_time|date:"SHORT_DATETIME_FORMAT" }}</span>
                                 </td>
                                 <td class="px-6 py-4 text-sm">

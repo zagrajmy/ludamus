@@ -196,6 +196,16 @@ export abstract class RoomAgent extends Agent<Env> {
     closeRevokedIn(this.getConnections<ConnectionState>(), revocation);
   }
 
+  // Not @callable: the app deletes the room once the row it belonged to is
+  // gone for good. Everyone in it is shown out first, then every message,
+  // list and schedule goes with the object's storage.
+  async erase(): Promise<void> {
+    for (const connection of this.getConnections<ConnectionState>()) {
+      connection.close(this.refusal(), "Room deleted");
+    }
+    await this.destroy();
+  }
+
   onClose(): void {
     this.emit({ type: "presence.changed", v: 1, payload: { count: this.presentUsers() } });
   }

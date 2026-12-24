@@ -12,7 +12,7 @@ import {
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 
-import { Conversation, type RequestAnswers } from "./conversation";
+import { Conversation } from "./conversation";
 import { asRoom, conversationsApi, counterpart, refusal } from "./conversations";
 import { type Blocks, Details } from "./details";
 import { counted } from "./format";
@@ -32,30 +32,24 @@ import { RoomList } from "./room-list";
 import { type Activity, type Source, useActivity } from "./use-activity";
 import { useFloatingWindow } from "./use-floating-window";
 import { useSwipeToClose } from "./use-swipe-to-close";
+import { targetsInside } from "../dom";
 
 type OpenView =
   | { kind: "blocked" }
   | { kind: "compose" }
   | { kind: "details"; roomId: string }
-  // Not chosen yet: the linked room, else this page's own room, else the
-  // only room, else the list.
   | { kind: "entry" }
   | { kind: "group" }
   | { kind: "list" }
   | { kind: "room"; roomId: string };
-// Closed, the chat keeps what was open for the button to bring back.
 type View = OpenView | { kind: "closed"; left: OpenView };
-type Shown = Exclude<View, { kind: "entry" }>;
 
 const ENTRY: OpenView = { kind: "entry" };
-// What the chat button does; anything else that closes the chat is only
-// ever pressed while it is open.
-const toggled = (view: View): View =>
-  view.kind === "closed" ? view.left : { kind: "closed", left: view };
+const toggled = (view: View) => {
+  const next: View = view.kind === "closed" ? view.left : { kind: "closed", left: view };
+  return next;
+};
 
-// Which rooms the list shows and which one the chat opens on by itself. A
-// room this person only moderates is listed only as this page's own, and
-// opens only from a link.
 function arrange(rooms: Room[], pageRoom: string) {
   const here = rooms.find(({ id }) => id === pageRoom);
   const own = rooms.filter(({ moderating }) => !moderating);
@@ -68,15 +62,13 @@ function arrange(rooms: Room[], pageRoom: string) {
   };
 }
 
-// A room gone since it was opened falls back like an unchosen one.
-function settle(view: View, rooms: Room[], first: Room | undefined): Shown {
+function settle(view: View, rooms: Room[], first: Room | undefined) {
   const gone = "roomId" in view && !rooms.some(({ id }) => id === view.roomId);
   if (view.kind !== "entry" && !gone) return view;
-  return first === undefined ? { kind: "list" } : { kind: "room", roomId: first.id };
+  const landing: View = first === undefined ? { kind: "list" } : { kind: "room", roomId: first.id };
+  return landing;
 }
 
-// What the shell says before the bootstrap (and its copy) has arrived; the
-// template renders it translated onto Parley's root.
 type Shell = { closeLabel: string; connectionError: string; loading: string; retry: string };
 
 const PASS_REFUSED_WINDOW = 5000;
@@ -97,7 +89,6 @@ function Launcher({
   unreadLabel: string;
   unreadRooms: number;
 }) {
-  // Focus left with the closed chat comes back here; anywhere else, it stays.
   const launcher = useRef<HTMLButtonElement>(null);
   const wasExpanded = useRef(expanded);
   useEffect(() => {
@@ -130,10 +121,6 @@ function Launcher({
   );
 }
 
-// One window for every view: on a large enough screen it floats over the
-// page, dragged by its header; anything smaller gets it full screen, and a
-// pull down on the chat list closes it. Closed,
-// it is hidden rather than gone, so the chat inside keeps listening.
 function Frame({
   children,
   close,
@@ -147,18 +134,26 @@ function Frame({
 }) {
   const { drag, frame, placed } = useFloatingWindow();
   const swipe = useSwipeToClose(frame, close);
-  // It grows out of the chat button, wherever the window was left.
   useLayoutEffect(() => {
     if (!open) return;
     const button = document
       .querySelector('[aria-controls="parley-panel"]')!
       .getBoundingClientRect();
     if (button.width === 0) return;
-    // NOTE: offsets, not the rect: the opening transform has already shrunk
-    // the box by the time this runs.
-    const { offsetLeft, offsetTop } = frame.current!;
-    frame.current!.style.transformOrigin = `${button.left + button.width / 2 - offsetLeft}px ${button.top + button.height / 2 - offsetTop}px`;
+    const { offsetLeft, offsetTop, style } = frame.current!;
+    style.setProperty(
+      "transform-origin",
+      `${button.left + button.width / 2 - offsetLeft}px ${button.top + button.height / 2 - offsetTop}px`,
+    );
   }, [frame, open]);
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (targetsInside(event, frame.current!)) close();
+    };
+    document.addEventListener("keydown", escape);
+    return () => document.removeEventListener("keydown", escape);
+  }, [close, frame]);
   return (
     <div
       aria-label={label}
@@ -169,9 +164,6 @@ function Frame({
       }`}
       hidden={!open}
       id="parley-panel"
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented) close();
-      }}
       onPointerDown={(event) => {
         drag(event);
         swipe(event);
@@ -185,15 +177,12 @@ function Frame({
   );
 }
 
-// What the launcher shows of unread rooms: none until the chat is in.
 type Badge = { label: string; rooms: number };
 const NO_BADGE: Badge = { label: "", rooms: 0 };
 
-// Each sphere's feed by its id, and the inbox under INBOX.
 type Feeds = Record<string, Activity>;
 const INBOX = "inbox";
 
-// One socket for a feed of news, which it hands up as it changes.
 function Feed({
   bootstrap,
   name,
@@ -212,7 +201,12 @@ function Feed({
   return null;
 }
 
-// The chat once its pass is in: its sockets, and the views in the window.
+function useLastRoom(roomId: string | null) {
+  const [last, setLast] = useState(roomId);
+  if (roomId !== null && roomId !== last) setLast(roomId);
+  return last;
+}
+
 function Connected({
   bootstrap,
   linked,
@@ -224,10 +218,8 @@ function Connected({
   view,
 }: {
   bootstrap: Bootstrap;
-  // The room a link opened the page on, as "#parley:<room id>[:<message>]" names it.
   linked: string;
   onBadge: (badge: Badge) => void;
-  // Called once the person opens a room, which settles the link either way.
   onLinkFollowed: () => void;
   onPassClosed: () => void;
   pageRoom: string;
@@ -237,11 +229,9 @@ function Connected({
   const { copy, user } = bootstrap;
   const api = useMemo(() => conversationsApi(bootstrap), [bootstrap]);
   const [conversations, setConversations] = useState(bootstrap.conversations);
-  // Keyed by the pass, as this component is, so it holds only this person's rooms.
-  const cache = useMemo(roomCache, []);
+  const cache = useMemo(() => roomCache(), []);
   const [blocked, setBlocked] = useState(bootstrap.blocked);
   const blockedIds = new Set(blocked.map(({ id }) => id));
-  const [current, setCurrent] = useState<string | null>(null);
   const detailsTrigger = useRef<HTMLButtonElement>(null);
   const detailsBack = useRef<HTMLButtonElement>(null);
   const rooms = [
@@ -253,30 +243,23 @@ function Connected({
     (name: string, feed: Activity) => setFeeds((known) => ({ ...known, [name]: feed })),
     [],
   );
-  // One feed for each sphere with a room here, and the inbox once there is
-  // a conversation to hear of; a socket each, however many rooms.
   const spheres = [...new Set(bootstrap.rooms.map(({ sphere }) => String(sphere)))];
   const listening = bootstrap.canMessage || conversations.length > 0;
   const inboxActivity = feeds[INBOX]?.activity;
-  const activity = Object.assign(
+  const activity: Record<string, RoomActivity> = Object.assign(
     {},
     ...Object.values(feeds).map((feed) => feed.activity),
-  ) as Record<string, RoomActivity>;
+  );
   const { here, listed, moderated, opensOn, own } = arrange(rooms, pageRoom);
   const { moderationUrl } = bootstrap;
   const linkedRoom = rooms.find(({ id }) => linked === id || linked.startsWith(`${id}:`));
-  // A link to a chat this person cannot open here says so, until they open
-  // another.
   const linkFailed = linked !== "" && linkedRoom === undefined;
   const single =
     own.length === 1 && moderationUrl === null && !bootstrap.canMessage ? own[0] : undefined;
-  // A link that cannot open leaves the list, and its warning, in sight.
   const shown = settle(view, rooms, linkedRoom ?? (linkFailed ? undefined : (opensOn ?? single)));
   const roomId = shown.kind === "room" || shown.kind === "details" ? shown.roomId : null;
   const room = rooms.find(({ id }) => id === roomId);
-  useEffect(() => {
-    if (roomId !== null) setCurrent(roomId);
-  }, [roomId]);
+  const current = useLastRoom(roomId);
   const unreadRooms = own.filter(
     ({ id }) => activity[id]?.unread === true && !(shown.kind === "room" && roomId === id),
   ).length;
@@ -291,8 +274,6 @@ function Connected({
     if (answer.ok) setConversations(answer.value);
     return answer;
   }, [api]);
-  // News from a conversation the list has not heard of: someone wrote to
-  // this person first, or added them to a group.
   const asked = useRef(new Set<string>());
   useEffect(() => {
     const unknown = Object.keys(inboxActivity ?? {}).filter(
@@ -303,9 +284,6 @@ function Connected({
     for (const id of unknown) asked.current.add(id);
     void refresh();
   }, [conversations, inboxActivity, refresh]);
-  // A conversation that shuts this person out has either not heard of them
-  // yet or dropped them; once the list says the latter, the room goes.
-  // Answers whether they are still in it, so worth redialling.
   const refused = useCallback(
     async (id: string) => {
       const answer = await refresh();
@@ -344,8 +322,6 @@ function Connected({
   };
   const toList = () => setView({ kind: "list" });
 
-  // Into the details and back, focus follows: to their back button, then
-  // to the button that opened them.
   const previous = useRef(shown.kind);
   useEffect(() => {
     if (shown.kind === "details") detailsBack.current?.focus();
@@ -354,7 +330,6 @@ function Connected({
     previous.current = shown.kind;
   }, [shown.kind]);
 
-  // A block changes who may write where, so the list is asked again.
   const blocks: Blocks = {
     block: async (person: Person) => {
       const answer = await api.block(person.id);
@@ -373,7 +348,7 @@ function Connected({
     },
   };
 
-  const answersFor = (target: Room): RequestAnswers => {
+  const answersFor = (target: Room) => {
     const decline = async () => {
       const answer = await api.decline(target.id);
       if (!answer.ok) return refusal(answer.code, copy);
@@ -475,7 +450,6 @@ function Connected({
           )}
           {room !== undefined && (
             <>
-              {/* The details cover the thread without closing its socket. */}
               <div className={shown.kind === "details" ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
                 <Conversation
                   answers={answersFor(room)}
@@ -484,16 +458,8 @@ function Connected({
                   bootstrap={bootstrap}
                   cache={cache}
                   close={close}
-                  details={
-                    room.conversation === undefined
-                      ? null
-                      : {
-                          open: () => setView({ kind: "details", roomId: room.id }),
-                          trigger: detailsTrigger,
-                        }
-                  }
+                  detailsTrigger={detailsTrigger}
                   key={room.id}
-                  // A direct conversation blocks from its details and its request.
                   onBlock={room.conversation?.kind === "direct" ? null : blocks.block}
                   onPassClosed={onPassClosed}
                   onRead={(messageId) =>
@@ -504,6 +470,11 @@ function Connected({
                   }
                   onRefused={() => refused(room.id)}
                   onStranger={() => void refresh()}
+                  openDetails={
+                    room.conversation === undefined
+                      ? null
+                      : () => setView({ kind: "details", roomId: room.id })
+                  }
                   room={room}
                 />
               </div>
@@ -528,7 +499,6 @@ function Connected({
   );
 }
 
-// The window's own view while the pass is being fetched, or once that failed.
 function Connecting({
   close,
   failed,
@@ -582,21 +552,16 @@ function Parley({
   pageRoom: string;
   shell: Shell;
 }) {
-  // NOTE: kept here, above the connection: a refreshed pass remounts it.
   const [link, setLink] = useState(linked);
   const followLink = useCallback(() => setLink(""), []);
   const [view, setView] = useState<View>(initialOpen ? ENTRY : { kind: "closed", left: ENTRY });
   const [bootstrap, setBootstrap] = useState<Bootstrap | null>(null);
-  // The pass ran out or was closed. The chat stays open on the old one, its
-  // outbox holding what is written meanwhile, until a new one comes.
   const [stale, setStale] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [badge, setBadge] = useState(NO_BADGE);
   const loadedAt = useRef(0);
   const wanted = view.kind !== "closed";
-  // The launcher's unread badge needs the room activity before anyone opens
-  // the chat, so a visible page connects on its own; a background tab waits.
   const [visible, setVisible] = useState(() => document.visibilityState === "visible");
   useEffect(() => {
     if (visible) return;
@@ -605,8 +570,6 @@ function Parley({
     return () => document.removeEventListener("visibilitychange", shown);
   }, [visible]);
 
-  // A pass refused right after it was issued would be refused again, so that
-  // waits for the person to retry instead of looping.
   const passClosed = useCallback(() => {
     if (Date.now() - loadedAt.current >= PASS_REFUSED_WINDOW) setStale(true);
     else {
@@ -624,7 +587,7 @@ function Parley({
       try {
         const response = await fetch(bootstrapUrl, { credentials: "same-origin" });
         if (!response.ok) throw new Error("bootstrap");
-        const data = (await response.json()) as Bootstrap;
+        const data: Bootstrap = await response.json();
         const exchange = await fetch(new URL("/auth/exchange", agentUrl(data.agentHost)), {
           body: JSON.stringify({ token: data.capabilityToken }),
           credentials: "include",
@@ -638,15 +601,10 @@ function Parley({
         setStale(false);
       } catch {
         if (!active) return;
-        // A chat already open keeps going and tries again: in a while, or
-        // as soon as the network is back.
         if (stale) {
           later = setTimeout(again, STALE_RETRY_MS);
           globalThis.addEventListener("online", again, { once: true });
-        }
-        // NOTE: a background connect that fails stays quiet; opening the chat
-        // re-runs this effect and shows the error if it fails again.
-        else if (wanted) setFailed(true);
+        } else if (wanted) setFailed(true);
       }
     };
     void load();
@@ -663,11 +621,9 @@ function Parley({
     if (encodedPayload === undefined) return;
     const normalized = encodedPayload.replaceAll("-", "+").replaceAll("_", "/");
     const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
-    const payload = JSON.parse(atob(padded)) as { exp: number };
+    const payload: { exp: number } = JSON.parse(atob(padded));
     const refreshAt = payload.exp * 1000 - 30_000;
     const timer = setTimeout(() => setStale(true), Math.max(1000, refreshAt - Date.now()));
-    // NOTE: a sleeping computer holds the timer back while the pass's cookie
-    // still expires, so a tab woken past it would dial with no pass at all.
     const shown = () => {
       if (document.visibilityState === "visible" && Date.now() >= refreshAt) setStale(true);
     };
@@ -679,9 +635,6 @@ function Parley({
   }, [bootstrap]);
 
   const close = () => setView(toggled);
-  // NOTE: one window from loading to connected and through each reconnect.
-  // Swapped for a new one, it would grow out of the button again and, with
-  // storage off, forget where it was dragged.
   return (
     <>
       <Launcher
@@ -722,15 +675,10 @@ function Parley({
   );
 }
 
-// What a "#parley:<room id>[:<message>]" hash links to; any other anchor on
-// the page names no chat.
-const chatLink = (hash: string): string =>
+const chatLink = (hash: string) =>
   hash.startsWith("#parley:") ? hash.slice("#parley:".length) : "";
 
-// NOTE: committed before this returns. Rendered in a later task, the page's
-// own launcher would stay up a moment after the chat began loading, and a
-// click on it then would be lost: its loader has already started, closed.
-export function mountParley(element: HTMLElement, initialOpen: boolean): void {
+export function mountParley(element: HTMLElement, initialOpen: boolean) {
   const {
     closeLabel = "",
     connectionError = "",

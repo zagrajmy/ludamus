@@ -5,6 +5,7 @@ import { gunzipSync } from "node:zlib";
 
 import { attachArtifacts } from "./helpers/artifacts";
 import { expect, test } from "./helpers/fixtures";
+import { servePrivacyOrigin } from "./helpers/privacy-server";
 
 const PRIVACY_URL = "/crowd/profile/privacy/";
 const AGE_URL = `${PRIVACY_URL}age/`;
@@ -31,6 +32,8 @@ const captureBlocked = (page: Page, sdkUrl: string) =>
     };
     return client.capture("privacy_revocation_probe", {}, { send_instantly: true }) === undefined;
   }, sdkUrl);
+
+servePrivacyOrigin();
 
 const changeAge = async (page: Page, age: "13–15" | "16 or older") => {
   await page.goto(AGE_URL);

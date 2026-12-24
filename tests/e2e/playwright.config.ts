@@ -221,18 +221,5 @@ export default defineConfig({
       cwd: repoRoot,
       gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     },
-    {
-      command: "mise run test:e2e:serve:privacy",
-      // NOTE: not "/": that redirects to ludamus.localhost, which the runner
-      // follows in Node, and Node resolves *.localhost only where the system
-      // resolver does. Browsers and curl map it themselves, so the specs ran
-      // while this probe failed with ENOTFOUND.
-      url: "http://localhost:8001/healthz/",
-      env: webServerEnv,
-      reuseExistingServer: !isCI,
-      timeout: 180 * 1000,
-      cwd: repoRoot,
-      gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
-    },
   ],
 });

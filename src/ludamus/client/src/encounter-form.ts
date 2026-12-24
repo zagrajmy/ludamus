@@ -1,11 +1,13 @@
-const start = document.getElementById("id_start_time") as HTMLInputElement | null;
-const end = document.getElementById("id_end_time") as HTMLInputElement | null;
+import { inputById } from "./dom";
+
+const start = inputById("id_start_time");
+const end = inputById("id_end_time");
 
 const DEFAULT_DURATION_HOURS = 3;
 
-const pad = (n: number): string => String(n).padStart(2, "0");
+const pad = (n: number) => String(n).padStart(2, "0");
 
-const toLocalDatetimeValue = (d: Date): string =>
+const toLocalDatetimeValue = (d: Date) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
   `T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 

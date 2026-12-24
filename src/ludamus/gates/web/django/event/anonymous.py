@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Literal, assert_never
 from django.contrib import messages
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.utils.translation import gettext as _
 from django.views.generic.base import View
 
@@ -297,7 +298,9 @@ class AnonymousLoadActionView(View):
 
 def _referer_redirect(request: RootRequest) -> HttpResponse:
     referer = request.META.get("HTTP_REFERER", "")
-    if "event" in referer:
+    if "event" in referer and url_has_allowed_host_and_scheme(
+        referer, allowed_hosts={request.get_host()}
+    ):
         return redirect(referer)
     return redirect("web:index")
 

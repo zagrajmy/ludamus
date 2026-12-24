@@ -25,7 +25,7 @@ http_retries = 12
 # binary).
 [tools]
 python = "3.14"
-node = "26.13.1"
+node = "26.15.1"
 "pipx:poetry" = "2.5.2"
 "npm:frog" = "1.1.0"
 "npm:@ast-grep/cli" = { version = "0.51.3", npm_args = "--ignore-scripts=false" }
@@ -56,7 +56,7 @@ PACKAGE = "ludamus"
 SRC_PATHS = "src"
 TEST_PATHS = "tests"
 # Mills whose rules live in specs; the unit coverage report and its XML skip them.
-MILLS_COVERAGE_OMIT = "*/mills/event_deletion.py"
+MILLS_COVERAGE_OMIT = "*/mills/event_deletion.py,*/mills/user_auth.py"
 # Enumerated rather than a bare `.claude`, which also contains
 # `.claude/worktrees/<agent-id>/` — a git-ignored checkout of this whole repo,
 # virtualenv included, on any machine that has run a Claude Code agent. Pylint
@@ -514,3 +514,8 @@ description = "Manage friction reports with Frog (list, log, resolve)"
 dir = "{{ config_root }}"
 run = "frog"
 raw_args = true
+
+[tasks."flint:setup"]
+description = "Install flint, the faster Rust build tool for laravel-rust/ (builds it from source, about two minutes, once per machine)"
+dir = "{{ config_root }}"
+run = "bash laravel-rust/scripts/flint-setup.sh"

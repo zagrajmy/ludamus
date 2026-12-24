@@ -2,17 +2,17 @@ import type { Bootstrap, ConversationInfo, Person, Room } from "./protocol";
 
 import { counted } from "./format";
 
-// Django owns who is in a conversation; these are the chat's calls to it.
-// Each answers with what changed, or the code Django refused it with.
-export type Answer<T> = { code: string; ok: false } | { ok: true; value: T };
+const pk = (conversationId: string) => conversationId.slice("conversation:".length);
 
-const pk = (conversationId: string): string => conversationId.slice("conversation:".length);
+type Body = Record<string, string[] | string>;
 
-async function ask<T>(
+const failed = (code: string) => ({ code, ok: false }) as const;
+const succeeded = <T>(value: T) => ({ ok: true, value }) as const;
+
+async function send<T>(
   bootstrap: Bootstrap,
-  path: string,
-  body?: Record<string, unknown>,
-): Promise<Answer<T>> {
+  { body, path, read }: { body?: Body; path: string; read: (response: Response) => Promise<T> },
+) {
   try {
     const response = await fetch(`/parley/${path}`, {
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -20,58 +20,64 @@ async function ask<T>(
       headers: { "Content-Type": "application/json", "X-CSRFToken": bootstrap.csrfToken },
       method: body === undefined ? "GET" : "POST",
     });
-    if (response.status === 204) return { ok: true, value: undefined as T };
-    const data = (await response.json()) as T & { error?: string };
-    if (!response.ok) return { code: data.error ?? "unknown", ok: false };
-    return { ok: true, value: data };
+    if (response.ok) return succeeded(await read(response));
+    const problem: { error?: string } = await response.json();
+    return failed(problem.error ?? "unknown");
   } catch {
-    return { code: "timeout", ok: false };
+    return failed("timeout");
   }
 }
 
+const readJson = async <T>(response: Response) => {
+  const value: T = await response.json();
+  return value;
+};
+
+const readNothing = () => Promise.resolve();
+
 export function conversationsApi(bootstrap: Bootstrap) {
-  const post = <T>(path: string, body: Record<string, unknown> = {}) =>
-    ask<T>(bootstrap, path, body);
+  const ask = <T>(path: string) => send<T>(bootstrap, { path, read: readJson });
+  const post = <T>(path: string, body: Body = {}) =>
+    send<T>(bootstrap, { body, path, read: readJson });
+  const tell = (path: string, body: Body = {}) =>
+    send(bootstrap, { body, path, read: readNothing });
   return {
     accept: (id: string) => post<ConversationInfo>(`conversations/${pk(id)}/accept/`),
     addMembers: (id: string, memberIds: string[]) =>
       post<ConversationInfo>(`conversations/${pk(id)}/members/`, { memberIds }),
-    block: (userId: string) => post<undefined>("blocks/", { userId }),
+    block: (userId: string) => tell("blocks/", { userId }),
     createGroup: (title: string, memberIds: string[]) =>
       post<ConversationInfo>("conversations/groups/", { memberIds, title }),
-    decline: (id: string) => post<undefined>(`conversations/${pk(id)}/decline/`),
-    leave: (id: string) => post<undefined>(`conversations/${pk(id)}/leave/`),
-    list: async (): Promise<Answer<ConversationInfo[]>> => {
-      const answer = await ask<{ conversations: ConversationInfo[] }>(bootstrap, "conversations/");
-      return answer.ok ? { ok: true, value: answer.value.conversations } : answer;
+    decline: (id: string) => tell(`conversations/${pk(id)}/decline/`),
+    leave: (id: string) => tell(`conversations/${pk(id)}/leave/`),
+    list: async () => {
+      const answer = await ask<{ conversations: ConversationInfo[] }>("conversations/");
+      return answer.ok ? succeeded(answer.value.conversations) : answer;
     },
     removeMember: (id: string, memberId: string) =>
-      post<undefined>(`conversations/${pk(id)}/members/${memberId}/remove/`),
+      tell(`conversations/${pk(id)}/members/${memberId}/remove/`),
     rename: (id: string, name: string) =>
       post<ConversationInfo>(`conversations/${pk(id)}/name/`, { name }),
-    search: async (query: string): Promise<Answer<Person[]>> => {
+    search: async (query: string) => {
       const answer = await ask<{ people: Person[] }>(
-        bootstrap,
         `people/?${new URLSearchParams({ q: query }).toString()}`,
       );
-      return answer.ok ? { ok: true, value: answer.value.people } : answer;
+      return answer.ok ? succeeded(answer.value.people) : answer;
     },
     startDirect: (userId: string) => post<ConversationInfo>("conversations/direct/", { userId }),
-    unblock: (userId: string) => post<undefined>(`blocks/${userId}/remove/`),
+    unblock: (userId: string) => tell(`blocks/${userId}/remove/`),
   };
 }
 
 export type ConversationsApi = ReturnType<typeof conversationsApi>;
 
-// The other person in a direct conversation, or the first one there is.
-export function counterpart(conversation: ConversationInfo, userId: string): Person | undefined {
+export function counterpart(conversation: ConversationInfo, userId: string) {
   return conversation.members.find(({ id }) => id !== userId);
 }
 
-export function asRoom(conversation: ConversationInfo, fallbackTitle: string): Room {
-  return {
+export function asRoom(conversation: ConversationInfo, fallbackTitle: string) {
+  const room: Room = {
     canModerate: false,
-    // A request is answered before it is written in.
     canWrite: conversation.canWrite && conversation.state === "active",
     conversation,
     createdAt: conversation.createdAt,
@@ -80,18 +86,19 @@ export function asRoom(conversation: ConversationInfo, fallbackTitle: string): R
     moderating: false,
     title: conversation.title === "" ? fallbackTitle : conversation.title,
   };
+  return room;
 }
 
-// What a room is, as its list entry and header say under its title.
-export function roomKind(copy: Bootstrap["copy"], room: Room): string {
+export function roomKind(copy: Bootstrap["copy"], room: Room) {
   const { conversation } = room;
   if (conversation === undefined) {
-    const kinds: Record<Exclude<Room["kind"], "conversation">, string> = {
+    const kinds: Record<Room["kind"], string> = {
+      conversation: room.title,
       event: copy.eventRoom,
       organizers: copy.organizersRoom,
       session: copy.sessionRoom,
     };
-    return kinds[room.kind as keyof typeof kinds];
+    return kinds[room.kind];
   }
   if (conversation.kind === "direct") return copy.directMessage;
   const members = counted(copy, "members", conversation.members.length);
@@ -103,14 +110,16 @@ export function roomKind(copy: Bootstrap["copy"], room: Room): string {
   return owner === undefined ? members : `${owner} · ${members}`;
 }
 
-export function refusal(code: string, copy: Bootstrap["copy"]): string {
-  const messages: Record<string, string> = {
-    forbidden: copy.errorForbidden,
-    invalid_title: copy.groupTitleTooLong,
-    no_people: copy.groupNeedsPeople,
-    not_found: copy.errorNotFound,
-    timeout: copy.connectionError,
-    too_many: copy.errorTooMany,
-  };
-  return messages[code] ?? copy.errorUnknown;
+export function refusal(code: string, copy: Bootstrap["copy"]) {
+  const messages = new Map(
+    Object.entries({
+      forbidden: copy.errorForbidden,
+      invalid_title: copy.groupTitleTooLong,
+      no_people: copy.groupNeedsPeople,
+      not_found: copy.errorNotFound,
+      timeout: copy.connectionError,
+      too_many: copy.errorTooMany,
+    }),
+  );
+  return messages.get(code) ?? copy.errorUnknown;
 }

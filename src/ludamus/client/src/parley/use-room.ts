@@ -1,36 +1,27 @@
 import type { CallOptions, StreamOptions } from "agents/client";
 
 import { useAgent } from "agents/react";
-import { type Dispatch, type SetStateAction, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { RoomCache } from "./room-cache";
 
 import {
   agentUrl,
   answerOf,
-  type Event,
   type Message,
   type ReactionChange,
   type Result,
   type Room,
+  type RoomEvent,
 } from "./protocol";
 import { REDIAL_BY_HAND, useRedial } from "./use-redial";
 
 type MessageListener = (event: MessageEvent<string>) => void;
 
-// NOTE: useAgent() below passes no explicit AgentT, so it resolves to its
-// untyped overload (call: <T>(method: string, ...) => Promise<T>), not the
-// typed one — this mirrors that overload's actual return shape by hand.
-// `ReturnType<typeof useAgent>` looks like a shortcut but instead reads the
-// *last* overload (the typed one), which mismatches what runs and breaks
-// the `agent.call<...>()` sites in conversation.tsx. The untyped overload's
-// return also embeds PartySocket structurally, which `tsc --build`'s
-// declaration emit can't portably name (TS2742) — so it's written out with
-// only exported, single-instance types (agents/client, DOM's MessageEvent)
-// instead of inferred.
 type RoomAgent = {
   addEventListener: {
-    (type: "close" | "open", listener: (event: globalThis.Event) => void): void;
+    (type: "close", listener: (event: { code: number }) => void): void;
+    (type: "open", listener: () => void): void;
     (type: "message", listener: MessageListener): void;
   };
   call: <T = unknown>(
@@ -40,7 +31,8 @@ type RoomAgent = {
   ) => Promise<T>;
   reconnect: () => void;
   removeEventListener: {
-    (type: "close" | "open", listener: (event: globalThis.Event) => void): void;
+    (type: "close", listener: (event: { code: number }) => void): void;
+    (type: "open", listener: () => void): void;
     (type: "message", listener: MessageListener): void;
   };
 };
@@ -53,44 +45,24 @@ const AGENTS = {
   session: "ParleySessionAgent",
 } as const;
 
-export const withReactions = (messages: Message[], change: ReactionChange): Message[] =>
+export const withReactions = (messages: Message[], change: ReactionChange) =>
   messages.map((message) =>
     message.id === change.messageId
       ? { ...message, reactions: change.reactions, reactors: change.reactors }
       : message,
   );
 
-// A page, then whatever of the rest came after its newest message.
-const appendNewer = (page: Message[], rest: Message[]): Message[] => {
+const appendNewer = (page: Message[], rest: Message[]) => {
   const newest = page.at(-1)?.id ?? Number.NEGATIVE_INFINITY;
   return [...page, ...rest.filter(({ id }) => id > newest)];
 };
 
-const without = (record: Record<string, number>, key: string): Record<string, number> =>
+const without = (record: Record<string, number>, key: string) =>
   Object.fromEntries(Object.entries(record).filter(([name]) => name !== key));
 
-// What this person knows about their own writing access: nothing yet (null),
-// or muted until a time, or with no end (until: null).
 export type Muted = { until: number | null } | null;
 
-// Whether the room has answered with its messages. Until it has, an empty
-// list says nothing about the room; a page that did not come back can be
-// asked for again.
 export type History = { retry: () => void; state: "failed" } | { state: "loading" | "ready" };
-
-type UseRoomResult = {
-  agent: RoomAgent;
-  earlier: boolean;
-  history: History;
-  loadEarlier: () => Promise<void>;
-  messages: Message[];
-  muted: Muted;
-  offline: boolean;
-  presence: number;
-  setMessages: Dispatch<SetStateAction<Message[]>>;
-  setMuted: Dispatch<SetStateAction<Muted>>;
-  typists: string[];
-};
 
 type Page = "earlier" | "latest";
 
@@ -102,14 +74,14 @@ const historyOf = ({
   answered: boolean;
   failure: Page | null;
   reload: Record<Page, () => Promise<void>>;
-}): History => {
-  if (failure !== null) return { retry: () => void reload[failure](), state: "failed" };
-  return { state: answered ? "ready" : "loading" };
+}) => {
+  const history: History =
+    failure === null
+      ? { state: answered ? "ready" : "loading" }
+      : { retry: () => void reload[failure](), state: "failed" };
+  return history;
 };
 
-// The room's messages: what it answers with, kept current by the socket.
-// The cache stands in until the first answer and never mixes into it, so
-// nothing it remembers outlives that answer.
 function useHistory({
   agent,
   cache,
@@ -126,37 +98,42 @@ function useHistory({
   const [earlier, setEarlier] = useState(false);
 
   const fetchPage = useCallback(
-    async (kind: Page, beforeId?: number) => {
-      setFailure(null);
-      const result = await answerOf(
-        agent.call<Result<Message[]>>("loadBefore", [{ beforeId, limit: PAGE }]),
-      );
-      if (result.ok) {
-        setEarlier(result.value.length === PAGE);
-        return result.value;
-      }
-      console.warn("parley: messages did not load", { code: result.code, kind, room: roomId });
-      setFailure(kind);
-      return null;
-    },
-    [agent, roomId],
+    (beforeId?: number) =>
+      answerOf(agent.call<Result<Message[]>>("loadBefore", [{ beforeId, limit: PAGE }])),
+    [agent],
   );
-  // Only what the socket brought in after the room answered stays on top.
-  const loadLatest = useCallback(async () => {
-    const page = await fetchPage("latest");
-    if (page === null) return;
-    setMessages((current) => appendNewer(page, current));
-    setStandIn([]);
-    setAnswered(true);
-  }, [fetchPage]);
+  const settle = useCallback(
+    (kind: Page, result: Result<Message[]>) => {
+      if (!result.ok) {
+        console.warn("parley: messages did not load", { code: result.code, kind, room: roomId });
+        setFailure(kind);
+        return;
+      }
+      const page = result.value;
+      setFailure(null);
+      setEarlier(page.length === PAGE);
+      if (kind === "earlier") {
+        setMessages((current) => [...page, ...current]);
+        return;
+      }
+      setMessages((current) => appendNewer(page, current));
+      setStandIn([]);
+      setAnswered(true);
+    },
+    [roomId],
+  );
   const loadEarlier = useCallback(async () => {
-    const page = await fetchPage("earlier", messages[0]?.id);
-    if (page !== null) setMessages((current) => [...page, ...current]);
-  }, [fetchPage, messages]);
+    setFailure(null);
+    settle("earlier", await fetchPage(messages[0]?.id));
+  }, [fetchPage, messages, settle]);
+  const reloadLatest = async () => {
+    setFailure(null);
+    settle("latest", await fetchPage());
+  };
 
   useEffect(() => {
-    void loadLatest();
-  }, [loadLatest]);
+    void fetchPage().then((result) => settle("latest", result));
+  }, [fetchPage, settle]);
 
   useEffect(() => {
     if (answered) cache.remember(roomId, messages.slice(-PAGE));
@@ -164,7 +141,11 @@ function useHistory({
 
   return {
     earlier,
-    history: historyOf({ answered, failure, reload: { earlier: loadEarlier, latest: loadLatest } }),
+    history: historyOf({
+      answered,
+      failure,
+      reload: { earlier: loadEarlier, latest: reloadLatest },
+    }),
     loadEarlier,
     messages: appendNewer(standIn, messages),
     setMessages,
@@ -185,7 +166,7 @@ export function useRoom({
   onRefused: () => Promise<boolean>;
   room: Room;
   userId: string;
-}): UseRoomResult {
+}) {
   const url = agentUrl(agentHost);
   const [presence, setPresence] = useState(0);
   const [typing, setTyping] = useState<Record<string, number>>({});
@@ -194,7 +175,6 @@ export function useRoom({
   const agent: RoomAgent = useAgent({
     agent: AGENTS[room.kind],
     host: url.host,
-    // NOTE: everything after the kind; a session room's name is "<sphere>:<session>".
     name: room.id.slice(room.id.indexOf(":") + 1),
     protocol: url.protocol === "https:" ? "wss" : "ws",
     ...REDIAL_BY_HAND,
@@ -208,35 +188,28 @@ export function useRoom({
 
   useEffect(() => {
     const listener = (raw: MessageEvent<string>) => {
-      const event = JSON.parse(raw.data) as Event;
+      const event: RoomEvent = JSON.parse(raw.data);
       if (event.type === "message.created") {
-        const message = event.payload as Message;
+        const message = event.payload;
         setMessages((current) =>
           current.some(({ id }) => id === message.id) ? current : [...current, message],
         );
         setTyping((current) => without(current, message.authorId));
       }
       if (event.type === "typing.changed") {
-        const { expiresAt, userId: typist } = event.payload as {
-          expiresAt: number;
-          userId: string;
-        };
+        const { expiresAt, userId: typist } = event.payload;
         if (typist !== userId)
           setTyping((current) =>
             expiresAt > Date.now() ? { ...current, [typist]: expiresAt } : without(current, typist),
           );
       }
       if (event.type === "restriction.changed") {
-        const { mutedUntil, userId: target } = event.payload as {
-          mutedUntil: number | null;
-          userId: string;
-        };
-        // NOTE: the Worker sends 0 for restored access and null for no end.
+        const { mutedUntil, userId: target } = event.payload;
         if (target === userId)
           setMuted(mutedUntil === null || mutedUntil > Date.now() ? { until: mutedUntil } : null);
       }
       if (event.type === "message.deleted") {
-        const { id } = event.payload as { id: number };
+        const { id } = event.payload;
         setMessages((current) =>
           current.map((message) =>
             message.id === id ? { ...message, body: "", deletedAt: Date.now() } : message,
@@ -244,16 +217,13 @@ export function useRoom({
         );
       }
       if (event.type === "reaction.changed")
-        setMessages((current) => withReactions(current, event.payload as ReactionChange));
-      if (event.type === "presence.changed")
-        setPresence((event.payload as { count: number }).count);
+        setMessages((current) => withReactions(current, event.payload));
+      if (event.type === "presence.changed") setPresence(event.payload.count);
     };
     agent.addEventListener("message", listener);
     return () => agent.removeEventListener("message", listener);
   }, [agent, setMessages, userId]);
 
-  // NOTE: useAgent's connectionError is set by every close, since useRedial
-  // does the redialling; whether the socket is up shows only through these.
   useEffect(() => {
     const lost = () => setOffline(true);
     const back = () => setOffline(false);
@@ -265,7 +235,6 @@ export function useRoom({
     };
   }, [agent]);
 
-  // A typist who goes quiet without saying so drops off at their expiry.
   useEffect(() => {
     const next = Math.min(...Object.values(typing));
     if (!Number.isFinite(next)) return;
@@ -282,7 +251,6 @@ export function useRoom({
   const mutedUntil = muted?.until ?? null;
   useEffect(() => {
     if (mutedUntil === null) return;
-    // NOTE: setTimeout overflows past ~24.8 days; mutes are at most 7.
     const timer = setTimeout(() => setMuted(null), Math.max(0, mutedUntil - Date.now()));
     return () => clearTimeout(timer);
   }, [mutedUntil]);

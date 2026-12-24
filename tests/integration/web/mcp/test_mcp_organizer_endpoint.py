@@ -570,6 +570,41 @@ class TestOrganizerProgrammeValidation:
         assert result["content"][0]["text"] == f"Invalid arguments: sessions: {error}"
         assert not Session.objects.filter(event=event).exists()
 
+    def test_create_sessions_fails_only_the_row_with_min_age_above_the_limit(
+        self, client, org_token, event
+    ):
+        category = ProposalCategoryFactory(event=event)
+        sessions = [
+            {
+                "source_row_id": "row-good",
+                "title": "Good row",
+                "category_id": category.pk,
+                "min_age": 80,
+            },
+            {
+                "source_row_id": "row-bad",
+                "title": "Bad row",
+                "category_id": category.pk,
+                "min_age": 81,
+            },
+        ]
+
+        response = call_org_tool(
+            client, org_token, "create_sessions", {"sessions": sessions}
+        )
+
+        created = json.loads(response.json()["result"]["content"][0]["text"])
+        assert created["summary"] == {"total": 2, "succeeded": 1, "failed": 1}
+        assert created["results"][1] == {
+            "index": 1,
+            "source_row_id": "row-bad",
+            "status": "failed",
+            "error": "min_age must be between 0 and 80",
+        }
+        assert list(
+            Session.objects.filter(event=event).values_list("title", "min_age")
+        ) == [("Good row", 80)]
+
     @pytest.mark.parametrize(("size", "error"), BATCH_SIZE_ERRORS)
     def test_assign_sessions_rejects_batch_out_of_bounds(
         self, client, org_token, event, size, error

@@ -1,9 +1,3 @@
-// The venue tree: every sibling list is one sortable list built on UI SDK's
-// `createReorder`, which supplies the pointer drag (touch included), the
-// Space-to-pick-up keyboard model, the screen-reader announcements and focus
-// that stays on the moved row. This file adds what is ours: saving, the
-// "move to top level" shortcut and the fold toggle.
-
 import {
   createChange,
   createReorder,
@@ -15,6 +9,7 @@ import {
 import { createParts, wrappedButton } from "@ui-sdk/web";
 
 import { postJson } from "./post-json";
+import { eventDetail } from "./dom";
 
 const FOCUS_AFTER_RELOAD = "space-tree-focus";
 
@@ -27,10 +22,9 @@ type SpaceListOptions = {
 
 type SpaceListState = { moving: ReorderDraft | null; value: string[] };
 
-const rootList = (): HTMLElement | null => document.getElementById("space-root-list");
-const rootDropTarget = (): HTMLElement | null => document.getElementById("space-root-drop-target");
+const rootList = () => document.getElementById("space-root-list");
+const rootDropTarget = () => document.getElementById("space-root-drop-target");
 
-// Our language for what screen readers hear, from the root list's data-message-*.
 const MESSAGE_KEYS = {
   cancel: "messageCancel",
   drop: "messageDrop",
@@ -38,21 +32,23 @@ const MESSAGE_KEYS = {
   move: "messageMove",
 } as const satisfies Record<ReorderMessage["type"], string>;
 
-const templateFor = (type: ReorderMessage["type"]): string | undefined =>
-  rootList()?.dataset[MESSAGE_KEYS[type]];
+const templateFor = (type: ReorderMessage["type"]) => rootList()?.dataset[MESSAGE_KEYS[type]];
 
-const translated = (message: ReorderMessage): string => {
+const translated = (message: ReorderMessage) => {
   const template = templateFor(message.type);
   if (!template) return reorderMessage(message);
-  const tokens: Record<string, string> = {
-    label: message.label,
-    position: String(message.position),
-    total: String(message.total),
-  };
-  return template.replaceAll(/\{(label|position|total)\}/g, (_, token: string) => tokens[token]);
+  const tokens = new Map([
+    ["label", message.label],
+    ["position", String(message.position)],
+    ["total", String(message.total)],
+  ]);
+  return template.replaceAll(
+    /\{(label|position|total)\}/g,
+    (_, token: string) => tokens.get(token) ?? "",
+  );
 };
 
-const isOver = (target: HTMLElement, event: PointerEvent): boolean => {
+const isOver = (target: HTMLElement, event: PointerEvent) => {
   const box = target.getBoundingClientRect();
   return (
     event.clientX >= box.left &&
@@ -63,18 +59,13 @@ const isOver = (target: HTMLElement, event: PointerEvent): boolean => {
 };
 
 const forPointer =
-  (pointerId: number, handler: (event: PointerEvent) => void) =>
-  (event: PointerEvent): void => {
+  (pointerId: number, handler: (event: PointerEvent) => void) => (event: PointerEvent) => {
     if (event.pointerId === pointerId) handler(event);
   };
 
-// NOTE: the reorder captures the pointer on the row, so the browser hands
-// the press's `click` to the row, not to the handle that was pressed. Keep
-// the handle for the click. A press that became a drag sends no click: UI
-// SDK swallows it.
 let pressedHandle: HTMLElement | null = null;
 
-const rowsByKey = (list: Element): Map<string, HTMLElement> => {
+const rowsByKey = (list: Element) => {
   const rows = new Map<string, HTMLElement>();
   for (const child of list.children) {
     const key = child.getAttribute("value");
@@ -91,7 +82,7 @@ const arrangeAround = ({
   anchor: HTMLElement | undefined;
   list: Element;
   rows: HTMLElement[];
-}): void => {
+}) => {
   let passedAnchor = anchor === undefined;
   for (const row of rows) {
     if (row === anchor) passedAnchor = true;
@@ -112,28 +103,23 @@ const spaceList = definePrimitive({
       slot: "item",
     });
 
-    // A nested row dragged onto the box above the tree leaves its list for
-    // the top level. NOTE: registered before the reorder's own pointer
-    // listeners, so the drop is claimed before it can land as a reorder.
     let stopWatching: (() => void) | null = null;
     context.onDestroy(() => stopWatching?.());
-    const watchRootDrop = (key: string, pointerId: number): void => {
+    const watchRootDrop = (key: string, pointerId: number) => {
       const target = rootDropTarget();
-      // A second press while a row is moving belongs to no drag of its own.
       if (!target || !context.options().nested || context.store.get().moving) return;
       stopWatching?.();
-      const dragging = (): boolean => {
+      const dragging = () => {
         const { moving } = context.store.get();
         return moving?.pointer === true && moving.key === key;
       };
-      const stop = (): void => {
+      const stop = () => {
         globalThis.removeEventListener("pointermove", move);
         globalThis.removeEventListener("pointerup", up, true);
         globalThis.removeEventListener("pointercancel", cancel, true);
         delete target.dataset.armed;
         delete target.dataset.over;
       };
-      // Another finger on the screen neither moves nor drops this row.
       const cancel = forPointer(pointerId, stop);
       const move = forPointer(pointerId, (event) => {
         target.toggleAttribute("data-armed", dragging());
@@ -171,7 +157,6 @@ const spaceList = definePrimitive({
       on: {
         keydown: (event, { api, key, store }) => {
           const moving = store.get().moving !== null;
-          // Enter stays the handle's own click, which folds a branch.
           if (event.key === "Enter" && !moving) return;
           if (event.key === "ArrowLeft" && !moving && api.nested()) {
             event.preventDefault();
@@ -197,11 +182,6 @@ const spaceList = definePrimitive({
       props: { label: "string", value: "key" },
     }),
     root: slot({
-      // The rows are server-rendered, so nothing re-renders them: put the
-      // elements in the order the reorder reports, draft included.
-      // SAFETY: a row that is moved in the DOM loses focus and pointer
-      // capture, which would end the very move in progress. So the row being
-      // moved (else the focused one) stays put and the others go around it.
       bind: (el, part) =>
         part.store.subscribe(() => {
           const state = part.store.get();
@@ -219,10 +199,10 @@ const spaceList = definePrimitive({
         }),
     }),
   }),
-  state: (options: SpaceListOptions): SpaceListState => ({
-    moving: null,
-    value: options.defaultValue ?? [],
-  }),
+  state: (options: SpaceListOptions) => {
+    const state: SpaceListState = { moving: null, value: options.defaultValue ?? [] };
+    return state;
+  },
 });
 
 createParts(spaceList, {
@@ -231,12 +211,10 @@ createParts(spaceList, {
   root: { tag: "space-list" },
 });
 
-const saveOrder = async (list: HTMLElement, order: string[]): Promise<void> => {
+const saveOrder = async (list: HTMLElement, order: string[]) => {
   const root = rootList();
   if (!root) return;
   const parentPk = list.dataset.parentPk ?? "";
-  // NOTE: a refused save leaves the dragged order on screen; the next move
-  // posts the whole sibling list again, so it lands then.
   await postJson({
     body: {
       parent_pk: parentPk === "" ? null : Number.parseInt(parentPk, 10),
@@ -248,7 +226,7 @@ const saveOrder = async (list: HTMLElement, order: string[]): Promise<void> => {
   });
 };
 
-const rememberFocus = (spaceId: string): void => {
+const rememberFocus = (spaceId: string) => {
   try {
     sessionStorage.setItem(FOCUS_AFTER_RELOAD, spaceId);
   } catch (error) {
@@ -256,7 +234,7 @@ const rememberFocus = (spaceId: string): void => {
   }
 };
 
-const moveToRoot = async (spaceId: string): Promise<void> => {
+const moveToRoot = async (spaceId: string) => {
   const root = rootList();
   if (!root) return;
   const moved = await postJson({
@@ -266,31 +244,24 @@ const moveToRoot = async (spaceId: string): Promise<void> => {
     url: root.dataset.moveToRootUrl ?? "",
   });
   if (!moved) return;
-  // The tree is server-rendered; a moved branch reloads into its new place,
-  // and focus follows it there when storage lets it.
   rememberFocus(spaceId);
   globalThis.location.reload();
 };
 
-const toggleChildren = (disclosure: HTMLButtonElement): void => {
+const toggleChildren = (disclosure: HTMLButtonElement) => {
   const children = document.getElementById(disclosure.getAttribute("aria-controls") ?? "");
   if (!children) return;
   children.hidden = !children.hidden;
   disclosure.setAttribute("aria-expanded", String(!children.hidden));
 };
 
-// The handle a press began on, when the row it sits in got the click.
-const pressedDisclosure = (
-  handle: HTMLElement | null,
-  target: Element,
-): HTMLButtonElement | null => {
+const pressedDisclosure = (handle: HTMLElement | null, target: Element) => {
   if (!(handle instanceof HTMLButtonElement)) return null;
   if (handle.closest("space-list-item") !== target) return null;
   return Object.hasOwn(handle.dataset, "spaceDisclosure") ? handle : null;
 };
 
-// A branch's guide line: its first 16px fold the branch it belongs to.
-const branchDisclosureAt = (target: Element, event: Event): HTMLButtonElement | null => {
+const branchDisclosureAt = (target: Element, event: Event) => {
   const branch = target.closest<HTMLElement>("[data-space-branch-disclosure]");
   if (!branch || !(event instanceof MouseEvent)) return null;
   const { left } = branch.getBoundingClientRect();
@@ -300,16 +271,12 @@ const branchDisclosureAt = (target: Element, event: Event): HTMLButtonElement | 
   );
 };
 
-const clickedDisclosure = (
-  event: MouseEvent,
-  target: Element,
-  handle: HTMLElement | null,
-): HTMLButtonElement | null =>
+const clickedDisclosure = (event: MouseEvent, target: Element, handle: HTMLElement | null) =>
   target.closest<HTMLButtonElement>("[data-space-disclosure]") ??
   pressedDisclosure(handle, target) ??
   branchDisclosureAt(target, event);
 
-const takeFocusAfterReload = (): string | null => {
+const takeFocusAfterReload = () => {
   try {
     const focusId = sessionStorage.getItem(FOCUS_AFTER_RELOAD);
     sessionStorage.removeItem(FOCUS_AFTER_RELOAD);
@@ -324,10 +291,10 @@ const root = rootList();
 if (root) {
   for (const list of [root, ...root.querySelectorAll<HTMLElement>("space-list")]) {
     list.addEventListener("valuechange", (event) => {
-      void saveOrder(list, (event as CustomEvent<{ value: string[] }>).detail.value);
+      void saveOrder(list, eventDetail(event).value);
     });
     list.addEventListener("lift", (event) => {
-      void moveToRoot((event as CustomEvent<{ value: string }>).detail.value);
+      void moveToRoot(eventDetail(event).value);
     });
   }
   root.addEventListener("click", (event) => {

@@ -1,29 +1,22 @@
-// The category's allowed durations: the h/min steppers add one, a row's
-// button removes it. Each row posts its ISO length as `durations`; the server
-// normalizes what it receives, so this only has to agree with
-// pacts/durations.py on how a length looks, with the units it states in
-// #duration-units.
+import { closestTarget } from "./dom";
+import { embeddedJson } from "./json";
 
 type Units = { hour: string; minute: string };
 
-const readUnits = (): Units => {
-  const parsed = JSON.parse(
-    document.querySelector("#duration-units")?.textContent ?? "{}",
-  ) as Partial<Units>;
+const readUnits = () => {
+  const parsed: Partial<Units> = embeddedJson("#duration-units");
   return { hour: parsed.hour ?? "h", minute: parsed.minute ?? "min" };
 };
 
-// build_duration's shape, for the steppers' bounded parts.
-const toIso = (hours: number, minutes: number): string =>
+const toIso = (hours: number, minutes: number) =>
   hours || minutes ? `PT${hours ? `${hours}H` : ""}${minutes ? `${minutes}M` : ""}` : "";
 
-// format_duration's shape.
-const label = (hours: number, minutes: number, units: Units): string =>
+const label = (hours: number, minutes: number, units: Units) =>
   [hours ? `${hours}${units.hour}` : "", minutes ? `${minutes}${units.minute}` : ""]
     .filter(Boolean)
     .join(" ");
 
-const stepperValue = (id: string): number =>
+const stepperValue = (id: string) =>
   Number.parseInt(document.querySelector<HTMLInputElement>(`#${id}`)?.value ?? "", 10) || 0;
 
 const list = document.querySelector<HTMLElement>("#durations-list");
@@ -33,7 +26,7 @@ const rowTemplate = document.querySelector<HTMLTemplateElement>("#duration-item-
 if (list && addButton && rowTemplate) {
   const units = readUnits();
   const emptyNote = list.querySelector<HTMLElement>("[data-no-durations]");
-  const syncEmptyNote = (): void => {
+  const syncEmptyNote = () => {
     if (emptyNote) emptyNote.hidden = list.querySelector("[data-duration-item]") !== null;
   };
 
@@ -57,7 +50,7 @@ if (list && addButton && rowTemplate) {
   });
 
   list.addEventListener("click", (event) => {
-    const button = (event.target as Element | null)?.closest("[data-remove-duration]");
+    const button = closestTarget(event, "[data-remove-duration]");
     if (!button) return;
     button.closest("[data-duration-item]")?.remove();
     syncEmptyNote();

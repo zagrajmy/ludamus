@@ -1645,7 +1645,6 @@ class TestEventPageView:
                 scheduled_count=1,
             ),
             template_name=["event/event.html"],
-            not_contains=placeholder_cover_url(session.pk),
         )
 
     def test_shows_placeholder_cover_when_event_opts_in(

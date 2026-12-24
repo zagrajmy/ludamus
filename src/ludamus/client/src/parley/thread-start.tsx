@@ -3,8 +3,6 @@ import type { ReactNode } from "react";
 import type { Bootstrap } from "./protocol";
 import type { History } from "./use-room";
 
-// Stand-ins for a thread still on its way, laid out like one: others on the
-// left behind a face, this person on the right.
 const SKELETON = [
   { own: false, width: "w-40" },
   { own: false, width: "w-28" },
@@ -46,12 +44,9 @@ function HistoryFailed({ copy, retry, shown }: { copy: Copy; retry: () => void; 
 type Edge = {
   copy: Copy;
   earlier: boolean;
-  // What the room says once it has answered that it holds no messages.
   empty: ReactNode;
   loadEarlier: () => void;
-  // Whether the start of the history says messages go after a year.
   retention: boolean;
-  // Whether any message is on screen.
   shown: boolean;
 };
 
@@ -75,8 +70,6 @@ function HistoryEdge({ copy, earlier, empty, loadEarlier, retention, shown }: Ed
   );
 }
 
-// What sits above the first message: the way to earlier ones, where the
-// history ends, or, with nothing to show yet, why.
 export function ThreadStart({ history, ...edge }: Edge & { history: History }) {
   if (history.state === "failed")
     return <HistoryFailed copy={edge.copy} retry={history.retry} shown={edge.shown} />;
