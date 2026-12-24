@@ -256,8 +256,8 @@ jobs:
           retention-days: 3
       - name: Pack the pages and the SSR bundle
         if: matrix.database == 'sqlite'
-        run: >-
-          tar -czf pages.tgz laravel-rust/public/build
+        run: |
+          tar -czf pages.tgz laravel-rust/public/build \
             laravel-rust/bootstrap/ssr laravel-rust/resources/js/i18n
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: matrix.database == 'sqlite'
