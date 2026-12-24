@@ -114,8 +114,9 @@ E2E_ROLLOUT_RUST_HOSTS=council.localhost:8000 \
 
 `E2E_ROLLOUT_RUST_HOSTS` makes the harness serve the `rust-backend` flag's
 definition from a stand-in on `:8003`; nothing reaches PostHog. The specs in
-`harness/specs` need both backends, so they are outside `tests/e2e` and
-outside `npm run types:check`. CI's `front-door` job runs both commands on
+`harness/specs` need both backends or cover what only this server does
+(`early-actions.spec.ts`, run with `--rust`), so they are outside `tests/e2e`
+and outside `npm run types:check`. CI's `front-door` job runs them all on
 Postgres.
 
 Three more checks belong to the rollout:

@@ -2315,6 +2315,28 @@ def _create_party_refusals_scenario() -> None:
         )
 
 
+# NOTE: dedicated to party-leader-enrollment.auth.spec.ts. The enrollment form
+# opens on the leader's oldest party, so a party another spec has open for the
+# same leader would show in place of this one's.
+def _create_party_enrollment_scenario() -> None:
+    for slug, name in (
+        ("e2e-seat-leader", "Edda Marlow"),
+        ("e2e-seat-member", "Corin Vale"),
+    ):
+        user = User.objects.create_user(
+            username=slug,
+            email=f"{slug}@test.local",
+            password=f"{slug}-123",
+            name=name,
+            slug=slug,
+        )
+        _write_storage_state(
+            user,
+            domain=_cookie_domain(),
+            path=REPO_ROOT / "tests" / "e2e" / f".auth-state-{slug}.json",
+        )
+
+
 # NOTE: facilitator-merge.spec.ts and facilitator-merge-target.spec.ts each
 # sign up and merge their own facilitators on an event of their own. The two
 # answers are what the merge has to reconcile and what its defaults follow.
@@ -3820,6 +3842,7 @@ def main() -> None:
     _create_email_verification_profiles()
     _create_email_change_profile()
     _create_party_refusals_scenario()
+    _create_party_enrollment_scenario()
     _create_merge_event(
         sphere,
         name="Mistvale Meet",

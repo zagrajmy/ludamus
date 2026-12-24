@@ -5,23 +5,23 @@ import { attachArtifacts } from "./helpers/artifacts";
 import { expect, test } from "./helpers/fixtures";
 import { disbandParty, foundParty, type Party } from "./helpers/parties";
 
-// NOTE: Oona Brisk leads and Tamsin Reed joins her party (bootstrap_data.py,
-// the party-refusals users). Lantern Walk on lantern-fair has four free seats
-// and an open window nobody needs a pass for. Each run founds a party of its
-// own and deletes it at the end.
+// NOTE: Edda Marlow leads and Corin Vale joins the party (bootstrap_data.py);
+// no other spec signs in as either. Lantern Walk on lantern-fair has four free
+// seats and an open window nobody needs a pass for. Each run founds a party of
+// its own and deletes it at the end.
 const e2eDir = path.join(__dirname, "..");
-test.use({ storageState: path.join(e2eDir, ".auth-state-party-leader.json") });
+test.use({ storageState: path.join(e2eDir, ".auth-state-e2e-seat-leader.json") });
 
 const EVENT_URL = "/event/lantern-fair/";
 const SESSION = "Lantern Walk";
-const LEADER = "Oona Brisk";
-const MEMBER = "Tamsin Reed";
-const MEMBER_EMAIL = "e2e-party-invitee@test.local";
+const LEADER = "Edda Marlow";
+const MEMBER = "Corin Vale";
+const MEMBER_EMAIL = "e2e-seat-member@test.local";
 const PARTIES_URL = "/crowd/profile/parties/";
 
 const memberPage = async (browser: Browser) => {
   const context = await browser.newContext({
-    storageState: path.join(e2eDir, ".auth-state-party-invitee.json"),
+    storageState: path.join(e2eDir, ".auth-state-e2e-seat-member.json"),
   });
   return context.newPage();
 };

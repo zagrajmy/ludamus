@@ -11,6 +11,7 @@ import {
 
 import { Icon, type IconData } from "../components/Icon";
 import { arrowTopRightOnSquareMicro } from "../components/icons";
+import { takeEarlyMenuPress } from "../hydration";
 import { DANGER_CONFIRM } from "./Button";
 import { cx } from "./cx";
 
@@ -35,7 +36,12 @@ function useMenu() {
     let gone = false;
     void import("@client/menu").then(({ initMenu }) => {
       handle = initMenu(root);
-      if (gone) handle?.destroy();
+      if (gone) {
+        handle?.destroy();
+        return;
+      }
+      const button = buttonRef.current;
+      if (button !== null && takeEarlyMenuPress(button)) button.click();
     });
     const stopListening = router.on("start", () => {
       const button = buttonRef.current;

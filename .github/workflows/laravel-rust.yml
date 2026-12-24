@@ -302,6 +302,13 @@ jobs:
         run: >-
           node laravel-rust/harness/e2e.ts --front-door
           rollout-front-door.auth.spec.ts --project=chromium-auth
+      # Needs no front door, only a seeded job that runs harness/specs.
+      - name: What people press before the scripts run
+        env:
+          E2E_SPECS_DIR: ${{ github.workspace }}/laravel-rust/harness/specs
+        run: >-
+          node laravel-rust/harness/e2e.ts --rust
+          early-actions.spec.ts --project=chromium
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:

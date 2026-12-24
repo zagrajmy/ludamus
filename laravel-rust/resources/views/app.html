@@ -68,6 +68,14 @@
         document.addEventListener("input", function (event) {
           if (window.preHydrationFields) window.preHydrationFields.add(event.target);
         });
+        // A menu button pressed before its menu works; ActionDropdown.tsx opens it once it does.
+        window.earlyMenuPresses = new WeakSet();
+        document.addEventListener("click", function (event) {
+          var button = event.target instanceof Element && event.target.closest("[data-menu-button]");
+          if (!button) return;
+          // A second press closes what the first would have opened.
+          if (!window.earlyMenuPresses.delete(button)) window.earlyMenuPresses.add(button);
+        });
         // The event page's hour rail shows every 2nd, 3rd, ... hour of a day until its markers
         // fit the screen, and hides a day left without one. It runs here first, so that no
         // marker goes away under a pointer once the scripts have started (Ledger.tsx).
