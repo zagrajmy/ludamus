@@ -315,6 +315,7 @@ msgstr "Ogłoszenie wznowione."
 
 #: src/ludamus/gates/web/django/create_options.py
 #: src/ludamus/templates/panel/event-create.html
+#: src/ludamus/templates/pricing.html
 msgid "Create event"
 msgstr "Utwórz wydarzenie"
 
@@ -1628,6 +1629,7 @@ msgid "Optional. What the ticket includes."
 msgstr "Opcjonalnie. Co obejmuje bilet."
 
 #: src/ludamus/gates/web/django/event/panel/forms.py
+#: src/ludamus/gates/web/django/pricing.py
 msgid "Price (zł)"
 msgstr "Cena (zł)"
 
@@ -2093,6 +2095,7 @@ msgstr "Zaplanowane"
 #: src/ludamus/templates/panel/proposal-detail.html
 #: src/ludamus/templates/panel/proposal-form.html
 #: src/ludamus/templates/panel/proposals.html
+#: src/ludamus/templates/pricing.html
 msgid "Proposals"
 msgstr "Zgłoszenia"
 
@@ -7130,6 +7133,7 @@ msgstr ""
 "ręcznego przepisywania list."
 
 #: src/ludamus/templates/about.html src/ludamus/templates/landing/scena.html
+#: src/ludamus/templates/pricing.html
 msgctxt "landing walkthrough step"
 msgid "Print"
 msgstr "Druk"
@@ -9541,6 +9545,7 @@ msgid "Print the program"
 msgstr "Drukuj program"
 
 #: src/ludamus/templates/event/_hero_tools.html
+#: src/ludamus/templates/pricing.html
 msgid "Venue maps"
 msgstr "Mapy lokalizacji"
 
@@ -9943,6 +9948,7 @@ msgstr[1] "Twoje bilety (%(counter)s)"
 msgstr[2] "Twoje bilety (%(counter)s)"
 msgstr[3] "Twoje bilety (%(counter)s)"
 
+#: src/ludamus/gates/web/django/pricing.py
 #: src/ludamus/templates/event/event.html
 #: src/ludamus/templates/event/tickets.html
 #: src/ludamus/templates/panel/base.html
@@ -15659,6 +15665,7 @@ msgstr "Otwórz panel Stripe"
 msgid "Plan"
 msgstr "Plan"
 
+#: src/ludamus/templates/pricing.html
 #: src/ludamus/templates/sphere/panel/billing.html
 msgid "Technical Partner"
 msgstr "Partner techniczny"
@@ -19804,3 +19811,218 @@ msgstr ""
 #~ msgstr ""
 #~ "Domyślne ustawienie całej sfery; wydarzenia mogą je zmienić. Wyłącz dla "
 #~ "spotkań, którym wystarczy godzina."
+
+#: src/ludamus/gates/web/django/pricing.py
+#, fuzzy
+#| msgid "Ticket type added."
+msgid "Tickets per order"
+msgstr "Dodano rodzaj biletu."
+
+#: src/ludamus/gates/web/django/pricing.py
+msgid "The last order may have fewer tickets."
+msgstr "W ostatnim zamówieniu może być mniej biletów."
+
+#: src/ludamus/gates/web/django/pricing.py
+#, python-format
+msgid "Enter 0 for free admission or at least %(price)s for a paid ticket."
+msgstr "Wpisz 0, jeśli wstęp jest bezpłatny, lub co najmniej %(price)s zł za płatny bilet."
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "Ask about the yearly plan"
+msgid "Ask about event setup"
+msgstr "Zapytaj o plan roczny"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "Create event"
+msgid "Free events"
+msgstr "Utwórz wydarzenie"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "Program"
+msgid "Programme"
+msgstr "Program"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "Sign up"
+msgid "Signups"
+msgstr "Zarejestruj się"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "Your waiting list"
+msgid "Group waiting lists"
+msgstr "Twoja lista oczekujących"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "How Zagrajmy works"
+msgid "Free Zagrajmy support"
+msgstr "Jak działa współpraca z Zagrajmy"
+
+#: src/ludamus/templates/pricing.html
+msgid "Dedicated Discord channel"
+msgstr "Osobny kanał na Discordzie"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "Past events"
+msgid "Paid events"
+msgstr "Minione wydarzenia"
+
+#: src/ludamus/templates/pricing.html
+msgid "Zagrajmy’s standard fee on paid orders."
+msgstr "Standardowa prowizja Zagrajmy od płatnych zamówień."
+
+#: src/ludamus/templates/pricing.html
+msgid "Plus Stripe processing (estimate)"
+msgstr "Do tego opłata Stripe (szacunkowa)"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy, python-format
+#| msgid "%(percent)s%% of each order"
+msgid "%(percent)s%% + %(fixed)s per order"
+msgstr "%(percent)s%% z każdego zamówienia"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "All venues"
+msgid "All Free features"
+msgstr "Wszystkie lokalizacje"
+
+#: src/ludamus/templates/pricing.html
+msgid "Sell tickets through Zagrajmy"
+msgstr "Sprzedawaj bilety przez Zagrajmy"
+
+#: src/ludamus/templates/pricing.html
+msgid "We embed in your organizing team to help make your convention a success."
+msgstr "Działamy na co dzień w Twoim zespole, żeby pomóc Ci zorganizować udany konwent."
+
+#: src/ludamus/templates/pricing.html
+msgid "Let’s talk"
+msgstr "Porozmawiajmy"
+
+#: src/ludamus/templates/pricing.html
+msgid "About what your convention needs."
+msgstr "O tym, czego potrzebuje Twój konwent."
+
+#: src/ludamus/templates/pricing.html
+msgid "Work through operational problems"
+msgstr "Rozwiązujemy problemy organizacyjne"
+
+#: src/ludamus/templates/pricing.html
+msgid "Build custom software and integrations"
+msgstr "Tworzymy oprogramowanie na miarę i integracje"
+
+#: src/ludamus/templates/pricing.html
+msgid "Design and build your website"
+msgstr "Projektujemy i budujemy Twoją stronę"
+
+#: src/ludamus/templates/pricing.html
+msgid "Embedded help through the event"
+msgstr "Pracujemy z Tobą także w trakcie wydarzenia"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "removal of your content"
+msgid "Tell us about your convention"
+msgstr "usunięcie Twojej treści"
+
+#: src/ludamus/templates/pricing.html
+msgid "Fee breakdown"
+msgstr "Wyliczenie opłat"
+
+#: src/ludamus/templates/pricing.html
+msgid "Estimate fees"
+msgstr "Oszacuj opłaty"
+
+#: src/ludamus/templates/pricing.html
+msgid "Zagrajmy’s fee rounds per order. Actual Stripe fees vary by payment method and card country. The estimate excludes taxes."
+msgstr "Prowizję Zagrajmy zaokrąglamy dla każdego zamówienia. Opłaty Stripe zależą od metody płatności i kraju wydania karty. Szacunek nie uwzględnia podatków."
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "Programme order"
+msgid "Paid orders"
+msgstr "Kolejność programu"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "Ticket fee"
+msgid "Ticket revenue"
+msgstr "Prowizja od biletów"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "What Zagrajmy does"
+msgid "Zagrajmy fee"
+msgstr "Czym zajmuje się Zagrajmy"
+
+#: src/ludamus/templates/pricing.html
+msgid "Estimated Stripe fees"
+msgstr "Szacunkowe opłaty Stripe"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "You keep (est.)"
+msgid "You keep"
+msgstr "Dla ciebie (szac.)"
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "Edit mapping for %(question)s"
+msgid "Pricing questions"
+msgstr "Edytuj przypisanie dla %(question)s"
+
+#: src/ludamus/templates/pricing.html
+msgid "What support is included?"
+msgstr "Jaką pomoc dostaniemy?"
+
+#: src/ludamus/templates/pricing.html
+msgid "We explain features and help configure Zagrajmy for free. Each organization gets a dedicated Discord channel."
+msgstr "Za darmo wyjaśniamy, jak działa Zagrajmy, i pomagamy w konfiguracji. Każda organizacja dostaje osobny kanał na Discordzie."
+
+#: src/ludamus/templates/pricing.html
+msgid "Can we pay a fixed fee without extra help?"
+msgstr "Czy możemy zapłacić stałą kwotę bez dodatkowej pomocy?"
+
+#: src/ludamus/templates/pricing.html
+msgid "Yes. We can agree a fixed event fee while your team handles setup and operation."
+msgstr "Tak. Ustalimy stałą kwotę za wydarzenie, a konfiguracja i obsługa pozostaną po Waszej stronie."
+
+#: src/ludamus/templates/pricing.html
+msgid "Can we pay fees on ticket sales and still get help?"
+msgstr "Czy możemy rozliczać się prowizją od biletów i skorzystać z dodatkowej pomocy?"
+
+#: src/ludamus/templates/pricing.html
+msgid "Yes. We can arrange embedded help and custom software alongside ticket sales."
+msgstr "Tak. Oprócz sprzedaży biletów możemy pracować z Waszym zespołem i tworzyć potrzebne oprogramowanie."
+
+#: src/ludamus/templates/pricing.html
+#, fuzzy
+#| msgid "Keep your tickets safe"
+msgid "Can we keep our ticketing system?"
+msgstr "Zabezpiecz swoje bilety"
+
+#: src/ludamus/templates/pricing.html
+msgid "Yes. Technical Partner does not require Zagrajmy ticketing. We work out the connections your convention needs together."
+msgstr "Tak. Partner techniczny nie wymaga sprzedaży biletów przez Zagrajmy. Razem ustalimy, jak połączyć systemy używane na konwencie."
+
+#: src/ludamus/templates/pricing.html
+msgid "Can we use a grant-funded budget?"
+msgstr "Czy możemy zapłacić z dotacji?"
+
+#: src/ludamus/templates/pricing.html
+msgid "We can arrange a one-off event payment. Check eligible costs with your funder."
+msgstr "Możemy ustalić jednorazową opłatę za wydarzenie. Sprawdźcie u grantodawcy, które koszty można pokryć z dotacji."
+
+#: src/ludamus/templates/pricing.html
+msgid "What determines the fixed fee?"
+msgstr "Od czego zależy stała opłata?"
+
+#: src/ludamus/templates/pricing.html
+msgid "Convention size, needs, and support. We agree the fee and how we’ll work together before we start."
+msgstr "Od skali konwentu, jego potrzeb i zakresu pomocy. Stawkę i sposób współpracy ustalimy przed rozpoczęciem."
