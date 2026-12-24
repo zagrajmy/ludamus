@@ -1,36 +1,44 @@
 import "../css/app.css";
+import { forgetOutboxes } from "@client/parley/outbox-store";
 import { createInertiaApp } from "@inertiajs/react";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, hydrateRoot } from "react-dom/client";
 
+import type { ShellProps } from "./generated/ShellProps";
+
 import { installCommandShortcut } from "./command-menu";
 import { trackCsrfToken } from "./csrf";
 import { keepEnteredFields, setAsideAddedNodes } from "./hydration";
-import { loadCatalog, type Locale } from "./i18n";
+import { loadCatalog } from "./i18n";
 import { installNavProgress } from "./nav-progress";
 import { noteEarlyLauncherClicks } from "./parley";
 import { initPrologue } from "./prologue";
 import { noteEarlySessionClicks } from "./session-early";
 
-const initialLocale = (): Locale => {
+const initialShell = (): Partial<ShellProps> => {
   if (typeof document === "undefined") {
-    return "pl";
+    return {};
   }
   const data = document.querySelector("script[data-page]")?.textContent ?? "{}";
-  const page = JSON.parse(data) as { props?: { shell?: { locale?: Locale } } };
-  return page.props?.shell?.locale ?? "pl";
+  const page = JSON.parse(data) as { props?: { shell?: Partial<ShellProps> } };
+  return page.props?.shell ?? {};
 };
+
+const shell = initialShell();
 
 if (!import.meta.env.SSR) {
   installCommandShortcut();
   installNavProgress();
   noteEarlyLauncherClicks();
   noteEarlySessionClicks();
+  // Django's `parley-signed-out.ts`: a logout leaves no unsent chat message for whoever uses this
+  // browser next. NOTE: a page without a shell says nothing of who is signed in, so it clears none.
+  if (shell.viewer === null) forgetOutboxes(null);
 }
 
 // The server bundle renders both languages, so it loads Polish up front; the browser only when it needs it.
-await loadCatalog(import.meta.env.SSR ? "pl" : initialLocale());
+await loadCatalog(import.meta.env.SSR ? "pl" : (shell.locale ?? "pl"));
 // NOTE: the Inertia plugin finds `createInertiaApp` only as a top-level statement, so a page the
 // prologue reloads holds the module here instead: booting would navigate before the reload.
 if (!import.meta.env.SSR && initPrologue()) await new Promise<never>(() => {});

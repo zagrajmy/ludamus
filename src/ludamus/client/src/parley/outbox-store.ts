@@ -40,9 +40,13 @@ function parsed(raw: string | null): Queued[] {
 }
 
 // Another tab's change, whether or not its room is open here.
-globalThis.addEventListener("storage", ({ key, newValue }) => {
-  if (key?.startsWith(PREFIX) === true) unsaved.set(key, parsed(newValue));
-});
+// NOTE: the Rust site's server-side renderer loads this file too, in Node,
+// where no window is there to listen on.
+if ("addEventListener" in globalThis) {
+  globalThis.addEventListener("storage", ({ key, newValue }) => {
+    if (key?.startsWith(PREFIX) === true) unsaved.set(key, parsed(newValue));
+  });
+}
 
 export const outboxKey = (userId: string, roomId: string): string => `${PREFIX}${userId}.${roomId}`;
 
