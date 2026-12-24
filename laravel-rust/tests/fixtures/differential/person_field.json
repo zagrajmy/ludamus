@@ -946,7 +946,7 @@
         "restrictedOut": false,
         "status": "confirmed"
       },
-      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+      "output": { "choices": ["cancel"], "sessionHost": false }
     },
     {
       "input": {
@@ -961,7 +961,7 @@
         "restrictedOut": false,
         "status": "confirmed"
       },
-      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+      "output": { "choices": ["cancel"], "sessionHost": false }
     },
     {
       "input": {
@@ -3466,7 +3466,7 @@
         "restrictedOut": true,
         "status": "confirmed"
       },
-      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+      "output": { "choices": ["cancel"], "sessionHost": false }
     },
     {
       "input": {
@@ -3481,7 +3481,7 @@
         "restrictedOut": true,
         "status": "confirmed"
       },
-      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+      "output": { "choices": ["cancel"], "sessionHost": false }
     },
     {
       "input": {
@@ -3676,7 +3676,7 @@
         "restrictedOut": false,
         "status": "confirmed"
       },
-      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+      "output": { "choices": ["cancel"], "sessionHost": false }
     },
     {
       "input": {
@@ -3691,7 +3691,7 @@
         "restrictedOut": false,
         "status": "confirmed"
       },
-      "output": { "choices": ["cancel", "waitlist"], "sessionHost": false }
+      "output": { "choices": ["cancel"], "sessionHost": false }
     },
     {
       "input": {

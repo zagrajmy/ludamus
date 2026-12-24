@@ -91,10 +91,6 @@ def _own_options(
             return (
                 _NO_CHANGE,
                 EnrollOption(EnrollmentChoice.CANCEL, Label.CANCEL_ENROLLMENT),
-                *_if(
-                    EnrollOption(EnrollmentChoice.WAITLIST, Label.MOVE_TO_WAITLIST),
-                    when=can_join_wl,
-                ),
             ), EnrollHelp.NONE
         case SessionParticipationStatus.WAITING:
             return (
