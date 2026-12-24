@@ -121,7 +121,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             .map_or_default(|at| at.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string()),
         start_label: start.as_ref().map_or_default(|at| dates::render(locale, at, "j E Y")),
         login_url: format!(
-            "/crowd/auth0/do/login?next={}",
+            "/crowd/auth/do/login?next={}",
             context.path.replace('%', "%25").replace('?', "%3F").replace('&', "%26")
         ),
         event_name: event.name.clone(),

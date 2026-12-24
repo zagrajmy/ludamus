@@ -221,7 +221,7 @@ export const notes = [
   ),
   adminNeedless(
     "admin User change password",
-    "sign-in goes through Auth0; no account has a usable password",
+    "sign-in goes through WorkOS AuthKit; no account has a usable password",
   ),
   adminNeedless(
     /^admin User change (last_login|date_joined)$/,
@@ -499,9 +499,9 @@ export const notes = [
   ),
   ported(
     "outbound",
-    "outbound gates/web/django/user/auth0_client.py",
-    "The token endpoint refused the code",
-    "Auth0 sign-in: the code exchange and the ID token check",
+    "outbound links/workos.py",
+    "WorkOS rejected the authorization code",
+    "WorkOS AuthKit sign-in: the code exchange and the AuthKit session's sign-out",
   ),
   needless(
     "outbound",
@@ -564,5 +564,5 @@ export const accepted = [
   "`CSRF_TRUSTED_ORIGINS`: Django in production trusts the https origin of each allowed host (and its subdomains for a dotted one); Rust builds no such list.",
   "`X-Forwarded-Port`: Django in production (`USE_X_FORWARDED_PORT`) takes the port from the proxy's header; Rust ignores the header.",
   "Deleting as staff: Django's admin has one delete, which removes the row and what cascades from it and leaves their stored files and chat rooms behind. Rust's maintainer tools have two. `soft_delete` (undone by `restore_deleted`) is the app's own reversible form (an event hidden with its sessions, a session or facilitator in the bin, a ticket type archived, an account deactivated) and refuses for a model that has none. `hard_delete` removes the same rows as Django's cascade, only after `confirm` names the row as `preview_hard_delete` returned it, and then a queued job removes every stored file no surviving row uses and deletes the chat rooms of the removed spheres, events, sessions and conversations on the Worker (`POST /rooms/delete`, which Django never calls). A removed encounter's chat goes with it unless a report made in it survives; Django keeps the chat either way. Deleting an account (the tool and the claim flow) also removes its avatar, its listings' and encounters' images and its sessions' covers and rooms.",
-  "Adding an account as staff: Django's admin add form makes an active account with any username and an unusable password, which nobody can sign in to (sign-in finds an account by the provider's subject, `auth0|<sub>`, and by nothing else) and which keeps its address from the person's real account. Rust's `create_user` takes the address (needed, well formed, no other account's or pending change's in any letter case), never a password, and makes a claimable account: the returned claim link, opened once, ties it to whoever signs in.",
+  "Adding an account as staff: Django's admin add form makes an active account with any username and an unusable password, which nobody can sign in to (sign-in finds an account by the provider's user id, `workos|<id>`, or the Auth0-era account the WorkOS import names, and by nothing else) and which keeps its address from the person's real account. Rust's `create_user` takes the address (needed, well formed, no other account's or pending change's in any letter case), never a password, and makes a claimable account: the returned claim link, opened once, ties it to whoever signs in.",
 ];

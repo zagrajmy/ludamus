@@ -22,7 +22,7 @@ test.describe("The session dialog for a visitor who is not signed in", () => {
 
     const login = dialog.getByRole("link", { name: "Login to Enroll" });
     await expect(login).toBeVisible();
-    await expect(login).toHaveAttribute("href", /\/crowd\/auth0\/do\/login\?next=/);
+    await expect(login).toHaveAttribute("href", /\/crowd\/auth\/do\/login\?next=/);
   });
 
   test("offers no way to enroll in a session of a convention that is over", async ({ page }) => {

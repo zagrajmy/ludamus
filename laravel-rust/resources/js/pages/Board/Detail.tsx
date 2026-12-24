@@ -281,7 +281,7 @@ export default function Detail({
           {!listing.isAuthor && !listing.ownResponse && !listing.canRespond && responds && (
             <div className="border-t border-border pt-4">
               <a
-                href={`/crowd/auth0/do/login?next=${encodeURIComponent(`/board/${card.id}/`)}`}
+                href={`/crowd/auth/do/login?next=${encodeURIComponent(`/board/${card.id}/`)}`}
                 className="btn btn-primary w-full justify-center"
               >
                 {t("Log in to respond")}

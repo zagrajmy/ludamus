@@ -1,10 +1,11 @@
-//! Django's `gates/web/django/user/auth.py`: sign-in through Auth0, the age question a first
-//! sign-in stops at, and sign-out. Every step reads and writes Django's own `django_session`
-//! row and `sessionid` cookie, so a browser can move between this app and Django mid-sign-in.
+//! Django's `gates/web/django/user/auth.py`: sign-in through `WorkOS` `AuthKit`, the age question a
+//! first sign-in stops at, and sign-out. Every step reads and writes Django's own
+//! `django_session` row and `sessionid` cookie, and keeps the pending signup and the `AuthKit`
+//! session id under Django's keys, so a browser can move between this app and Django.
 //!
-//! Django keeps the OAuth state twice (Authlib's `_state_auth0_<state>` session key and an
-//! `oauth_state:<state>` cache entry with the return address); here the session key carries
-//! both, so the state is single-use and bound to the browser that started the sign-in.
+//! Django keeps the OAuth state in its cache (`oauth_state:<state>`); here a session key holds
+//! it, so the state is single-use and bound to the browser that started the sign-in. Sign-in
+//! starts and ends on the root domain, so one backend sees both halves.
 
 use laravel::http::Redirect;
 use laravel::inertia::{self, props};
@@ -14,7 +15,6 @@ use serde_json::json;
 use ts_rs::TS;
 
 use crate::accounts::{self, Claim, NewAccount};
-use crate::auth0::{self, Auth0, UserInfo, looks_like_email};
 use crate::django_session::{self, Django, LoginUser, SessionData};
 use crate::http::context::{Context, parse_stored, stored};
 use crate::http::forms::too_long;
@@ -22,27 +22,33 @@ use crate::http::handlers::crowd::fields;
 use crate::http::handlers::crowd_privacy::AgeAnswer;
 use crate::http::shell::{set_title, shell};
 use crate::percent;
+use crate::workos::{self, Authentication, WorkOS, looks_like_email};
 
-const LOGIN_PATH: &str = "/crowd/auth0/do/login";
-const CALLBACK_PATH: &str = "/crowd/auth0/do/login/callback";
-const SIGNUP_AGE_PATH: &str = "/crowd/auth0/signup/age";
-const LOGOUT_REDIRECT_PATH: &str = "/crowd/auth0/do/logout/redirect";
+pub(crate) const LOGIN_PATH: &str = "/crowd/auth/do/login";
+const CALLBACK_PATH: &str = "/crowd/auth/do/login/callback";
+const SIGNUP_AGE_PATH: &str = "/crowd/auth/signup/age";
+const LOGOUT_REDIRECT_PATH: &str = "/crowd/auth/do/logout/redirect";
 /// Django's `PENDING_SIGNUP_SESSION_KEY`.
 const PENDING: &str = "pending_signup";
+/// Django's `SESSION_ID_KEY`: the `AuthKit` session behind this sign-in, needed to end it.
+const SESSION_ID: &str = "workos_session_id";
+/// Django's `LOGOUT_TARGET_COOKIE`: the sphere to land on after `AuthKit`'s sign-out, since
+/// `WorkOS` refuses sign-out return addresses that carry a query.
+const LOGOUT_TARGET: &str = "logout_target";
+/// Django's `LOGOUT_TARGET_MAX_AGE`.
+const LOGOUT_TARGET_MAX_AGE_SECONDS: i64 = 300;
 /// Django's `PENDING_SIGNUP_MAX_AGE`: an abandoned signup is not finished by the next person
 /// at this browser.
 const PENDING_MAX_AGE_SECONDS: i64 = 3600;
 /// Django's `CACHE_TIMEOUT`, which bounds both the OAuth state and the age confirmation.
 const STATE_MAX_AGE_SECONDS: i64 = 600;
-/// Authlib's state expiry inside the session.
-const AUTHLIB_STATE_SECONDS: i64 = 3600;
 const AGE_CONFIRMATION_SALT: &str = "crowd.age-confirmation";
 /// Django's `MIN_ACCOUNT_AGE`.
 const MIN_ACCOUNT_AGE: u8 = 13;
 const NAME_MAX_LENGTH: usize = 255;
 
 fn state_key(state: &str) -> String {
-    format!("_state_auth0_{state}")
+    format!("_state_workos_{state}")
 }
 
 fn secret() -> String {
@@ -217,8 +223,6 @@ pub(crate) struct LoginQuery {
     screen_hint: Option<String>,
 }
 
-/// Django's `Auth0LoginActionView`: a sign-in starts on the root domain, where the state is
-/// kept, and goes on to Auth0.
 /// Django's `ClaimPageView.post`: the claim link's token waits in the session for the
 /// callback, which turns the profile into the account that signs in, then to sign-in.
 pub(crate) async fn sign_in_to_claim(request: &Request, token: &str, next: &str) -> laravel::Result<Response> {
@@ -227,10 +231,12 @@ pub(crate) async fn sign_in_to_claim(request: &Request, token: &str, next: &str)
     store.data.insert("pending_claim_token".to_owned(), json!(token));
     let cookie = store.save(now).await?;
     // Django's `urlencode`, which escapes the slashes too.
-    let login = format!("/crowd/auth0/do/login?next={}", percent::component(next));
+    let login = format!("{LOGIN_PATH}?next={}", percent::component(next));
     Ok(with_cookie(redirect(login), &cookie))
 }
 
+/// Django's `LoginActionView`: a sign-in starts on the root domain, where the state is kept,
+/// and goes on to `AuthKit`.
 pub(crate) async fn login(Query(query): Query<LoginQuery>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let now = context.now.as_second();
@@ -253,25 +259,20 @@ pub(crate) async fn login(Query(query): Query<LoginQuery>, request: Request) -> 
         let url = if pairs.is_empty() {
             login_url
         } else {
-            format!("{login_url}?{}", auth0::query(&pairs))
+            format!("{login_url}?{}", workos::query(&pairs))
         };
         return Ok(redirect(url));
     }
+    // Django's `token_urlsafe(32)`.
     let state = laravel::str::random(43);
-    // Authlib's `generate_token(20)`: the ID token must carry it back.
-    let nonce = laravel::str::random(20);
     let callback = absolute(&request, CALLBACK_PATH);
     let mut store = Store::open(&request, now).await?;
-    store.data.insert(
-        state_key(&state),
-        json!({
-            "data": {"redirect_uri": callback, "redirect_to": next, "nonce": nonce, "created_at": iso(now)},
-            "exp": now.saturating_add(AUTHLIB_STATE_SECONDS),
-        }),
-    );
+    store
+        .data
+        .insert(state_key(&state), json!({"redirect_to": next, "created_at": iso(now)}));
     let cookie = store.save(now).await?;
-    crate::note!(signup, "sign-in sent to Auth0");
-    let url = Auth0::from_config().authorize_url(&callback, &state, &nonce, signup);
+    crate::note!(signup, "sign-in sent to AuthKit");
+    let url = WorkOS::from_config().authorization_url(&callback, &state, signup);
     Ok(with_cookie(redirect(url), &cookie))
 }
 
@@ -279,26 +280,19 @@ pub(crate) async fn login(Query(query): Query<LoginQuery>, request: Request) -> 
 pub(crate) struct CallbackQuery {
     state: Option<String>,
     code: Option<String>,
+    error: Option<String>,
 }
 
-/// What a sign-in started with, read back from its state.
-struct Started {
-    callback: String,
-    redirect_to: String,
-    nonce: String,
-}
-
-/// Django's `_resolve_oauth_state` plus Authlib's state check: the state must be one this
-/// browser started, unused and under ten minutes old. It is spent either way.
-fn resolve_state(store: &mut Store, state: Option<&str>, now: i64) -> Result<Started, &'static str> {
+/// Django's `_resolve_oauth_state`: the state must be one this browser started, unused and
+/// under ten minutes old; it is spent either way. Its value is the return address.
+fn resolve_state(store: &mut Store, state: Option<&str>, now: i64) -> Result<String, &'static str> {
     let Some(state) = state.filter(|state| !state.is_empty()) else {
         return Err("Invalid authentication request: missing state parameter");
     };
     let Some(entry) = store.data.remove(&state_key(state)) else {
         return Err("Authentication session expired. Please try again.");
     };
-    let data = entry.get("data").ok_or("Invalid authentication state")?;
-    let created = data
+    let created = entry
         .get("created_at")
         .and_then(serde_json::Value::as_str)
         .and_then(parse_stored)
@@ -306,44 +300,31 @@ fn resolve_state(store: &mut Store, state: Option<&str>, now: i64) -> Result<Sta
     if now.saturating_sub(created.as_second()) > STATE_MAX_AGE_SECONDS {
         return Err("Authentication session expired. Please try again.");
     }
-    Ok(Started {
-        callback: data
-            .get("redirect_uri")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default()
-            .to_owned(),
-        redirect_to: data
-            .get("redirect_to")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default()
-            .to_owned(),
-        nonce: data
-            .get("nonce")
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or_default()
-            .to_owned(),
-    })
+    Ok(entry
+        .get("redirect_to")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_owned())
 }
 
-/// Django's `Auth0LoginCallbackActionView`: the code becomes a person; a known one is signed
-/// in, a new one is held in the session until they answer the age question.
+/// Django's `LoginCallbackActionView`: the code becomes a person; a known one is signed in, a
+/// new one is held in the session until they answer the age question.
 pub(crate) async fn callback(Query(query): Query<CallbackQuery>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let now = context.now.as_second();
     let locale = context.locale;
     let index = absolute(&request, "/");
     let mut store = Store::open(&request, now).await?;
-    let started = match resolve_state(&mut store, query.state.as_deref(), now) {
-        Ok(started) => started,
+    let mut redirect_to = match resolve_state(&mut store, query.state.as_deref(), now) {
+        Ok(redirect_to) => redirect_to,
         Err(message) => {
-            tracing::warn!(reason = message, "Auth0 callback refused");
+            tracing::warn!(reason = message, "login callback refused");
             inertia::flash("error", locale.t(message))?;
             let cookie = store.save(now).await?;
             return Ok(with_cookie(redirect(index), &cookie));
         }
     };
     let root_domain = context.root_sphere.domain.clone();
-    let mut redirect_to = started.redirect_to;
     if !redirect_to.is_empty() && !safe_login_redirect(&redirect_to, &root_domain, scheme(&request) == "https") {
         redirect_to.clear();
     }
@@ -352,25 +333,29 @@ pub(crate) async fn callback(Query(query): Query<CallbackQuery>, request: Reques
         let target = if redirect_to.is_empty() { index } else { redirect_to };
         return Ok(with_cookie(redirect(target), &cookie));
     }
+    if let Some(error) = query.error.filter(|error| !error.is_empty()) {
+        // NOTE: AuthKit reports a failed or cancelled sign-in on the callback.
+        tracing::warn!(%error, "AuthKit reported a failed sign-in");
+        let cookie = store.save(now).await?;
+        let page = format!("/auth-error/?{}", workos::query(&[("error", error.as_str())]));
+        return Ok(with_cookie(redirect(page), &cookie));
+    }
     let code = query.code.unwrap_or_default();
-    let info = match Auth0::from_config()
-        .exchange(&code, &started.callback, &started.nonce)
-        .await
-    {
-        Ok(info) => info,
+    let authentication = match WorkOS::from_config().authenticate(&code).await {
+        Ok(authentication) => authentication,
         Err(failure) => {
-            tracing::warn!(?failure, "Auth0 sign-in failed");
+            tracing::warn!(?failure, "WorkOS sign-in failed");
             inertia::flash("error", locale.t("Authentication failed"))?;
             let cookie = store.save(now).await?;
             return Ok(with_cookie(redirect(index), &cookie));
         }
     };
     let claim_token = store.take_str("pending_claim_token");
-    if !accounts::has_account(&info.username()).await? {
+    if !accounts::has_account(&authentication.identity).await? {
         store.data.insert(
             PENDING.to_owned(),
             json!({
-                "userinfo": info,
+                "authentication": authentication,
                 "claim_token": claim_token,
                 "redirect_to": redirect_to,
                 "confirmation_token": "",
@@ -386,7 +371,7 @@ pub(crate) async fn callback(Query(query): Query<CallbackQuery>, request: Reques
         &context,
         store,
         &Finish {
-            info: &info,
+            authentication: &authentication,
             redirect_to: &redirect_to,
             age_band: accounts::UNKNOWN,
             claim_token: &claim_token,
@@ -397,7 +382,7 @@ pub(crate) async fn callback(Query(query): Query<CallbackQuery>, request: Reques
 }
 
 struct Finish<'a> {
-    info: &'a UserInfo,
+    authentication: &'a Authentication,
     redirect_to: &'a str,
     age_band: &'a str,
     claim_token: &'a str,
@@ -408,24 +393,9 @@ struct Finished {
     cookie: String,
 }
 
-/// Django's `_finish_login`: provision, sign in, copy the provider's claims, and send a
-/// nameless account to its profile first.
-async fn finish_login(
-    request: &Request,
-    context: &Context,
-    mut store: Store,
-    finish: &Finish<'_>,
-) -> laravel::Result<Finished> {
-    let now = context.now.as_second();
+/// Django's `_announce_login_outcome`: what a claim link and the provider's address came to.
+fn announce(context: &Context, provisioned: &accounts::Provisioned) -> laravel::Result<()> {
     let locale = context.locale;
-    let index = absolute(request, "/");
-    store.data.remove(PENDING);
-    let new = NewAccount {
-        info: finish.info,
-        age_band: finish.age_band,
-        active: true,
-    };
-    let provisioned = accounts::provision(&new, finish.claim_token, now).await?;
     match provisioned.claim {
         Some(Claim::Converted) => inertia::flash("success", locale.t("Profile claimed — it is now your own account."))?,
         Some(Claim::AlreadyAuthenticated) => inertia::flash(
@@ -440,6 +410,29 @@ async fn finish_login(
             locale.t("That email address already belongs to another account, so it was not set. Set a different one in your profile."),
         )?;
     }
+    Ok(())
+}
+
+/// Django's `_finish_login`: provision, sign in, copy the provider's claims, and send a
+/// nameless account to its profile first.
+async fn finish_login(
+    request: &Request,
+    context: &Context,
+    mut store: Store,
+    finish: &Finish<'_>,
+) -> laravel::Result<Finished> {
+    let now = context.now.as_second();
+    let locale = context.locale;
+    let index = absolute(request, "/");
+    store.data.remove(PENDING);
+    let identity = &finish.authentication.identity;
+    let new = NewAccount {
+        identity,
+        age_band: finish.age_band,
+        active: true,
+    };
+    let provisioned = accounts::provision(&new, finish.claim_token, now).await?;
+    announce(context, &provisioned)?;
     let account = provisioned.account;
     if !account.is_active {
         inertia::flash("error", locale.t("This account is inactive. Contact support for help."))?;
@@ -449,9 +442,11 @@ async fn finish_login(
             cookie,
         });
     }
+    let mut data = store.data;
+    data.insert(SESSION_ID.to_owned(), json!(finish.authentication.session_id));
     let key = django_session::login(
         store.key.as_deref(),
-        store.data,
+        data,
         &LoginUser {
             id: account.id,
             password: &account.password,
@@ -471,11 +466,11 @@ async fn finish_login(
             anonymous.forget(name);
         }
     }
-    accounts::sync_identity(&account, finish.info, now).await?;
-    crate::note!(user_id = account.id, "signed in through Auth0");
+    accounts::sync_identity(&account, identity, now).await?;
+    crate::note!(user_id = account.id, "signed in through WorkOS");
     if accounts::name(account.id).await?.trim().is_empty() {
         inertia::flash("success", locale.t("Please complete your profile."))?;
-        let onboarding = format!("/crowd/profile/?{}", auth0::query(&[("next", "/")]));
+        let onboarding = format!("/crowd/profile/?{}", workos::query(&[("next", "/")]));
         let parts = split(finish.redirect_to);
         let destination = if parts.netloc.is_empty() {
             absolute(request, &onboarding)
@@ -497,7 +492,7 @@ async fn finish_login(
 /// Django's `_PendingSignup`.
 #[derive(Debug, Clone, Deserialize)]
 struct Pending {
-    userinfo: UserInfo,
+    authentication: Authentication,
     #[serde(default)]
     claim_token: String,
     #[serde(default)]
@@ -518,13 +513,7 @@ async fn read_pending(context: &Context, store: &mut Store) -> laravel::Result<O
         .get(PENDING)
         .cloned()
         .and_then(|value| serde_json::from_value::<Pending>(value).ok())
-        .and_then(|pending| {
-            pending
-                .userinfo
-                .clone()
-                .validated()
-                .map(|userinfo| Pending { userinfo, ..pending })
-        })
+        .filter(|pending| !pending.authentication.identity.provider_user_id.is_empty())
     else {
         return Ok(None);
     };
@@ -559,7 +548,8 @@ async fn age_page(
     Ok(inertia::render("Auth/SignupAge", props! { shell, name, token, chosen, errors }).into_response())
 }
 
-/// Django's `Auth0SignupAgePageView.get`: a fresh single-use confirmation token per showing.
+/// Django's `SignupAgePageView.get`: a fresh single-use confirmation token per showing, and the
+/// provider's name as a soft default, never a raw email address.
 pub(crate) async fn signup_age(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let now = context.now.as_second();
@@ -578,7 +568,7 @@ pub(crate) async fn signup_age(request: Request) -> laravel::Result<Response> {
         entry.insert("confirmation_token".to_owned(), token.clone().into());
     }
     let cookie = store.save(now).await?;
-    let name = pending.userinfo.display_name().unwrap_or_default();
+    let name = pending.authentication.identity.display_name();
     let page = age_page(&context, &name, &token, None, SignupErrors::default()).await?;
     Ok(with_cookie(page, &cookie))
 }
@@ -615,7 +605,7 @@ fn clean_signup(context: &Context, band: &str, raw_name: &str) -> (Option<AgeAns
     (answer, name, errors)
 }
 
-/// Django's `Auth0SignupAgePageView.post`: under 13 leaves a disabled account and signs out to
+/// Django's `SignupAgePageView.post`: under 13 leaves a disabled account and signs out to
 /// the guardian page; any other answer with a display name creates the account and signs in.
 pub(crate) async fn submit_signup_age(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
@@ -640,26 +630,21 @@ pub(crate) async fn submit_signup_age(request: Request) -> laravel::Result<Respo
         return age_page(&context, field("name"), field("confirmation_token"), answer, errors).await;
     };
     if answer == AgeAnswer::UnderThirteen {
-        accounts::reject(&pending.userinfo, now).await?;
-        return guardian_page(&request, &context, store).await;
+        accounts::reject(&pending.authentication.identity, now).await?;
+        crate::note!("independent signup declined: below minimum age");
+        return guardian_page(&request, &context, store, &pending.authentication.session_id).await;
     }
     crate::note!("signup age range confirmed");
-    // NOTE: Django pins the chosen name onto the claim and clears the other name claims, so a
-    // later email-shaped `name` from Auth0 cannot win through `display_name`.
-    let info = UserInfo {
-        name,
-        nickname: String::new(),
-        preferred_username: String::new(),
-        given_name: String::new(),
-        family_name: String::new(),
-        ..pending.userinfo.clone()
-    };
+    // NOTE: Django pins the chosen name onto the identity, so the account is created with it
+    // rather than with the provider's name claim.
+    let mut authentication = pending.authentication.clone();
+    authentication.identity.name = name;
     let finished = finish_login(
         &request,
         &context,
         store,
         &Finish {
-            info: &info,
+            authentication: &authentication,
             redirect_to: &pending.redirect_to,
             age_band: answer.as_str(),
             claim_token: &pending.claim_token,
@@ -678,28 +663,27 @@ pub(crate) async fn submit_signup_age(request: Request) -> laravel::Result<Respo
     Ok(with_cookie(response, &finished.cookie))
 }
 
-/// Django's `_auth0_logout_url`: Auth0 forgets the sign-in, then our logout redirect sends the
-/// browser on to `redirect_to` on `last_domain`.
-fn logout_url(request: &Request, context: &Context, last_domain: Option<&str>, redirect_to: &str) -> String {
-    let root_domain = &context.root_sphere.domain;
-    let last_domain = last_domain.unwrap_or(root_domain);
-    let return_to = format!(
-        "{}://{root_domain}{LOGOUT_REDIRECT_PATH}?last_domain={last_domain}&redirect_to={redirect_to}",
-        scheme(request)
-    );
-    Auth0::from_config().logout_url(&return_to)
-}
-
 /// Django's `sign_out_to_guardian_page`: the session goes (pending signup and claim token
 /// with it) and the page points to the guardian-managed route.
-async fn guardian_page(request: &Request, context: &Context, store: Store) -> laravel::Result<Response> {
+async fn guardian_page(
+    request: &Request,
+    context: &Context,
+    store: Store,
+    session_id: &str,
+) -> laravel::Result<Response> {
     if let Some(key) = &store.key {
         django_session::flush(key).await?;
     }
-    crate::note!("independent signup declined: below minimum age");
     set_title(context, &context.locale.t("Join with a parent or guardian"), true);
     let shell = shell(context).await?;
-    let guardian_url = logout_url(request, context, None, LOGIN_PATH);
+    let login_url = format!("{}://{}{LOGIN_PATH}", scheme(request), context.root_sphere.domain);
+    // SAFETY: ending the `AuthKit` session first keeps the next sign-in from silently resuming
+    // the account that was just refused.
+    let guardian_url = if session_id.is_empty() {
+        login_url
+    } else {
+        WorkOS::from_config().logout_url(session_id, &login_url)
+    };
     let page = inertia::render(
         "Auth/SignupGuardian",
         props! { shell, guardianUrl => guardian_url, minAge => MIN_ACCOUNT_AGE },
@@ -708,58 +692,121 @@ async fn guardian_page(request: &Request, context: &Context, store: Store) -> la
     Ok(with_cookie(page, &django_session::cleared_cookie()))
 }
 
-/// Django's `Auth0LogoutActionView`: the session goes, then Auth0's logout, which returns to
-/// the sphere the person left from.
+/// Django's `sign_out_to_guardian_page` for a signed-in account that has just declared itself
+/// under 13 (`ProfileAgeRangePageView.post`): its `AuthKit` session ends with the page's link.
+pub(crate) async fn sign_out_to_guardian_page(request: &Request, context: &Context) -> laravel::Result<Response> {
+    let store = Store::open(request, context.now.as_second()).await?;
+    let session_id = store
+        .data
+        .get(SESSION_ID)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    guardian_page(request, context, store, &session_id).await
+}
+
+/// The `logout_target` cookie's `Set-Cookie` line: Django's `set_cookie(…, httponly=True,
+/// samesite="Lax")` on the session cookie's domain, or its `delete_cookie` with no value.
+fn logout_target_cookie(request: &Request, value: &str, now: i64) -> String {
+    crate::django_cookie::header(
+        LOGOUT_TARGET,
+        value,
+        &crate::django_cookie::Attributes {
+            domain: crate::django_cookie::session_domain(),
+            max_age: Some(if value.is_empty() {
+                0
+            } else {
+                LOGOUT_TARGET_MAX_AGE_SECONDS
+            }),
+            now: if value.is_empty() { 0 } else { now },
+            http_only: !value.is_empty(),
+            secure: !value.is_empty() && scheme(request) == "https",
+        },
+    )
+}
+
+/// Django's `LogoutActionView`: the session goes, then `AuthKit`'s sign-out, which returns to our
+/// logout redirect; the sphere the person left from rides in a signed cookie. A sign-in from
+/// before `WorkOS` has no `AuthKit` session to end, so it goes straight back.
 pub(crate) async fn logout(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
-    if let Some(key) = django_session::session_key(&request) {
-        django_session::flush(&key).await?;
+    let now = context.now.as_second();
+    let store = Store::open(&request, now).await?;
+    let session_id = store
+        .data
+        .get(SESSION_ID)
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default()
+        .to_owned();
+    if let Some(key) = &store.key {
+        django_session::flush(key).await?;
     }
     if let Some(viewer) = &context.viewer {
         crate::note!(user_id = viewer.id, "signed out");
     }
-    let url = logout_url(&request, &context, Some(&context.sphere.domain), "/");
-    Ok(with_cookie(redirect(url), &django_session::cleared_cookie()))
+    let last_domain = context.sphere.domain.clone();
+    let cleared = django_session::cleared_cookie();
+    if session_id.is_empty() {
+        let home = format!("{}://{last_domain}/", scheme(&request));
+        return Ok(with_cookie(redirect(home), &cleared));
+    }
+    let return_to = format!(
+        "{}://{}{LOGOUT_REDIRECT_PATH}",
+        scheme(&request),
+        context.root_sphere.domain
+    );
+    let target = django_session::dumps(
+        &json!({ "last_domain": last_domain }).to_string(),
+        LOGOUT_TARGET,
+        &secret(),
+        now,
+    );
+    let response = with_cookie(
+        redirect(WorkOS::from_config().logout_url(&session_id, &return_to)),
+        &cleared,
+    );
+    Ok(with_cookie(response, &logout_target_cookie(&request, &target, now)))
 }
 
-#[laravel::query]
-pub(crate) struct LogoutRedirectQuery {
-    redirect_to: Option<String>,
-    last_domain: Option<String>,
+/// Django's `_logout_domain`: the sphere the signed `logout_target` cookie names, if it is ours
+/// and fresh.
+fn logout_domain(request: &Request, now: i64) -> String {
+    django_session::cookie_value(request, LOGOUT_TARGET)
+        .and_then(|token| django_session::loads(&token, LOGOUT_TARGET, &secret(), now, LOGOUT_TARGET_MAX_AGE_SECONDS))
+        .and_then(|target| target.get("last_domain")?.as_str().map(str::to_owned))
+        .unwrap_or_default()
 }
 
-/// Django's `Auth0LogoutRedirectActionView`: back to a same-host path on a domain this app
-/// serves; anything else ends on the home page with a warning.
-pub(crate) async fn logout_redirect(
-    Query(query): Query<LogoutRedirectQuery>,
-    request: Request,
-) -> laravel::Result<Response> {
+/// Django's `LogoutRedirectActionView`: where `AuthKit` returns after sign-out, back to the
+/// sphere left from when it is one this app serves; anything else ends on the home page with a
+/// warning.
+pub(crate) async fn logout_redirect(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let locale = context.locale;
-    let mut target = "/".to_owned();
-    if let Some(redirect_to) = query.redirect_to.filter(|value| !value.is_empty()) {
-        if url_allowed(&redirect_to, &[], scheme(&request) == "https") {
-            target = redirect_to;
+    let mut destination = "/".to_owned();
+    let last_domain = logout_domain(&request, context.now.as_second());
+    if !last_domain.is_empty() {
+        if may_land_on(&last_domain).await? {
+            destination = format!("{}://{last_domain}/", scheme(&request));
         } else {
-            inertia::flash("warning", locale.t("Invalid redirect URL."))?;
+            inertia::flash("warning", locale.t("Invalid domain for redirect."))?;
         }
     }
-    let Some(last_domain) = query.last_domain.filter(|value| !value.is_empty()) else {
-        return Ok(redirect(target));
-    };
+    let response = redirect(destination);
+    Ok(with_cookie(response, &logout_target_cookie(&request, "", 0)))
+}
+
+/// Django's `_may_land_on`: a bare hostname (so `evil.com#x.ROOT_DOMAIN` cannot pass the
+/// suffix match), on the root domain or a sphere's own domain.
+async fn may_land_on(domain: &str) -> laravel::Result<bool> {
+    if !bare_hostname(domain) {
+        return Ok(false);
+    }
     let root_domain = crate::deployment::settings().root_domain;
-    let known = bare_hostname(&last_domain);
-    if !known {
-        inertia::flash("warning", locale.t("Invalid domain for redirect."))?;
-        return Ok(redirect(target));
+    if !root_domain.is_empty() && (domain == root_domain || domain.ends_with(&format!(".{root_domain}"))) {
+        return Ok(true);
     }
-    let ours =
-        !root_domain.is_empty() && (last_domain == root_domain || last_domain.ends_with(&format!(".{root_domain}")));
-    if ours || sphere_domain_exists(&last_domain).await? {
-        return Ok(redirect(format!("{}://{last_domain}{target}", scheme(&request))));
-    }
-    inertia::flash("warning", locale.t("Invalid domain for redirect."))?;
-    Ok(redirect(target))
+    sphere_domain_exists(domain).await
 }
 
 /// Django's `is_known_sphere_domain`.

@@ -171,7 +171,7 @@ pub(crate) async fn submit(
     let context = Context::load(&request).await?;
     let footer = request.header("x-enroll-footer").is_some();
     let Some(viewer_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
-        return Ok(Redirect::to(format!("/crowd/auth0/do/login?next={}", context.path)).into_response());
+        return Ok(Redirect::to(format!("/crowd/auth/do/login?next={}", context.path)).into_response());
     };
     let Some(session) = read_listed_session(&context, &slug, session_id).await? else {
         return refuse(&context, None, &Refusal::NotFound, footer, viewer_id).await;

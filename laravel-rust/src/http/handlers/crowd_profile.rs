@@ -8,12 +8,12 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::auth0::looks_like_email;
 use crate::http::context::{Context, Locale, Viewer, stored};
 use crate::http::handlers::crowd::{ProfileTab, fields, sidebar, signed_in};
 use crate::http::handlers::crowd_email;
 use crate::http::shell::{set_title, shell};
 use crate::percent;
+use crate::workos::looks_like_email;
 
 const PROFILE_URL: &str = "/crowd/profile/";
 const NAME_MAX_LENGTH: usize = 255;
@@ -251,7 +251,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
 fn language_next(request: &Request, next: Option<&String>) -> String {
     next.filter(|next| crate::http::panel::is_same_site_path(next))
         .cloned()
-        .or_else(|| crate::http::handlers::auth0::same_site_referer(request))
+        .or_else(|| crate::http::handlers::auth::same_site_referer(request))
         .unwrap_or_else(|| "/".to_owned())
 }
 

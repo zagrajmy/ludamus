@@ -261,9 +261,6 @@ const rustEnvironment = (origin: RustOrigin = { appUrl: BASE_URL, port: PORT }) 
     APP_ENV: "production",
     APP_KEY: `base64:${randomBytes(32).toString("base64")}`,
     APP_URL: origin.appUrl,
-    AUTH0_CLIENT_ID: file.get("AUTH0_CLIENT_ID") ?? "",
-    AUTH0_CLIENT_SECRET: file.get("AUTH0_CLIENT_SECRET") ?? "",
-    AUTH0_DOMAIN: file.get("AUTH0_DOMAIN") ?? "",
     CREDENTIALS_ENCRYPTION_KEY: file.get("CREDENTIALS_ENCRYPTION_KEY") ?? "",
     ...databaseEnvironment(),
     DJANGO_SECRET_KEY: secretKey,
@@ -283,6 +280,9 @@ const rustEnvironment = (origin: RustOrigin = { appUrl: BASE_URL, port: PORT }) 
     STAFF_MAIL_WEBHOOK_SECRET: file.get("STAFF_MAIL_WEBHOOK_SECRET") ?? "",
     STRIPE_CONNECT_WEBHOOK_SECRET: file.get("STRIPE_CONNECT_WEBHOOK_SECRET") ?? "",
     STRIPE_SECRET_KEY: file.get("STRIPE_SECRET_KEY") ?? "",
+    WORKOS_API_KEY: file.get("WORKOS_API_KEY") ?? "",
+    WORKOS_BASE_URL: file.get("WORKOS_BASE_URL") ?? "",
+    WORKOS_CLIENT_ID: file.get("WORKOS_CLIENT_ID") ?? "",
   };
 };
 
@@ -348,6 +348,9 @@ export interface Server {
   readonly logFile: string;
   readonly ssrSidecar: ChildProcess | undefined;
   readonly target: Target;
+  // The stand-in for WorkOS that .env.e2e's WORKOS_BASE_URL names, which login.spec.ts signs in
+  // through; mise.toml's test:e2e:serve starts the same one for Django.
+  readonly workos?: ChildProcess;
 }
 
 const hasExited = (child: ChildProcess) => child.exitCode !== null || child.signalCode !== null;
@@ -371,10 +374,11 @@ const stopProcess = async (child: ChildProcess | undefined) => {
   }
 };
 
-export const stopServer = async ({ child, django, flags, ssrSidecar }: Server) => {
+export const stopServer = async ({ child, django, flags, ssrSidecar, workos }: Server) => {
   await stopProcess(child);
   await stopProcess(ssrSidecar);
   await stopProcess(django);
+  await stopProcess(workos);
   flags?.close();
 };
 
@@ -473,6 +477,16 @@ export const startServer = async (target: Target, logDirectory: string): Promise
   ssrSidecar?.stdout.pipe(log);
   ssrSidecar?.stderr.pipe(log);
 
+  // NOTE: stateless, so one another checkout already runs on the port serves this run too.
+  const workos = spawn(path.join(harnessPaths.venvBin, "python"), ["scripts/workos_simulator.py"], {
+    cwd: harnessPaths.repo,
+    env: { ...process.env, WORKOS_BASE_URL: e2eEnvironment().file.get("WORKOS_BASE_URL") ?? "" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  workos.stdout.pipe(log);
+  workos.stderr.pipe(log);
+
   const child = spawn(command, args, {
     cwd,
     env,
@@ -482,7 +496,7 @@ export const startServer = async (target: Target, logDirectory: string): Promise
   child.stdout.pipe(log);
   child.stderr.pipe(log);
 
-  const server = { child, django, flags, logFile, ssrSidecar, target };
+  const server = { child, django, flags, logFile, ssrSidecar, target, workos };
 
   await waitUntilHealthy(server, Date.now() + READY_TIMEOUT_MS);
 

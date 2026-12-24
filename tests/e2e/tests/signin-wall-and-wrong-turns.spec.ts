@@ -23,7 +23,7 @@ for (const { page: name, path } of WALLED) {
     await expect(page.getByText("You need to be logged in to access this page.")).toBeVisible();
     const logIn = page.getByRole("main").getByRole("link", { name: "Log in", exact: true });
     const target = new URL((await logIn.getAttribute("href")) ?? "", page.url());
-    expect(target.pathname).toBe("/crowd/auth0/do/login");
+    expect(target.pathname).toBe("/crowd/auth/do/login");
     expect(target.searchParams.get("next")).toBe(path);
     await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/");
     await testInfo.attach("signin-wall.json", {

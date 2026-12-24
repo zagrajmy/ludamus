@@ -9,12 +9,12 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | Scheduled and after-commit work | 30 | 0 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 12 | 0 | 3 |
-| Service methods | 353 | 0 | 9 |
+| Service methods | 355 | 0 | 9 |
 | Settings | 41 | 0 | 6 |
 | Django admin | 264 | 0 | 13 |
 | Account deletion cascade | 72 | 0 | 2 |
 | Outbound integrations | 12 | 0 | 2 |
-| **All** | 1211 | 0 | 214 |
+| **All** | 1213 | 0 | 214 |
 
 A row is one thing Django has: a route and method, a job, a mail, a command, a
 service method, a setting, an admin action, a cascade link or an outbound call.
@@ -234,11 +234,11 @@ src/routes/web.rs.
 | `GET /brand` (`django.views.generic.base.TemplateView`) | ported | `src/routes/web.rs` |
 | `GET /chronology/{*}` (`django.views.generic.base.RedirectView`) | ported | `src/routes/web.rs` |
 | `GET /command-menu` (`command_menu.command_menu_entries`) | ported | `src/routes/web.rs` |
-| `GET /crowd/auth0/do/login` (`user.auth.Auth0LoginActionView`) | ported | `src/routes/web.rs` |
-| `GET /crowd/auth0/do/login/callback` (`user.auth.Auth0LoginCallbackActionView`) | ported | `src/routes/web.rs` |
-| `GET /crowd/auth0/do/logout` (`user.auth.Auth0LogoutActionView`) | ported | `src/routes/web.rs` |
-| `GET /crowd/auth0/do/logout/redirect` (`user.auth.Auth0LogoutRedirectActionView`) | ported | `src/routes/web.rs` |
-| `GET /crowd/auth0/signup/age` (`user.auth.Auth0SignupAgePageView`) | ported | `src/routes/web.rs` |
+| `GET /crowd/auth/do/login` (`user.auth.LoginActionView`) | ported | `src/routes/web.rs` |
+| `GET /crowd/auth/do/login/callback` (`user.auth.LoginCallbackActionView`) | ported | `src/routes/web.rs` |
+| `GET /crowd/auth/do/logout` (`user.auth.LogoutActionView`) | ported | `src/routes/web.rs` |
+| `GET /crowd/auth/do/logout/redirect` (`user.auth.LogoutRedirectActionView`) | ported | `src/routes/web.rs` |
+| `GET /crowd/auth/signup/age` (`user.auth.SignupAgePageView`) | ported | `src/routes/web.rs` |
 | `GET /crowd/claim/{}` (`user.profile.ClaimPageView`) | ported | `src/routes/web.rs` |
 | `GET /crowd/email/link/{}` (`email_verification.EmailLinkPageView`) | ported | `src/routes/web.rs` |
 | `GET /crowd/parties/join/{}` (`user.views.PartyJoinPageView`) | ported | `src/routes/web.rs` |
@@ -409,7 +409,7 @@ src/routes/web.rs.
 | `POST /board/{}/responses/{}/do/decline` (`board.views.ListingResponseDeclineActionView`) | ported | `src/routes/web.rs` |
 | `POST /board/{}/responses/{}/do/invite` (`board.views.ListingResponseInviteActionView`) | ported | `src/routes/web.rs` |
 | `POST /board/create` (`board.views.ListingCreatePageView`) | ported | `src/routes/web.rs` |
-| `POST /crowd/auth0/signup/age` (`user.auth.Auth0SignupAgePageView`) | ported | `src/routes/web.rs` |
+| `POST /crowd/auth/signup/age` (`user.auth.SignupAgePageView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/claim/{}` (`user.profile.ClaimPageView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/email/link/{}` (`email_verification.EmailLinkPageView`) | ported | `src/routes/web.rs` |
 | `POST /crowd/parties/join/{}` (`user.views.PartyJoinPageView`) | ported | `src/routes/web.rs` |
@@ -758,13 +758,15 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | `services.connections.update` | ported | `GET /multiverse/panel/connections/{}/edit` reached and 1 more |
 | `services.cover_designs.list_for_sphere` | ported | `GET /panel/event/{}/settings/cover-designs` reached |
 | `services.cover_designs.read_asset` | ported | `GET /panel/event/{}/settings/cover-designs/{}/images/{}` reached |
+| `services.crowd_auth.authenticate` | ported | `GET /crowd/auth/do/login/callback` reached |
+| `services.crowd_auth.complete_login` | ported | `GET /crowd/auth/do/login/callback` reached and 2 more |
 | `services.crowd_auth.confirm_age` | ported | `GET /crowd/profile/privacy/age` reached and 1 more |
 | `services.crowd_auth.disable_underage_account` | ported | `GET /crowd/profile/privacy/age` reached and 1 more |
-| `services.crowd_auth.has_account` | ported | `GET /crowd/auth0/do/login/callback` reached |
-| `services.crowd_auth.is_known_sphere_domain` | ported | `GET /crowd/auth0/do/logout/redirect` reached |
-| `services.crowd_auth.provision_user` | ported | `GET /crowd/auth0/do/login/callback` reached and 2 more |
-| `services.crowd_auth.reject_signup` | ported | `GET /crowd/auth0/signup/age` reached and 1 more |
-| `services.crowd_auth.sync_identity` | ported | `GET /crowd/auth0/do/login/callback` reached and 2 more |
+| `services.crowd_auth.has_account` | ported | `GET /crowd/auth/do/login/callback` reached |
+| `services.crowd_auth.is_known_sphere_domain` | ported | `GET /crowd/auth/do/logout/redirect` reached |
+| `services.crowd_auth.login_url` | ported | `GET /crowd/auth/do/login` reached |
+| `services.crowd_auth.logout_url` | ported | `GET /crowd/profile/privacy/age` reached and 4 more |
+| `services.crowd_auth.reject_signup` | ported | `GET /crowd/auth/signup/age` reached and 1 more |
 | `services.dashboard.read` | ported | `GET /dashboard` reached and 1 more |
 | `services.discounts.apply_from_agenda` | ported | `POST /panel/event/{}/discounts/do/sync` reached |
 | `services.discounts.create` | ported | `GET /panel/event/{}/discounts/{}/assign` reached and 1 more |
@@ -1092,9 +1094,6 @@ for.
 | `setting VITE_PORT` | not needed | Django's Vite dev server only |
 | `setting ZEAL_RAISE` | not needed | Django's N+1 checker only |
 | `setting ALLOWED_HOSTS` | ported | `src/deployment.rs` |
-| `setting AUTH0_CLIENT_ID` | ported | `src/auth0.rs` |
-| `setting AUTH0_CLIENT_SECRET` | ported | `src/auth0.rs` |
-| `setting AUTH0_DOMAIN` | ported | `src/auth0.rs` |
 | `setting CREDENTIALS_ENCRYPTION_KEY` | ported | `src/credentials.rs` |
 | `setting DB_HOST` | ported | `src/django_env.rs` |
 | `setting DB_NAME` | ported | `src/django_env.rs` |
@@ -1132,6 +1131,9 @@ for.
 | `setting STRIPE_CONNECT_WEBHOOK_SECRET` | ported | `src/stripe.rs` |
 | `setting STRIPE_SECRET_KEY` | ported | `src/stripe.rs` |
 | `setting USE_POSTGRES` | ported | `src/django_env.rs` |
+| `setting WORKOS_API_KEY` | ported | `src/workos.rs` |
+| `setting WORKOS_BASE_URL` | ported | `src/workos.rs` |
+| `setting WORKOS_CLIENT_ID` | ported | `src/workos.rs` |
 
 ## Django admin
 
@@ -1152,7 +1154,7 @@ action, against the MCP tool that does it on the maintainer endpoint.
 | `admin User change date_joined` (`user`) | not needed | written by signing in and signing up, never by staff |
 | `admin User change groups` (`user`) | not needed | Django's admin permissions: nothing outside Django's admin reads them |
 | `admin User change last_login` (`user`) | not needed | written by signing in and signing up, never by staff |
-| `admin User change password` (`user`) | not needed | sign-in goes through Auth0; no account has a usable password |
+| `admin User change password` (`user`) | not needed | sign-in goes through WorkOS AuthKit; no account has a usable password |
 | `admin User change user_permissions` (`user`) | not needed | Django's admin permissions: nothing outside Django's admin reads them |
 | `admin AgendaItem add` (`agenda_item`) | ported | `src/mcp/tools/mod.rs` assign_session |
 | `admin AgendaItem change end_time` (`agenda_item`) | ported | `src/mcp/tools/mod.rs` assign_session |
@@ -1511,7 +1513,6 @@ module that makes the same calls.
 | `outbound gates/cli/django/management/commands/downloadvendor.py` (`requests`) | not needed | fetches Django's vendored static files at build time; the Rust build bundles its own |
 | `outbound inits/dbos_scheduler.py` (`requests`) | not needed | reads `requests.HTTPError` to tell a retryable job failure; Rust's jobs retry in `src/jobs/mod.rs` |
 | `outbound edges/settings.py` (`google`) | ported | `src/gcs.rs` media on Google Cloud Storage (`GS_*`) |
-| `outbound gates/web/django/user/auth0_client.py` (`authlib`) | ported | `src/auth0.rs` Auth0 sign-in: the code exchange and the ID token check |
 | `outbound links/analytics/log_shipping.py` (`opentelemetry`) | ported | `src/log_shipping.rs` wide events and INFO+ records to PostHog Logs over OTLP/HTTP, tail-sampled (src/log_shipping.rs) |
 | `outbound links/analytics/reporting.py` (`posthog`) | ported | `src/analytics.rs` a failed request's error reported to PostHog |
 | `outbound links/client_metadata.py` (`urllib3`) | ported | `src/http/handlers/mcp_oauth.rs` the MCP OAuth client's metadata document |
@@ -1522,6 +1523,7 @@ module that makes the same calls.
 | `outbound links/payment_api/stripe.py` (`stripe`) | ported | `src/stripe.rs` Stripe Connect accounts and onboarding, Checkout and its expiry, refunds, the billing portal and subscription reads |
 | `outbound links/retry.py` (`requests, urllib3`) | ported | `src/sklep_kapitularz.rs` the shop's retry on 500, 502, 503, 504 and dropped connections |
 | `outbound links/sklep_kapitularz.py` (`requests`) | ported | `src/passes.rs` Sklep Kapitularz: a member's passes by email |
+| `outbound links/workos.py` (`workos`) | ported | `src/workos.rs` WorkOS AuthKit sign-in: the code exchange and the AuthKit session's sign-out |
 
 ## Accepted differences
 
@@ -1551,9 +1553,9 @@ Behaviour that differs from Django on purpose; the owner accepted each.
   sessions' covers and rooms.
 -Adding an account as staff: Django's admin add form makes an active account
   with any username and an unusable password, which nobody can sign in to
-  (sign-in finds an account by the provider's subject, `auth0|<sub>`, and by
-  nothing else) and which keeps its address from the person's real account.
-  Rust's `create_user` takes the address (needed, well formed, no other
-  account's or pending change's in any letter case), never a password, and makes
-  a claimable account: the returned claim link, opened once, ties it to whoever
-  signs in.
+  (sign-in finds an account by the provider's user id, `workos|<id>`, or the
+  Auth0-era account the WorkOS import names, and by nothing else) and which
+  keeps its address from the person's real account. Rust's `create_user` takes
+  the address (needed, well formed, no other account's or pending change's in
+  any letter case), never a password, and makes a claimable account: the
+  returned claim link, opened once, ties it to whoever signs in.

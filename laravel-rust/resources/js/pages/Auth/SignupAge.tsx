@@ -52,7 +52,7 @@ export default function SignupAge({
         </p>
         <form
           method="post"
-          action="/crowd/auth0/signup/age"
+          action="/crowd/auth/signup/age"
           className="mt-6 space-y-4"
           data-ph-no-capture
           onSubmit={postForm}

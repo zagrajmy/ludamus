@@ -113,9 +113,9 @@ mod server {
                 ("ALLOWED_HOSTS", ".root.test,localhost"),
                 ("ROOT_DOMAIN", "root.test"),
                 ("SESSION_COOKIE_DOMAIN", ".root.test"),
-                ("AUTH0_DOMAIN", "tenant.test"),
-                ("AUTH0_CLIENT_ID", "client-id"),
-                ("AUTH0_CLIENT_SECRET", "client-secret"),
+                ("WORKOS_BASE_URL", "https://workos.test"),
+                ("WORKOS_CLIENT_ID", "client_01"),
+                ("WORKOS_API_KEY", "sk_test_key"),
                 ("EMAIL_URL", "consolemail://"),
                 ("ENCOUNTER_REPLY_EMAIL", "rsvp@reply.root.test"),
                 ("ENCOUNTER_REPLY_WEBHOOK_SECRET", HOOK_SECRET),
@@ -367,8 +367,8 @@ mod server {
             "ENCOUNTER_REPLY_WEBHOOK_SECRET reached the log:\n{output}"
         );
         assert!(
-            !output.contains("client-secret"),
-            "AUTH0_CLIENT_SECRET reached the log:\n{output}"
+            !output.contains("sk_test_key"),
+            "WORKOS_API_KEY reached the log:\n{output}"
         );
     }
 

@@ -617,7 +617,7 @@ export function SessionDialog({
               </a>
             ) : (
               <a
-                href={`/crowd/auth0/do/login?next=/event/${slug}/%3Fsession%3D${session.id}`}
+                href={`/crowd/auth/do/login?next=/event/${slug}/%3Fsession%3D${session.id}`}
                 className="btn btn-primary text-sm"
               >
                 <Icon icon={arrowRightOnRectangleMini} className="w-4 h-4" /> {t("Login to Enroll")}

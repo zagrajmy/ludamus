@@ -138,7 +138,7 @@ const SIDE_EFFECTS = [
     /\/do\/(login|logout|reset|unsubscribe|activate|cancel|open|resume|return)(\/|$)/,
     "a GET that changes state or leaves the site",
   ],
-  [/^\/crowd\/auth0\//, "the Auth0 hand-off: redirects off the machine"],
+  [/^\/crowd\/auth\//, "the AuthKit hand-off: redirects off the machine"],
   [/^\/anonymous\/do\/reset$/, "a GET that changes state"],
 ];
 

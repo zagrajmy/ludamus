@@ -172,7 +172,7 @@ pub(super) async fn roster(context: &Context, event: &EventRow, code: Option<&st
         },
         report_url: format!("/report/?url={}", percent::plus(&session_url)),
         login_url: format!(
-            "/crowd/auth0/do/login?next=/event/{}/%3Fsession%3D{session_id}",
+            "/crowd/auth/do/login?next=/event/{}/%3Fsession%3D{session_id}",
             event.slug
         ),
         footer,

@@ -177,14 +177,7 @@ pub(crate) async fn update_age(request: Request) -> laravel::Result<Response> {
         return age_page(&context, Some(answer), None, true).await;
     }
     let dropped = match set_age(user_id, answer).await? {
-        AgeSet::Disabled => {
-            if let Some(key) = crate::django_session::session_key(&request) {
-                db::query!("DELETE FROM django_session WHERE session_key = {key}")
-                    .delete()
-                    .await?;
-            }
-            return Ok(Redirect::to("/".to_owned()).into_response());
-        }
+        AgeSet::Disabled => return crate::http::handlers::auth::sign_out_to_guardian_page(&request, &context).await,
         AgeSet::Saved { dropped } => dropped,
     };
     let message = if dropped == 0 {

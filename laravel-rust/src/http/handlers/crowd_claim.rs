@@ -79,7 +79,7 @@ pub(crate) async fn claim(Params(token): Params<String>, request: Request) -> la
         return invalid_link(&context);
     }
     crate::note!("claim link opened; sign-in follows");
-    crate::http::handlers::auth0::sign_in_to_claim(&request, &token, "/crowd/profile/").await
+    crate::http::handlers::auth::sign_in_to_claim(&request, &token, "/crowd/profile/").await
 }
 
 /// Django's `ClaimService.issue`: a fresh token on one of the viewer's own companions, which

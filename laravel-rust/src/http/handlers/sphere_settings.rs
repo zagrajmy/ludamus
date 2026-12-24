@@ -169,7 +169,7 @@ async fn settings(sphere_id: i64) -> laravel::Result<SettingsRow> {
 /// anything takes the manager role.
 pub(crate) fn refusal(context: &Context, request: &Request, writes: bool) -> laravel::Result<Option<Response>> {
     let Some(viewer) = context.viewer.as_ref() else {
-        let login = format!("/crowd/auth0/do/login?next={}", context.path);
+        let login = format!("/crowd/auth/do/login?next={}", context.path);
         return Ok(Some(Redirect::to(login).into_response()));
     };
     if !(viewer.is_superuser || viewer.sphere_role.is_some()) {
@@ -188,7 +188,7 @@ pub(crate) fn refusal(context: &Context, request: &Request, writes: bool) -> lar
                 .locale
                 .t("Your role can read the panel, but not make changes here."),
         )?;
-        let back = crate::http::handlers::auth0::same_site_referer(request).unwrap_or_else(|| "/".to_owned());
+        let back = crate::http::handlers::auth::same_site_referer(request).unwrap_or_else(|| "/".to_owned());
         return Ok(Some(Redirect::to(back).into_response()));
     }
     Ok(None)
