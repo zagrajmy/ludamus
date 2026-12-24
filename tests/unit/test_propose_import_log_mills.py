@@ -215,10 +215,8 @@ class TestReimportRefusals:
 
         assert refused is False
         skip = log_entries.entries[-1]
-        assert (skip.status, skip.reason, skip.session_id, skip.row_index) == (
-            ImportLogStatus.SKIPPED,
-            "row no longer present in source",
-            100,
-            5,
+        assert (
+            (skip.status, skip.reason, skip.session_id, skip.row_index)
+            == (ImportLogStatus.SKIPPED, "row no longer present in source", 100, 5)
         )
         assert (skip.title, skip.response_json) == ("Talk", '{"Title": "Talk"}')

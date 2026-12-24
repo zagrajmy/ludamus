@@ -118,19 +118,17 @@ class TestList:
             response,
             HTTPStatus.OK,
             json={
-                "conversations": [
-                    {
-                        "id": f"conversation:{conversation.pk}",
-                        "kind": "direct",
-                        "title": "Ada",
-                        "name": "",
-                        "state": "request",
-                        "canWrite": False,
-                        "isAdmin": False,
-                        "members": [_person(ada), _person(me)],
-                        "createdAt": int(conversation.created_at.timestamp() * 1000),
-                    }
-                ]
+                "conversations": [{
+                    "id": f"conversation:{conversation.pk}",
+                    "kind": "direct",
+                    "title": "Ada",
+                    "name": "",
+                    "state": "request",
+                    "canWrite": False,
+                    "isAdmin": False,
+                    "members": [_person(ada), _person(me)],
+                    "createdAt": int(conversation.created_at.timestamp() * 1000),
+                }]
             },
         )
 
@@ -277,10 +275,10 @@ class TestDirect:
         assert_response(response, HTTPStatus.NO_CONTENT)
         # The member list the Worker gets: both still in, neither may write.
         _, members = ParleyConversationRepository.snapshot(conversation.pk)
-        assert [(member.user_id, member.writable) for member in members] == [
-            (me.pk, False),
-            (ada.pk, False),
-        ]
+        assert (
+            [(member.user_id, member.writable) for member in members]
+            == [(me.pk, False), (ada.pk, False)]
+        )
         response = _post(authenticated_client, "parley_unblock", blocked_id=ada.pk)
         assert_response(response, HTTPStatus.NO_CONTENT)
         assert not ParleyBlock.objects.exists()
@@ -376,9 +374,9 @@ class TestGroups:
         )
 
         assert first.json()["title"] == "Ada, Bob, Cyd +2"
-        assert (again.json()["id"], again.json()["title"]) == (
-            first.json()["id"],
-            "Crew",
+        assert (
+            (again.json()["id"], again.json()["title"])
+            == (first.json()["id"], "Crew")
         )
         assert ParleyConversation.objects.count() == 1
 

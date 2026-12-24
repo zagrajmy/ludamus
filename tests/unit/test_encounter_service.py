@@ -304,9 +304,10 @@ class TestEncounterDetail:
             for user_id in (CREATOR_ID, OTHER_USER_ID)
         ]
 
-        assert [
-            ([i.email for i in d.invitees], d.accepted_guest_count) for d in details
-        ] == [(["ola@example.com", "ala@example.com"], 1), ([], 1)]
+        assert (
+            [([i.email for i in d.invitees], d.accepted_guest_count) for d in details]
+            == [(["ola@example.com", "ala@example.com"], 1), ([], 1)]
+        )
 
     def test_read_by_share_code_is_sphere_scoped(self):
         encounter = make_encounter(1)
@@ -505,9 +506,10 @@ class TestEncounterRSVP:
 
         assert outcome == RSVPOutcome.CREATED
         assert world.rsvps.signups == [(1, OTHER_USER_ID)]
-        assert [
-            (i.reason, i.attendee_email, i.asks_reply) for i in world.mailer.invites
-        ] == [(EncounterInviteReason.JOINED, guest.email, True)]
+        assert (
+            [(i.reason, i.attendee_email, i.asks_reply) for i in world.mailer.invites]
+            == [(EncounterInviteReason.JOINED, guest.email, True)]
+        )
 
 
 class TestEncounterInvites:

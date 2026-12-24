@@ -56,26 +56,24 @@ class TestEdit:
                 "facilitator_personal_data": [
                     PersonalDataCard(
                         facilitator=FacilitatorDTO.model_validate(facilitator),
-                        descriptors=[
-                            {
-                                "field": OrganizerFieldDTO(
-                                    allow_custom=False,
-                                    field_type="text",
-                                    help_text="",
-                                    is_multiple=False,
-                                    is_public=False,
-                                    max_length=50,
-                                    name="Nickname",
-                                    options=[],
-                                    order=0,
-                                    pk=field.pk,
-                                    question="Your nickname?",
-                                    slug="nick",
-                                ),
-                                "name_prefix": f"facilitator_{facilitator.pk}_personal",
-                                "answer": FieldAnswer(),
-                            }
-                        ],
+                        descriptors=[{
+                            "field": OrganizerFieldDTO(
+                                allow_custom=False,
+                                field_type="text",
+                                help_text="",
+                                is_multiple=False,
+                                is_public=False,
+                                max_length=50,
+                                name="Nickname",
+                                options=[],
+                                order=0,
+                                pk=field.pk,
+                                question="Your nickname?",
+                                slug="nick",
+                            ),
+                            "name_prefix": f"facilitator_{facilitator.pk}_personal",
+                            "answer": FieldAnswer(),
+                        }],
                     )
                 ],
             },
@@ -320,37 +318,35 @@ class TestEdit:
                 "facilitator_personal_data": [
                     PersonalDataCard(
                         facilitator=FacilitatorDTO.model_validate(facilitator),
-                        descriptors=[
-                            {
-                                "field": OrganizerFieldDTO(
-                                    allow_custom=True,
-                                    field_type="select",
-                                    help_text="",
-                                    is_multiple=True,
-                                    is_public=False,
-                                    max_length=50,
-                                    name="Diet",
-                                    options=[
-                                        OrganizerFieldOptionDTO(
-                                            label="Vegan",
-                                            order=0,
-                                            pk=option.pk,
-                                            value="vegan",
-                                        )
-                                    ],
-                                    order=0,
-                                    pk=field.pk,
-                                    question="Any dietary needs?",
-                                    slug="diet",
-                                ),
-                                "name_prefix": f"facilitator_{facilitator.pk}_personal",
-                                # The stored write-in comes back split: the
-                                # option on the control, the rest beside it.
-                                "answer": FieldAnswer(
-                                    value=["vegan"], custom_value="no peanuts"
-                                ),
-                            }
-                        ],
+                        descriptors=[{
+                            "field": OrganizerFieldDTO(
+                                allow_custom=True,
+                                field_type="select",
+                                help_text="",
+                                is_multiple=True,
+                                is_public=False,
+                                max_length=50,
+                                name="Diet",
+                                options=[
+                                    OrganizerFieldOptionDTO(
+                                        label="Vegan",
+                                        order=0,
+                                        pk=option.pk,
+                                        value="vegan",
+                                    )
+                                ],
+                                order=0,
+                                pk=field.pk,
+                                question="Any dietary needs?",
+                                slug="diet",
+                            ),
+                            "name_prefix": f"facilitator_{facilitator.pk}_personal",
+                            # The stored write-in comes back split: the
+                            # option on the control, the rest beside it.
+                            "answer": FieldAnswer(
+                                value=["vegan"], custom_value="no peanuts"
+                            ),
+                        }],
                     )
                 ],
             },
@@ -390,6 +386,7 @@ class TestEdit:
             },
         )
 
+        expected_error = "Ensure this value has at most 5 characters (it has 7)."
         assert_response(
             response,
             HTTPStatus.OK,
@@ -406,34 +403,26 @@ class TestEdit:
                 "facilitator_personal_data": [
                     PersonalDataCard(
                         facilitator=FacilitatorDTO.model_validate(facilitator),
-                        descriptors=[
-                            {
-                                "field": OrganizerFieldDTO(
-                                    allow_custom=False,
-                                    field_type="text",
-                                    help_text="",
-                                    is_multiple=False,
-                                    is_public=False,
-                                    max_length=5,
-                                    name="Allergy",
-                                    options=[],
-                                    order=0,
-                                    pk=field.pk,
-                                    question="Any allergy?",
-                                    slug="allergy",
-                                ),
-                                "name_prefix": f"facilitator_{facilitator.pk}_personal",
-                                "answer": FieldAnswer(
-                                    value="Peanuts",
-                                    errors=[
-                                        (
-                                            "Ensure this value has at most 5 "
-                                            "characters (it has 7)."
-                                        )
-                                    ],
-                                ),
-                            }
-                        ],
+                        descriptors=[{
+                            "field": OrganizerFieldDTO(
+                                allow_custom=False,
+                                field_type="text",
+                                help_text="",
+                                is_multiple=False,
+                                is_public=False,
+                                max_length=5,
+                                name="Allergy",
+                                options=[],
+                                order=0,
+                                pk=field.pk,
+                                question="Any allergy?",
+                                slug="allergy",
+                            ),
+                            "name_prefix": f"facilitator_{facilitator.pk}_personal",
+                            "answer": FieldAnswer(
+                                value="Peanuts", errors=[expected_error]
+                            ),
+                        }],
                         has_errors=True,
                     )
                 ],
@@ -486,26 +475,24 @@ class TestEdit:
                 "facilitator_personal_data": [
                     PersonalDataCard(
                         facilitator=FacilitatorDTO.model_validate(facilitator),
-                        descriptors=[
-                            {
-                                "field": OrganizerFieldDTO(
-                                    allow_custom=False,
-                                    field_type="text",
-                                    help_text="",
-                                    is_multiple=False,
-                                    is_public=False,
-                                    max_length=50,
-                                    name="Allergy",
-                                    options=[],
-                                    order=0,
-                                    pk=field.pk,
-                                    question="Any allergy?",
-                                    slug="allergy",
-                                ),
-                                "name_prefix": f"facilitator_{facilitator.pk}_personal",
-                                "answer": FieldAnswer(value="Peanuts"),
-                            }
-                        ],
+                        descriptors=[{
+                            "field": OrganizerFieldDTO(
+                                allow_custom=False,
+                                field_type="text",
+                                help_text="",
+                                is_multiple=False,
+                                is_public=False,
+                                max_length=50,
+                                name="Allergy",
+                                options=[],
+                                order=0,
+                                pk=field.pk,
+                                question="Any allergy?",
+                                slug="allergy",
+                            ),
+                            "name_prefix": f"facilitator_{facilitator.pk}_personal",
+                            "answer": FieldAnswer(value="Peanuts"),
+                        }],
                     )
                 ],
             },

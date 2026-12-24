@@ -222,9 +222,9 @@ class TestCheckoutCompleted:
         assert TicketOrder.objects.get(pk=paid_setup.pk).status == OrderStatus.EXPIRED
         assert not Ticket.objects.exists()
         sent = parse_qs(stripe_api.calls[0].request.body)
-        assert (sent["payment_intent"], sent["refund_application_fee"]) == (
-            ["pi_test_1"],
-            ["true"],
+        assert (
+            (sent["payment_intent"], sent["refund_application_fee"])
+            == (["pi_test_1"], ["true"])
         )
         assert stripe_api.calls[0].request.headers["Stripe-Account"] == ACCOUNT_ID
 
@@ -311,13 +311,11 @@ class TestOrderMail:
 
         assert_response(response, HTTPStatus.OK, json={"outcome": "paid"})
         assert TicketOrder.objects.get().email == "guest@example.com"
-        assert [(mail.to, mail.subject, _paragraphs(mail)) for mail in mailoutbox] == [
-            (
-                ["guest@example.com"],
-                f"Your tickets for {guest_order.event.name}",
-                [PAID_LINE, _order_link(guest_order), *GUEST_LINES],
-            )
-        ]
+        assert [(mail.to, mail.subject, _paragraphs(mail)) for mail in mailoutbox] == [(
+            ["guest@example.com"],
+            f"Your tickets for {guest_order.event.name}",
+            [PAID_LINE, _order_link(guest_order), *GUEST_LINES],
+        )]
 
     @pytest.mark.usefixtures("polish_catalog")
     @pytest.mark.parametrize(
@@ -351,9 +349,10 @@ class TestOrderMail:
             )
 
         assert_response(response, HTTPStatus.OK, json={"outcome": "paid"})
-        assert [(mail.to, mail.subject) for mail in mailoutbox] == [
-            ([active_user.email], subject.format(event=placed.event.name))
-        ]
+        assert (
+            [(mail.to, mail.subject) for mail in mailoutbox]
+            == [([active_user.email], subject.format(event=placed.event.name))]
+        )
 
     def test_account_without_a_proven_address_is_not_mailed(
         self,
@@ -422,12 +421,10 @@ class TestOrderMail:
             )
 
         assert_response(response, HTTPStatus.OK, json={"outcome": "paid"})
-        assert [(mail.to, _paragraphs(mail)) for mail in mailoutbox] == [
-            (
-                ["guest@example.com"],
-                [AWAITING_LINE, _order_link(guest_order), *GUEST_LINES],
-            )
-        ]
+        assert [(mail.to, _paragraphs(mail)) for mail in mailoutbox] == [(
+            ["guest@example.com"],
+            [AWAITING_LINE, _order_link(guest_order), *GUEST_LINES],
+        )]
 
     def test_success_that_beats_its_completion_mails_once(
         self, client, guest_order, mailoutbox, django_capture_on_commit_callbacks
@@ -463,9 +460,10 @@ class TestOrderMail:
             _connect(client, "checkout.session.completed", _checkout())
 
         # The order is the account's already: no keep-it-secret, no sign-in.
-        assert [(mail.to, _paragraphs(mail)) for mail in mailoutbox] == [
-            ([active_user.email], [PAID_LINE, _order_link(paid_setup)])
-        ]
+        assert (
+            [(mail.to, _paragraphs(mail)) for mail in mailoutbox]
+            == [([active_user.email], [PAID_LINE, _order_link(paid_setup)])]
+        )
         assert TicketOrder.objects.get(pk=paid_setup.pk).email == active_user.email
 
     def test_order_without_any_address_is_paid_and_mails_nothing(
@@ -746,13 +744,11 @@ def _stripe_says(
                 "data": (
                     []
                     if period_end is None
-                    else [
-                        {
-                            "id": "si_1",
-                            "object": "subscription_item",
-                            "current_period_end": int(period_end.timestamp()),
-                        }
-                    ]
+                    else [{
+                        "id": "si_1",
+                        "object": "subscription_item",
+                        "current_period_end": int(period_end.timestamp()),
+                    }]
                 ),
             },
         },

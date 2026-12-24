@@ -2023,6 +2023,7 @@ msgstr "Wyłączony"
 #: src/ludamus/gates/web/django/event/panel/views/event_settings.py
 #: src/ludamus/templates/components/dynamic-field-label.html
 #: src/ludamus/templates/components/label.html
+#: src/ludamus/templates/panel/proposal-form.html
 #: src/ludamus/templates/panel/session-fields.html
 msgid "required"
 msgstr "wymagane"
@@ -4667,6 +4668,10 @@ msgid ""
 msgstr ""
 "Nie udało się odczytać projektu okładki. Otwórz projektanta i użyj okładki "
 "jeszcze raz."
+
+#: src/ludamus/gates/web/django/settings_forms.py
+msgid "Event Name"
+msgstr "Nazwa wydarzenia"
 
 #: src/ludamus/gates/web/django/settings_forms.py
 msgid "URL identifier for this event. Must be unique."
@@ -14705,10 +14710,6 @@ msgstr ""
 #: src/ludamus/templates/panel/settings.html
 msgid "Basic Information"
 msgstr "Podstawowe informacje"
-
-#: src/ludamus/templates/panel/settings.html
-msgid "Event Name"
-msgstr "Nazwa wydarzenia"
 
 #: src/ludamus/templates/panel/settings.html
 #: src/ludamus/templates/panel/tracks.html

@@ -93,12 +93,10 @@ class TestKonwencikMatrix:
 
         run_export(env)
 
-        assert [row[0] for row in _written(env)[_HEADER_ROWS:]] == [
-            "104",
-            "101",
-            "103",
-            "102",
-        ]
+        assert (
+            [row[0] for row in _written(env)[_HEADER_ROWS:]]
+            == ["104", "101", "103", "102"]
+        )
 
 
 class TestKonwencikRowBuilder:

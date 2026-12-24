@@ -65,21 +65,19 @@ class TestCreate:
             template_name="panel/proposal-form.html",
             context_data={
                 **form_context(event),
-                "field_descriptors": [
-                    {
-                        "field": OrganizerFieldDTO(
-                            field_type="text",
-                            name=field.name,
-                            options=[],
-                            order=0,
-                            pk=field.pk,
-                            question=field.question,
-                            slug=field.slug,
-                        ),
-                        "name_prefix": "session",
-                        "answer": FieldAnswer(),
-                    }
-                ],
+                "field_descriptors": [{
+                    "field": OrganizerFieldDTO(
+                        field_type="text",
+                        name=field.name,
+                        options=[],
+                        order=0,
+                        pk=field.pk,
+                        question=field.question,
+                        slug=field.slug,
+                    ),
+                    "name_prefix": "session",
+                    "answer": FieldAnswer(),
+                }],
             },
         )
 
@@ -109,22 +107,20 @@ class TestCreate:
             template_name="panel/proposal-form.html",
             context_data={
                 **form_context(event),
-                "field_descriptors": [
-                    {
-                        "field": OrganizerFieldDTO(
-                            allow_custom=True,
-                            field_type="checkbox",
-                            name=field.name,
-                            options=[],
-                            order=0,
-                            pk=field.pk,
-                            question=field.question,
-                            slug=field.slug,
-                        ),
-                        "name_prefix": "session",
-                        "answer": FieldAnswer(),
-                    }
-                ],
+                "field_descriptors": [{
+                    "field": OrganizerFieldDTO(
+                        allow_custom=True,
+                        field_type="checkbox",
+                        name=field.name,
+                        options=[],
+                        order=0,
+                        pk=field.pk,
+                        question=field.question,
+                        slug=field.slug,
+                    ),
+                    "name_prefix": "session",
+                    "answer": FieldAnswer(),
+                }],
             },
         )
         assert 'name="session_streamed"' in html
@@ -182,25 +178,21 @@ class TestCreate:
                 **form_context(event),
                 "all_facilitators": [facilitator_list_item_dto(facilitator)],
                 "assigned_facilitator_pks": {facilitator.pk},
-                "field_descriptors": [
-                    {
-                        "field": OrganizerFieldDTO(
-                            field_type="text",
-                            name=field.name,
-                            options=[],
-                            order=0,
-                            pk=field.pk,
-                            question=field.question,
-                            slug=field.slug,
-                        ),
-                        "name_prefix": "session",
-                        "answer": FieldAnswer(
-                            value="",
-                            errors=["This field is required."],
-                            is_required=True,
-                        ),
-                    }
-                ],
+                "field_descriptors": [{
+                    "field": OrganizerFieldDTO(
+                        field_type="text",
+                        name=field.name,
+                        options=[],
+                        order=0,
+                        pk=field.pk,
+                        question=field.question,
+                        slug=field.slug,
+                    ),
+                    "name_prefix": "session",
+                    "answer": FieldAnswer(
+                        value="", errors=["This field is required."], is_required=True
+                    ),
+                }],
             },
         )
         assert "session_system" in response.context["form"].errors
@@ -551,21 +543,19 @@ class TestEditOrphanValues:
             template_name="panel/proposal-form.html",
             context_data={
                 **form_context(event, session),
-                "field_descriptors": [
-                    {
-                        "field": OrganizerFieldDTO(
-                            field_type="text",
-                            name=kept.name,
-                            options=[],
-                            order=0,
-                            pk=kept.pk,
-                            question=kept.question,
-                            slug=kept.slug,
-                        ),
-                        "name_prefix": "session",
-                        "answer": FieldAnswer(),
-                    }
-                ],
+                "field_descriptors": [{
+                    "field": OrganizerFieldDTO(
+                        field_type="text",
+                        name=kept.name,
+                        options=[],
+                        order=0,
+                        pk=kept.pk,
+                        question=kept.question,
+                        slug=kept.slug,
+                    ),
+                    "name_prefix": "session",
+                    "answer": FieldAnswer(),
+                }],
                 "orphan_values": [
                     OrphanFieldValue(
                         field_id=dropped.pk,

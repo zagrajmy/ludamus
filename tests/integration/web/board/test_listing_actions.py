@@ -39,9 +39,9 @@ class TestListingPublishActionView:
             url=_detail(listing),
         )
         listing.refresh_from_db()
-        assert (listing.status, listing.opened_at) == (
-            ListingStatus.OPEN,
-            RequestTimeMatcher(),
+        assert (
+            (listing.status, listing.opened_at)
+            == (ListingStatus.OPEN, RequestTimeMatcher())
         )
 
     def test_discord_contact_without_discord_stays_a_draft(
@@ -176,7 +176,7 @@ class TestListingReopenActionView:
             url=_detail(listing),
         )
         listing.refresh_from_db()
-        assert (listing.status, listing.opened_at) == (
-            ListingStatus.OPEN,
-            RequestTimeMatcher(),
+        assert (
+            (listing.status, listing.opened_at)
+            == (ListingStatus.OPEN, RequestTimeMatcher())
         )

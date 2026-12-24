@@ -246,9 +246,10 @@ def test_a_sphere_s_comms_member_moderates_nothing(
 
     assert_response(response, HTTPStatus.OK)
     payload = response.json()
-    assert [(room["kind"], room["canModerate"]) for room in payload["rooms"]] == [
-        ("session", False)
-    ]
+    assert (
+        [(room["kind"], room["canModerate"]) for room in payload["rooms"]]
+        == [("session", False)]
+    )
     assert decode_segment(payload["capabilityToken"].split(".")[1])["managed"] == {}
 
 
@@ -273,15 +274,14 @@ def test_a_party_made_before_party_chats_has_one_once_they_open(
     assert_response(response, HTTPStatus.OK)
     assert again.getvalue() == "Synced the chats of 1 parties.\n"
     [chat] = response.json()["conversations"]
-    assert (chat["kind"], chat["title"], chat["canWrite"]) == (
-        "party",
-        "Drużyna Pierścienia",
-        True,
+    assert (
+        (chat["kind"], chat["title"], chat["canWrite"])
+        == ("party", "Drużyna Pierścienia", True)
     )
-    assert {person["id"] for person in chat["members"]} == {
-        str(friend.pk),
-        str(active_user.pk),
-    }
+    assert (
+        {person["id"] for person in chat["members"]}
+        == {str(friend.pk), str(active_user.pk)}
+    )
 
 
 @pytest.mark.parametrize(
@@ -328,13 +328,11 @@ def test_points_a_moderator_to_this_sphere_s_page_of_rooms_they_are_not_in(
     assert_response(response, HTTPStatus.OK)
     payload = response.json()
     assert sorted((room["id"], room["moderating"]) for room in payload["rooms"]) == (
-        sorted(
-            [
-                (f"organizers:{sphere.pk}", False),
-                (f"organizers:{elsewhere.pk}", False),
-                (f"session:{sphere.pk}:{watched.pk}", True),
-            ]
-        )
+        sorted([
+            (f"organizers:{sphere.pk}", False),
+            (f"organizers:{elsewhere.pk}", False),
+            (f"session:{sphere.pk}:{watched.pk}", True),
+        ])
     )
     assert payload["moderationUrl"] == reverse("multiverse:panel:chats")
 
@@ -373,12 +371,11 @@ def test_an_encounter_made_before_encounter_chats_has_one_once_they_open(
     assert_response(response, HTTPStatus.OK)
     assert again.getvalue() == "Synced the chats of 1 encounters.\n"
     [chat] = response.json()["conversations"]
-    assert (chat["kind"], chat["title"], chat["canWrite"]) == (
-        "encounter",
-        "Sesja Blades",
-        True,
+    assert (
+        (chat["kind"], chat["title"], chat["canWrite"])
+        == ("encounter", "Sesja Blades", True)
     )
-    assert {person["id"] for person in chat["members"]} == {
-        str(creator.pk),
-        str(active_user.pk),
-    }
+    assert (
+        {person["id"] for person in chat["members"]}
+        == {str(creator.pk), str(active_user.pk)}
+    )

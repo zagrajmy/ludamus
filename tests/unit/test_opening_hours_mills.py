@@ -152,12 +152,10 @@ class TestEventOpeningHours:
         hours = self._hours(
             start=datetime(2026, 7, 10, 16, tzinfo=_TZ),
             end=datetime(2026, 7, 10, 22, tzinfo=_TZ),
-            occupied=[
-                (
-                    datetime(2026, 7, 10, 8, 30, tzinfo=_TZ),
-                    datetime(2026, 7, 10, 9, 30, tzinfo=_TZ),
-                )
-            ],
+            occupied=[(
+                datetime(2026, 7, 10, 8, 30, tzinfo=_TZ),
+                datetime(2026, 7, 10, 9, 30, tzinfo=_TZ),
+            )],
         )
 
         assert hours.span == (8 * 60, 22 * 60)
@@ -166,12 +164,10 @@ class TestEventOpeningHours:
         hours = self._hours(
             start=datetime(2026, 7, 10, 16, tzinfo=_TZ),
             end=datetime(2026, 7, 10, 22, tzinfo=_TZ),
-            occupied=[
-                (
-                    datetime(2026, 7, 12, 9, tzinfo=_TZ),
-                    datetime(2026, 7, 12, 10, tzinfo=_TZ),
-                )
-            ],
+            occupied=[(
+                datetime(2026, 7, 12, 9, tzinfo=_TZ),
+                datetime(2026, 7, 12, 10, tzinfo=_TZ),
+            )],
         )
 
         assert hours.dates == [date(2026, 7, 10), date(2026, 7, 12)]

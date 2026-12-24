@@ -11,18 +11,16 @@ _SELECT_RELATED = ("facilitator", "user")
 
 
 def _to_dto(log: FacilitatorChangeLog) -> FacilitatorChangeLogDTO:
-    return FacilitatorChangeLogDTO.model_validate(
-        {
-            "pk": log.pk,
-            "event_id": log.event_id,
-            "facilitator_id": log.facilitator_id,
-            "facilitator_name": log.facilitator.display_name,
-            "user_id": log.user_id,
-            "user_name": log.user.name if log.user else "",
-            "changes": log.changes,
-            "creation_time": log.creation_time,
-        }
-    )
+    return FacilitatorChangeLogDTO.model_validate({
+        "pk": log.pk,
+        "event_id": log.event_id,
+        "facilitator_id": log.facilitator_id,
+        "facilitator_name": log.facilitator.display_name,
+        "user_id": log.user_id,
+        "user_name": log.user.name if log.user else "",
+        "changes": log.changes,
+        "creation_time": log.creation_time,
+    })
 
 
 class FacilitatorChangeLogRepository(FacilitatorChangeLogRepositoryProtocol):

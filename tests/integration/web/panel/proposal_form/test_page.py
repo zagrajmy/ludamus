@@ -271,12 +271,10 @@ class TestCreate:
                 "all_facilitators": [facilitator_list_item_dto(facilitator)],
                 "assigned_facilitator_pks": {facilitator.pk},
             },
-            messages=[
-                (
-                    messages.ERROR,
-                    "Couldn't save the session. Please check your input and try again.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Couldn't save the session. Please check your input and try again.",
+            )],
         )
         assert not Session.objects.filter(title="Boom").exists()
 
@@ -399,9 +397,9 @@ class TestEdit:
         )
 
         session.refresh_from_db()
-        assert (session.contact_email, session.contact_language) == (
-            contact_email,
-            contact_language,
+        assert (
+            (session.contact_email, session.contact_language)
+            == (contact_email, contact_language)
         )
 
     def test_post_carries_the_list_filters_back_to_the_detail_page(

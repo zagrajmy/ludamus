@@ -71,10 +71,10 @@ class TestNotificationsService:
 
         assert service.total_count(USER_ID) == len(repo.rows)
         assert [n.pk for n in service.list_for_user(USER_ID, limit=2)] == [1, 2]
-        assert [n.pk for n in service.list_for_user(USER_ID, limit=2, offset=2)] == [
-            3,
-            4,
-        ]
+        assert (
+            [n.pk for n in service.list_for_user(USER_ID, limit=2, offset=2)]
+            == [3, 4]
+        )
 
     def test_mark_read_flips_one_row_and_returns_it(self):
         repo = FakeNotifications([_notification(1), _notification(2)])

@@ -169,14 +169,14 @@ class TestBuildGridOverlappingSessions:
         )
 
         sessions = grid.days[0].columns[0].sessions
-        assert [(pos.agenda_item.session_title, pos.state) for pos in sessions] == [
-            ("Mine", "conflict"),
-            ("Theirs", "conflict"),
-            ("Untracked", "normal"),
-        ]
-        assert [(c.subject_session_pk, c.session_pk) for c in grid.conflicts] == [
-            (1, 2)
-        ]
+        assert (
+            [(pos.agenda_item.session_title, pos.state) for pos in sessions]
+            == [("Mine", "conflict"), ("Theirs", "conflict"), ("Untracked", "normal")]
+        )
+        assert (
+            [(c.subject_session_pk, c.session_pk) for c in grid.conflicts]
+            == [(1, 2)]
+        )
 
     def test_invalid_date_falls_back_to_the_first_event_day(self):
         uow = MagicMock()
@@ -394,17 +394,15 @@ class TestSpaceTree:
     @pytest.fixture
     def uow(self):
         uow = spec_uow(agenda_items=FakeAgendaItems())
-        uow.spaces.list_by_event.side_effect = lookup(
-            {
-                1: [
-                    space_dto(pk=1),
-                    space_dto(pk=2, parent_id=1),
-                    space_dto(pk=3, parent_id=2),
-                    space_dto(pk=4, parent_id=2),
-                    space_dto(pk=5),
-                ]
-            }
-        )
+        uow.spaces.list_by_event.side_effect = lookup({
+            1: [
+                space_dto(pk=1),
+                space_dto(pk=2, parent_id=1),
+                space_dto(pk=3, parent_id=2),
+                space_dto(pk=4, parent_id=2),
+                space_dto(pk=5),
+            ]
+        })
         uow.events.read.side_effect = lookup(
             {1: con_event(start_time=START, end_time=END)}
         )
@@ -414,13 +412,10 @@ class TestSpaceTree:
     def test_filter_options_follow_the_tree_with_depths(self, uow):
         options = timetable_service(uow).space_filter_options(event_pk=1)
 
-        assert [(o.value, o.depth) for o in options] == [
-            (1, 0),
-            (2, 1),
-            (3, 2),
-            (4, 2),
-            (5, 0),
-        ]
+        assert (
+            [(o.value, o.depth) for o in options]
+            == [(1, 0), (2, 1), (3, 2), (4, 2), (5, 0)]
+        )
 
     def test_the_tree_is_read_once_per_service(self, uow):
         tree = uow.spaces.list_by_event(1)

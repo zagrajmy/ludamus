@@ -18,6 +18,7 @@ from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.generic.base import View
 
+from ludamus.gates.web.django.event.panel.views import facilitators as facilitator_views
 from ludamus.gates.web.django.event.panel.views.base import (
     EventPanelMixin,
     format_field_value,
@@ -35,9 +36,6 @@ from ludamus.gates.web.django.event.panel.views.columns import (
     column_views,
 )
 from ludamus.gates.web.django.event.panel.views.discounts import read_discount_query
-from ludamus.gates.web.django.event.panel.views.facilitators import (
-    read_facilitator_query,
-)
 from ludamus.gates.web.django.event.panel.views.proposals import read_proposal_query
 from ludamus.gates.web.django.forms import DISCOUNT_KIND_LABELS
 from ludamus.gates.web.django.ods import spreadsheet_bytes
@@ -389,7 +387,7 @@ def _facilitator_rows(
         request=request,
         event_pk=event_pk,
         columns=columns,
-        query=read_facilitator_query(request),
+        query=facilitator_views.read_facilitator_query(request),
     )
 
 

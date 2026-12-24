@@ -16,17 +16,15 @@ class DesignBuilder:
         return self
 
     def with_image(self, asset):
-        self._images.append(
-            {
-                "kind": "image",
-                "asset": asset,
-                "name": "logo.png",
-                "plate": False,
-                "size": 1,
-                "x": 0,
-                "y": 0,
-            }
-        )
+        self._images.append({
+            "kind": "image",
+            "asset": asset,
+            "name": "logo.png",
+            "plate": False,
+            "size": 1,
+            "x": 0,
+            "y": 0,
+        })
         return self
 
     def fields(self):

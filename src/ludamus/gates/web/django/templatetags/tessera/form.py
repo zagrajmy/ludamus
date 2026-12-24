@@ -262,7 +262,7 @@ def _render_labelled_field(
             '<div class="sm:w-1/3 sm:pt-2">\n{}\n</div>\n'
             '<div class="sm:w-2/3">\n{}\n</div>',
             label,
-            controls,
+            controls
         )
     return format_html("{}\n{}", label, controls)
 

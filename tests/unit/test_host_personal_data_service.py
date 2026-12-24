@@ -185,14 +185,12 @@ def test_blank_answer_clears_a_field_that_has_one():
     )
 
     assert repo.saved == [[_entry(value="")]]
-    assert logs.created == [
-        {
-            "event_id": 10,
-            "facilitator_id": 1,
-            "user_id": 7,
-            "changes": [{"field": "", "field_id": 5, "old": "yes", "new": ""}],
-        }
-    ]
+    assert logs.created == [{
+        "event_id": 10,
+        "facilitator_id": 1,
+        "user_id": 7,
+        "changes": [{"field": "", "field_id": 5, "old": "yes", "new": ""}],
+    }]
 
 
 def test_unchecked_checkbox_is_stored_as_an_answer():
@@ -254,29 +252,22 @@ def test_update_facilitator_logs_personal_data_and_core_changes_in_one_entry():
 
     assert facilitators.updated == [(1, data)]
     assert repo.saved == [[_entry(value=True)]]
-    assert logs.created == [
-        {
-            "event_id": 10,
-            "facilitator_id": 1,
-            "user_id": 7,
-            "changes": [
-                {"field": "", "field_id": 5, "old": False, "new": True},
-                {
-                    "field": "accreditation_type",
-                    "field_id": None,
-                    "old": "none",
-                    "new": "honorary",
-                },
-                {
-                    "field": "internal_comment",
-                    "field_id": None,
-                    "old": "",
-                    "new": "VIP",
-                },
-                {"field": "is_collective", "field_id": None, "old": False, "new": True},
-            ],
-        }
-    ]
+    assert logs.created == [{
+        "event_id": 10,
+        "facilitator_id": 1,
+        "user_id": 7,
+        "changes": [
+            {"field": "", "field_id": 5, "old": False, "new": True},
+            {
+                "field": "accreditation_type",
+                "field_id": None,
+                "old": "none",
+                "new": "honorary",
+            },
+            {"field": "internal_comment", "field_id": None, "old": "", "new": "VIP"},
+            {"field": "is_collective", "field_id": None, "old": False, "new": True},
+        ],
+    }]
 
 
 def test_update_facilitator_blank_answer_clears_a_field_that_has_one():
@@ -353,9 +344,10 @@ def test_skipped_entries_do_not_hide_a_later_change():
         ],
     )
 
-    assert [entry["changes"] for entry in logs.created] == [
-        [{"field": "", "field_id": 5, "old": None, "new": True}]
-    ]
+    assert (
+        [entry["changes"] for entry in logs.created]
+        == [[{"field": "", "field_id": 5, "old": None, "new": True}]]
+    )
 
 
 def test_emptying_a_multi_select_answer_is_not_an_edit():
@@ -476,9 +468,10 @@ def test_a_created_field_is_readable_by_its_slug_and_listed_unanswered():
     )
 
     assert service.read(EVENT_ID, "phone") == created
-    assert [(s.field, s.answer_count) for s in service.list_summaries(EVENT_ID)] == [
-        (created, 0)
-    ]
+    assert (
+        [(s.field, s.answer_count) for s in service.list_summaries(EVENT_ID)]
+        == [(created, 0)]
+    )
 
 
 def test_update_writes_against_the_pk_the_slug_resolved_to():

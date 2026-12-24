@@ -2,7 +2,7 @@
 //! edit and delete views): when enrollment opens, how many seats it opens and who may enroll.
 //! Every window id the request names is scoped to the event.
 
-use crate::http::forms::{MAX_STORED_INTEGER, above_maximum, below_minimum};
+use crate::http::forms::{MAX_STORED_INTEGER, below_minimum, too_large};
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -299,7 +299,7 @@ fn whole(panel: &Panel, typed: Option<&String>, (low, high): (i64, i64)) -> Resu
         return Err(below_minimum(panel.context.locale, low));
     }
     if value > high {
-        return Err(above_maximum(panel.context.locale, high));
+        return Err(too_large(panel.context.locale, high));
     }
     Ok(value)
 }

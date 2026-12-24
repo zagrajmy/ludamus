@@ -239,12 +239,10 @@ class TestTimeSlotCreatePageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "Availability window created. The event dates now cover it.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "Availability window created. The event dates now cover it.",
+            )],
             url=f"/panel/event/{event.slug}/settings/availability/",
         )
         slot = TimeSlot.objects.get(event=event)
@@ -268,12 +266,10 @@ class TestTimeSlotCreatePageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "Availability window created. The event dates now cover it.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "Availability window created. The event dates now cover it.",
+            )],
             url=f"/panel/event/{event.slug}/settings/availability/",
         )
         slot = TimeSlot.objects.get(event=event)
@@ -296,17 +292,12 @@ class TestTimeSlotCreatePageView:
             },
         )
 
+        expected_error = (
+            "The availability window starts before the event is published. "
+            "Move the publication time in the event settings first."
+        )
         _assert_modal_reopens(
-            response,
-            event=event,
-            form=FormErrorsMatcher(
-                __all__=[
-                    (
-                        "The availability window starts before the event is published. "
-                        "Move the publication time in the event settings first."
-                    )
-                ]
-            ),
+            response, event=event, form=FormErrorsMatcher(__all__=[expected_error])
         )
         assert TimeSlot.objects.filter(event=event).count() == 0
 
@@ -407,12 +398,10 @@ class TestTimeSlotCreatePageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "Availability window created. The event dates now cover it.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "Availability window created. The event dates now cover it.",
+            )],
             url=f"/panel/event/{event.slug}/settings/availability/",
         )
         slot = TimeSlot.objects.get(event=event)

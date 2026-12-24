@@ -355,17 +355,15 @@ class ProposeSessionService(ProposeSessionServiceProtocol):
                 continue
             answers.append((field, value))
         if answers:
-            self._repos.personal_data_field_values.save(
-                [
-                    PersonalDataFieldValueData(
-                        facilitator_id=facilitator.pk,
-                        event_id=event_id,
-                        field_id=field.pk,
-                        value=value,
-                    )
-                    for field, value in answers
-                ]
-            )
+            self._repos.personal_data_field_values.save([
+                PersonalDataFieldValueData(
+                    facilitator_id=facilitator.pk,
+                    event_id=event_id,
+                    field_id=field.pk,
+                    value=value,
+                )
+                for field, value in answers
+            ])
         return answers
 
     def _fill_profile_discord(

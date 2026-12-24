@@ -16,3 +16,8 @@ src/ludamus/templates/**/*.html
 # Bend output (`bend x.bend -o x.gen.mjs`); formal/check.sh keeps it in step
 # with its .bend source.
 formal/**/*.gen.mjs
+
+# Types ts-rs generates from the Rust structs; laravel-rust/scripts/types.sh
+# fails when the committed files differ from its output. hk.pkl excludes them
+# too, but `mise run format:oxfmt` reads only this file.
+laravel-rust/resources/js/generated/**

@@ -163,46 +163,42 @@ class EventPageView(TemplateView):
         event_url = reverse("web:chronology:event", kwargs={"slug": slug})
         calendar_entry = event_calendar_entry(self.event, request=self.request)
 
-        context.update(
-            {
-                "event": self.event,
-                "hour_data": hour_data,
-                "sessions": list(sessions_data.values()),
-                "scheduled_count": scheduled_count,
-                "compact_schedule": compact_schedule,
-                "schedule_days": schedule_days,
-                "programme_day_start_hour": PROGRAMME_DAY_STARTS_AT_HOUR,
-                "active_tab": "rooms" if rooms_view else "list",
-                "has_enrollable_sessions": has_enrollable_sessions,
-                "room_lanes": build_room_lanes(schedule_days) if rooms_view else None,
-                "schedule_list_url": event_url,
-                "schedule_rooms_url": f"{event_url}?view=rooms",
-                "maps_url": (
-                    reverse("web:chronology:event-maps", kwargs={"slug": slug})
-                    if has_maps
-                    else None
-                ),
-                "print_url": reverse(
-                    "web:chronology:event-print", kwargs={"slug": slug}
-                ),
-                "google_calendar_url": google_calendar_url(calendar_entry),
-                "card_days": card_days,
-                "total_enrolled": total_enrolled,
-                "user_enrolled_sessions": user_enrolled_sessions,
-                "event_banned": event_banned,
-                "ticket_shop": ticket_shop,
-                "status_pills": event_status_pills(
-                    is_live=self.event.is_live,
-                    is_ended=self.event.is_ended,
-                    is_proposal_active=self.event.is_proposal_active,
-                    access=access,
-                ),
-                "enrollment_notices": notices.banners,
-                "filterable_tag_categories": filterable_tag_fields(
-                    schedule.public_select_fields(event_id), sessions_data.values()
-                ),
-            }
-        )
+        context.update({
+            "event": self.event,
+            "hour_data": hour_data,
+            "sessions": list(sessions_data.values()),
+            "scheduled_count": scheduled_count,
+            "compact_schedule": compact_schedule,
+            "schedule_days": schedule_days,
+            "programme_day_start_hour": PROGRAMME_DAY_STARTS_AT_HOUR,
+            "active_tab": "rooms" if rooms_view else "list",
+            "has_enrollable_sessions": has_enrollable_sessions,
+            "room_lanes": build_room_lanes(schedule_days) if rooms_view else None,
+            "schedule_list_url": event_url,
+            "schedule_rooms_url": f"{event_url}?view=rooms",
+            "maps_url": (
+                reverse("web:chronology:event-maps", kwargs={"slug": slug})
+                if has_maps
+                else None
+            ),
+            "print_url": reverse("web:chronology:event-print", kwargs={"slug": slug}),
+            "google_calendar_url": google_calendar_url(calendar_entry),
+            "card_days": card_days,
+            "total_enrolled": total_enrolled,
+            "user_enrolled_sessions": user_enrolled_sessions,
+            "event_banned": event_banned,
+            "ticket_shop": ticket_shop,
+            "status_pills": event_status_pills(
+                is_live=self.event.is_live,
+                is_ended=self.event.is_ended,
+                is_proposal_active=self.event.is_proposal_active,
+                access=access,
+            ),
+            "enrollment_notices": notices.banners,
+            "filterable_tag_categories": filterable_tag_fields(
+                schedule.public_select_fields(event_id), sessions_data.values()
+            ),
+        })
         context.update(self._get_anonymous_context())
         context.update(filter_availability(sessions_data.values()))
         context.update(self._get_pending_sessions_context(shadowbanned_ids))

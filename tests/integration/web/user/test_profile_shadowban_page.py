@@ -71,12 +71,10 @@ class TestProfileShadowbanPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "If a matching player exists, they have been shadowbanned.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "If a matching player exists, they have been shadowbanned.",
+            )],
             url=self.URL,
         )
         assert list(active_user.shadowbanned.all()) == [player]
@@ -93,12 +91,10 @@ class TestProfileShadowbanPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "If a matching player exists, they have been shadowbanned.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "If a matching player exists, they have been shadowbanned.",
+            )],
             url=self.URL,
         )
         assert list(active_user.shadowbanned.all()) == [player]
@@ -111,12 +107,10 @@ class TestProfileShadowbanPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "If a matching player exists, they have been shadowbanned.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "If a matching player exists, they have been shadowbanned.",
+            )],
             url=self.URL,
         )
         assert not active_user.shadowbanned.exists()

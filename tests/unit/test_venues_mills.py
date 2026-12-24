@@ -280,13 +280,11 @@ class TestSpaceTreeService:
         assert repo.records[2] == patched
 
     def test_patch_moves_under_a_parent_of_the_same_event_or_to_the_top(self):
-        repo = FakeSpaces(
-            [
-                _record(pk=1, name="A"),
-                _record(pk=3, name="B"),
-                _record(pk=2, name="Sala", parent_id=1),
-            ]
-        )
+        repo = FakeSpaces([
+            _record(pk=1, name="A"),
+            _record(pk=3, name="B"),
+            _record(pk=2, name="Sala", parent_id=1),
+        ])
         service = _tree_service(repo)
         other_parent = 3
 

@@ -28,24 +28,22 @@ class RoleCopy(NamedTuple):
     duty: _StrPromise
 
 
-ROLE_COPY: Mapping[SphereRole, RoleCopy] = MappingProxyType(
-    {
-        SphereRole.MANAGER: RoleCopy(
-            label=_("Manager"),
-            choice=_("Manager: runs the panel and everything in it"),
-            duty=_(
-                "Managers run the sphere's panel: events, programme, settings "
-                "and the team itself."
-            ),
+ROLE_COPY: Mapping[SphereRole, RoleCopy] = MappingProxyType({
+    SphereRole.MANAGER: RoleCopy(
+        label=_("Manager"),
+        choice=_("Manager: runs the panel and everything in it"),
+        duty=_(
+            "Managers run the sphere's panel: events, programme, settings "
+            "and the team itself."
         ),
-        SphereRole.COMMS: RoleCopy(
-            label=_("Comms"),
-            choice=_("Comms: sees the whole panel, changes only the Errata checklist"),
-            duty=_(
-                "Comms people see the sphere's panel and tick off schedule "
-                "changes on the Errata page once they've announced them. They "
-                "change nothing else."
-            ),
+    ),
+    SphereRole.COMMS: RoleCopy(
+        label=_("Comms"),
+        choice=_("Comms: sees the whole panel, changes only the Errata checklist"),
+        duty=_(
+            "Comms people see the sphere's panel and tick off schedule "
+            "changes on the Errata page once they've announced them. They "
+            "change nothing else."
         ),
-    }
-)
+    ),
+})

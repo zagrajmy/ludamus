@@ -127,12 +127,10 @@ def test_proposal_without_categories_can_be_submitted(
         response,
         HTTPStatus.FOUND,
         url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
-        messages=[
-            (
-                messages.SUCCESS,
-                "Session proposal 'Uncategorized proposal' submitted successfully!",
-            )
-        ],
+        messages=[(
+            messages.SUCCESS,
+            "Session proposal 'Uncategorized proposal' submitted successfully!",
+        )],
     )
     proposal = Session.objects.get(event=event, title="Uncategorized proposal")
     assert proposal.category_id is None

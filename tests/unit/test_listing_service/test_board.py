@@ -49,9 +49,9 @@ class TestCreate:
             publish_at=None,
         )
 
-        assert (listings.rows[pk].status, listings.tags[pk]) == (
-            ListingStatus.DRAFT,
-            [5, 6],
+        assert (
+            (listings.rows[pk].status, listings.tags[pk])
+            == (ListingStatus.DRAFT, [5, 6])
         )
 
     def test_with_publish_at_opens_it_at_that_time(self):
@@ -63,9 +63,9 @@ class TestCreate:
             publish_at=NOW,
         )
 
-        assert (listings.rows[pk].status, listings.rows[pk].opened_at) == (
-            ListingStatus.OPEN,
-            NOW,
+        assert (
+            (listings.rows[pk].status, listings.rows[pk].opened_at)
+            == (ListingStatus.OPEN, NOW)
         )
 
     def test_publishing_with_a_contact_missing_from_profile_fails(self):
@@ -94,9 +94,9 @@ class TestUpdate:
             **ids_of(listing), data=WRITE | {"title": "Renamed"}, tag_ids=[7]
         )
 
-        assert (listings.rows[listing.pk].title, listings.tags[listing.pk]) == (
-            "Renamed",
-            [7],
+        assert (
+            (listings.rows[listing.pk].title, listings.tags[listing.pk])
+            == ("Renamed", [7])
         )
 
     def test_open_listing_may_not_name_a_missing_contact(self):
@@ -235,9 +235,9 @@ class TestTransitions:
         make_service(listings, **DISCORD_ONLY).reopen(**ids_of(listing), now=NOW)
 
         assert (
-            listings.rows[listing.pk].status,
-            listings.rows[listing.pk].opened_at,
-        ) == (ListingStatus.OPEN, NOW)
+            (listings.rows[listing.pk].status, listings.rows[listing.pk].opened_at)
+            == (ListingStatus.OPEN, NOW)
+        )
 
     def test_another_authors_listing_is_not_found(self):
         listings = FakeListings()
@@ -256,10 +256,9 @@ def test_close_stale_closes_only_listings_open_longer_than_the_open_period():
 
     closed = make_service(listings).close_stale(NOW)
 
-    assert (closed, listings.rows[stale.pk].status, listings.rows[fresh.pk].status) == (
-        1,
-        ListingStatus.CLOSED,
-        ListingStatus.OPEN,
+    assert (
+        (closed, listings.rows[stale.pk].status, listings.rows[fresh.pk].status)
+        == (1, ListingStatus.CLOSED, ListingStatus.OPEN)
     )
 
 
@@ -272,16 +271,14 @@ def test_update_tells_waiting_responders_the_new_title():
         listings, responses=responses, notifier=notifier, **DISCORD_ONLY
     ).update(**ids_of(listing), data=WRITE | {"title": "Renamed"}, tag_ids=[])
 
-    assert notifier.sent == [
-        (
-            "changed",
-            ListingNotification(
-                recipient_user_id=STRANGER_PK,
-                listing_id=listing.pk,
-                listing_title="Renamed",
-            ),
-        )
-    ]
+    assert notifier.sent == [(
+        "changed",
+        ListingNotification(
+            recipient_user_id=STRANGER_PK,
+            listing_id=listing.pk,
+            listing_title="Renamed",
+        ),
+    )]
 
 
 def test_update_that_changes_nothing_tells_no_one():
@@ -305,16 +302,14 @@ def test_update_that_changes_only_tags_tells_waiting_responders():
         listings, responses=responses, notifier=notifier, **DISCORD_ONLY
     ).update(**ids_of(listing), data=WRITE, tag_ids=[HORROR])
 
-    assert notifier.sent == [
-        (
-            "changed",
-            ListingNotification(
-                recipient_user_id=STRANGER_PK,
-                listing_id=listing.pk,
-                listing_title=listing.title,
-            ),
-        )
-    ]
+    assert notifier.sent == [(
+        "changed",
+        ListingNotification(
+            recipient_user_id=STRANGER_PK,
+            listing_id=listing.pk,
+            listing_title=listing.title,
+        ),
+    )]
 
 
 def test_close_tells_waiting_responders_they_were_not_chosen():
@@ -329,16 +324,14 @@ def test_close_tells_waiting_responders_they_were_not_chosen():
 
     assert (responses.rows[response_pk].stage, notifier.sent) == (
         ListingResponseStage.NOT_CHOSEN,
-        [
-            (
-                "not_chosen",
-                ListingNotification(
-                    recipient_user_id=STRANGER_PK,
-                    listing_id=listing.pk,
-                    listing_title="Zew Cthulhu",
-                ),
-            )
-        ],
+        [(
+            "not_chosen",
+            ListingNotification(
+                recipient_user_id=STRANGER_PK,
+                listing_id=listing.pk,
+                listing_title="Zew Cthulhu",
+            ),
+        )],
     )
 
 
@@ -386,9 +379,9 @@ class TestSearchBoard:
     def test_closed_listings_are_hidden_unless_asked(self, listings):
         listings.close(2)
 
-        assert (self.ids_of(listings), self.ids_of(listings, show_closed=True)) == (
-            [3, 1],
-            [3, 2, 1],
+        assert (
+            (self.ids_of(listings), self.ids_of(listings, show_closed=True))
+            == ([3, 1], [3, 2, 1])
         )
 
     def test_search_folds_case_and_diacritics(self, listings):

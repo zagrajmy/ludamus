@@ -93,7 +93,8 @@
                                            id="id_max_length"
                                            value="{{ form.max_length.value|default:'50' }}"
                                            min="0"
-                                           class="w-full border border-border rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary">
+                                           class="w-full border {% if form.max_length.errors %}border-danger{% else %}border-border{% endif %} rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary">
+                                    {% if form.max_length.errors %}<p class="mt-1 text-sm text-danger">{{ form.max_length.errors.0 }}</p>{% endif %}
                                     <p class="mt-1 text-sm text-foreground-muted">
                                         {% translate "Maximum number of characters allowed (0 = no limit). Applies to text fields and custom value inputs." %}
                                     </p>

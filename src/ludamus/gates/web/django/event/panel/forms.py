@@ -11,6 +11,7 @@ from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 from pydantic import ValidationError
 
+from ludamus.gates.web.django.forms import STORAGE_LIMIT_VALIDATOR
 from ludamus.pacts.discounts import DiscountMethod
 from ludamus.pacts.integrations import IntegrationImplementationId, IntegrationKind
 from ludamus.pacts.tickets import (
@@ -121,6 +122,7 @@ class EnrollmentWindowForm(forms.Form):
     max_waitlist_sessions = forms.IntegerField(
         label=_("Waiting-list limit per person"),
         min_value=0,
+        validators=[STORAGE_LIMIT_VALIDATOR],
         initial=10,
         help_text=_("Use 0 to disable waiting lists during this window."),
     )
@@ -173,6 +175,7 @@ class DiscountRuleForm(forms.Form):
     quantity = forms.IntegerField(
         label=_("At least"),
         min_value=1,
+        validators=[STORAGE_LIMIT_VALIDATOR],
         initial=1,
         help_text=_("How many hours or program points the creator has to reach."),
     )
@@ -188,6 +191,7 @@ class DiscountRuleForm(forms.Form):
     order = forms.IntegerField(
         label=_("Order"),
         min_value=0,
+        validators=[STORAGE_LIMIT_VALIDATOR],
         initial=0,
         help_text=_("Rules are checked from the lowest number; the first match wins."),
     )

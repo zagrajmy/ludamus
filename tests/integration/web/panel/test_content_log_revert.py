@@ -148,14 +148,12 @@ class TestContentLogRevertActionView:
         log = ContentChangeLog.objects.create(
             event=event,
             session=session,
-            changes=[
-                {
-                    "field": "display_name",
-                    "field_id": None,
-                    "old": "Original host",
-                    "new": "Current host",
-                }
-            ],
+            changes=[{
+                "field": "display_name",
+                "field_id": None,
+                "old": "Original host",
+                "new": "Current host",
+            }],
         )
 
         response = panel_client.post(self.get_url(event, log.pk))
@@ -237,14 +235,12 @@ class TestContentLogRevertActionView:
             event=event,
             session=session,
             user=active_user,
-            changes=[
-                {
-                    "field": "cover_image",
-                    "field_id": None,
-                    "old": "",
-                    "new": "(updated)",
-                }
-            ],
+            changes=[{
+                "field": "cover_image",
+                "field_id": None,
+                "old": "",
+                "new": "(updated)",
+            }],
         )
 
         response = panel_client.post(self.get_url(event, log.pk))

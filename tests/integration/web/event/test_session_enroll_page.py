@@ -216,13 +216,11 @@ class TestSessionEnrollPageView:
                 "event": EventDTO.model_validate(agenda_item.space.event),
                 # The seat is held for them, so the only move the form offers
                 # is declining it.
-                "form": FormFieldsMatcher(
-                    **{
-                        f"user_{active_user.pk}": {
-                            "choices": [("", "No change"), ("cancel", "Decline offer")]
-                        }
+                "form": FormFieldsMatcher(**{
+                    f"user_{active_user.pk}": {
+                        "choices": [("", "No change"), ("cancel", "Decline offer")]
                     }
-                ),
+                }),
                 "session": enroll_session(agenda_item.session),
                 "seats": stored_seats(agenda_item.session),
                 "shadowban_warnings": [],
@@ -320,12 +318,10 @@ class TestSessionEnrollPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "No enrollment configuration is available for this session.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "No enrollment configuration is available for this session.",
+            )],
             url="/",
         )
 
@@ -344,12 +340,10 @@ class TestSessionEnrollPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "No enrollment configuration is available for this session.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "No enrollment configuration is available for this session.",
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
 
@@ -645,15 +639,13 @@ class TestSessionEnrollPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.WARNING,
                 (
-                    messages.WARNING,
-                    (
-                        "Skipped (already enrolled or conflicts): "
-                        f"{active_user.name} (no enrollment to cancel)"
-                    ),
-                )
-            ],
+                    "Skipped (already enrolled or conflicts): "
+                    f"{active_user.name} (no enrollment to cancel)"
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
 
@@ -816,15 +808,13 @@ class TestSessionEnrollPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "Not enough spots available. 1 spots requested, 0 available. "
-                        "Please use waiting list for some users."
-                    ),
-                )
-            ],
+                    "Not enough spots available. 1 spots requested, 0 available. "
+                    "Please use waiting list for some users."
+                ),
+            )],
             url=reverse(
                 "web:chronology:session-enrollment",
                 kwargs={"event_slug": session.event.slug, "session_id": session.id},
@@ -980,15 +970,13 @@ class TestSessionEnrollPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.WARNING,
                 (
-                    messages.WARNING,
-                    (
-                        "Skipped (already enrolled or conflicts): "
-                        f"{companion.name} (not available)"
-                    ),
-                )
-            ],
+                    "Skipped (already enrolled or conflicts): "
+                    f"{companion.name} (not available)"
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         assert not SessionParticipation.objects.filter(
@@ -1038,15 +1026,13 @@ class TestSessionEnrollPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.WARNING,
                 (
-                    messages.WARNING,
-                    (
-                        "Skipped (already enrolled or conflicts): Test User "
-                        "(time conflict)"
-                    ),
-                )
-            ],
+                    "Skipped (already enrolled or conflicts): Test User "
+                    "(time conflict)"
+                ),
+            )],
             url=f"/event/{event.slug}/",
         )
         assert not SessionParticipation.objects.filter(
@@ -1400,15 +1386,13 @@ class TestSessionEnrollPageView:
             response,
             HTTPStatus.FOUND,
             url=self._get_url(agenda_item.session.pk, agenda_item.session.event.slug),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "Not enough spots available. 1 spots requested, 0 available. "
-                        "Please use waiting list for some users."
-                    ),
-                )
-            ],
+                    "Not enough spots available. 1 spots requested, 0 available. "
+                    "Please use waiting list for some users."
+                ),
+            )],
         )
         assert not SessionParticipation.objects.filter(
             user=staff_user,

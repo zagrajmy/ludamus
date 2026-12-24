@@ -108,10 +108,9 @@ class TestFilterOptions:
             event_id=1, search="", pinned=set(), limit=5
         )
 
-        assert (options.facilitators, options.columns, options.has_more) == (
-            [],
-            [],
-            False,
+        assert (
+            (options.facilitators, options.columns, options.has_more)
+            == ([], [], False)
         )
 
     def test_pinned_rows_come_first_and_one_extra_match_means_more(self):
@@ -225,17 +224,15 @@ class TestCreateFacilitator:
             10, "Alice"
         )
         repos.facilitators.slug_exists.assert_called_once_with(10, "alice")
-        repos.facilitators.create.assert_called_once_with(
-            {
-                "accreditation_type": "none",
-                "display_name": "Alice",
-                "event_id": 10,
-                "is_collective": False,
-                "organizer_id": None,
-                "slug": "alice",
-                "user_id": None,
-            }
-        )
+        repos.facilitators.create.assert_called_once_with({
+            "accreditation_type": "none",
+            "display_name": "Alice",
+            "event_id": 10,
+            "is_collective": False,
+            "organizer_id": None,
+            "slug": "alice",
+            "user_id": None,
+        })
 
     def test_uniquifies_a_colliding_slug(self):
         service, repos = self._create_service(taken_slugs=("alice",))
@@ -262,17 +259,15 @@ class TestCreateFacilitator:
             ),
         )
 
-        repos.facilitators.create.assert_called_once_with(
-            {
-                "accreditation_type": "guest",
-                "display_name": "!!!",
-                "event_id": 10,
-                "is_collective": True,
-                "organizer_id": MINE,
-                "slug": "facilitator",
-                "user_id": None,
-            }
-        )
+        repos.facilitators.create.assert_called_once_with({
+            "accreditation_type": "guest",
+            "display_name": "!!!",
+            "event_id": 10,
+            "is_collective": True,
+            "organizer_id": MINE,
+            "slug": "facilitator",
+            "user_id": None,
+        })
 
     def test_saves_values_and_logs_creation(self):
         field = make_field(5)
@@ -286,24 +281,18 @@ class TestCreateFacilitator:
             user_id=_USER_ID,
         )
 
-        repos.personal_data_field_values.save.assert_called_once_with(
-            [
-                {
-                    "facilitator_id": _CREATED_PK,
-                    "event_id": 10,
-                    "field_id": 5,
-                    "value": "yes",
-                }
-            ]
-        )
-        repos.facilitator_change_logs.create.assert_called_once_with(
-            {
-                "event_id": 10,
-                "facilitator_id": _CREATED_PK,
-                "user_id": _USER_ID,
-                "changes": [{"field": "", "field_id": 5, "old": None, "new": "yes"}],
-            }
-        )
+        repos.personal_data_field_values.save.assert_called_once_with([{
+            "facilitator_id": _CREATED_PK,
+            "event_id": 10,
+            "field_id": 5,
+            "value": "yes",
+        }])
+        repos.facilitator_change_logs.create.assert_called_once_with({
+            "event_id": 10,
+            "facilitator_id": _CREATED_PK,
+            "user_id": _USER_ID,
+            "changes": [{"field": "", "field_id": 5, "old": None, "new": "yes"}],
+        })
 
 
 _NOT_CALLED = object()
@@ -374,16 +363,14 @@ class TestFacilitatorDeletion:
             ("count_sessions", _FACILITATOR_PK),
             ("soft_delete", _FACILITATOR_PK),
         ]
-        repos.facilitator_change_logs.create.assert_called_once_with(
-            {
-                "event_id": 1,
-                "facilitator_id": _FACILITATOR_PK,
-                "user_id": ACTOR,
-                "changes": [
-                    {"field": "deleted", "field_id": None, "old": "", "new": "yes"}
-                ],
-            }
-        )
+        repos.facilitator_change_logs.create.assert_called_once_with({
+            "event_id": 1,
+            "facilitator_id": _FACILITATOR_PK,
+            "user_id": ACTOR,
+            "changes": [
+                {"field": "deleted", "field_id": None, "old": "", "new": "yes"}
+            ],
+        })
 
     def test_sessions_still_named_block_the_deletion(self):
         facilitators = FakeDeletionRepo(live=2)
@@ -531,12 +518,10 @@ class TestReadPaths:
 
     def test_merge_context_reads_every_unique_slugs_answers(self):
         service, repos = _mock_service([make_field(1)])
-        repos.facilitators.read_by_event_and_slug.side_effect = make_lookup(
-            {
-                (1, "alice"): make_facilitator(1, "alice"),
-                (1, "bob"): make_facilitator(2, "bob"),
-            }
-        )
+        repos.facilitators.read_by_event_and_slug.side_effect = make_lookup({
+            (1, "alice"): make_facilitator(1, "alice"),
+            (1, "bob"): make_facilitator(2, "bob"),
+        })
         repos.personal_data_field_values.read_for_facilitator_event.side_effect = (
             make_lookup({(1, 1): {"field-1": "v1"}, (2, 1): {"field-1": "v2"}})
         )
@@ -573,14 +558,10 @@ class TestColumns:
 
         context = service.columns_context(1)
 
-        assert [c.key for c in context.chosen] == [
-            "name",
-            "linked",
-            "guild",
-            "sessions",
-            "accreditation",
-            "organizer",
-        ]
+        assert (
+            [c.key for c in context.chosen]
+            == ["name", "linked", "guild", "sessions", "accreditation", "organizer"]
+        )
         assert [c.key for c in context.available] == ["field_1"]
 
     def test_columns_context_splits_the_chosen_from_the_rest(self):
@@ -589,13 +570,10 @@ class TestColumns:
         context = service.columns_context(1)
 
         assert [c.key for c in context.chosen] == ["field_1", "name"]
-        assert [c.key for c in context.available] == [
-            "linked",
-            "guild",
-            "sessions",
-            "accreditation",
-            "organizer",
-        ]
+        assert (
+            [c.key for c in context.available]
+            == ["linked", "guild", "sessions", "accreditation", "organizer"]
+        )
 
     def test_set_columns_refuses_an_empty_selection(self):
         service, _ = _mock_service()
@@ -630,14 +608,12 @@ class TestCreateWithAnswers:
         )
 
         assert result.pk == _CREATED_PK
-        entries = [
-            {
-                "facilitator_id": _CREATED_PK,
-                "event_id": 10,
-                "field_id": 5,
-                "value": "Vegan",
-            }
-        ]
+        entries = [{
+            "facilitator_id": _CREATED_PK,
+            "event_id": 10,
+            "field_id": 5,
+            "value": "Vegan",
+        }]
         repos.personal_data_field_values.save.assert_called_once_with(entries)
         log = repos.facilitator_change_logs.create.call_args[0][0]
         assert log["user_id"] == ACTOR
@@ -661,14 +637,12 @@ class TestCreateWithAnswers:
         )
 
         assert result.pk == _CREATED_PK
-        repos.facilitator_change_logs.create.assert_called_once_with(
-            {
-                "event_id": 10,
-                "facilitator_id": _CREATED_PK,
-                "user_id": ACTOR,
-                "changes": [{"field": "", "field_id": 5, "old": None, "new": "Vegan"}],
-            }
-        )
+        repos.facilitator_change_logs.create.assert_called_once_with({
+            "event_id": 10,
+            "facilitator_id": _CREATED_PK,
+            "user_id": ACTOR,
+            "changes": [{"field": "", "field_id": 5, "old": None, "new": "Vegan"}],
+        })
 
 
 class TestRestoreAndGuild:
@@ -681,16 +655,14 @@ class TestRestoreAndGuild:
         service.restore(event_id=1, facilitator_slug="alice", user_id=ACTOR)
 
         repos.facilitators.restore.assert_called_once_with(7)
-        repos.facilitator_change_logs.create.assert_called_once_with(
-            {
-                "event_id": 1,
-                "facilitator_id": 7,
-                "user_id": ACTOR,
-                "changes": [
-                    {"field": "deleted", "field_id": None, "old": "yes", "new": ""}
-                ],
-            }
-        )
+        repos.facilitator_change_logs.create.assert_called_once_with({
+            "event_id": 1,
+            "facilitator_id": 7,
+            "user_id": ACTOR,
+            "changes": [
+                {"field": "deleted", "field_id": None, "old": "yes", "new": ""}
+            ],
+        })
 
     @pytest.mark.parametrize(
         ("user_id", "placed_via", "placed_with"),
@@ -825,18 +797,14 @@ class TestSetAccreditation:
         repos.facilitators.update.assert_called_once_with(
             7, {"accreditation_type": "guest"}
         )
-        repos.facilitator_change_logs.create.assert_called_once_with(
-            {
-                "event_id": 1,
-                "facilitator_id": 7,
-                "user_id": 3,
-                "changes": [
-                    {
-                        "field": "accreditation_type",
-                        "field_id": None,
-                        "old": "none",
-                        "new": "guest",
-                    }
-                ],
-            }
-        )
+        repos.facilitator_change_logs.create.assert_called_once_with({
+            "event_id": 1,
+            "facilitator_id": 7,
+            "user_id": 3,
+            "changes": [{
+                "field": "accreditation_type",
+                "field_id": None,
+                "old": "none",
+                "new": "guest",
+            }],
+        })

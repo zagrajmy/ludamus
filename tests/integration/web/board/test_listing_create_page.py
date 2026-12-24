@@ -158,11 +158,9 @@ class TestListingCreatePageView:
             messages=((constants.SUCCESS, "Listing published."),),
             url=reverse("web:board:detail", kwargs={"pk": listing.pk}),
         )
-        assert (listing.sphere, listing.author, listing.status, listing.opened_at) == (
-            sphere,
-            active_user,
-            ListingStatus.OPEN,
-            RequestTimeMatcher(),
+        assert (
+            (listing.sphere, listing.author, listing.status, listing.opened_at)
+            == (sphere, active_user, ListingStatus.OPEN, RequestTimeMatcher())
         )
         assert list(listing.picked_tags.all()) == [mork]
 
@@ -197,18 +195,14 @@ class TestListingCreatePageView:
     def test_refuses_seeking_a_group(self, authenticated_client):
         response = authenticated_client.post(URL, _post(seeking="group"))
 
+        expected_error = (
+            "Select a valid choice. group is not one of the available choices."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
             context_data={
-                "form": FormErrorsMatcher(
-                    seeking=[
-                        (
-                            "Select a valid choice. group is not one of the "
-                            "available choices."
-                        )
-                    ]
-                ),
+                "form": FormErrorsMatcher(seeking=[expected_error]),
                 "open_for_days": 30,
             },
             template_name="board/create.html",
@@ -224,18 +218,14 @@ class TestListingCreatePageView:
 
         response = authenticated_client.post(URL, _post(contact="email", publish=""))
 
+        expected_error = (
+            "Select a valid choice. email is not one of the available choices."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
             context_data={
-                "form": FormErrorsMatcher(
-                    contact=[
-                        (
-                            "Select a valid choice. email is not one of the "
-                            "available choices."
-                        )
-                    ]
-                ),
+                "form": FormErrorsMatcher(contact=[expected_error]),
                 "open_for_days": 30,
             },
             template_name="board/create.html",
@@ -268,18 +258,14 @@ class TestListingCreatePageView:
 
         response = authenticated_client.post(URL, _post(contact="discord", publish=""))
 
+        expected_error = (
+            "Select a valid choice. discord is not one of the available choices."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
             context_data={
-                "form": FormErrorsMatcher(
-                    contact=[
-                        (
-                            "Select a valid choice. discord is not one of the "
-                            "available choices."
-                        )
-                    ]
-                ),
+                "form": FormErrorsMatcher(contact=[expected_error]),
                 "open_for_days": 30,
             },
             template_name="board/create.html",
@@ -295,18 +281,14 @@ class TestListingCreatePageView:
 
         response = authenticated_client.post(URL, _post(contact="email", publish=""))
 
+        expected_error = (
+            "Add an email address to your profile, or pick another contact."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
             context_data={
-                "form": FormErrorsMatcher(
-                    contact=[
-                        (
-                            "Add an email address to your profile, or pick "
-                            "another contact."
-                        )
-                    ]
-                ),
+                "form": FormErrorsMatcher(contact=[expected_error]),
                 "open_for_days": 30,
             },
             template_name="board/create.html",
@@ -325,26 +307,22 @@ class TestListingCreatePageView:
             messages=((constants.SUCCESS, "Listing published."),),
             url=reverse("web:board:detail", kwargs={"pk": listing.pk}),
         )
-        assert (bool(listing.header_image), listing.header_image_original_name) == (
-            True,
-            "header.png",
+        assert (
+            (bool(listing.header_image), listing.header_image_original_name)
+            == (True, "header.png")
         )
 
     def test_refuses_an_unknown_tag(self, authenticated_client):
         response = authenticated_client.post(URL, _post(tags=[999_999], publish=""))
 
+        expected_error = (
+            "Select a valid choice. 999999 is not one of the available choices."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
             context_data={
-                "form": FormErrorsMatcher(
-                    tags=[
-                        (
-                            "Select a valid choice. 999999 is not one of the "
-                            "available choices."
-                        )
-                    ]
-                ),
+                "form": FormErrorsMatcher(tags=[expected_error]),
                 "open_for_days": 30,
             },
             template_name="board/create.html",

@@ -214,14 +214,12 @@ class FakeResponses:
         return pk
 
     def add(self, listing_id, *, user_id=STRANGER_PK):
-        return self.create(
-            {
-                "listing_id": listing_id,
-                "user_id": user_id,
-                "message": "",
-                "contact": ListingContact.DISCORD,
-            }
-        )
+        return self.create({
+            "listing_id": listing_id,
+            "user_id": user_id,
+            "message": "",
+            "contact": ListingContact.DISCORD,
+        })
 
     def read(self, *, pk, listing_id):
         response = self.rows.get(pk)

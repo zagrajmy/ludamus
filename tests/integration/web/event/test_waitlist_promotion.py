@@ -281,12 +281,10 @@ class TestOfferClaimAndExpiry:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "Spot claimed — you are now confirmed for this session.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "Spot claimed — you are now confirmed for this session.",
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         participation.refresh_from_db()
@@ -324,15 +322,13 @@ class TestOfferClaimAndExpiry:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "This spot overlaps a session you already have a seat in, "
-                        "so it was released."
-                    ),
-                )
-            ],
+                    "This spot overlaps a session you already have a seat in, "
+                    "so it was released."
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         assert not SessionParticipation.objects.filter(pk=participation.pk).exists()
@@ -364,15 +360,13 @@ class TestOfferClaimAndExpiry:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "Someone in this offer runs this session, so this spot "
-                        "was released."
-                    ),
-                )
-            ],
+                    "Someone in this offer runs this session, so this spot "
+                    "was released."
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         assert not SessionParticipation.objects.filter(pk=participation.pk).exists()
@@ -747,7 +741,7 @@ class TestPromotionStateQueryCount:
             state = ParticipationPromotionRepository().lock_and_read_state(session.pk)
 
         assert state is not None
-        assert {w.user_id: w.has_conflict for w in state.waiting} == {
-            clashing.pk: True,
-            clear.pk: False,
-        }
+        assert (
+            {w.user_id: w.has_conflict for w in state.waiting}
+            == {clashing.pk: True, clear.pk: False}
+        )

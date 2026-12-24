@@ -281,11 +281,9 @@ class TestTicketTypeCreate:
             messages=[(messages.SUCCESS, "Ticket type added.")],
         )
         created = TicketType.objects.get()
-        assert (created.event_id, created.name, created.price, created.quantity) == (
-            event.pk,
-            "Weekend pass",
-            4999,
-            300,
+        assert (
+            (created.event_id, created.name, created.price, created.quantity)
+            == (event.pk, "Weekend pass", 4999, 300)
         )
 
     @pytest.mark.parametrize(
@@ -472,12 +470,10 @@ class TestTicketTypeEditAndArchive:
             response,
             HTTPStatus.FOUND,
             url=_url("panel:tickets", event),
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "Ticket type taken off sale. Tickets already sold stay valid.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "Ticket type taken off sale. Tickets already sold stay valid.",
+            )],
         )
         kind.refresh_from_db()
         assert kind.is_archived
@@ -545,15 +541,13 @@ class TestRefund:
             response,
             HTTPStatus.FOUND,
             url=_url("panel:tickets", event),
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Order refunded. The buyer gets the money back in 5–10 days"
-                        " and the tickets no longer admit anyone."
-                    ),
-                )
-            ],
+                    "Order refunded. The buyer gets the money back in 5–10 days"
+                    " and the tickets no longer admit anyone."
+                ),
+            )],
         )
         request = stripe_api.calls[0].request
         assert request.headers["Stripe-Account"] == ACCOUNT_ID
@@ -582,15 +576,13 @@ class TestRefund:
             response,
             HTTPStatus.FOUND,
             url=_url("panel:tickets", event),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "Stripe didn't accept the refund. Try again, or refund the"
-                        " payment from your Stripe dashboard."
-                    ),
-                )
-            ],
+                    "Stripe didn't accept the refund. Try again, or refund the"
+                    " payment from your Stripe dashboard."
+                ),
+            )],
         )
         paid.refresh_from_db()
         assert paid.status == "paid"

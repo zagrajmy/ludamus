@@ -56,19 +56,17 @@ def test_read_and_patch_styles(client, token, integration, event):
 
     response = call_org_tool(client, token, "get_konwencik_settings", {})
     assert_response(response, HTTPStatus.OK)
-    assert json.loads(tool_text(response)) == [
-        {
-            "integration_id": integration.pk,
-            "context": {
-                "tracks": [{"pk": track.pk, "name": "RPG"}],
-                "categories": [{"pk": category.pk, "name": category.name}],
-                "session_fields": [],
-                "settings": original.model_dump(mode="json"),
-                "last_run": None,
-                "programme_combinations": [],
-            },
-        }
-    ]
+    assert json.loads(tool_text(response)) == [{
+        "integration_id": integration.pk,
+        "context": {
+            "tracks": [{"pk": track.pk, "name": "RPG"}],
+            "categories": [{"pk": category.pk, "name": category.name}],
+            "session_fields": [],
+            "settings": original.model_dump(mode="json"),
+            "last_run": None,
+            "programme_combinations": [],
+        },
+    }]
 
     for colors, icons in (
         ({str(track.pk): "#02897e"}, {}),
@@ -129,16 +127,14 @@ def test_rejects_out_of_scope_ids(client, token, integration, event, foreign_kin
     assert_response(
         response,
         HTTPStatus.OK,
-        content=json.dumps(
-            {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "result": {
-                    "content": [{"type": "text", "text": "Resource not found"}],
-                    "isError": True,
-                },
-            }
-        ).encode(),
+        content=json.dumps({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "content": [{"type": "text", "text": "Resource not found"}],
+                "isError": True,
+            },
+        }).encode(),
     )
     integration.refresh_from_db()
     assert integration.settings_json == before

@@ -175,10 +175,9 @@ class TestImportLogService:
 
         assert list(world.sessions) == [existing]
         (logged,) = world.entries()
-        assert (logged.status, logged.session_id, logged.reason) == (
-            ImportLogStatus.SUCCESS,
-            existing,
-            "",
+        assert (
+            (logged.status, logged.session_id, logged.reason)
+            == (ImportLogStatus.SUCCESS, existing, "")
         )
 
     @pytest.mark.parametrize(
@@ -299,10 +298,9 @@ class TestImportLogService:
         assert _reimport(world, entry) is True
 
         stored = world.sessions[session]
-        assert (stored.title, stored.description, stored.category_id) == (
-            "Hand-edited",
-            "Mine",
-            99,
+        assert (
+            (stored.title, stored.description, stored.category_id)
+            == ("Hand-edited", "Mine", 99)
         )
         assert not world.categories
 

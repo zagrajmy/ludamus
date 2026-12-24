@@ -106,10 +106,10 @@ class TestEnrollRecordsParty:
         participations = SessionParticipation.objects.filter(
             session=agenda_item.session
         )
-        assert {(p.user_id, p.party_id) for p in participations} == {
-            (active_user.pk, party.pk),
-            (party_companion.pk, party.pk),
-        }
+        assert (
+            {(p.user_id, p.party_id) for p in participations}
+            == {(active_user.pk, party.pk), (party_companion.pk, party.pk)}
+        )
 
     @pytest.mark.usefixtures("enrollment_config")
     def test_post_solo_user_records_no_party(

@@ -218,10 +218,10 @@ class TestSendDueReminders:
         sent = service.send_due_reminders(now=NOW)
 
         assert sent == len(due)
-        assert [n.recipient_email for n in notifier.verifications] == [
-            "a@example.com",
-            "b@example.com",
-        ]
+        assert (
+            [n.recipient_email for n in notifier.verifications]
+            == ["a@example.com", "b@example.com"]
+        )
         assert reminders.calls == [(NOW, EMAIL_VERIFICATION_REMINDER_INTERVAL)]
 
     def test_counts_only_rows_that_were_mailed(self):
@@ -351,17 +351,15 @@ class TestRequestChange:
         outcome = service.request_change(user_slug="auth0user", new_address="")
 
         assert outcome == ChangeRequestOutcome.CLEARED
-        assert users.updated == [
-            (
-                "auth0user",
-                {
-                    "email": "",
-                    "email_verified": False,
-                    "pending_email": "",
-                    "email_verification_sent_at": None,
-                },
-            )
-        ]
+        assert users.updated == [(
+            "auth0user",
+            {
+                "email": "",
+                "email_verified": False,
+                "pending_email": "",
+                "email_verification_sent_at": None,
+            },
+        )]
 
     def test_blank_on_empty_account_is_unchanged(self):
         users = FakeUsers(users=[_user(email="")])
@@ -474,16 +472,10 @@ class TestRedeem:
         )
 
         assert result == RedeemOutcome.CHANGE_APPLIED
-        assert users.updated == [
-            (
-                "auth0user",
-                {
-                    "email": "new@example.com",
-                    "email_verified": True,
-                    "pending_email": "",
-                },
-            )
-        ]
+        assert users.updated == [(
+            "auth0user",
+            {"email": "new@example.com", "email_verified": True, "pending_email": ""},
+        )]
         assert notifier.change_completions[0].recipient_email == "old@example.com"
         assert notifier.change_completions[0].new_address == "new@example.com"
 

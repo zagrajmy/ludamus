@@ -237,15 +237,13 @@ class TestProgrammeSpaceOrder:
         track.spaces.add(room.pk)
         AgendaItemFactory(space=Space.objects.get(pk=room.pk))
 
-        assert [row.model_dump() for row in repo.list_programme_spaces(event.pk)] == [
-            {
-                "pk": room.pk,
-                "name": "Room",
-                "path": "Building > Room",
-                "programme_order": room.programme_order,
-                "track_names": ["Board Games"],
-            }
-        ]
+        assert [row.model_dump() for row in repo.list_programme_spaces(event.pk)] == [{
+            "pk": room.pk,
+            "name": "Room",
+            "path": "Building > Room",
+            "programme_order": room.programme_order,
+            "track_names": ["Board Games"],
+        }]
 
     def test_reorders_scheduled_spaces_without_changing_hierarchy(
         self, event, repo, service

@@ -185,19 +185,17 @@ class StaffCaseService:
             if case_id is None:
                 case_id = self._repository.open_case()
             self._repository.set_status(case_id=case_id, status=CaseStatus.OPEN)
-            self._repository.add_email(
-                {
-                    "case_id": case_id,
-                    "direction": CaseEmailDirection.IN,
-                    "message_id": email.message_id,
-                    "address": email.from_address,
-                    "name": email.from_name,
-                    "subject": email.subject,
-                    "body": email.body,
-                    "attachments": email.attachments,
-                    "sent_by_id": None,
-                }
-            )
+            self._repository.add_email({
+                "case_id": case_id,
+                "direction": CaseEmailDirection.IN,
+                "message_id": email.message_id,
+                "address": email.from_address,
+                "name": email.from_name,
+                "subject": email.subject,
+                "body": email.body,
+                "attachments": email.attachments,
+                "sent_by_id": None,
+            })
             case = self._case(case_id)
             self._post(
                 case,
@@ -227,19 +225,17 @@ class StaffCaseService:
         # SAFETY: never the case title, which may quote a reporter to the reported.
         subject = self._mailer.reply_subject(case.pk)
         with self._transaction.atomic():
-            self._repository.add_email(
-                {
-                    "case_id": case.pk,
-                    "direction": CaseEmailDirection.OUT,
-                    "message_id": nonce,
-                    "address": to.address,
-                    "name": to.name,
-                    "subject": subject,
-                    "body": body,
-                    "attachments": [],
-                    "sent_by_id": staff.pk,
-                }
-            )
+            self._repository.add_email({
+                "case_id": case.pk,
+                "direction": CaseEmailDirection.OUT,
+                "message_id": nonce,
+                "address": to.address,
+                "name": to.name,
+                "subject": subject,
+                "body": body,
+                "attachments": [],
+                "sent_by_id": staff.pk,
+            })
             self._repository.set_status(case_id=case.pk, status=CaseStatus.WAITING)
             self._mailer.send_reply(
                 to=to.address, subject=subject, body=body, nonce=nonce

@@ -49,14 +49,10 @@ def test_columns_context_splits_chosen_from_available() -> None:
     )
 
     assert [column.key for column in context.chosen] == ["status", "field_3"]
-    assert [column.key for column in context.available] == [
-        "title",
-        "host",
-        "category",
-        "created",
-        "field_5",
-        "field_7",
-    ]
+    assert (
+        [column.key for column in context.available]
+        == ["title", "host", "category", "created", "field_5", "field_7"]
+    )
 
 
 def test_sanitize_column_keys_drops_unknown_and_duplicate_keys() -> None:

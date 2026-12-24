@@ -135,14 +135,12 @@ def field_reconcile(
                     holder_pks.append(facilitator.pk)
                     break
             else:
-                groups.append(
-                    (
-                        facilitator.pk,
-                        value,
-                        [facilitator.display_name],
-                        [facilitator.pk],
-                    )
-                )
+                groups.append((
+                    facilitator.pk,
+                    value,
+                    [facilitator.display_name],
+                    [facilitator.pk],
+                ))
         if not groups:
             continue
         if len(groups) == 1:
@@ -152,15 +150,13 @@ def field_reconcile(
             (pk for pk, _v, _n, holder_pks in groups if target_pk in holder_pks),
             groups[0][0],
         )
-        conflicts.append(
-            (
-                field,
-                [
-                    (pk, value, ", ".join(names), pk == checked_pk)
-                    for pk, value, names, _holder_pks in groups
-                ],
-            )
-        )
+        conflicts.append((
+            field,
+            [
+                (pk, value, ", ".join(names), pk == checked_pk)
+                for pk, value, names, _holder_pks in groups
+            ],
+        ))
     return conflicts, unanimous
 
 
@@ -684,32 +680,26 @@ class FacilitatorPanelService(FacilitatorPanelServiceProtocol):
         # A merge deletes facilitators and rewrites the survivor's answers, so
         # it leaves the same trail an edit does — plus who it absorbed.
         target = record.target
-        changes: list[ContentFieldChange] = [
-            {
-                "field": "merged_from",
-                "field_id": None,
-                "old": ", ".join(f.display_name for f in record.sources),
-                "new": "",
-            }
-        ]
+        changes: list[ContentFieldChange] = [{
+            "field": "merged_from",
+            "field_id": None,
+            "old": ", ".join(f.display_name for f in record.sources),
+            "new": "",
+        }]
         if target.display_name != data.display_name:
-            changes.append(
-                {
-                    "field": "display_name",
-                    "field_id": None,
-                    "old": target.display_name,
-                    "new": data.display_name,
-                }
-            )
+            changes.append({
+                "field": "display_name",
+                "field_id": None,
+                "old": target.display_name,
+                "new": data.display_name,
+            })
         if target.accreditation_type != data.accreditation_type:
-            changes.append(
-                {
-                    "field": "accreditation_type",
-                    "field_id": None,
-                    "old": target.accreditation_type,
-                    "new": data.accreditation_type,
-                }
-            )
+            changes.append({
+                "field": "accreditation_type",
+                "field_id": None,
+                "old": target.accreditation_type,
+                "new": data.accreditation_type,
+            })
         changes.extend(
             diff_personal_data(
                 old_by_slug=record.old_values,
@@ -899,14 +889,12 @@ class FacilitatorPanelService(FacilitatorPanelServiceProtocol):
             )
             if facilitator.accreditation_type == accreditation_type:
                 return
-            changes: list[ContentFieldChange] = [
-                {
-                    "field": "accreditation_type",
-                    "field_id": None,
-                    "old": facilitator.accreditation_type,
-                    "new": accreditation_type,
-                }
-            ]
+            changes: list[ContentFieldChange] = [{
+                "field": "accreditation_type",
+                "field_id": None,
+                "old": facilitator.accreditation_type,
+                "new": accreditation_type,
+            }]
             data: FacilitatorUpdateData = {"accreditation_type": accreditation_type}
             self._repos.facilitators.update(facilitator.pk, data)
             log_data: FacilitatorChangeLogData = {

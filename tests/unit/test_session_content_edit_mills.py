@@ -253,31 +253,24 @@ class TestContentEditStoresAnswers:
         repos.sessions.set_session_tracks.assert_called_once_with(5, [2])
         assert repos.sessions.read_availability.call_args_list == [call(5), call(5)]
         repos.sessions.set_availability.assert_called_once_with(5, [evening])
-        repos.content_change_logs.create.assert_called_once_with(
-            {
-                "event_id": 1,
-                "session_id": 5,
-                "user_id": 9,
-                "changes": [
-                    {"field": "title", "field_id": None, "old": "Old", "new": "New"},
-                    {"field": "", "field_id": 7, "old": "Pathfinder", "new": "D&D"},
-                    {"field": "", "field_id": 8, "old": "gone", "new": None},
-                    {
-                        "field": "facilitators",
-                        "field_id": None,
-                        "old": "Bob",
-                        "new": "Ann",
-                    },
-                    {"field": "tracks", "field_id": None, "old": "RPG", "new": "LARP"},
-                    {
-                        "field": "availability",
-                        "field_id": None,
-                        "old": "",
-                        "new": "2026-01-01 evening",
-                    },
-                ],
-            }
-        )
+        repos.content_change_logs.create.assert_called_once_with({
+            "event_id": 1,
+            "session_id": 5,
+            "user_id": 9,
+            "changes": [
+                {"field": "title", "field_id": None, "old": "Old", "new": "New"},
+                {"field": "", "field_id": 7, "old": "Pathfinder", "new": "D&D"},
+                {"field": "", "field_id": 8, "old": "gone", "new": None},
+                {"field": "facilitators", "field_id": None, "old": "Bob", "new": "Ann"},
+                {"field": "tracks", "field_id": None, "old": "RPG", "new": "LARP"},
+                {
+                    "field": "availability",
+                    "field_id": None,
+                    "old": "",
+                    "new": "2026-01-01 evening",
+                },
+            ],
+        })
 
     def test_an_edit_that_changes_nothing_writes_no_log(self, service, repos):
         repos.sessions.read.return_value = pending_session(pk=5, title="Same")
@@ -498,16 +491,12 @@ class TestContentEditWithFakes:
         )
 
         assert sessions.calls["deleted_field_ids"] == [(SESSION_PK, [7])]
-        assert logs.created == [
-            {
-                "event_id": EVENT_PK,
-                "session_id": SESSION_PK,
-                "user_id": 3,
-                "changes": [
-                    {"field": "", "field_id": 7, "old": "Pathfinder", "new": None}
-                ],
-            }
-        ]
+        assert logs.created == [{
+            "event_id": EVENT_PK,
+            "session_id": SESSION_PK,
+            "user_id": 3,
+            "changes": [{"field": "", "field_id": 7, "old": "Pathfinder", "new": None}],
+        }]
 
     def test_removing_only_unanswered_fields_changes_nothing(self):
         sessions = FakeSessions(pending_session())
@@ -633,9 +622,10 @@ class TestContentEditWithFakes:
         self._service(sessions, logs).revert(event_pk=EVENT_PK, log_pk=1, user_pk=3)
 
         assert sessions.updates == {SESSION_PK: {"title": "Old"}}
-        assert [change["changes"] for change in logs.created] == [
-            [{"field": "title", "field_id": None, "old": "New", "new": "Old"}]
-        ]
+        assert (
+            [change["changes"] for change in logs.created]
+            == [[{"field": "title", "field_id": None, "old": "New", "new": "Old"}]]
+        )
 
     def test_session_history_lists_only_that_sessions_changes(self):
         mine = _content_log(pk=1, changes=[])
@@ -656,15 +646,13 @@ class TestContentEditWithFakes:
         assert service.list_log(EVENT_PK) == [mine]
 
     def test_list_field_names_maps_pk_to_current_name(self):
-        session_fields = FakeSessionFields(
-            {
-                EVENT_PK: [
-                    organizer_field_dto(pk=7, name="System"),
-                    organizer_field_dto(pk=8, name="Diet"),
-                ],
-                EVENT_PK + 1: [organizer_field_dto(pk=9, name="Other")],
-            }
-        )
+        session_fields = FakeSessionFields({
+            EVENT_PK: [
+                organizer_field_dto(pk=7, name="System"),
+                organizer_field_dto(pk=8, name="Diet"),
+            ],
+            EVENT_PK + 1: [organizer_field_dto(pk=9, name="Other")],
+        })
         service = self._service(
             FakeSessions(), _FakeContentChangeLogs(), session_fields=session_fields
         )

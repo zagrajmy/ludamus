@@ -60,12 +60,10 @@ class SwitcherNode(template.Node):
         selected = resolved.get("selected")
         aria_label = resolved.get("aria_label")
 
-        with context.push(
-            **{
-                _NAME_KEY: name,
-                _SELECTED_KEY: None if selected is None else str(selected),
-            }
-        ):
+        with context.push(**{
+            _NAME_KEY: name,
+            _SELECTED_KEY: None if selected is None else str(selected),
+        }):
             inner = self.nodelist.render(context)
 
         aria_attr = format_html(' aria-label="{}"', aria_label) if aria_label else ""
@@ -203,12 +201,10 @@ class ChoiceButtonsNode(template.Node):
             msg = "'tessera_choice_buttons' requires a name"
             raise template.TemplateSyntaxError(msg)
         selected = resolved.get("selected")
-        with context.push(
-            **{
-                _NAME_KEY: str(name),
-                _SELECTED_KEY: None if selected is None else str(selected),
-            }
-        ):
+        with context.push(**{
+            _NAME_KEY: str(name),
+            _SELECTED_KEY: None if selected is None else str(selected),
+        }):
             inner = self.nodelist.render(context)
         return format_html(
             '<div class="{}">{}</div>', _FIELDSET_CLASS, SafeString(inner)

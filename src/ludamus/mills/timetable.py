@@ -589,14 +589,12 @@ class TimetableService(TimetableServiceProtocol):
             # A move needs the facilitator's fresh agreement to the new time.
             confirmed = event.auto_confirm_sessions and not is_move
             self._repos.sessions.update(session_pk, {"schedule_confirmed": confirmed})
-            self._repos.agenda_items.create(
-                {
-                    "session_id": session_pk,
-                    "space_id": placement.space_pk,
-                    "start_time": placement.start_time,
-                    "end_time": placement.end_time,
-                }
-            )
+            self._repos.agenda_items.create({
+                "session_id": session_pk,
+                "space_id": placement.space_pk,
+                "start_time": placement.start_time,
+                "end_time": placement.end_time,
+            })
             log_data: ScheduleChangeLogData = {
                 "event_id": event.pk,
                 "session_id": session_pk,
@@ -679,14 +677,12 @@ class TimetableService(TimetableServiceProtocol):
                 self._repos.sessions.update(
                     log.session_id, {"schedule_confirmed": False}
                 )
-                self._repos.agenda_items.create(
-                    {
-                        "session_id": log.session_id,
-                        "space_id": log.old_space_id,
-                        "start_time": log.old_start_time,
-                        "end_time": log.old_end_time,
-                    }
-                )
+                self._repos.agenda_items.create({
+                    "session_id": log.session_id,
+                    "space_id": log.old_space_id,
+                    "start_time": log.old_start_time,
+                    "end_time": log.old_end_time,
+                })
             else:
                 msg = f"Cannot revert action: {log.action}"
                 raise ValueError(msg)

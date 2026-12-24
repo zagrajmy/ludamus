@@ -125,12 +125,10 @@ class TestListingDetailPageView:
             contact=ListingContact.DISCORD,
         )
         genre = TagCategory.objects.create(slug="genre", name="Genre")
-        listing.picked_tags.set(
-            [
-                Tag.objects.create(category=genre, slug="horror", name="Horror"),
-                Tag.objects.create(category=genre, slug="osr", name="OSR"),
-            ]
-        )
+        listing.picked_tags.set([
+            Tag.objects.create(category=genre, slug="horror", name="Horror"),
+            Tag.objects.create(category=genre, slug="osr", name="OSR"),
+        ])
 
         response = authenticated_client.get(_url(listing))
 

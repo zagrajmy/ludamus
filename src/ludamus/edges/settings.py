@@ -219,35 +219,33 @@ _TEMPLATE_LOADERS: list[str | tuple[str, list[str]]] = (
     else list(_BASE_TEMPLATE_LOADERS)
 )
 
-TEMPLATES = [
-    {
-        "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [BASE_DIR / "templates"],
-        "APP_DIRS": False,
-        "OPTIONS": {
-            "loaders": _TEMPLATE_LOADERS,
-            "context_processors": [
-                "django.template.context_processors.request",
-                "django.template.context_processors.media",
-                "django.template.context_processors.csp",
-                "ludamus.gates.web.django.context_processors.sites",
-                "ludamus.gates.web.django.context_processors.branding",
-                "ludamus.gates.web.django.context_processors.support",
-                "ludamus.gates.web.django.context_processors.board",
-                "ludamus.gates.web.django.context_processors.parley",
-                "ludamus.inits.context_processors.analytics",
-                "ludamus.gates.web.django.context_processors.static_version",
-                "ludamus.gates.web.django.context_processors.current_user",
-                "django.contrib.auth.context_processors.auth",
-                "django.contrib.messages.context_processors.messages",
-            ],
-            "libraries": {
-                "avatar_tags": "ludamus.gates.web.django.templatetags.avatar_tags"
-            },
-            "debug": DEBUG or env("IN_TESTS"),
+TEMPLATES = [{
+    "BACKEND": "django.template.backends.django.DjangoTemplates",
+    "DIRS": [BASE_DIR / "templates"],
+    "APP_DIRS": False,
+    "OPTIONS": {
+        "loaders": _TEMPLATE_LOADERS,
+        "context_processors": [
+            "django.template.context_processors.request",
+            "django.template.context_processors.media",
+            "django.template.context_processors.csp",
+            "ludamus.gates.web.django.context_processors.sites",
+            "ludamus.gates.web.django.context_processors.branding",
+            "ludamus.gates.web.django.context_processors.support",
+            "ludamus.gates.web.django.context_processors.board",
+            "ludamus.gates.web.django.context_processors.parley",
+            "ludamus.inits.context_processors.analytics",
+            "ludamus.gates.web.django.context_processors.static_version",
+            "ludamus.gates.web.django.context_processors.current_user",
+            "django.contrib.auth.context_processors.auth",
+            "django.contrib.messages.context_processors.messages",
+        ],
+        "libraries": {
+            "avatar_tags": "ludamus.gates.web.django.templatetags.avatar_tags"
         },
-    }
-]
+        "debug": DEBUG or env("IN_TESTS"),
+    },
+}]
 
 WSGI_APPLICATION = "ludamus.edges.wsgi.application"
 
@@ -793,24 +791,20 @@ if PARLEY_AGENT_HOST:
     } or _PARLEY_HOSTNAME.endswith(".localhost")
     PARLEY_HTTP_SCHEME = "http" if PARLEY_IS_LOCAL else "https"
     PARLEY_WEBSOCKET_SCHEME = "ws" if PARLEY_IS_LOCAL else "wss"
-    CSP_POLICY["connect-src"].extend(
-        [
-            f"{PARLEY_HTTP_SCHEME}://{PARLEY_AGENT_HOST}",
-            f"{PARLEY_WEBSOCKET_SCHEME}://{PARLEY_AGENT_HOST}",
-        ]
-    )
+    CSP_POLICY["connect-src"].extend([
+        f"{PARLEY_HTTP_SCHEME}://{PARLEY_AGENT_HOST}",
+        f"{PARLEY_WEBSOCKET_SCHEME}://{PARLEY_AGENT_HOST}",
+    ])
 
 # Vendor Dependencies Configuration
 # Download with: mise run dj downloadvendor
 # SHA-384 hashes use base64 encoding (SRI format)
-VENDOR_DEPENDENCIES: list[dict[str, str]] = [
-    {
-        "name": "htmx",
-        "url": "https://cdn.jsdelivr.net/npm/htmx.org@2.0.8/dist/htmx.min.js",
-        "filename": "htmx.min.js",
-        "sha384": "/TgkGk7p307TH7EXJDuUlgG3Ce1UVolAOFopFekQkkXihi5u/6OCvVKyz1W+idaz",
-    }
-]
+VENDOR_DEPENDENCIES: list[dict[str, str]] = [{
+    "name": "htmx",
+    "url": "https://cdn.jsdelivr.net/npm/htmx.org@2.0.8/dist/htmx.min.js",
+    "filename": "htmx.min.js",
+    "sha384": "/TgkGk7p307TH7EXJDuUlgG3Ce1UVolAOFopFekQkkXihi5u/6OCvVKyz1W+idaz",
+}]
 
 VENDOR_STATIC_DIR = BASE_DIR / "static" / "vendor"
 

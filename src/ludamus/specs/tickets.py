@@ -48,20 +48,16 @@ FEW_TICKETS_LEFT = 20
 PANEL_ORDERS_SHOWN = 100
 
 # Every move an order may make; anything else is a stale or reordered webhook.
-ORDER_TRANSITIONS: Mapping[OrderStatus, frozenset[OrderStatus]] = MappingProxyType(
-    {
-        OrderStatus.PENDING: frozenset(
-            {
-                OrderStatus.PAID,
-                OrderStatus.AWAITING_PAYMENT,
-                OrderStatus.EXPIRED,
-                OrderStatus.FAILED,
-            }
-        ),
-        OrderStatus.AWAITING_PAYMENT: frozenset({OrderStatus.PAID, OrderStatus.FAILED}),
-        OrderStatus.PAID: frozenset({OrderStatus.REFUNDED}),
-    }
-)
+ORDER_TRANSITIONS: Mapping[OrderStatus, frozenset[OrderStatus]] = MappingProxyType({
+    OrderStatus.PENDING: frozenset({
+        OrderStatus.PAID,
+        OrderStatus.AWAITING_PAYMENT,
+        OrderStatus.EXPIRED,
+        OrderStatus.FAILED,
+    }),
+    OrderStatus.AWAITING_PAYMENT: frozenset({OrderStatus.PAID, OrderStatus.FAILED}),
+    OrderStatus.PAID: frozenset({OrderStatus.REFUNDED}),
+})
 
 
 def sources_of(status: OrderStatus) -> frozenset[OrderStatus]:

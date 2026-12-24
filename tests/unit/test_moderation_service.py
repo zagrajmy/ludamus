@@ -254,25 +254,25 @@ class TestNoticeService:
 
         assert submission.outcome == NoticeOutcome.CREATED
         assert submission.case_reference == "Z-101"
-        assert notices.created == [
-            {
-                "case_id": 101,
-                "url": "https://zagrajmy.net/event/x/",
-                "category": NoticeCategory.FRAUD,
-                "explanation": "A fake ticket shop.",
-                "reporter_name": "Ola",
-                "reporter_email": "ola@example.com",
-                "reporter_id": None,
-                "sphere_id": 1,
-                "language": "pl",
-            }
-        ]
-        assert [(a.source, a.urgent, a.location) for a in mailer.alerts] == [
-            (ModerationSource.NOTICE, False, "https://zagrajmy.net/event/x/")
-        ]
-        assert [(r.case_id, r.address, r.language) for r in mailer.receipts] == [
-            (101, "ola@example.com", "pl")
-        ]
+        assert notices.created == [{
+            "case_id": 101,
+            "url": "https://zagrajmy.net/event/x/",
+            "category": NoticeCategory.FRAUD,
+            "explanation": "A fake ticket shop.",
+            "reporter_name": "Ola",
+            "reporter_email": "ola@example.com",
+            "reporter_id": None,
+            "sphere_id": 1,
+            "language": "pl",
+        }]
+        assert (
+            [(a.source, a.urgent, a.location) for a in mailer.alerts]
+            == [(ModerationSource.NOTICE, False, "https://zagrajmy.net/event/x/")]
+        )
+        assert (
+            [(r.case_id, r.address, r.language) for r in mailer.receipts]
+            == [(101, "ola@example.com", "pl")]
+        )
 
     @pytest.mark.parametrize(
         ("name", "email"), (("", "ola@example.com"), ("Ola", " "), ("", ""))
@@ -444,19 +444,17 @@ class TestStatementOfReasonsService:
         assert issued == IssuedStatement(
             case_id=FIRST_CASE_ID, user_id=AUTHOR_ID, mailed=True
         )
-        assert statements.created == [
-            {
-                "case_id": FIRST_CASE_ID,
-                "user_id": AUTHOR_ID,
-                "decision": ModerationDecision.ACCOUNT_SUSPENDED,
-                "ground": ModerationGround.TERMS_MULTIPLE_ACCOUNTS,
-                "legal_provision": "",
-                "suspended_until": LAST_DAY,
-                "facts": "Three accounts enrolled in one seat.",
-                "from_report": False,
-                "automated": False,
-            }
-        ]
+        assert statements.created == [{
+            "case_id": FIRST_CASE_ID,
+            "user_id": AUTHOR_ID,
+            "decision": ModerationDecision.ACCOUNT_SUSPENDED,
+            "ground": ModerationGround.TERMS_MULTIPLE_ACCOUNTS,
+            "legal_provision": "",
+            "suspended_until": LAST_DAY,
+            "facts": "Three accounts enrolled in one seat.",
+            "from_report": False,
+            "automated": False,
+        }]
         assert [case for __, case in mailer.statements] == [FIRST_CASE_ID]
         assert cases.closed == 1
 
@@ -556,16 +554,14 @@ class TestModerationDecisionService:
         assert [
             (s.user_id, s.decision, s.ground, s.legal_provision, s.from_report, case)
             for s, case in mailer.statements
-        ] == [
-            (
-                AUTHOR_ID,
-                ModerationDecision.CONTENT_REMOVED,
-                ModerationGround.ILLEGAL_CONTENT,
-                PROVISION,
-                True,
-                7,
-            )
-        ]
+        ] == [(
+            AUTHOR_ID,
+            ModerationDecision.CONTENT_REMOVED,
+            ModerationGround.ILLEGAL_CONTENT,
+            PROVISION,
+            True,
+            7,
+        )]
 
     def test_a_suspension_tells_the_author_its_last_day(self):
         mailer = FakeMailer()
@@ -594,10 +590,9 @@ class TestModerationDecisionService:
 
         decision = notices.decisions[1]
         assert (
-            decision["decision"],
-            decision["ground"],
-            decision["legal_provision"],
-        ) == (ModerationDecision.NO_ACTION, "", "")
+            (decision["decision"], decision["ground"], decision["legal_provision"])
+            == (ModerationDecision.NO_ACTION, "", "")
+        )
         assert [o.status for o in mailer.outcomes] == [ModerationStatus.REJECTED]
         assert not mailer.statements
 
@@ -641,12 +636,14 @@ class TestModerationDecisionService:
         )
 
         assert result.decided == 1
-        assert [(o.case_id, o.reporter_id, o.address) for o in mailer.outcomes] == [
-            (9, REPORTER_ID, "")
-        ]
-        assert [(s.user_id, s.decision, case) for s, case in mailer.statements] == [
-            (AUTHOR_ID, ModerationDecision.WARNING, 9)
-        ]
+        assert (
+            [(o.case_id, o.reporter_id, o.address) for o in mailer.outcomes]
+            == [(9, REPORTER_ID, "")]
+        )
+        assert (
+            [(s.user_id, s.decision, case) for s, case in mailer.statements]
+            == [(AUTHOR_ID, ModerationDecision.WARNING, 9)]
+        )
 
     def test_an_author_reported_by_several_people_gets_one_statement(self):
         reports = FakeReports(

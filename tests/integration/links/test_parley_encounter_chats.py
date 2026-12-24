@@ -61,10 +61,9 @@ def test_an_encounter_chat_follows_its_signups_and_outlives_the_encounter(
         kid.pk: ParleyMemberState.ACTIVE,
     }
     [chat] = services.parley_conversations.list_for(kid.pk)
-    assert (chat.kind, chat.title, chat.name) == (
-        "encounter",
-        "Sesja Blades",
-        "Sesja Blades",
+    assert (
+        (chat.kind, chat.title, chat.name)
+        == ("encounter", "Sesja Blades", "Sesja Blades")
     )
 
     services.encounters.cancel_rsvp(
@@ -172,8 +171,7 @@ def test_the_encounter_page_opens_its_chat_for_members_alone(services, encounter
             page_url="https://example.com/",
         ).chat_id
 
-    assert [chat_id_for(user) for user in (encounter.creator, player, stranger)] == [
-        chat_pk,
-        chat_pk,
-        None,
-    ]
+    assert (
+        [chat_id_for(user) for user in (encounter.creator, player, stranger)]
+        == [chat_pk, chat_pk, None]
+    )

@@ -42,16 +42,14 @@ def field_setup(
 _RESPONSE_ADAPTER = TypeAdapter(dict[str, str])
 _RESPONSE_ENCODER = json.JSONEncoder(ensure_ascii=False)
 
-_BUILTIN_PROPOSAL_TARGETS = frozenset(
-    {
-        "session.title",
-        "session.description",
-        "session.duration",
-        "session.participants_limit",
-        "session.contact_email",
-        "facilitator.display_name",
-    }
-)
+_BUILTIN_PROPOSAL_TARGETS = frozenset({
+    "session.title",
+    "session.description",
+    "session.duration",
+    "session.participants_limit",
+    "session.contact_email",
+    "facilitator.display_name",
+})
 
 _IDENTITY_TARGETS = frozenset({"session.title", "facilitator.display_name"})
 

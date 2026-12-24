@@ -154,9 +154,10 @@ class TestUnreadMentions:
 
         _post(client, _sign(_claims(ola, [_mention(crew, kuba, "hi <@1>")])))
 
-        assert [mail.subject for mail in mailoutbox] == [
-            "Someone mentioned you in the chat"
-        ]
+        assert (
+            [mail.subject for mail in mailoutbox]
+            == ["Someone mentioned you in the chat"]
+        )
 
     @freeze_time("2026-11-12 20:00")
     def test_waits_an_hour_between_mails(self, client, mailoutbox, ola, kuba):

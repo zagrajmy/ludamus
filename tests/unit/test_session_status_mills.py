@@ -82,17 +82,15 @@ class TestSessionDeletion:
             SESSION_PK: {"status": SessionStatus.PENDING, "schedule_confirmed": False}
         }
         assert sessions.calls["deleted"] == [SESSION_PK]
-        assert logs.rows == [
-            {
-                "event_id": EVENT_PK,
-                "session_id": SESSION_PK,
-                "user_id": 3,
-                "action": ScheduleChangeAction.UNASSIGN,
-                "old_space_id": 4,
-                "old_start_time": item.start_time,
-                "old_end_time": item.end_time,
-            }
-        ]
+        assert logs.rows == [{
+            "event_id": EVENT_PK,
+            "session_id": SESSION_PK,
+            "user_id": 3,
+            "action": ScheduleChangeAction.UNASSIGN,
+            "old_space_id": 4,
+            "old_start_time": item.start_time,
+            "old_end_time": item.end_time,
+        }]
 
     def test_soft_delete_of_an_unscheduled_session_writes_no_log(self):
         sessions = FakeSessions(pending_session())

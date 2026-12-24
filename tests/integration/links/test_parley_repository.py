@@ -90,14 +90,12 @@ def test_a_member_has_their_events_and_programme_points_in_every_sphere(
     )
 
     assert access is not None
-    assert sorted(_rooms(access)) == sorted(
-        [
-            (f"event:{sphere.pk}:{event.pk}", True, False),
-            (f"event:{waitlist_event.sphere_id}:{waitlist_event.pk}", True, False),
-            (f"session:{sphere.pk}:{confirmed.pk}", True, False),
-            (f"session:{elsewhere.pk}:{hosted.pk}", False, False),
-        ]
-    )
+    assert sorted(_rooms(access)) == sorted([
+        (f"event:{sphere.pk}:{event.pk}", True, False),
+        (f"event:{waitlist_event.sphere_id}:{waitlist_event.pk}", True, False),
+        (f"session:{sphere.pk}:{confirmed.pk}", True, False),
+        (f"session:{elsewhere.pk}:{hosted.pk}", False, False),
+    ])
     assert {room.ends_at for room in access.rooms} == {int(event.end_time.timestamp())}
 
 
@@ -163,17 +161,15 @@ def test_a_manager_s_own_rooms_stand_apart_from_the_ones_they_only_moderate(
     )
 
     assert access is not None
-    assert sorted((room.id, room.moderating) for room in access.rooms) == sorted(
-        [
-            (f"organizers:{sphere.pk}", False),
-            (f"event:{sphere.pk}:{event.pk}", False),
-            (f"event:{sphere.pk}:{unvisited.pk}", True),
-            (f"event:{elsewhere.sphere_id}:{elsewhere.pk}", False),
-            (f"session:{sphere.pk}:{played.pk}", False),
-            (f"session:{sphere.pk}:{watched.pk}", True),
-            (f"session:{elsewhere.sphere_id}:{joined.pk}", False),
-        ]
-    )
+    assert sorted((room.id, room.moderating) for room in access.rooms) == sorted([
+        (f"organizers:{sphere.pk}", False),
+        (f"event:{sphere.pk}:{event.pk}", False),
+        (f"event:{sphere.pk}:{unvisited.pk}", True),
+        (f"event:{elsewhere.sphere_id}:{elsewhere.pk}", False),
+        (f"session:{sphere.pk}:{played.pk}", False),
+        (f"session:{sphere.pk}:{watched.pk}", True),
+        (f"session:{elsewhere.sphere_id}:{joined.pk}", False),
+    ])
 
 
 def test_a_sphere_moderated_but_not_watched_lists_only_one_s_own_rooms(
@@ -196,13 +192,11 @@ def test_a_sphere_moderated_but_not_watched_lists_only_one_s_own_rooms(
     )
 
     assert access is not None
-    assert sorted(_rooms(access)) == sorted(
-        [
-            (f"organizers:{sphere.pk}", True, True),
-            (f"event:{sphere.pk}:{event.pk}", True, True),
-            (f"session:{sphere.pk}:{played.pk}", True, True),
-        ]
-    )
+    assert sorted(_rooms(access)) == sorted([
+        (f"organizers:{sphere.pk}", True, True),
+        (f"event:{sphere.pk}:{event.pk}", True, True),
+        (f"session:{sphere.pk}:{played.pk}", True, True),
+    ])
 
 
 def test_lists_a_sphere_s_rooms_someone_is_not_in_under_their_events(

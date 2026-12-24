@@ -56,16 +56,14 @@ class SphereTeamService(SphereTeamServiceProtocol):
     ) -> IssuedInvitationDTO:
         token = secrets.token_urlsafe()
         with self._transaction.atomic():
-            invitation = self._team.create_invitation(
-                {
-                    "sphere_id": sphere_id,
-                    "role": role,
-                    "token_hash": token_hash(token),
-                    "note": note.strip(),
-                    "created_by_id": invited_by_id,
-                    "expires_at": datetime.now(tz=UTC) + INVITATION_LIFETIME,
-                }
-            )
+            invitation = self._team.create_invitation({
+                "sphere_id": sphere_id,
+                "role": role,
+                "token_hash": token_hash(token),
+                "note": note.strip(),
+                "created_by_id": invited_by_id,
+                "expires_at": datetime.now(tz=UTC) + INVITATION_LIFETIME,
+            })
         return IssuedInvitationDTO(invitation=invitation, token=token)
 
     def reissue(

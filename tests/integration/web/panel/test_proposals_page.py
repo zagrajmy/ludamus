@@ -1622,9 +1622,10 @@ class TestProposalsPageView:
         response = panel_client.get(self.get_url(event), {"status": "accepted"})
 
         assert response.status_code == HTTPStatus.OK
-        assert [p.title for p in response.context["proposals"]] == [
-            "Unscheduled Session"
-        ]
+        assert (
+            [p.title for p in response.context["proposals"]]
+            == ["Unscheduled Session"]
+        )
         assert response.context["filter_status"] == SessionStatus.ACCEPTED
 
 

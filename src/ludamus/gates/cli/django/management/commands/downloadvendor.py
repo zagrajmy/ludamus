@@ -31,7 +31,7 @@ class Command(BaseCommand):
 
     help = "Download vendor dependencies to static/vendor/ with SHA-384 verification"
 
-    def add_arguments(  # ruff: ignore [no-self-use]
+    def add_arguments(  # ruff: ignore [unused-self]
         self, parser: ArgumentParser
     ) -> None:
         """Add command arguments."""

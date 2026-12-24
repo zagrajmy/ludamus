@@ -608,15 +608,13 @@ class TestReply:
             response,
             HTTPStatus.FOUND,
             url=_url("case", case),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "Nobody outside the team wrote in this case. "
-                        "Talk it over in its thread."
-                    ),
-                )
-            ],
+                    "Nobody outside the team wrote in this case. "
+                    "Talk it over in its thread."
+                ),
+            )],
         )
         assert not CaseEmail.objects.exists()
 
@@ -707,10 +705,9 @@ class TestDecide:
             messages=[(messages.SUCCESS, "Decision recorded. The case is closed.")],
         )
         report = ParleyReport.objects.get()
-        assert (report.status, report.decision, report.decision_text) == (
-            "actioned",
-            "content_removed",
-            DECISION_TEXT,
+        assert (
+            (report.status, report.decision, report.decision_text)
+            == ("actioned", "content_removed", DECISION_TEXT)
         )
         assert sorted(mail.to[0] for mail in mailoutbox) == [
             "author@example.com",
@@ -719,10 +716,10 @@ class TestDecide:
         assert all(f"[Z-{chat_case.pk}]" in mail.subject for mail in mailoutbox)
         chat_case.refresh_from_db()
         assert (chat_case.status, chat_case.decided_by) == ("closed", staff_user)
-        assert [post["name"] for post in posts] == [
-            "Chat report",
-            staff_user.get_full_name(),
-        ]
+        assert (
+            [post["name"] for post in posts]
+            == ["Chat report", staff_user.get_full_name()]
+        )
         assert f"{WORKER}/moderation" in urls
 
     def test_when_the_chat_does_not_answer_nothing_is_decided(
@@ -738,15 +735,13 @@ class TestDecide:
             response,
             HTTPStatus.FOUND,
             url=_url("case", chat_case),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "The chat did not answer, so nothing was removed or"
-                        " decided. Try again."
-                    ),
-                )
-            ],
+                    "The chat did not answer, so nothing was removed or"
+                    " decided. Try again."
+                ),
+            )],
         )
         assert ParleyReport.objects.get().status == "open"
         assert mailoutbox == []
@@ -786,12 +781,10 @@ class TestDecide:
             response,
             HTTPStatus.FOUND,
             url=_url("case", notice_case),
-            messages=[
-                (
-                    messages.ERROR,
-                    "No single account matches. Give its username, slug or email.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "No single account matches. Give its username, slug or email.",
+            )],
         )
         assert ContentNotice.objects.get().status == "open"
         assert mailoutbox == []
@@ -815,12 +808,11 @@ class TestDecide:
             ),
         )
         form = response.context_data["decision_form"]
-        assert form.non_field_errors() == [
-            (
-                "This decision is incomplete: Name the provision of law the"
-                " content breaks."
-            )
-        ]
+        expected_error = (
+            "This decision is incomplete: Name the provision of law the"
+            " content breaks."
+        )
+        assert form.non_field_errors() == [expected_error]
         assert ContentNotice.objects.get().status == "open"
 
     def test_an_unknown_decision_shows_the_form_again(

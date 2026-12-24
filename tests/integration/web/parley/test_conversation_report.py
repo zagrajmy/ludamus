@@ -99,10 +99,9 @@ def test_a_member_reports_a_message_and_staff_keep_what_it_said(
     assert report.deleted_at is not None
     token = json.loads(responses.calls[0].request.body)["token"]
     claims = decode_segment(token.split(".")[1])
-    assert (claims["aud"], claims["room"], claims["message"]) == (
-        "parley-message",
-        f"conversation:{conversation.pk}",
-        MESSAGE_ID,
+    assert (
+        (claims["aud"], claims["room"], claims["message"])
+        == ("parley-message", f"conversation:{conversation.pk}", MESSAGE_ID)
     )
 
 
@@ -191,10 +190,9 @@ def test_a_report_stands_without_its_copy_when_the_worker_cannot_say(
 
     assert_response(response, HTTPStatus.CREATED)
     report = ParleyReport.objects.get()
-    assert (report.conversation, report.body, report.reported_user) == (
-        conversation,
-        "",
-        None,
+    assert (
+        (report.conversation, report.body, report.reported_user)
+        == (conversation, "", None)
     )
 
 

@@ -20,12 +20,10 @@ if TYPE_CHECKING:
 
 
 # Where Google's own key files send the signed grant.
-GOOGLE_TOKEN_URIS = frozenset(
-    {
-        "https://oauth2.googleapis.com/token",
-        "https://accounts.google.com/o/oauth2/token",
-    }
-)
+GOOGLE_TOKEN_URIS = frozenset({
+    "https://oauth2.googleapis.com/token",
+    "https://accounts.google.com/o/oauth2/token",
+})
 
 
 class _CredentialsFactory(Protocol):

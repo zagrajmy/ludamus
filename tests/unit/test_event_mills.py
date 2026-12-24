@@ -477,13 +477,14 @@ class TestEventsService:
         )
         service = _events_service(events)
 
-        assert [
-            e.pk for e in service.list_for_sphere(SPHERE, include_hidden=False)
-        ] == [EVENT]
-        assert [e.pk for e in service.list_for_sphere(SPHERE, include_hidden=True)] == [
-            EVENT,
-            OTHER_EVENT,
-        ]
+        assert (
+            [e.pk for e in service.list_for_sphere(SPHERE, include_hidden=False)]
+            == [EVENT]
+        )
+        assert (
+            [e.pk for e in service.list_for_sphere(SPHERE, include_hidden=True)]
+            == [EVENT, OTHER_EVENT]
+        )
 
     def test_reads_are_scoped_to_the_sphere(self):
         service = _events_service(FakeEvents([_event()]))

@@ -568,7 +568,7 @@ def agenda_item(session, space):
 
 
 @pytest.fixture(autouse=True, name="sphere")
-def sphere_fixture(settings, db):  # ruff:ignore[unused-function-argument]
+def sphere_fixture(settings, db):  # ruff:ignore[unused-function-parameter]
     site, __ = Site.objects.update_or_create(
         domain=settings.ROOT_DOMAIN, defaults={"name": settings.ROOT_DOMAIN}
     )

@@ -126,15 +126,13 @@ class TestTagAdmin:
             response,
             HTTPStatus.FOUND,
             url=reverse("admin:db_main_tag_changelist"),
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        f'The tag “<a href="/admin/db_main/tag/{tag.pk}/change/">'
-                        "Mörk Borg</a>” was added successfully."
-                    ),
-                )
-            ],
+                    f'The tag “<a href="/admin/db_main/tag/{tag.pk}/change/">'
+                    "Mörk Borg</a>” was added successfully."
+                ),
+            )],
         )
         assert tag.search_key == "mork borg"
 
@@ -189,10 +187,9 @@ class TestDeleteReportedMessagesAction:
             messages=[(messages.INFO, "Deleted 1 message(s).")],
         )
         claims = decode_segment(json.loads(call.request.body)["token"].split(".")[1])
-        assert (claims["aud"], claims["room"], claims["message"]) == (
-            "parley-moderation",
-            f"organizers:{sphere.pk}",
-            7,
+        assert (
+            (claims["aud"], claims["room"], claims["message"])
+            == ("parley-moderation", f"organizers:{sphere.pk}", 7)
         )
         assert claims["exp"] - claims["iat"] == MODERATION_LIFETIME_SECONDS
         assert set(

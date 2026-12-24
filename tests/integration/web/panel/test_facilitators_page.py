@@ -1564,14 +1564,12 @@ class TestFacilitatorActions:
 
         log = FacilitatorChangeLog.objects.get(facilitator=facilitator)
         assert log.user_id == active_user.pk
-        assert log.changes == [
-            {
-                "field": "accreditation_type",
-                "field_id": None,
-                "old": AccreditationType.NONE.value,
-                "new": AccreditationType.GUEST.value,
-            }
-        ]
+        assert log.changes == [{
+            "field": "accreditation_type",
+            "field_id": None,
+            "old": AccreditationType.NONE.value,
+            "new": AccreditationType.GUEST.value,
+        }]
 
     def test_mark_guest_of_already_guest_is_not_logged(self, panel_client, event):
         facilitator = self._facilitator(
@@ -1686,12 +1684,10 @@ class TestFacilitatorActions:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "Only the person handling this facilitator can step down.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Only the person handling this facilitator can step down.",
+            )],
             url=reverse("panel:facilitators", kwargs={"slug": event.slug}),
         )
         facilitator.refresh_from_db()

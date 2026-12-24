@@ -119,10 +119,9 @@ def test_summaries_count_required_and_optional_uses_per_field():
 
     (summary,) = service.list_summaries(10)
 
-    assert (summary.field, summary.required_count, summary.optional_count) == (
-        field,
-        2,
-        0,
+    assert (
+        (summary.field, summary.required_count, summary.optional_count)
+        == (field, 2, 0)
     )
     assert summary.is_used
 
