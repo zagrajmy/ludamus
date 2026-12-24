@@ -1,8 +1,3 @@
-/**
- * Keeps the designer's controls in step with the design: which radios are
- * checked, where the sliders sit and what they read, which panels show, the
- * list of texts and images, and whether "Use cover" can be pressed.
- */
 import { paintRange } from "../range";
 import {
   anchorOf,
@@ -17,8 +12,9 @@ import {
 } from "./design";
 import { syncLayerList } from "./layer-list";
 import type { Layer } from "./layers";
-import { type Palette, PALETTES, RAMPS } from "./palettes";
+import { isPaletteRole, type Palette, PALETTES, RAMPS } from "./palettes";
 import { type Message, message, type Parts, type Slider } from "./parts";
+import { cloneTemplate } from "../dom";
 
 export interface ViewState {
   /** Whether a save is encoding, which holds "Use cover" down. */
@@ -31,15 +27,14 @@ export interface ViewState {
   tool: Tool;
 }
 
-const percent = (share: number): string => `${Math.round(share * 100)}%`;
+const percent = (share: number) => `${Math.round(share * 100)}%`;
 
-const sizeKey = (density: number): string => {
+const sizeKey = (density: number) => {
   if (density < 4) return "sizeLarge";
   return density < 6.5 ? "sizeMedium" : "sizeSmall";
 };
 
-/** Checks the radio with `value` in group `name`, or clears the group when none has it. */
-const checkRadio = (parts: Parts, name: string, value: string): void => {
+const checkRadio = (parts: Parts, name: string, value: string) => {
   for (const radio of parts.dialog.querySelectorAll<HTMLInputElement>(
     `input[type="radio"][name="${parts.inputId}-${name}"]`,
   )) {
@@ -47,7 +42,7 @@ const checkRadio = (parts: Parts, name: string, value: string): void => {
   }
 };
 
-const syncRadios = (parts: Parts, { design, selected, tool }: ViewState): void => {
+const syncRadios = (parts: Parts, { design, selected, tool }: ViewState) => {
   const layer = design.layers[selected];
   const text = textOf(layer) ?? NEW_TEXT;
   const values = {
@@ -63,14 +58,14 @@ const syncRadios = (parts: Parts, { design, selected, tool }: ViewState): void =
   for (const [name, value] of Object.entries(values)) checkRadio(parts, name, value);
 };
 
-const setControl = (parts: Parts, name: Slider, value: number, label: string): void => {
+const setControl = (parts: Parts, name: Slider, value: number, label: string) => {
   const { output, slider } = parts.controls[name];
   slider.value = String(value);
   paintRange(slider);
   output.value = label;
 };
 
-const syncSliders = (parts: Parts, { design, selected }: ViewState): void => {
+const syncSliders = (parts: Parts, { design, selected }: ViewState) => {
   const { amount, angle, density, seed } = design;
   const layer = design.layers[selected];
   const textSize = (textOf(layer) ?? NEW_TEXT).size;
@@ -83,20 +78,19 @@ const syncSliders = (parts: Parts, { design, selected }: ViewState): void => {
   parts.seed.textContent = `#${seed}`;
 };
 
-const toolHint = (parts: Parts, { design, tool }: ViewState): string => {
+const toolHint = (parts: Parts, { design, tool }: ViewState) => {
   if (tool === "text") return message(parts, "hintPlace");
   return design.layers.length > 0 ? message(parts, "hintDrag") : "";
 };
 
-const hintOf = (parts: Parts, state: ViewState): string => {
+const hintOf = (parts: Parts, state: ViewState) => {
   const guide = parts.guide.checked ? message(parts, "hintGuide") : "";
   return [toolHint(parts, state), guide].filter(Boolean).join(" ");
 };
 
-const syncPanels = (parts: Parts, state: ViewState): void => {
+const syncPanels = (parts: Parts, state: ViewState) => {
   const { backdrop, palette, pattern, photo } = state.design;
   parts.custom.hidden = palette !== "custom";
-  // The trail map draws one route in the accent; there is no share to set.
   parts.amount.hidden = pattern === "trail";
   parts.patternSettings.hidden = backdrop === "photo";
   parts.photoSettings.hidden = backdrop !== "photo";
@@ -105,15 +99,14 @@ const syncPanels = (parts: Parts, state: ViewState): void => {
   parts.hint.textContent = hintOf(parts, state);
 };
 
-/** Shows the selected layer's settings, only those its kind has. */
-const syncSettings = (parts: Parts, kind: string | undefined): void => {
+const syncSettings = (parts: Parts, kind: string | undefined) => {
   parts.layer.hidden = !kind;
   for (const part of parts.dialog.querySelectorAll<HTMLElement>("[data-cover-designer-for]")) {
     part.hidden = part.dataset.coverDesignerFor !== kind;
   }
 };
 
-const syncLayers = (parts: Parts, { design, selected }: ViewState): void => {
+const syncLayers = (parts: Parts, { design, selected }: ViewState) => {
   const { layers } = design;
   syncLayerList(parts.layers, parts.layerRow, layers, selected, {
     empty: message(parts, "labelEmpty"),
@@ -130,29 +123,33 @@ const syncLayers = (parts: Parts, { design, selected }: ViewState): void => {
   syncSettings(parts, layers[selected]?.kind);
 };
 
-const syncPlates = (parts: Parts, layer: Layer | undefined): void => {
+const syncPlates = (parts: Parts, layer: Layer | undefined) => {
   parts.plate.checked = (textOf(layer) ?? NEW_TEXT).plate;
   parts.imagePlate.checked = (imageOf(layer) ?? NEW_IMAGE).plate;
 };
 
-const syncWords = (parts: Parts, { design, selected }: ViewState): void => {
+const paintTextSwatches = (parts: Parts, palette: Palette) => {
+  for (const swatch of parts.dialog.querySelectorAll<HTMLElement>(
+    "[data-cover-designer-text-swatch]",
+  )) {
+    const role = swatch.dataset.coverDesignerTextSwatch;
+    if (isPaletteRole(palette, role)) swatch.style.backgroundColor = palette[role];
+  }
+};
+
+const syncWords = (parts: Parts, { design, selected }: ViewState) => {
   const layer = design.layers[selected];
   const { value } = textOf(layer) ?? NEW_TEXT;
   if (parts.words.value !== value) parts.words.value = value;
   syncPlates(parts, layer);
-  const palette = paletteOf(design);
-  for (const swatch of parts.dialog.querySelectorAll<HTMLElement>(
-    "[data-cover-designer-text-swatch]",
-  )) {
-    swatch.style.backgroundColor = palette[swatch.dataset.coverDesignerTextSwatch as keyof Palette];
-  }
+  paintTextSwatches(parts, paletteOf(design));
 };
 
 export const syncSave = (parts: Parts, { busy, canSave }: Pick<ViewState, "busy" | "canSave">) => {
   parts.use.disabled = busy || !canSave;
 };
 
-export const syncView = (parts: Parts, state: ViewState): void => {
+export const syncView = (parts: Parts, state: ViewState) => {
   syncRadios(parts, state);
   syncSliders(parts, state);
   syncPanels(parts, state);
@@ -161,21 +158,20 @@ export const syncView = (parts: Parts, state: ViewState): void => {
   syncSave(parts, state);
 };
 
-export const showStatus = (parts: Parts, text: string): void => {
+export const showStatus = (parts: Parts, text: string) => {
   parts.status.textContent = text;
 };
 
-export const showFailure = (parts: Parts, key: Message): void => {
+export const showFailure = (parts: Parts, key: Message) => {
   parts.errorText.textContent = message(parts, key);
   parts.error.hidden = false;
 };
 
-/** One color in a custom-color ramp: Tessera's swatch, cloned from the dialog's template. */
 const rampSwatch = (
   template: HTMLTemplateElement,
   { hex, name, title }: { hex: string; name: string; title: string },
-): HTMLLabelElement => {
-  const label = template.content.firstElementChild!.cloneNode(true) as HTMLLabelElement;
+) => {
+  const label = cloneTemplate<HTMLLabelElement>(template);
   label.style.backgroundColor = hex;
   label.title = title;
   const input = label.querySelector("input")!;
@@ -185,7 +181,7 @@ const rampSwatch = (
 };
 
 /** Fills the custom-color ramps with a swatch for every step of every family. */
-export const buildRamps = (parts: Parts): void => {
+export const buildRamps = (parts: Parts) => {
   const { dialog } = parts;
   for (const holder of dialog.querySelectorAll<HTMLElement>("[data-cover-designer-ramp]")) {
     const name = `${parts.inputId}-${holder.dataset.coverDesignerRamp ?? ""}`;
@@ -200,16 +196,16 @@ export const buildRamps = (parts: Parts): void => {
   }
 };
 
-const chip = (color: string): HTMLElement => {
+const chip = (color: string) => {
   const element = document.createElement("i");
   element.style.backgroundColor = color;
   return element;
 };
 
 /** Paints each palette tile's three colors. */
-export const paintChips = (parts: Parts): void => {
+export const paintChips = (parts: Parts) => {
   for (const chips of parts.dialog.querySelectorAll<HTMLElement>("[data-cover-designer-chips]")) {
-    const palette = PALETTES[chips.dataset.coverDesignerChips ?? ""];
-    if (palette) chips.append(...[palette.ground, palette.shape, palette.accent].map(chip));
+    const palette = PALETTES.get(chips.dataset.coverDesignerChips ?? "");
+    if (palette) chips.append(...[palette.ground, palette.motif, palette.accent].map(chip));
   }
 };

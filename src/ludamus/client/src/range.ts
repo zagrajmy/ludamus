@@ -1,20 +1,14 @@
-/**
- * Keeps a Tessera slider's filled track (components/range-input.html, from
- * {% tessera_range %}) up to its value: on load, after an htmx swap, and as
- * it moves. A script that sets a slider's value itself calls `paintRange`,
- * since that fires no `input` event.
- */
-const isRange = (element: unknown): element is HTMLInputElement =>
+const isRange = (element: EventTarget | null): element is HTMLInputElement =>
   element instanceof HTMLInputElement && element.dataset.range !== undefined;
 
-export const paintRange = (slider: HTMLInputElement): void => {
+export const paintRange = (slider: HTMLInputElement) => {
   const low = Number(slider.min || 0);
   const high = Number(slider.max || 100);
   const share = high > low ? (Number(slider.value) - low) / (high - low) : 1;
   slider.style.setProperty("--fill", `${Math.min(Math.max(share, 0), 1) * 100}%`);
 };
 
-const paintWithin = (root: ParentNode): void => {
+const paintWithin = (root: ParentNode) => {
   for (const slider of root.querySelectorAll("input[data-range]")) {
     if (isRange(slider)) paintRange(slider);
   }

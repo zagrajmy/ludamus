@@ -1,10 +1,5 @@
-/**
- * The side panel's list of what is on the cover: one row per text or image,
- * named by its words or file name, with the one being edited marked current. Rows come from a <template> in
- * components/cover-designer.html and are reused while the count holds, so
- * focus stays where it was while someone types or picks a row.
- */
 import { type Layer, layerName } from "./layers";
+import { cloneTemplate } from "../dom";
 
 export interface RowLabels {
   /** Names a text with no words yet. */
@@ -13,8 +8,7 @@ export interface RowLabels {
   remove: string;
 }
 
-const rowFrom = (template: HTMLTemplateElement): HTMLElement =>
-  template.content.firstElementChild!.cloneNode(true) as HTMLElement;
+const rowFrom = (template: HTMLTemplateElement) => cloneTemplate<HTMLElement>(template);
 
 const fillRow = (
   row: Element,
@@ -43,7 +37,7 @@ export const syncLayerList = (
   layers: readonly Layer[],
   selected: number,
   labels: RowLabels,
-): void => {
+) => {
   if (list.children.length !== layers.length) {
     list.replaceChildren(...layers.map(() => rowFrom(template)));
   }

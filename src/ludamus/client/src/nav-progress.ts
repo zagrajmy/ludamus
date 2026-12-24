@@ -1,21 +1,11 @@
-// Top-edge loading bar (nprogress-style) for the panel. Big events can take a
-// while to render server-side; between clicking a link and the new page
-// arriving the old page just sits there, so organizers click again. The bar
-// appears once a navigation or htmx request outlives a short delay, trickles
-// toward 90%, and completes when the response lands. Full-page navigations
-// never report "done" — the bar dies with the DOM when the new page replaces
-// it, which is exactly when the wait is over.
+import { eventDetail } from "./dom";
 
-const SHOW_DELAY_MS = 180; // fast responses never see the bar
+const SHOW_DELAY_MS = 180;
 const TRICKLE_MS = 250;
-// A cancelled navigation (dialog dismissed, download, htmx error path that
-// skips afterRequest) never completes; don't let the bar run forever.
 const FAILSAFE_MS = 30_000;
 
 const reducedMotion = globalThis.matchMedia("(prefers-reduced-motion: reduce)");
 
-// Elements htmx drives itself — they report through htmx:beforeRequest, so
-// the click/submit listeners must not also start the bar for them.
 const HX_DRIVEN = "[hx-get],[hx-post],[hx-put],[hx-patch],[hx-delete],[hx-boost]";
 
 let bar: HTMLElement | null = null;
@@ -25,14 +15,12 @@ let showTimer: ReturnType<typeof setTimeout> | undefined;
 let trickleTimer: ReturnType<typeof setInterval> | undefined;
 let failsafeTimer: ReturnType<typeof setTimeout> | undefined;
 
-const render = (): void => {
+const render = () => {
   if (bar) bar.style.transform = `scaleX(${progress})`;
 };
 
-const show = (): void => {
+const show = () => {
   bar = document.createElement("div");
-  // An indeterminate progressbar (no aria-valuenow): assistive tech learns
-  // the page is loading instead of the bar hiding as decoration.
   bar.setAttribute("role", "progressbar");
   bar.setAttribute(
     "aria-label",
@@ -50,11 +38,9 @@ const show = (): void => {
     transition: reducedMotion.matches
       ? "opacity 200ms ease"
       : "transform 200ms ease, opacity 200ms ease",
-    // Above the panel sidebar (z-50) and any sticky header.
     zIndex: "9999",
   });
   document.body.append(bar);
-  // Reduced motion still deserves feedback: a static partial bar, no trickle.
   progress = reducedMotion.matches ? 0.7 : 0.15;
   requestAnimationFrame(render);
   if (!reducedMotion.matches) {
@@ -65,7 +51,7 @@ const show = (): void => {
   }
 };
 
-const reset = (): void => {
+const reset = () => {
   clearTimeout(showTimer);
   clearInterval(trickleTimer);
   clearTimeout(failsafeTimer);
@@ -75,20 +61,16 @@ const reset = (): void => {
   progress = 0;
 };
 
-const start = (): void => {
+const start = () => {
   pending += 1;
   if (pending > 1) return;
   showTimer = setTimeout(show, SHOW_DELAY_MS);
   failsafeTimer = setTimeout(reset, FAILSAFE_MS);
 };
 
-const done = (): void => {
+const done = () => {
   pending = Math.max(0, pending - 1);
   if (pending > 0) return;
-  // Detach the finished bar before the fade so a navigation that starts
-  // mid-fade gets a fresh bar instead of having its own removed from under
-  // it. The fade timers are local closures over the detached element — a
-  // later reset() clearing module timers must not cancel its cleanup.
   const finished = bar;
   bar = null;
   reset();
@@ -100,9 +82,6 @@ const done = (): void => {
   }, 150);
 };
 
-// Full-page navigations: same-origin left-clicks and plain form submits.
-// Bubble phase so anything that intercepts first (confirm dialogs, htmx,
-// modal openers) has already called preventDefault by the time we look.
 document.addEventListener("click", (event) => {
   if (event.defaultPrevented || event.button !== 0) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -129,17 +108,13 @@ document.addEventListener("submit", (event) => {
   start();
 });
 
-// A bfcache restore brings the old DOM back, running bar included.
 globalThis.addEventListener("pageshow", (event) => {
   if (event.persisted) reset();
 });
 
-// htmx swaps (timetable panes, live filters). Requests wired to a local
-// hx-indicator spinner already show feedback next to the control; the top bar
-// covers the rest.
-const htmxSource = (event: Event): Element | null => {
-  const { detail } = event as CustomEvent<{ elt?: unknown }>;
-  return detail?.elt instanceof Element ? detail.elt : null;
+const htmxSource = (event: Event) => {
+  const elt = eventDetail(event)?.elt;
+  return elt instanceof Element ? elt : null;
 };
 
 document.addEventListener("htmx:beforeRequest", (event) => {

@@ -1,53 +1,41 @@
-// A message written in this browser that the room has not taken yet. It
-// keeps its nonce from the start, so sending it twice still makes one
-// message: the Worker answers a repeated nonce with what it already holds.
+import { attempt } from "../attempt";
+import { isNumber, isRecord, isText, type Json, type JsonRecord } from "../json";
+
 export type Queued = {
   body: string;
   createdAt: number;
   mentions: string[];
   nonce: string;
-  // Why the room turned it down; null while it waits its turn.
   refusal: string | null;
 };
 
 const PREFIX = "parley.outbox.";
 
-// Each queue as this tab last saw it. NOTE: with storage off or full, a
-// queue lives as long as the page.
 const unsaved = new Map<string, Queued[]>();
 
-const SHAPE = { body: "string", createdAt: "number", nonce: "string", refusal: "string" };
+const hasTexts = ({ body, nonce, refusal }: JsonRecord) =>
+  [body, nonce, refusal ?? ""].every(isText);
 
-// Storage another version of this page wrote may hold anything.
-const isQueued = (item: unknown): item is Queued => {
-  const fields: Record<string, unknown> = { ...(item as object) };
-  // NOTE: a message still waiting has no refusal (null).
-  fields.refusal ??= "";
-  return (
-    Object.entries(SHAPE).every(([name, kind]) => typeof fields[name] === kind) &&
-    Array.isArray(fields.mentions)
-  );
-};
+const isQueued = (item: Json): item is Queued =>
+  isRecord(item) && isNumber(item.createdAt) && Array.isArray(item.mentions) && hasTexts(item);
 
-function parsed(raw: string | null): Queued[] {
+function parsed(raw: string | null) {
   if (raw === null) return [];
   try {
-    const items: unknown = JSON.parse(raw);
+    const items: Json = JSON.parse(raw);
     return Array.isArray(items) ? items.filter(isQueued) : [];
   } catch {
     return [];
   }
 }
 
-// Another tab's change, whether or not its room is open here.
 globalThis.addEventListener("storage", ({ key, newValue }) => {
   if (key?.startsWith(PREFIX) === true) unsaved.set(key, parsed(newValue));
 });
 
-export const outboxKey = (userId: string, roomId: string): string => `${PREFIX}${userId}.${roomId}`;
+export const outboxKey = (userId: string, roomId: string) => `${PREFIX}${userId}.${roomId}`;
 
-// This tab's copy once it has one, kept current by other tabs' changes.
-export function load(key: string): Queued[] {
+export function load(key: string) {
   const known = unsaved.get(key);
   if (known !== undefined) return known;
   try {
@@ -57,33 +45,22 @@ export function load(key: string): Queued[] {
   }
 }
 
-export function save(key: string, queue: Queued[]): void {
+export function save(key: string, queue: Queued[]) {
   unsaved.set(key, queue);
-  try {
+  attempt(() => {
     if (queue.length === 0) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(queue));
-  } catch {
-    // NOTE: the copy in memory still sends.
-  }
+  });
 }
 
-// Queues among these keys that are not under the kept prefix.
-const strays = (keys: Iterable<string>, kept: string): string[] =>
+const strays = (keys: Iterable<string>, kept: string) =>
   [...keys].filter((key) => key.startsWith(PREFIX) && !key.startsWith(kept));
 
-function forgetSaved(kept: string): void {
-  try {
-    for (const key of strays(Object.keys(localStorage), kept)) localStorage.removeItem(key);
-  } catch {
-    // NOTE: with storage off, nothing was kept to forget.
-  }
-}
-
-// Unsent messages belong to the person who wrote them: once someone else,
-// or no one, is signed in here, theirs go.
-export function forgetOutboxes(owner: string | null): void {
-  // NOTE: with no owner this names no queue, as every user id has a character.
+/** Drops the unsent messages of everyone but `owner`; of everyone when no one is signed in. */
+export function forgetOutboxes(owner: string | null) {
   const kept = `${PREFIX}${owner ?? ""}.`;
   for (const key of strays(unsaved.keys(), kept)) unsaved.delete(key);
-  forgetSaved(kept);
+  attempt(() => {
+    for (const key of strays(Object.keys(localStorage), kept)) localStorage.removeItem(key);
+  });
 }

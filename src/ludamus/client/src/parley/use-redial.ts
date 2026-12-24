@@ -1,35 +1,30 @@
 import { useEffect, useRef } from "react";
 
 type Redialable = {
-  addEventListener(type: "close" | "open", listener: (event: Event) => void): void;
+  addEventListener: {
+    (type: "close", listener: (event: { code: number }) => void): void;
+    (type: "open", listener: () => void): void;
+  };
   reconnect: () => void;
-  removeEventListener(type: "close" | "open", listener: (event: Event) => void): void;
+  removeEventListener: {
+    (type: "close", listener: (event: { code: number }) => void): void;
+    (type: "open", listener: () => void): void;
+  };
 };
 
 type CloseRules = {
-  // The Worker closed the socket because its pass has expired or been
-  // revoked; the same pass would only be refused again.
   onPassClosed: () => void;
-  // A conversation shut this person out. That may be a member list still on
-  // its way, so this says whether they are still in it and worth a redial.
   onRefused?: () => Promise<boolean>;
 };
 
-// Spread into useAgent, whose own redials never stop and come at most 10 s
-// apart: one tab that could not get in kept its rooms awake all day, and
-// their wait cannot be cut short when the person comes back.
 export const REDIAL_BY_HAND = { shouldReconnectOnClose: () => false };
 
 const FIRST_WAIT_MS = 1000;
 const LONGEST_WAIT_MS = 2 * 60 * 60 * 1000;
-// A socket up this long had got in and then dropped; one that closed sooner
-// was turned away, and the next try waits longer.
 const SETTLED_MS = 5000;
 
 type CloseKind = "dropped" | "final" | "pass" | "refused";
 
-// The Worker's own codes. Any other 4xxx, and 1008 (policy), the Agents SDK
-// takes as final too; everything else is a drop.
 const KNOWN_CLOSES = new Map<number, CloseKind>([
   [1008, "final"],
   [4401, "pass"],
@@ -37,15 +32,11 @@ const KNOWN_CLOSES = new Map<number, CloseKind>([
   [4404, "refused"],
 ]);
 
-const closeKind = (code: number): CloseKind =>
+const closeKind = (code: number) =>
   KNOWN_CLOSES.get(code) ?? (code >= 4000 && code <= 4999 ? "final" : "dropped");
 
 const stayOut = () => Promise.resolve(false);
 
-// Every close of a chat socket: a pass close fetches a new pass, a refusal
-// redials only for a member, and any other drop redials after 1 s, then twice
-// as long each time up to 2 h, and at once when the person is back: the tab
-// shows again, or the network returns.
 export function useRedial(socket: Redialable, { onPassClosed, onRefused = stayOut }: CloseRules) {
   const rules = useRef({ onPassClosed, onRefused });
   useEffect(() => {
@@ -78,10 +69,10 @@ export function useRedial(socket: Redialable, { onPassClosed, onRefused = stayOu
     const opened = () => {
       openedAt = Date.now();
     };
-    const closed = (event: Event) => {
+    const closed = (event: { code: number }) => {
       if (openedAt !== null && Date.now() - openedAt >= SETTLED_MS) failures = 0;
       openedAt = null;
-      afterClose[closeKind((event as CloseEvent).code)]();
+      afterClose[closeKind(event.code)]();
     };
     const back = () => {
       if (timer === undefined || document.visibilityState !== "visible") return;

@@ -1,50 +1,11 @@
-/**
- * Addressable modals. A trigger link's first query param is the source of truth
- * for open state, so every modal is shareable, bookmarkable, and closes on Back.
- *
- * Prefer this over an imperative open handler: `syncModalsFromUrl` opens whichever
- * modal matches the URL on load / popstate, `openModal` writes the param, and
- * `closeModal` clears it. Nothing else needs to know a modal exists.
- *
- * @usage
- *   <a href="?invite=5" aria-controls="invite-modal-5" aria-haspopup="dialog">Invite</a>
- *   <dialog id="invite-modal-5" class="modal">…</dialog>
- *
- * To reopen a modal after a failed POST, render the response at that same
- * `?param=value` — point the form's action at it (`action="…?add-companion=1"`)
- * and `syncModalsFromUrl` reopens it on load, errors and all. No server-set flag.
- *
- * Triggers must be same-path query links (`?x=y`), not buttons: the Navigation API
- * interception below only fires for anchor navigations to the current pathname.
- */
-
 import { restoreCarriedSearchParams } from "./url-state";
 import { numberWaitingPositions } from "./waiting-positions";
 
-interface NavigateEvent {
-  canIntercept: boolean;
-  destination: { url: string };
-  formData?: FormData | null;
-  hashChange: boolean;
-  intercept: (options?: {
-    focusReset?: "after-transition" | "manual";
-    handler?: () => Promise<void> | void;
-    scroll?: "after-transition" | "manual";
-  }) => void;
-  navigationType: "push" | "reload" | "replace" | "traverse";
-  sourceElement?: Element | null;
-}
-
-interface Navigation {
-  addEventListener(type: "navigate", handler: (e: NavigateEvent) => void): void;
-}
-
-/** ~16% lack Navigation API (Firefox on Android, IE11, older Safari); there, every trigger falls back to a click handler. */
-const { navigation } = globalThis as { navigation?: Navigation };
+const { navigation } = globalThis;
 
 const openingModals = new Set<string>();
 
-const getDialog = (id: string): HTMLDialogElement => {
+const getDialog = (id: string) => {
   const element = document.getElementById(id);
   if (!(element instanceof HTMLDialogElement)) {
     throw new TypeError(`Modal "${id}" is not a <dialog> element`);
@@ -56,7 +17,7 @@ const updateQueryParam = (
   paramName: string,
   value: string | null,
   { replaceHistory = false } = {},
-): void => {
+) => {
   const url = new URL(globalThis.location.href);
   const current = url.searchParams.get(paramName);
 
@@ -76,7 +37,7 @@ const updateQueryParam = (
   globalThis.history.pushState({}, "", url);
 };
 
-const getLinkableByModalId = (id: string): { paramName: string; paramValue: string } | null => {
+const getLinkableByModalId = (id: string) => {
   const link = document.querySelector(`a[href][aria-controls="${id}"]`);
   if (!link) return null;
 
@@ -91,46 +52,27 @@ const getLinkableByModalId = (id: string): { paramName: string; paramValue: stri
   return { paramName, paramValue };
 };
 
-const prefersReducedMotion = (): boolean =>
+const prefersReducedMotion = () =>
   globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-// iPadOS reports itself as a Mac, hence the touch-point check behind the UA
-// match. navigator.platform is deprecated but still the one signal iPadOS
-// leaves; when it goes, that branch quietly stops matching iPads and nothing
-// else breaks.
-const isAppleTouchDevice = (): boolean =>
+const isAppleTouchDevice = () =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-// Whether a modal closes with no view transition at all. Apple touch devices
-// do, in every layout: measured on the live 880-session schedule in WebKit,
-// the transition's capture alone held every tap for about a second before the
-// dialog even closed, where Chromium takes a frame — and a reader closing a
-// session is usually reaching for the search box next. Only the close: the
-// open morph runs on the same engine, but nobody is tapping the page while a
-// modal opens, so its cost buys the animation without taking anything.
-const closesWithoutTransition = (): boolean => prefersReducedMotion() || isAppleTouchDevice();
+const closesWithoutTransition = () => prefersReducedMotion() || isAppleTouchDevice();
 
-// Held on <html> for a transition's lifetime: it opts the root out of the
-// capture (modal.css), which is what keeps the page under a modal animation
-// tappable — the root's snapshot would otherwise stand in for every element on
-// it, and a snapshot takes no taps.
 const ROOT_PAGE_LIVE = "vt-page-live";
 const ROOT_SESSION_MORPH = "vt-session-morph";
 
-// NOTE: lib.dom declares startViewTransition on every Document; Firefox
-// before 144 has none.
-const hasViewTransitions = (): boolean => typeof document.startViewTransition === "function";
+const hasViewTransitions = () => "startViewTransition" in document;
 
-const startViewTransition = (callback: () => void): ViewTransition | null => {
+const startViewTransition = (callback: () => void) => {
   if (!hasViewTransitions()) {
     callback();
     return null;
   }
   document.documentElement.classList.add(ROOT_PAGE_LIVE);
   const transition = document.startViewTransition(callback);
-  // NOTE: a skipped or aborted transition rejects `ready`, and Chrome 151 no
-  // longer marks that rejection handled, so leaving it unawaited is an error.
   void transition.ready.catch(() => null);
   void transition.finished
     .catch(() => null)
@@ -138,20 +80,20 @@ const startViewTransition = (callback: () => void): ViewTransition | null => {
   return transition;
 };
 
-const isSkippedTransitionError = (error: unknown): boolean =>
-  error instanceof DOMException &&
-  error.name === "AbortError" &&
-  error.message.includes("Transition was skipped");
+const isSkippedTransitionError = (cause: unknown) =>
+  cause instanceof DOMException &&
+  cause.name === "AbortError" &&
+  cause.message.includes("Transition was skipped");
 
-const ignoreSkippedTransition = (error: unknown): void => {
-  if (isSkippedTransitionError(error)) return;
-  throw error;
+const ignoreSkippedTransition = (cause: unknown) => {
+  if (isSkippedTransitionError(cause)) return;
+  throw cause;
 };
 
 const MORPH_NAME = "session-morph";
 const CARD_SUPPRESSED = "session-suppressed";
 
-const sessionCardForModal = (id: string): HTMLElement | null => {
+const sessionCardForModal = (id: string) => {
   if (!id.startsWith("session-")) return null;
   const card = document.querySelector(
     `.session[data-session-id="${CSS.escape(id.slice("session-".length))}"]`,
@@ -159,11 +101,11 @@ const sessionCardForModal = (id: string): HTMLElement | null => {
   return card instanceof HTMLElement ? card : null;
 };
 
-const suppressSessionCard = (id: string): void => {
+const suppressSessionCard = (id: string) => {
   sessionCardForModal(id)?.classList.add(CARD_SUPPRESSED);
 };
 
-const releaseSessionCard = (id: string): void => {
+const releaseSessionCard = (id: string) => {
   sessionCardForModal(id)?.classList.remove(CARD_SUPPRESSED);
 };
 
@@ -173,26 +115,22 @@ const canMorph = (card: HTMLElement | null): card is HTMLElement =>
   !prefersReducedMotion() &&
   hasViewTransitions();
 
-const setSubMorph = (root: HTMLElement, active: boolean): void => {
+const setSubMorph = (root: HTMLElement, active: boolean) => {
   for (const el of root.querySelectorAll<HTMLElement>("[data-morph]")) {
     el.style.viewTransitionName = active ? `morph-${el.dataset.morph}` : "";
   }
 };
 
-const setContainerMorph = (root: HTMLElement, active: boolean): void => {
+const setContainerMorph = (root: HTMLElement, active: boolean) => {
   root.style.viewTransitionName = active ? MORPH_NAME : "";
 };
 
-const setMorph = (root: HTMLElement, active: boolean): void => {
+const setMorph = (root: HTMLElement, active: boolean) => {
   setContainerMorph(root, active);
   setSubMorph(root, active);
 };
 
-const morphTransition = (steps: {
-  before: () => void;
-  settle: () => void;
-  swap: () => void;
-}): Promise<void> => {
+const morphTransition = (steps: { before: () => void; settle: () => void; swap: () => void }) => {
   const root = document.documentElement;
   const settle = () => {
     root.classList.remove(ROOT_SESSION_MORPH);
@@ -208,9 +146,7 @@ const morphTransition = (steps: {
   return transition.finished.catch(ignoreSkippedTransition).finally(settle);
 };
 
-// The plain exit: the dialog's own snapshot animates out (modal.css). Whether
-// to animate at all is the caller's call, decided once in closeModal.
-const dismissDialog = (dialog: HTMLDialogElement): void => {
+const dismissDialog = (dialog: HTMLDialogElement) => {
   startViewTransition(() => {
     dialog.close();
   })?.finished.catch((error) => {
@@ -222,36 +158,13 @@ const dismissDialog = (dialog: HTMLDialogElement): void => {
   });
 };
 
-/**
- * Fetched dialogs are cached in the DOM, so a reopen inherits wherever the last
- * visit left the panel scrolled. That is worse than a cosmetic glitch here: the
- * morph captures the modal's new state at open, so a stale offset is baked into
- * the animation's destination and the card appears to expand into a modal that
- * is already scrolled.
- *
- * Reset on open, not on close, because opening has one choke point and closing
- * has none — `closeModal` alone branches twice, `dismissDialog` branches again,
- * and Esc or a `form[method=dialog]` closes the dialog without reaching either.
- * `session-edit.ts` already shows what that costs: it binds its `close` listener
- * over `document.querySelectorAll` at parse time, so the lazily fetched dialogs
- * this function exists for never run it.
- *
- * A closed dialog is also `display: none`, and `scrollTop` is a no-op on an
- * element with no layout box, so a reset after `close()` would silently do
- * nothing. Same rule puts this after `showModal()` rather than before it.
- */
-const resetModalScroll = (dialog: HTMLDialogElement): void => {
-  // Not a class selector: the tab panels are the only scrollers in the rendered
-  // markup, but htmx swaps the edit form's own `overflow-y-auto` body in at
-  // runtime, and a dialog closed mid-edit keeps it (see above).
+const resetModalScroll = (dialog: HTMLDialogElement) => {
   for (const element of dialog.querySelectorAll<HTMLElement>("*")) {
     if (element.scrollTop !== 0) element.scrollTop = 0;
   }
 };
 
-// Both open paths need `showModal()` and the reset in that order, and the order
-// is load-bearing, so it lives here rather than in a comment at each call site.
-const presentDialog = (dialog: HTMLDialogElement): void => {
+const presentDialog = (dialog: HTMLDialogElement) => {
   dialog.showModal();
   resetModalScroll(dialog);
 };
@@ -259,7 +172,7 @@ const presentDialog = (dialog: HTMLDialogElement): void => {
 const openModal = async (
   id: string,
   { animate = true, replaceHistory = false, updateUrl = true } = {},
-): Promise<void> => {
+) => {
   const dialog = getDialog(id);
   let morphPromise: Promise<void> | null = null;
   if (!dialog.open && !openingModals.has(id)) {
@@ -277,7 +190,6 @@ const openModal = async (
         },
         swap: () => {
           setMorph(card, false);
-          // NOTE: a DOM swap can detach the dialog while the transition is queued.
           if (!dialog.isConnected) {
             const replacement = document.getElementById(id);
             if (!(replacement instanceof HTMLDialogElement && replacement.open)) {
@@ -327,7 +239,7 @@ const MODAL_CLOSING = "modal:closing";
 const closeModal = (
   id: string,
   { animate = true, replaceHistory = true, updateUrl = true } = {},
-): void => {
+) => {
   const dialog = getDialog(id);
   if (dialog.open) {
     dialog.dispatchEvent(new Event(MODAL_CLOSING));
@@ -366,16 +278,8 @@ const closeModal = (
   }
 };
 
-// Session detail modals are fetched on first open instead of pre-rendered
-// (a big event has hundreds; rendering them all bloats the page and chokes the
-// debug toolbar). The container carries a reverse()d URL with a `0` id
-// placeholder; injected dialogs are cached in the DOM so reopen + morph-close
-// stay instant.
 declare const htmx: { process(el: Element): void };
 
-// Each lazy source maps a dialog-id prefix to the container carrying a reverse()d
-// URL template (a `0` id placeholder) and how to swap the pk in. Add an entry to
-// lazy-fetch a new modal family; the rest of the machinery is prefix-agnostic.
 interface LazyModalSource {
   prefix: string;
   urlAttr: string;
@@ -397,34 +301,31 @@ const LAZY_MODAL_SOURCES: LazyModalSource[] = [
 
 const inflightModals = new Map<string, Promise<boolean>>();
 
-const sourceForId = (id: string): LazyModalSource | null =>
+const sourceForId = (id: string) =>
   LAZY_MODAL_SOURCES.find((source) => id.startsWith(source.prefix)) ?? null;
 
-const lazyModalContainer = (source: LazyModalSource): HTMLElement | null =>
+const lazyModalContainer = (source: LazyModalSource) =>
   document.querySelector<HTMLElement>(`[${source.urlAttr}]`);
 
-const lazyModalUrl = (source: LazyModalSource, id: string): string | null => {
+const lazyModalUrl = (source: LazyModalSource, id: string) => {
   const template = lazyModalContainer(source)?.getAttribute(source.urlAttr);
   return template ? source.urlFor(template, id.slice(source.prefix.length)) : null;
 };
 
-// Click-outside and Escape are delegated on document, so injected modals get
-// those free. The close (×) button and HTMX binding are per-element and must
-// be wired on the fetched fragment.
-const wireCloseButtons = (root: ParentNode): void => {
+const wireCloseButtons = (root: ParentNode) => {
   for (const trigger of root.querySelectorAll("[data-modal-close]")) {
     trigger.addEventListener("touchend", closeFromTrigger, { capture: true });
     trigger.addEventListener("click", closeFromTrigger, { capture: true });
   }
 };
 
-const wireInjectedModal = (dialog: HTMLElement): void => {
+const wireInjectedModal = (dialog: HTMLElement) => {
   wireCloseButtons(dialog);
   numberWaitingPositions(dialog);
   htmx.process(dialog);
 };
 
-const fetchModal = async (id: string, url: string, source: LazyModalSource): Promise<boolean> => {
+const fetchModal = async (id: string, url: string, source: LazyModalSource) => {
   const response = await fetch(url, {
     headers: { "X-Requested-With": "fetch" },
     signal: AbortSignal.timeout(10_000),
@@ -442,8 +343,7 @@ const fetchModal = async (id: string, url: string, source: LazyModalSource): Pro
   return true;
 };
 
-/** Ensure the dialog for `id` is in the DOM, fetching it on first use. */
-const ensureModalLoaded = async (id: string): Promise<boolean> => {
+const ensureModalLoaded = async (id: string) => {
   if (document.getElementById(id)) return true;
   const source = sourceForId(id);
   if (!source) return false;
@@ -452,7 +352,7 @@ const ensureModalLoaded = async (id: string): Promise<boolean> => {
 
   let pending = inflightModals.get(id);
   if (!pending) {
-    pending = fetchModal(id, url, source).catch((error: unknown) => {
+    pending = fetchModal(id, url, source).catch((error) => {
       console.error(error);
       return false;
     });
@@ -462,12 +362,12 @@ const ensureModalLoaded = async (id: string): Promise<boolean> => {
   return pending;
 };
 
-const isLazyModal = (id: string): boolean => {
+const isLazyModal = (id: string) => {
   const source = sourceForId(id);
   return source !== null && lazyModalContainer(source) !== null;
 };
 
-const syncModalsFromUrl = (): void => {
+const syncModalsFromUrl = () => {
   if (openingModals.size > 0) return;
 
   const searchParams = new URLSearchParams(globalThis.location.search);
@@ -512,10 +412,7 @@ document.addEventListener(
   true,
 );
 
-// NOTE: a form that reopens its modal after a refusal posts to that modal's
-// own `?param` URL, so its resubmit looks just like a trigger click. `formData`
-// marks a POST; `sourceElement` is the only mark a GET form leaves.
-const submitsForm = (e: NavigateEvent): boolean =>
+const submitsForm = (e: NavigateEvent) =>
   e.formData instanceof FormData ||
   e.sourceElement instanceof HTMLFormElement ||
   e.sourceElement instanceof HTMLButtonElement ||
@@ -554,8 +451,6 @@ if (navigation) {
       )
         continue;
 
-      // Read before the navigation commits: the handler below runs after,
-      // when location already shows the bare trigger href.
       const carriedParams = new URLSearchParams(globalThis.location.search);
       e.intercept({
         focusReset: "manual",
@@ -564,9 +459,6 @@ if (navigation) {
           if (await ensureModalLoaded(modalId)) {
             await openModal(modalId, { updateUrl: false });
           } else {
-            // Lazy fetch failed: fall back to a real navigation to the trigger
-            // href. That page's deep-link path retries without re-intercepting,
-            // so there is no loop.
             globalThis.location.assign(href);
           }
         },
@@ -577,7 +469,7 @@ if (navigation) {
   });
 }
 
-const stopModalCloseEvent = (event: Event): void => {
+const stopModalCloseEvent = (event: Event) => {
   event.preventDefault();
   event.stopPropagation();
   if ("stopImmediatePropagation" in event) {
@@ -585,7 +477,7 @@ const stopModalCloseEvent = (event: Event): void => {
   }
 };
 
-const closeFromTrigger = (event: Event): void => {
+const closeFromTrigger = (event: Event) => {
   const eventTarget = event.target;
   if (!(eventTarget instanceof Element)) return;
 
@@ -599,7 +491,7 @@ const closeFromTrigger = (event: Event): void => {
   closeModal(id);
 };
 
-const setupModalCloseTriggers = (): void => {
+const setupModalCloseTriggers = () => {
   wireCloseButtons(document);
 };
 
@@ -625,19 +517,11 @@ globalThis.addEventListener("popstate", syncModalsFromUrl);
 syncModalsFromUrl();
 setupModalCloseTriggers();
 
-// A trigger whose href leaves the current path can't be URL-addressed: the
-// notification rows sit in the navbar, so one notification would get as many
-// `?notification=` URLs as there are pages carrying the bell. Those open where
-// the reader already is and leave the address bar alone; their href stays the
-// real server route, which is what a no-JS click follows.
-const opensInPlace = (href: string): boolean =>
-  new URL(href, location.href).pathname !== location.pathname;
+const opensInPlace = (href: string) => new URL(href, location.href).pathname !== location.pathname;
 
-const setupModalLinkHandlers = (): void => {
+const setupModalLinkHandlers = () => {
   for (const link of document.querySelectorAll<HTMLAnchorElement>("a[href][aria-controls]")) {
     if (Object.hasOwn(link.dataset, "modalReload")) continue;
-    // Re-run after an htmx swap brings new cards in; the links that survived
-    // it keep the one handler they already have.
     if (Object.hasOwn(link.dataset, "modalClickBound")) continue;
     const modalId = link.getAttribute("aria-controls");
     const href = link.getAttribute("href");
@@ -650,8 +534,6 @@ const setupModalLinkHandlers = (): void => {
     )
       continue;
 
-    // Same-path triggers are the Navigation API's job where it exists; without
-    // it every trigger needs the click handler.
     const inPlace = opensInPlace(href);
     if (navigation && !inPlace) continue;
 

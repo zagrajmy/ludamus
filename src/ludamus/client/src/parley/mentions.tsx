@@ -15,13 +15,13 @@ import { Avatar } from "./avatar";
 
 const SHOWN = 8;
 const LIST = "parley-mentions";
-const STEPS: Record<string, number> = { ArrowDown: 1, ArrowUp: -1 };
-// NOTE: Safari reports a key that an input method is composing as 229.
+const STEPS = new Map([
+  ["ArrowDown", 1],
+  ["ArrowUp", -1],
+]);
 const COMPOSING = 229;
 
-type MentionQuery = { end: number; query: string; start: number };
-
-function mentionQuery(text: string, caret: number): MentionQuery | null {
+function mentionQuery(text: string, caret: number) {
   const match = /(?:^|\s)@([^\s@]*)$/u.exec(text.slice(0, caret));
   if (match === null) return null;
   const query = match[1]!;
@@ -29,10 +29,10 @@ function mentionQuery(text: string, caret: number): MentionQuery | null {
   return { end: caret + rest.length, query, start: caret - query.length - 1 };
 }
 
-const folded = (text: string): string =>
+const folded = (text: string) =>
   text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
 
-function matching(people: Person[], query: string): Person[] {
+function matching(people: Person[], query: string) {
   const wanted = folded(query);
   return people
     .filter((person) =>
@@ -43,9 +43,9 @@ function matching(people: Person[], query: string): Person[] {
     .slice(0, SHOWN);
 }
 
-const escaped = (text: string): string => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+const escaped = (text: string) => text.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
 
-function encodeMentions(draft: string, picked: Person[]): { body: string; mentions: string[] } {
+function encodeMentions(draft: string, picked: Person[]) {
   let body = draft;
   const names = [...new Set(picked.map(({ name }) => name))].toSorted(
     (a, b) => b.length - a.length,
@@ -62,13 +62,13 @@ function encodeMentions(draft: string, picked: Person[]): { body: string; mentio
   return { body, mentions };
 }
 
-type Segment = { id: string; kind: "mention" } | { kind: "text"; text: string };
+type Segment = { kind: "mention"; id: string } | { kind: "text"; text: string };
 
-export function segments(body: string, mentions: string[]): Segment[] {
+export function segments(body: string, mentions: string[]) {
   return body
     .split(/(<@\d+>)/u)
     .filter((part) => part !== "")
-    .map((part) => {
+    .map<Segment>((part) => {
       const id = /^<@(\d+)>$/u.exec(part)?.[1];
       return id !== undefined && mentions.includes(id)
         ? { id, kind: "mention" }
@@ -87,11 +87,25 @@ function MentionList({
   label: string;
   people: Person[];
 }) {
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const options = list.current!;
+    const clicked = ({ target }: MouseEvent) => {
+      const at = [...options.children].findIndex(
+        (option) => target instanceof Node && option.contains(target),
+      );
+      const person = people[at];
+      if (person !== undefined) choose(person);
+    };
+    options.addEventListener("click", clicked);
+    return () => options.removeEventListener("click", clicked);
+  }, [choose, people]);
   return (
     <ul
       aria-label={label}
       className="parley-menu absolute inset-x-0 bottom-full mb-1.5 max-h-56 overflow-y-auto overscroll-contain rounded-xl border border-border bg-bg-secondary p-1 text-foreground shadow-lg"
       id={LIST}
+      ref={list}
       role="listbox"
     >
       {people.map((person, index) => (
@@ -100,8 +114,6 @@ function MentionList({
           className={`flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm hover:bg-bg-tertiary ${index === active ? "bg-bg-tertiary" : ""}`}
           id={`${LIST}-${person.id}`}
           key={person.id}
-          onClick={() => choose(person)}
-          // NOTE: keeps focus, and the caret, in the composer.
           onMouseDown={(event) => event.preventDefault()}
           role="option"
         >
@@ -124,15 +136,11 @@ export function useMentionPicker({
   setBody,
   userId,
 }: {
-  // Who wrote the messages shown; one the member list does not know yet is
-  // new to the room, and the list is asked for again, once for each.
   authors: string[];
   body: string;
   field: RefObject<HTMLTextAreaElement | null>;
   label: string;
-  // The Worker's limit, which it counts with each mention as "<@id>".
   limit: number;
-  // Who is in a conversation; a room with no member list offers nobody.
   members?: Person[];
   onNewcomer: () => void;
   setBody: (draft: string) => void;
@@ -179,7 +187,7 @@ export function useMentionPicker({
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.nativeEvent.isComposing || event.keyCode === COMPOSING) return;
-    const step = STEPS[event.key];
+    const step = STEPS.get(event.key);
     if (highlighted !== undefined && step !== undefined) {
       event.preventDefault();
       setActive((shown + step + offered.length) % offered.length);
@@ -187,7 +195,6 @@ export function useMentionPicker({
       event.preventDefault();
       choose(highlighted);
     } else if (highlighted !== undefined && event.key === "Escape") {
-      // NOTE: preventDefault keeps the panel's own Escape (close chat) out of it.
       event.preventDefault();
       setDismissed(query!.start);
     } else if (event.key === "Enter" && !event.shiftKey) {

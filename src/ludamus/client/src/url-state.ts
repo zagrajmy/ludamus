@@ -1,21 +1,7 @@
-// Write-through mirror for client-side state in the query string.
-//
-// replaceState only, never pushState: a mirrored param is an adjustment of
-// the current page, not a place — Back must leave the page (or close a
-// modal), never step through filter edits. modal.ts owns push navigations on
-// the same URLs; a replace neither fires popstate nor passes its Navigation
-// API listener's `navigationType === "push"` guard, so the two can share a
-// query string without ever fighting over history entries.
-//
-// Reserved names, owned by push writers and off-limits to mirrors: `session`
-// and `enter-code` (modal.ts trigger links) and the schedule view switcher's
-// `view` (an hx-boosted GET). Event-defined names must carry a feature
-// prefix (session-filters.ts uses `tag-`) so user data can't collide either.
-
 /** Query updates keyed by param name; null or "" deletes the param. */
 type SearchParamUpdates = ReadonlyMap<string, string | null>;
 
-const withUpdates = (url: URL, updates: SearchParamUpdates): URL => {
+const withUpdates = (url: URL, updates: SearchParamUpdates) => {
   for (const [name, value] of updates) {
     if (value === null || value === "") url.searchParams.delete(name);
     else url.searchParams.set(name, value);
@@ -24,16 +10,14 @@ const withUpdates = (url: URL, updates: SearchParamUpdates): URL => {
 };
 
 /** Mirror `updates` into the address bar, leaving params outside it alone. */
-const replaceSearchParams = (updates: SearchParamUpdates): void => {
+const replaceSearchParams = (updates: SearchParamUpdates) => {
   const url = withUpdates(new URL(globalThis.location.href), updates);
   if (url.href === globalThis.location.href) return;
-  // Keep whatever state the entry carries — htmx and modal.ts both push
-  // entries on this page, and a mirror write must not disturb either.
   globalThis.history.replaceState(globalThis.history.state, "", url);
 };
 
 /** Apply `updates` to an href so a follow link carries the mirrored state. */
-const hrefWithSearchParams = (href: string, updates: SearchParamUpdates): string => {
+const hrefWithSearchParams = (href: string, updates: SearchParamUpdates) => {
   const url = withUpdates(new URL(href, globalThis.location.href), updates);
   return url.pathname + url.search + url.hash;
 };
@@ -48,7 +32,7 @@ const hrefWithSearchParams = (href: string, updates: SearchParamUpdates): string
  * commits (a Navigation API intercept handler runs after) and call this once
  * the destination URL is in place.
  */
-const restoreCarriedSearchParams = (carried: URLSearchParams): void => {
+const restoreCarriedSearchParams = (carried: URLSearchParams) => {
   const url = new URL(globalThis.location.href);
   let restored = false;
   for (const [name, value] of carried) {
@@ -58,12 +42,6 @@ const restoreCarriedSearchParams = (carried: URLSearchParams): void => {
   }
   if (restored) globalThis.history.replaceState(globalThis.history.state, "", url);
 };
-
-// Typed params. A codec is total in both directions: parse turns any raw
-// value — a stale share, a hand-edited bogus one — into a value the feature
-// can hold, and serialize returns null to mean "drop the param". Binding a
-// codec per param keeps the URL and the controls from ever disagreeing about
-// what a value means, without routing interactions through the URL.
 
 interface SearchParamCodec<T> {
   parse: (raw: string | null) => T;
@@ -101,16 +79,17 @@ const flagParam: SearchParamCodec<boolean> = {
 };
 
 /** Integer within [min, max]; anything else parses to null and drops. */
-const intParam = (min: number, max: number): SearchParamCodec<number | null> => ({
-  parse: (raw) => {
-    // Number, not parseInt: parseInt reads "1e1" as 1 and "10.5" as 10, both
-    // silently wrong. The empty-string guard keeps Number("") from becoming 0.
-    if (!raw?.trim()) return null;
-    const value = Number(raw);
-    return !Number.isInteger(value) || value < min || value > max ? null : value;
-  },
-  serialize: (value) => (value === null ? null : String(value)),
-});
+const intParam = (min: number, max: number) => {
+  const codec: SearchParamCodec<number | null> = {
+    parse: (raw) => {
+      if (!raw?.trim()) return null;
+      const value = Number(raw);
+      return !Number.isInteger(value) || value < min || value > max ? null : value;
+    },
+    serialize: (value) => (value === null ? null : String(value)),
+  };
+  return codec;
+};
 
 export {
   flagParam,

@@ -10,22 +10,21 @@ const CODE_INDENT = 4;
 
 const highlight = markdown();
 
-const editorField = (target: EventTarget | null): HTMLTextAreaElement | null =>
+const editorField = (target: EventTarget | null) =>
   target instanceof HTMLTextAreaElement && target.parentElement?.matches(EDITOR) ? target : null;
 
-const paint = (textarea: HTMLTextAreaElement): void => {
+const paint = (textarea: HTMLTextAreaElement) => {
   const pre = textarea.nextElementSibling;
-  // NOTE: a trailing newline takes up a line only when something follows.
   if (pre instanceof HTMLPreElement) pre.innerHTML = `${highlight(textarea.value)}<br/>`;
 };
 
-const insertText = (textarea: HTMLTextAreaElement, text: string): void => {
+const insertText = (textarea: HTMLTextAreaElement, text: string) => {
   if (document.execCommand("insertText", false, text)) return;
   textarea.setRangeText(text, textarea.selectionStart, textarea.selectionEnd, "end");
   textarea.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
-const insideFence = (text: string): boolean => {
+const insideFence = (text: string) => {
   let open = "";
   for (const line of text.split("\n")) {
     const fence = FENCE.exec(line)?.[1];
@@ -38,11 +37,9 @@ const insideFence = (text: string): boolean => {
   return Boolean(open);
 };
 
-const leadingSpaces = (line: string): number => line.length - line.trimStart().length;
+const leadingSpaces = (line: string) => line.length - line.trimStart().length;
 
-// NOTE: four spaces of indent start an indented code block, unless the line
-// sits inside a list item above it, as a nested item does.
-const nestsInList = (above: string[], indent: number): boolean => {
+const nestsInList = (above: string[], indent: number) => {
   let shallowest = indent;
   for (let index = above.length - 1; index >= 0; index -= 1) {
     const line = above[index];
@@ -58,7 +55,7 @@ const nestsInList = (above: string[], indent: number): boolean => {
   return false;
 };
 
-const continueList = (textarea: HTMLTextAreaElement): boolean => {
+const continueList = (textarea: HTMLTextAreaElement) => {
   const { selectionEnd, selectionStart, value } = textarea;
   if (selectionStart !== selectionEnd) return false;
   const lineStart = value.lastIndexOf("\n", selectionStart - 1) + 1;
@@ -73,8 +70,6 @@ const continueList = (textarea: HTMLTextAreaElement): boolean => {
   }
   const rest = line.slice(selectionStart - lineStart);
   if (!content.trim() && !rest.trim()) {
-    // NOTE: a blank line ends the list; without it Markdown reads the next
-    // line as more of the last item.
     textarea.setSelectionRange(lineStart, selectionStart);
     insertText(textarea, "\n");
     return true;
@@ -91,8 +86,6 @@ document.addEventListener("input", (event) => {
 
 document.addEventListener("keydown", (event) => {
   const textarea = editorField(event.target);
-  // NOTE: WebKit can deliver the Enter that commits an IME candidate with
-  // isComposing false; its key is still "Process".
   if (!textarea || event.isComposing || event.key === "Process") return;
   if (isKey("ctrl/cmd+b", event)) toggleBold(textarea);
   else if (isKey("ctrl/cmd+i", event)) toggleItalic(textarea);
@@ -100,8 +93,6 @@ document.addEventListener("keydown", (event) => {
   event.preventDefault();
 });
 
-// NOTE: a reset fires no input event and restores the value only after its
-// own event has run.
 document.addEventListener("reset", (event) => {
   if (!(event.target instanceof HTMLFormElement)) return;
   for (const element of event.target.elements) {
@@ -110,7 +101,7 @@ document.addEventListener("reset", (event) => {
   }
 });
 
-const enhanceAll = (): void => {
+const enhanceAll = () => {
   for (const root of document.querySelectorAll<HTMLElement>(`${EDITOR}:not([data-ready])`)) {
     const textarea = root.querySelector("textarea");
     if (!textarea) continue;

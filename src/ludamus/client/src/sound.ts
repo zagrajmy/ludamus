@@ -2,21 +2,19 @@ import { bind, play, setEnabled as setEngineEnabled, type SoundName, sounds } fr
 
 const STORAGE_KEY = "sound.enabled";
 const TAP_SELECTOR = 'a[href], button, [role="button"], summary';
-/** Elements that make their own sound, so press shouldn't pile on. */
 const OWN_SOUND_SELECTOR =
   "[data-sound-play], [data-sound-toggle], [data-cuelume-hover]," +
   " [data-cuelume-press], [data-cuelume-release], [data-cuelume-toggle]";
 
-const isSoundName = (value: string): value is SoundName =>
-  (sounds as readonly string[]).includes(value);
+const isSoundName = (value: string): value is SoundName => sounds.some((sound) => sound === value);
 
-const isEnabled = (): boolean => {
+const isEnabled = () => {
   const stored = localStorage.getItem(STORAGE_KEY);
   if (stored !== null) return stored === "1";
   return !matchMedia("(prefers-reduced-motion: reduce)").matches;
 };
 
-const applyPreference = (): void => {
+const applyPreference = () => {
   const on = isEnabled();
   setEngineEnabled(on);
   for (const el of document.querySelectorAll<HTMLInputElement>("[data-sound-toggle]")) {
@@ -27,19 +25,18 @@ const applyPreference = (): void => {
   }
 };
 
-const setEnabled = (on: boolean): void => {
+const setEnabled = (on: boolean) => {
   localStorage.setItem(STORAGE_KEY, on ? "1" : "0");
   applyPreference();
 };
 
-/** Plays a cue even when sound is off, for the design page chips. */
-const preview = (name: SoundName): void => {
+const preview = (name: SoundName) => {
   setEngineEnabled(true);
   play(name);
   setEngineEnabled(isEnabled());
 };
 
-const announceFlash = (): void => {
+const announceFlash = () => {
   const alert = document.querySelector("[data-flash]");
   if (!alert) return;
   if (alert.classList.contains("alert-danger")) play("droplet");
@@ -47,7 +44,7 @@ const announceFlash = (): void => {
   else play("bloom");
 };
 
-const init = (): void => {
+const init = () => {
   applyPreference();
   bind();
 
@@ -68,7 +65,6 @@ const init = (): void => {
     true,
   );
 
-  /** Update the pref first so turning sound on is audible and turning it off isn't. */
   document.addEventListener("change", ({ target }) => {
     if (!(target instanceof HTMLInputElement)) return;
     if (target.type === "radio") play("toggle");

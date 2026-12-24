@@ -1,5 +1,7 @@
 import { requestConfirm } from "./confirm";
 import { csrfToken } from "./post-json";
+import { cloneOf, closestTarget, eventDetail } from "./dom";
+import { isRecord, isText, type Json, type JsonRecord } from "./json";
 
 interface OfferedWindow {
   end: string;
@@ -15,73 +17,58 @@ interface Placement {
   sessionPk: string;
 }
 
-// Click-to-place mode (armed via clicking a session or an Assign button).
 let armed: Placement | null = null;
 interface Drag {
-  // A copy of the source, tilted to read as picked up, that stands in for it
-  // until the drop.
   card: HTMLElement;
-  // How far below the block's top edge the pointer holds it, so the block
-  // stays under the pointer where it was grabbed instead of jumping to it.
   grabPx: number;
   placement: Placement;
   source: HTMLElement;
 }
 
-// Active drag; independent of `armed` so a bare drag also works.
 let dragging: Drag | null = null;
 
-// NOTE: timetable.css draws minute 0 this far below each column's top edge.
 const GRID_TOP_PX = 20;
 
-// The drag card is the one thing that follows the pointer, so the browser's
-// own copy of the dragged card is swapped for a transparent pixel.
 const blankDragImage = new Image();
 blankDragImage.src =
   "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 
-const banner = (): HTMLElement => document.getElementById("assign-mode-banner")!;
+const banner = () => document.getElementById("assign-mode-banner")!;
 
-const filterBar = (): HTMLElement | null => document.getElementById("filter-bar");
+const filterBar = () => document.getElementById("filter-bar");
 
 const REJECTED_PLACEMENT = 422;
 
-const grid = (): HTMLElement => document.getElementById("timetable-grid")!;
+const grid = () => document.getElementById("timetable-grid")!;
 
-const dayGrids = (): NodeListOf<HTMLElement> =>
-  document.querySelectorAll<HTMLElement>(".timetable-day-grid");
+const dayGrids = () => document.querySelectorAll<HTMLElement>(".timetable-day-grid");
 
-const columns = (): NodeListOf<HTMLElement> =>
-  document.querySelectorAll<HTMLElement>(".timetable-column");
+const columns = () => document.querySelectorAll<HTMLElement>(".timetable-column");
 
-const dayGridForColumn = (col: HTMLElement): HTMLElement | null =>
-  col.closest<HTMLElement>(".timetable-day-grid");
+const dayGridForColumn = (col: HTMLElement) => col.closest<HTMLElement>(".timetable-day-grid");
 
-function pxPerMinute(cal: HTMLElement): number {
+function pxPerMinute(cal: HTMLElement) {
   const raw = getComputedStyle(cal).getPropertyValue("--minute-px").trim();
   const parsed = Number.parseFloat(raw);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 1;
 }
 
-// Display in the event's own UTC offset (parsed from data-event-start), not the
-// browser's local timezone -- they can disagree with the grid's own labels.
-function eventUtcOffsetMinutes(cal: HTMLElement): number {
+function eventUtcOffsetMinutes(cal: HTMLElement) {
   const match = /([+-])(\d{2}):(\d{2})$/.exec(cal.dataset.eventStart ?? "");
   if (!match) return 0;
   const sign = match[1] === "-" ? -1 : 1;
   return sign * (Number(match[2]) * 60 + Number(match[3]));
 }
 
-// The instant `minutes` along the day grid's axis, which starts at data-event-start.
-const dateAt = (cal: HTMLElement, minutes: number): Date =>
+const dateAt = (cal: HTMLElement, minutes: number) =>
   new Date(new Date(cal.dataset.eventStart!).getTime() + minutes * 60_000);
 
-function formatHm(d: Date, utcOffsetMinutes: number): string {
+function formatHm(d: Date, utcOffsetMinutes: number) {
   const shifted = new Date(d.getTime() + utcOffsetMinutes * 60_000);
   return `${String(shifted.getUTCHours()).padStart(2, "0")}:${String(shifted.getUTCMinutes()).padStart(2, "0")}`;
 }
 
-const hoverPreview = (): HTMLElement => {
+const hoverPreview = () => {
   let el = document.getElementById("timetable-hover-preview");
   if (!el) {
     el = document.createElement("div");
@@ -92,11 +79,11 @@ const hoverPreview = (): HTMLElement => {
   return el;
 };
 
-function hideHoverPreview(): void {
+function hideHoverPreview() {
   hoverPreview().classList.add("hidden");
 }
 
-function showHoverPreview(text: string, pointer: MouseEvent): void {
+function showHoverPreview(text: string, pointer: MouseEvent) {
   const preview = hoverPreview();
   preview.textContent = text;
   preview.style.left = `${pointer.clientX + 12}px`;
@@ -104,9 +91,8 @@ function showHoverPreview(text: string, pointer: MouseEvent): void {
   preview.classList.remove("hidden");
 }
 
-// Inert, so neither the pointer nor assistive tech can reach the copy.
-function dragCardFrom(source: HTMLElement): HTMLElement {
-  const card = source.cloneNode(true) as HTMLElement;
+function dragCardFrom(source: HTMLElement) {
+  const card = cloneOf(source);
   for (const name of card.getAttributeNames()) {
     if (name.startsWith("hx-") || name === "draggable") card.removeAttribute(name);
   }
@@ -115,14 +101,12 @@ function dragCardFrom(source: HTMLElement): HTMLElement {
   return card;
 }
 
-function hideDragCard(drag: Drag): void {
+function hideDragCard(drag: Drag) {
   drag.card.remove();
   hideHoverPreview();
 }
 
-// The card sits where the drop will land, snapped and sized to the session;
-// the time and any warning follow the pointer in the hover preview.
-function showDragCard(col: HTMLElement, start: number, drag: Drag, pointer: MouseEvent): void {
+function showDragCard(col: HTMLElement, start: number, drag: Drag, pointer: MouseEvent) {
   const cal = dayGridForColumn(col);
   if (!cal) return;
   const minutePx = pxPerMinute(cal);
@@ -137,33 +121,43 @@ function showDragCard(col: HTMLElement, start: number, drag: Drag, pointer: Mous
   showHoverPreview(text, pointer);
 }
 
-const blockHeightPx = (minutePx: number, placement: Placement): number =>
+const blockHeightPx = (minutePx: number, placement: Placement) =>
   Math.max(20, placement.duration * minutePx);
 
-function parseAvailability(raw: string | undefined): OfferedWindow[] {
+function parseAvailability(raw: string | undefined) {
   if (!raw) return [];
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
-      (item): item is OfferedWindow =>
-        typeof item === "object" &&
-        item !== null &&
-        typeof (item as OfferedWindow).start === "string" &&
-        typeof (item as OfferedWindow).end === "string",
+      (item: Json): item is JsonRecord & OfferedWindow =>
+        isRecord(item) && isText(item.start) && isText(item.end),
     );
   } catch {
     return [];
   }
 }
 
-function clearAvailabilityOverlays(): void {
+function clearAvailabilityOverlays() {
   for (const el of document.querySelectorAll<HTMLElement>(".timetable-offered")) el.remove();
 }
 
-// Offered times have hours, so the hint can paint the band the facilitator
-// actually offered. It stays advice: every other hour is still droppable.
-function renderAvailabilityOverlays(): void {
+function addOfferedBands(
+  cal: HTMLElement,
+  { height, label, top }: { height: number; label: string; top: number },
+) {
+  for (const col of cal.querySelectorAll<HTMLElement>(".timetable-column")) {
+    const band = document.createElement("div");
+    band.className = "timetable-offered";
+    band.setAttribute("role", "img");
+    band.setAttribute("aria-label", label);
+    band.style.top = `calc(${top}px + 20px)`;
+    band.style.height = `${height}px`;
+    col.append(band);
+  }
+}
+
+function renderAvailabilityOverlays() {
   clearAvailabilityOverlays();
   const offered = (armed ?? dragging?.placement)?.availability ?? [];
   if (offered.length === 0) return;
@@ -190,28 +184,17 @@ function renderAvailabilityOverlays(): void {
       if (bottom <= top) continue;
 
       const label = `${grid().dataset.offeredLabel ?? ""} ${formatHm(new Date(startMs), utcOffsetMinutes)} – ${formatHm(new Date(endMs), utcOffsetMinutes)}`;
-      for (const col of cal.querySelectorAll<HTMLElement>(".timetable-column")) {
-        const band = document.createElement("div");
-        band.className = "timetable-offered";
-        // Named, so the hours a facilitator offered reach assistive tech too.
-        band.setAttribute("role", "img");
-        band.setAttribute("aria-label", label);
-        band.style.top = `calc(${top}px + 20px)`;
-        band.style.height = `${bottom - top}px`;
-        col.append(band);
-      }
+      addOfferedBands(cal, { height: bottom - top, label, top });
     }
   }
 }
 
-// The same rule as the server's capacity conflict: a room with no capacity
-// set holds anything.
-function roomTooSmall(col: HTMLElement, placement: Placement): boolean {
+function roomTooSmall(col: HTMLElement, placement: Placement) {
   const { capacity } = col.dataset;
   return capacity !== undefined && Number(capacity) < placement.participantsLimit;
 }
 
-function markColumnsActive(placement: Placement | null): void {
+function markColumnsActive(placement: Placement | null) {
   for (const col of columns()) {
     col.classList.toggle("assign-mode-active", placement !== null);
     col.classList.toggle("room-too-small", placement !== null && roomTooSmall(col, placement));
@@ -220,14 +203,12 @@ function markColumnsActive(placement: Placement | null): void {
 
 type DropVerdict = "closed" | "occupied" | "tooSmall";
 
-// Blocks on the grid state their place in data-start-minutes and
-// data-duration-minutes, on the same axis a drop is measured on.
 function blocksOverlap(
   col: HTMLElement,
   selector: string,
   [start, end]: [number, number],
   skipSessionPk?: string,
-): boolean {
+) {
   return [...col.querySelectorAll<HTMLElement>(selector)].some((el) => {
     if (skipSessionPk !== undefined && el.dataset.sessionPk === skipSessionPk) return false;
     const blockStart = Number(el.dataset.startMinutes);
@@ -236,17 +217,8 @@ function blocksOverlap(
   });
 }
 
-// Every verdict is a warning: the server accepts the drop and reports the
-// clash, or widens the day for an hour past its end.
-function dropVerdict(
-  cal: HTMLElement,
-  col: HTMLElement,
-  start: number,
-  placement: Placement,
-): DropVerdict | null {
+function dropVerdict(cal: HTMLElement, col: HTMLElement, start: number, placement: Placement) {
   const range: [number, number] = [start, start + placement.duration];
-  // The "No space" column (blank data-space-pk) is no room, so sessions in it
-  // share nothing and stacking them is no clash.
   const isRoom = col.dataset.spacePk !== "";
   if (isRoom && blocksOverlap(col, ".timetable-session", range, placement.sessionPk)) {
     return "occupied";
@@ -262,13 +234,7 @@ const VERDICT_LABEL_KEYS: Record<DropVerdict, string> = {
   tooSmall: "dropTooSmall",
 };
 
-// One label for the hover preview and the drag guide, so the two cannot drift.
-function placementLabel(
-  cal: HTMLElement,
-  col: HTMLElement,
-  start: number,
-  placement: Placement,
-): { text: string; verdict: DropVerdict | null } {
+function placementLabel(cal: HTMLElement, col: HTMLElement, start: number, placement: Placement) {
   const utcOffsetMinutes = eventUtcOffsetMinutes(cal);
   const times = `${formatHm(dateAt(cal, start), utcOffsetMinutes)} – ${formatHm(dateAt(cal, start + placement.duration), utcOffsetMinutes)}`;
   const verdict = dropVerdict(cal, col, start, placement);
@@ -276,17 +242,14 @@ function placementLabel(
   return { text: reason ? `${times} · ${reason}` : times, verdict };
 }
 
-// Every filter control submits the page, which would drop the armed session
-// on the floor. `inert` takes the whole bar out of pointer, keyboard and AT
-// reach in one attribute -- no per-control `disabled` bookkeeping to undo.
-function markFiltersInert(inert: boolean): void {
+function markFiltersInert(inert: boolean) {
   const bar = filterBar();
   if (!bar) return;
   bar.toggleAttribute("inert", inert);
   bar.classList.toggle("filter-bar-inert", inert);
 }
 
-function enterAssignMode(placement: Placement): void {
+function enterAssignMode(placement: Placement) {
   armed = placement;
   banner().classList.remove("hidden");
   markColumnsActive(placement);
@@ -294,7 +257,7 @@ function enterAssignMode(placement: Placement): void {
   renderAvailabilityOverlays();
 }
 
-function exitAssignMode(): void {
+function exitAssignMode() {
   armed = null;
   banner().classList.add("hidden");
   markColumnsActive(null);
@@ -303,7 +266,7 @@ function exitAssignMode(): void {
   hideHoverPreview();
 }
 
-function placementFromAssignButton(btn: HTMLElement): Placement {
+function placementFromAssignButton(btn: HTMLElement) {
   return {
     availability: parseAvailability(btn.dataset.assignAvailability),
     backUrl: btn.dataset.assignBackUrl ?? null,
@@ -314,7 +277,7 @@ function placementFromAssignButton(btn: HTMLElement): Placement {
   };
 }
 
-function placementFromDraggable(el: HTMLElement): Placement {
+function placementFromDraggable(el: HTMLElement) {
   const sessionPk = el.dataset.sessionPk!;
   return {
     availability: armed?.sessionPk === sessionPk ? armed.availability : [],
@@ -326,9 +289,7 @@ function placementFromDraggable(el: HTMLElement): Placement {
   };
 }
 
-// The snapped drop time, in minutes along the day grid's axis, for a block
-// whose top edge sits `grabPx` above the pointer.
-function startMinutesAt(cal: HTMLElement, col: HTMLElement, clientY: number, grabPx = 0): number {
+function startMinutesAt(cal: HTMLElement, col: HTMLElement, clientY: number, grabPx = 0) {
   const slotMinutes = Number(cal.dataset.slotMinutes);
   const snapMinutes = Number(cal.dataset.snapMinutes) || slotMinutes;
   const pxPerSnap = snapMinutes * pxPerMinute(cal);
@@ -336,19 +297,14 @@ function startMinutesAt(cal: HTMLElement, col: HTMLElement, clientY: number, gra
   return Math.max(0, Math.floor(blockTopPx / pxPerSnap) * snapMinutes);
 }
 
-function placeAt(placement: Placement, col: HTMLElement, clientY: number, grabPx = 0): void {
+function placeAt(placement: Placement, col: HTMLElement, clientY: number, grabPx = 0) {
   const cal = dayGridForColumn(col);
   if (!cal) return;
   const startDt = dateAt(cal, startMinutesAt(cal, col, clientY, grabPx));
   submitPlacement(placement, col.dataset.spacePk!, startDt);
 }
 
-function postPlacement(
-  placement: Placement,
-  spacePk: string,
-  startDt: Date,
-  onFail: () => void,
-): void {
+function postPlacement(placement: Placement, spacePk: string, startDt: Date, onFail: () => void) {
   const endDt = new Date(startDt.getTime() + placement.duration * 60_000);
   const body = new FormData();
   body.append("session_pk", placement.sessionPk);
@@ -366,8 +322,6 @@ function postPlacement(
         }
         return;
       }
-      // Only a rejected placement answers with a reason in plain text. Any
-      // other status carries a rendered error page, which must not reach alert().
       let reason = "";
       if (resp.status === REJECTED_PLACEMENT) {
         try {
@@ -386,10 +340,8 @@ function postPlacement(
     });
 }
 
-// Moving a confirmed program item clears its confirmation server-side, so the
-// drop is gated behind the shared confirm dialog before anything is sent.
-function submitPlacement(placement: Placement, spacePk: string, startDt: Date): void {
-  const run = (): void => {
+function submitPlacement(placement: Placement, spacePk: string, startDt: Date) {
+  const run = () => {
     if (armed?.sessionPk === placement.sessionPk) exitAssignMode();
     postPlacement(placement, spacePk, startDt, () => enterAssignMode(placement));
   };
@@ -401,21 +353,15 @@ function submitPlacement(placement: Placement, spacePk: string, startDt: Date): 
   }
 }
 
-// Delegate clicks: Assign buttons arm the mode, an armed grid click places.
 document.addEventListener("click", (e) => {
-  const target = e.target as Element;
-
-  const assignBtn = target.closest<HTMLElement>("[data-assign-session-pk]");
+  const assignBtn = closestTarget(e, "[data-assign-session-pk]");
   if (assignBtn) {
     enterAssignMode(placementFromAssignButton(assignBtn));
     return;
   }
 
-  // A click on a placed session selects it (detail pane + re-arm via
-  // htmx:load) — it must never double as a placement click for the
-  // previously armed session.
-  if (armed && !target.closest(".timetable-session")) {
-    const col = target.closest<HTMLElement>(".timetable-column.assign-mode-active");
+  if (armed && !closestTarget(e, ".timetable-session")) {
+    const col = closestTarget(e, ".timetable-column.assign-mode-active");
     if (col) {
       const clientY = e instanceof MouseEvent ? e.clientY : col.getBoundingClientRect().top;
       placeAt(armed, col, clientY);
@@ -423,11 +369,8 @@ document.addEventListener("click", (e) => {
   }
 });
 
-// Drag & drop: session cards in the left pane and placed sessions on the grid
-// are draggable; dropping on a column places the session at the drop time. A
-// copy of the card (showDragCard) tracks the snapped drop position while dragging.
 document.addEventListener("dragstart", (e) => {
-  const el = (e.target as Element).closest?.<HTMLElement>('[draggable="true"][data-session-pk]');
+  const el = closestTarget(e, '[draggable="true"][data-session-pk]');
   if (!el || !e.dataTransfer) return;
   const placement = placementFromDraggable(el);
   const cal = document.querySelector<HTMLElement>(".timetable-day-grid");
@@ -441,19 +384,16 @@ document.addEventListener("dragstart", (e) => {
   e.dataTransfer.effectAllowed = "move";
   e.dataTransfer.setData("text/plain", placement.sessionPk);
   e.dataTransfer.setDragImage(blankDragImage, 0, 0);
-  // NOTE: Chrome cancels a drag whose source changes look inside dragstart.
   requestAnimationFrame(() => {
     if (dragging?.source === el) el.classList.add("is-drag-source");
   });
-  // The drag card already says where the drop lands and why it may not fit,
-  // so the tint click-to-place uses to mark the grid stays off while dragging.
   markColumnsActive(null);
   renderAvailabilityOverlays();
 });
 
 document.addEventListener("dragover", (e) => {
   if (!dragging) return;
-  const col = (e.target as Element).closest?.<HTMLElement>(".timetable-column");
+  const col = closestTarget(e, ".timetable-column");
   if (!col) {
     hideDragCard(dragging);
     return;
@@ -466,7 +406,7 @@ document.addEventListener("dragover", (e) => {
 
 document.addEventListener("drop", (e) => {
   if (!dragging) return;
-  const col = (e.target as Element).closest?.<HTMLElement>(".timetable-column");
+  const col = closestTarget(e, ".timetable-column");
   if (col) {
     e.preventDefault();
     placeAt(dragging.placement, col, e.clientY, dragging.grabPx);
@@ -474,8 +414,7 @@ document.addEventListener("drop", (e) => {
   endDrag();
 });
 
-// Safe to call twice: a drop ends the drag, and dragend follows it.
-function endDrag(): void {
+function endDrag() {
   if (dragging) {
     hideDragCard(dragging);
     dragging.source.classList.remove("is-drag-source");
@@ -491,20 +430,15 @@ function endDrag(): void {
 
 document.addEventListener("dragend", endDrag);
 
-// Clicking a session (list card or grid block) loads the detail pane for
-// review only — it never arms assign mode. Placement arms solely from an
-// explicit Assign/Reassign click (handled by the delegated click listener
-// above). Loading any pane cancels a mode armed from a previous session.
 document.body.addEventListener("htmx:load", (evt) => {
-  const el = (evt as CustomEvent).detail?.elt;
+  const el = eventDetail(evt)?.elt;
   if (!(el instanceof Element) || el.id !== "left-pane") return;
   exitAssignMode();
 });
 
-// Live snapped-time preview near the cursor while in assign mode
 document.addEventListener("mousemove", (e) => {
   if (!armed) return;
-  const col = (e.target as Element).closest<HTMLElement>(".timetable-column.assign-mode-active");
+  const col = closestTarget(e, ".timetable-column.assign-mode-active");
   if (!col) {
     hideHoverPreview();
     return;
@@ -518,8 +452,6 @@ document.addEventListener("mousemove", (e) => {
 
 document.addEventListener("mouseleave", hideHoverPreview);
 
-// Re-apply assignment mode UI after HTMX swaps the grid (e.g. room pagination).
-// Module state survives HTMX swaps but DOM classes do not.
 document.body.addEventListener("htmx:afterSwap", () => {
   if (armed) {
     banner().classList.remove("hidden");
@@ -529,9 +461,6 @@ document.body.addEventListener("htmx:afterSwap", () => {
   }
 });
 
-// Keep #timetable-grid's auto-refresh URL aligned with the current browser URL,
-// so an assign/unassign after pagination reloads the page the user is viewing
-// (not the page that was originally rendered).
 document.body.addEventListener("htmx:pushedIntoHistory", () => {
   const gridEl = grid();
   const hxGet = gridEl.getAttribute("hx-get") ?? "";
@@ -539,9 +468,6 @@ document.body.addEventListener("htmx:pushedIntoHistory", () => {
   gridEl.setAttribute("hx-get", baseUrl + globalThis.location.search);
 });
 
-// NOTE: the room slider names a page, not a URL, so its hx-push-url is set
-// from its value just before htmx sends; the push then goes through htmx like
-// the arrows' (history snapshot, pushedIntoHistory sync above).
 document.body.addEventListener("htmx:configRequest", (evt) => {
   const slider = evt.target;
   if (!(slider instanceof HTMLInputElement) || slider.dataset.roomPage === undefined) return;
@@ -550,10 +476,8 @@ document.body.addEventListener("htmx:configRequest", (evt) => {
   slider.setAttribute("hx-push-url", pageUrl.pathname + pageUrl.search);
 });
 
-// Cancel button — delegated so it survives HTMX swaps of any ancestor
 document.addEventListener("click", (e) => {
-  const target = e.target as Element;
-  if (target.closest("#assign-mode-cancel")) {
+  if (closestTarget(e, "#assign-mode-cancel")) {
     exitAssignMode();
   }
 });
@@ -564,51 +488,34 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// --- Column width -----------------------------------------------------------
-// Every column is one CSS track of the same width, so a single stored number
-// drives the whole calendar. It lives on the document element rather than on
-// the calendar, which HTMX replaces wholesale on every pagination or refresh.
-// The default is the CSS fallback in timetable.css, never restated here.
-
 const COLUMN_WIDTH_KEY = "timetable.columnWidth";
 const COLUMN_WIDTH_MIN = 80;
 const COLUMN_WIDTH_MAX = 512;
 const COLUMN_WIDTH_STEP = 16;
 const GRIP_FALLBACK_PX = 14;
-const COLUMN_WIDTH_KEY_STEPS: Record<string, number> = {
-  ArrowLeft: -COLUMN_WIDTH_STEP,
-  ArrowRight: COLUMN_WIDTH_STEP,
-};
+const COLUMN_WIDTH_KEY_STEPS = new Map([
+  ["ArrowLeft", -COLUMN_WIDTH_STEP],
+  ["ArrowRight", COLUMN_WIDTH_STEP],
+]);
 
-const resizer = (): HTMLElement | null =>
-  document.querySelector<HTMLElement>(".timetable-column-resizer");
+const resizer = () => document.querySelector<HTMLElement>(".timetable-column-resizer");
 
-const roomCells = (): HTMLElement[] => [
-  ...document.querySelectorAll<HTMLElement>(".timetable-room-cell"),
-];
+const roomCells = () => [...document.querySelectorAll<HTMLElement>(".timetable-room-cell")];
 
-const clampColumnWidth = (px: number): number =>
+const clampColumnWidth = (px: number) =>
   Math.round(Math.min(COLUMN_WIDTH_MAX, Math.max(COLUMN_WIDTH_MIN, px)));
 
-// The rendered width, not the stored one: under the stored width the tracks
-// stretch to fill the calendar (`minmax(w, 1fr)`), and that is what the handle
-// has to report and step from. Reads layout, so never call it mid-drag.
-const renderedColumnWidth = (): number =>
-  roomCells()[0]?.getBoundingClientRect().width ?? COLUMN_WIDTH_MIN;
+const renderedColumnWidth = () => roomCells()[0]?.getBoundingClientRect().width ?? COLUMN_WIDTH_MIN;
 
-function storedColumnWidth(): number | null {
+function storedColumnWidth() {
   const parsed = Number.parseFloat(localStorage.getItem(COLUMN_WIDTH_KEY) ?? "");
   return Number.isFinite(parsed) ? clampColumnWidth(parsed) : null;
 }
 
-// Paint only. Runs per pointermove, so it touches nothing but the property.
-const applyColumnWidth = (width: number): void =>
+const applyColumnWidth = (width: number) =>
   document.documentElement.style.setProperty("--timetable-column-width", `${width}px`);
 
-// The bounds live here alone; the template ships a static separator and this is
-// what promotes it to a focusable one, so a missing bundle leaves no dead tab
-// stop behind.
-function announceColumnWidth(): void {
+function announceColumnWidth() {
   const handle = resizer();
   if (!handle) return;
   const now = Math.round(renderedColumnWidth());
@@ -619,36 +526,26 @@ function announceColumnWidth(): void {
   handle.setAttribute("aria-valuetext", `${now} px`);
 }
 
-// Paint, persist and announce together -- for the discrete changes (keyboard,
-// end of a drag), never for a drag frame.
-function commitColumnWidth(width: number): void {
+function commitColumnWidth(width: number) {
   applyColumnWidth(width);
   localStorage.setItem(COLUMN_WIDTH_KEY, String(width));
   announceColumnWidth();
 }
 
-function resetColumnWidth(): void {
+function resetColumnWidth() {
   document.documentElement.style.removeProperty("--timetable-column-width");
   localStorage.removeItem(COLUMN_WIDTH_KEY);
   announceColumnWidth();
 }
 
-// Every room border is a grip (a ::after, so there are no nodes to hit): a
-// pointerdown counts as a grab when it lands within one grip of the right edge.
-function grabbedCell(e: PointerEvent): HTMLElement | null {
-  const cell = (e.target as Element).closest?.<HTMLElement>(".timetable-room-cell");
+function grabbedCell(e: MouseEvent) {
+  const cell = closestTarget(e, ".timetable-room-cell");
   if (!cell) return null;
-  // Measured off the one real handle, which the same custom property sizes, so
-  // the grip width stays in CSS instead of being restated here in pixels.
   const grip = resizer()?.getBoundingClientRect().width || GRIP_FALLBACK_PX;
   return e.clientX >= cell.getBoundingClientRect().right - grip ? cell : null;
 }
 
-// The grabbed border closes `index + 1` equal columns counted from where the
-// first one starts, so the travel divides by that many. Widening pushes every
-// column left of the border along too, and folding that into the same step is
-// what keeps the border under the cursor instead of running away from it.
-function columnWidthFromPointer(index: number, left: number, clientX: number): number {
+function columnWidthFromPointer(index: number, left: number, clientX: number) {
   return clampColumnWidth((clientX - left) / (index + 1));
 }
 
@@ -662,24 +559,21 @@ document.addEventListener("pointerdown", (e) => {
   const [first] = cells;
   if (index === -1 || !first) return;
 
-  // Measured once: the drag reads no layout after this, and the first column's
-  // left edge cannot move -- the time column ahead of it is a fixed track.
   const { left } = first.getBoundingClientRect();
-  // Resize from wherever inside the grip the drag started, so the border does
-  // not jump to the cursor on the first move.
   const grabOffset = e.clientX - cell.getBoundingClientRect().right;
 
-  const target = e.target as HTMLElement;
+  const { target } = e;
+  if (!(target instanceof HTMLElement)) return;
   target.setPointerCapture(e.pointerId);
   cell.classList.add("is-resizing");
   document.documentElement.classList.add("timetable-resizing");
 
   let width = renderedColumnWidth();
-  const onMove = (move: PointerEvent): void => {
+  const onMove = (move: PointerEvent) => {
     width = columnWidthFromPointer(index, left, move.clientX - grabOffset);
     applyColumnWidth(width);
   };
-  const onEnd = (): void => {
+  const onEnd = () => {
     target.removeEventListener("pointermove", onMove);
     target.removeEventListener("pointerup", onEnd);
     target.removeEventListener("pointercancel", onEnd);
@@ -694,15 +588,16 @@ document.addEventListener("pointerdown", (e) => {
 });
 
 document.addEventListener("dblclick", (e) => {
-  if (grabbedCell(e as unknown as PointerEvent)) resetColumnWidth();
+  if (grabbedCell(e)) resetColumnWidth();
 });
 
 document.addEventListener("keydown", (e) => {
-  if (!(e.target as Element).closest?.(".timetable-column-resizer")) return;
+  if (!closestTarget(e, ".timetable-column-resizer")) return;
 
-  if (e.key in COLUMN_WIDTH_KEY_STEPS) {
+  const step = COLUMN_WIDTH_KEY_STEPS.get(e.key);
+  if (step !== undefined) {
     e.preventDefault();
-    commitColumnWidth(clampColumnWidth(renderedColumnWidth() + COLUMN_WIDTH_KEY_STEPS[e.key]));
+    commitColumnWidth(clampColumnWidth(renderedColumnWidth() + step));
   } else if (e.key === "Home") {
     e.preventDefault();
     commitColumnWidth(COLUMN_WIDTH_MIN);
@@ -712,9 +607,6 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// The width itself survives an HTMX swap on its own -- it is set above every
-// node HTMX replaces -- but the handle inside the new markup is static until
-// this promotes it again.
 document.body.addEventListener("htmx:load", announceColumnWidth);
 
 const storedWidth = storedColumnWidth();

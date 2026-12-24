@@ -1,11 +1,6 @@
-// Encounter detail page: the countdown, the organizer's QR dialog, and the
-// "save the date" prompt that collapses to "Saved" once the attendee has
-// copied the details or picked a calendar. The calendar and share menus are
-// tessera_action_dropdown (menu.ts).
+const pad = (n: number) => (n < 10 ? `0${n}` : String(n));
 
-const pad = (n: number): string => (n < 10 ? `0${n}` : String(n));
-
-const startCountdown = (): void => {
+const startCountdown = () => {
   const el = document.getElementById("encounter-countdown");
   if (!el) return;
   const startTime = new Date(el.dataset.startTime ?? "").getTime();
@@ -14,7 +9,7 @@ const startCountdown = (): void => {
     document.getElementById(`cd-${unit}`),
   );
 
-  const update = (): void => {
+  const update = () => {
     const diff = startTime - Date.now();
     if (diff <= 0) {
       el.className = "text-center text-sm text-foreground-secondary";
@@ -35,9 +30,7 @@ const startCountdown = (): void => {
   update();
 };
 
-// NOTE: opening the dialog moves focus out of the share menu, and menu.ts
-// closes a menu on focusin outside it — so the menu needs no explicit close.
-const wireQrDialog = (): void => {
+const wireQrDialog = () => {
   for (const button of document.querySelectorAll<HTMLElement>("[data-show-qr]")) {
     button.addEventListener("click", () => {
       const dialog = document.getElementById(button.dataset.showQr ?? "");
@@ -53,22 +46,15 @@ const wireQrDialog = (): void => {
 
 const SAVE_COLLAPSE_DELAY_MS = 300;
 
-const setSaved = (card: HTMLElement, saved: boolean): void => {
+const setSaved = (card: HTMLElement, saved: boolean) => {
   card.querySelector("[data-rsvp-save-prompt]")?.classList.toggle("hidden", saved);
   card.querySelector("[data-rsvp-save-done]")?.classList.toggle("hidden", !saved);
 };
 
-const wireSavePrompt = (card: HTMLElement): void => {
+const wireSavePrompt = (card: HTMLElement) => {
   for (const button of card.querySelectorAll<HTMLElement>("[data-rsvp-restore-prompt]")) {
     button.addEventListener("click", () => setSaved(card, false));
   }
-  // Copying is handled by copy.ts, which reveals the popover only on a
-  // successful write and hides it again when the feedback is done. Collapse
-  // the save prompt at that hide — so never on a failed copy, and without
-  // duplicating copy.ts's timing here. One observer per popover, attached up
-  // front like the other prompt wiring, so repeated clicks can't stack
-  // observers (#476). data-show only ever mutates on success, and its removal
-  // marks the feedback's end.
   for (const popover of card.querySelectorAll<HTMLElement>(
     "[data-rsvp-save-prompt] [data-copy] [data-copy-popover]",
   )) {

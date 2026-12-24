@@ -39,20 +39,15 @@ import { type Muted, useRoom, withReactions } from "./use-room";
 const RUN_GAP = 5 * 60_000;
 const SEPARATOR_GAP = 30 * 60_000;
 const COMPOSER_MAX_HEIGHT = 128;
-// The Worker's limit, counted the way it counts: code points of the trimmed
-// body. The counter shows once a message gets near it.
 const LIMIT = 1000;
 const COUNT_FROM = 900;
-// The Worker shows a typist for 5 s; a ping every 3 s keeps them shown.
 const TYPING_EVERY = 3000;
 
 type Pending = Parameters<Confirm>[0];
 
-// NOTE: a lost typing ping only leaves the indicator stale until its 5 s
-// expiry, and the offline strip already reports a dropped socket.
-const lostPing = (): null => null;
+const lostPing = () => null;
 
-function typingLabel(copy: Bootstrap["copy"], names: (string | null)[]): string {
+function typingLabel(copy: Bootstrap["copy"], names: (string | null)[]) {
   const [first, second] = names;
   if (names.length === 1) return copy.typingOne.replace("%(name)s", first ?? copy.typingSomeone);
   if (names.length === 2 && first && second)
@@ -84,37 +79,37 @@ function MutedNotice({ copy, muted }: { copy: Bootstrap["copy"]; muted: NonNulla
   );
 }
 
-function errorMessage(code: string, copy: Bootstrap["copy"]): string {
-  const messages: Record<string, string> = {
-    archived: copy.errorArchived,
-    forbidden: copy.errorForbidden,
-    invalid: copy.errorInvalid,
-    muted: copy.errorMuted,
-    pending: copy.errorPending,
-    rate_limited: copy.errorRateLimited,
-    timeout: copy.connectionError,
-  };
-  return messages[code] ?? copy.errorUnknown;
+function errorMessage(code: string, copy: Bootstrap["copy"]) {
+  const messages = new Map(
+    Object.entries({
+      archived: copy.errorArchived,
+      forbidden: copy.errorForbidden,
+      invalid: copy.errorInvalid,
+      muted: copy.errorMuted,
+      pending: copy.errorPending,
+      rate_limited: copy.errorRateLimited,
+      timeout: copy.connectionError,
+    }),
+  );
+  return messages.get(code) ?? copy.errorUnknown;
 }
 
-// The full emoji set, fetched with its data only once someone asks for it.
 const ReactionPicker = lazy(async () => {
   const { ReactionPicker: Picker } = await import("./emoji-picker");
   return { default: Picker };
 });
 
-// A refused reaction is about the reaction, not a message being sent.
-function reactionError(code: string, copy: Bootstrap["copy"]): string {
-  const messages: Record<string, string> = {
-    full: copy.errorReactionFull,
-    invalid: copy.errorReactionGone,
-    rate_limited: copy.errorReactionRateLimited,
-  };
-  return messages[code] ?? errorMessage(code, copy);
+function reactionError(code: string, copy: Bootstrap["copy"]) {
+  const messages = new Map(
+    Object.entries({
+      full: copy.errorReactionFull,
+      invalid: copy.errorReactionGone,
+      rate_limited: copy.errorReactionRateLimited,
+    }),
+  );
+  return messages.get(code) ?? errorMessage(code, copy);
 }
 
-// What a request's recipient can do with it, each answering with the
-// problem if it did not go through.
 export type RequestAnswers = Record<"accept" | "block" | "decline", () => Promise<string | null>>;
 
 function RequestSheet({
@@ -180,7 +175,7 @@ function ReadObserver({
   return null;
 }
 
-function sameRun(previous: Message | undefined, message: Message): boolean {
+function sameRun(previous: Message | undefined, message: Message) {
   return (
     previous !== undefined &&
     previous.authorId === message.authorId &&
@@ -195,35 +190,31 @@ export function Conversation({
   bootstrap,
   cache,
   close,
-  details,
+  detailsTrigger,
   onBlock,
   onPassClosed,
   onRead,
   onRefused,
   onStranger,
+  openDetails,
   room,
 }: {
   answers: RequestAnswers;
   back: (() => void) | null;
-  // Ids of the people this person blocked: their messages stay hidden.
   blocked: Set<string>;
   bootstrap: Bootstrap;
   cache: RoomCache;
   close: () => void;
-  details: { open: () => void; trigger: Ref<HTMLButtonElement> } | null;
-  // Blocks someone, answering with the problem if it did not go through;
-  // null where blocking from a message is not offered.
+  detailsTrigger: Ref<HTMLButtonElement>;
   onBlock: ((person: Person) => Promise<string | null>) | null;
   onPassClosed: () => void;
   onRead: (id: number) => void;
   onRefused: () => Promise<boolean>;
-  // Someone wrote here whom the member list does not know yet.
   onStranger: () => void;
+  openDetails: (() => void) | null;
   room: Room;
 }) {
   const { copy } = bootstrap;
-  // NOTE: declared before useRoom, so on unmount React runs it before
-  // useAgent's own cleanup closes the socket the parting ping goes out on.
   const leave = useRef<() => void>(() => null);
   useEffect(() => () => leave.current(), []);
   const {
@@ -251,23 +242,18 @@ export function Conversation({
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, setPending] = useState<(Pending & { returnTo: Element | null }) | null>(null);
   const [picking, setPicking] = useState<{ anchor: HTMLElement; messageId: number } | null>(null);
-  // A room this person only moderates takes one deliberate step before
-  // anything goes out in it, so nobody writes there by mistake.
   const [speaking, setSpeaking] = useState(!room.moderating);
   const stopPicking = useCallback(() => setPicking(null), []);
   const composer = useRef<HTMLTextAreaElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const typingSince = useRef(0);
-  const wasMuted = useRef(false);
+  const [knownMute, setKnownMute] = useState(muted);
+  if (muted !== knownMute) {
+    setKnownMute(muted);
+    if (muted === null) setNotice(copy.writingRestored);
+    else setError(null);
+  }
 
-  useEffect(() => {
-    if (wasMuted.current && muted === null) setNotice(copy.writingRestored);
-    if (muted !== null) setError(null);
-    wasMuted.current = muted !== null;
-  }, [copy.writingRestored, muted]);
-
-  // Others see "typing…" while the draft has text; a refusal because this
-  // person is muted is the earliest sign of it, so the composer says so.
   const announceTyping = (draft: string) => {
     if (offline) return;
     if (draft.trim() === "") {
@@ -292,14 +278,12 @@ export function Conversation({
     onNewcomer: onStranger,
     setBody: (draft) => {
       setBody(draft);
-      // A refused send speaks of the draft it was; editing makes it stale.
       setError(null);
       announceTyping(draft);
     },
     userId: bootstrap.user.id,
   });
   const { length, tooLong } = picker;
-  // NOTE: what was answered and what the room pushed can be the same message.
   const arrived = (message: Message) =>
     setMessages((current) =>
       current.some(({ id }) => id === message.id) ? current : [...current, message],
@@ -322,9 +306,6 @@ export function Conversation({
 
   const confirm: Confirm = (request) =>
     setPending({ ...request, returnTo: document.activeElement });
-  // Focus goes back once the question has left and the composer is back: to
-  // the menu that asked, or, if its message is gone, the composer (the close
-  // button in a room without one).
   const returnTo = useRef<Element | null>(null);
   const settle = (go: boolean) => {
     returnTo.current = pending!.returnTo;
@@ -340,8 +321,6 @@ export function Conversation({
   }, [pending]);
 
   useEffect(() => {
-    // On a phone, focusing the composer would raise the keyboard over a
-    // thread nobody has read yet.
     const fine = globalThis.matchMedia("(pointer: fine)").matches;
     ((fine ? composer.current : null) ?? closeButton.current)?.focus();
   }, []);
@@ -360,9 +339,6 @@ export function Conversation({
       ),
     );
 
-  // A message goes to the outbox, never waiting on the connection: the
-  // composer is free for the next one at once, and the outbox sends it when
-  // the room can take it.
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (tooLong || body.trim() === "") return;
@@ -375,8 +351,6 @@ export function Conversation({
     typingSince.current = 0;
     composer.current?.focus();
   };
-  // Every action reports how it went: a refused call names the problem, a
-  // dropped connection says so, and nothing fails silently.
   const act = async (run: () => Promise<{ error: string } | { notice: string | null }>) => {
     setNotice(null);
     try {
@@ -390,7 +364,11 @@ export function Conversation({
       setError(copy.connectionError);
     }
   };
-  const call = async (method: string, input: Record<string, unknown>, notice: string | null) => {
+  const call = async (
+    method: string,
+    input: Record<string, number | string | null>,
+    notice: string | null,
+  ) => {
     const result = await answerOf(agent.call<Result<unknown>>(method, [input]));
     return result.ok ? { notice } : { error: errorMessage(result.code, copy) };
   };
@@ -412,7 +390,6 @@ export function Conversation({
         ? call("restoreWriting", { userId }, copy.writingRestored)
         : call("muteUser", { durationMs: action, userId }, copy.muted),
     );
-  // A refusal for muting is the composer's news, as when sending.
   const react = (messageId: number, emoji: string) =>
     act(async () => {
       const result = await answerOf(
@@ -430,7 +407,6 @@ export function Conversation({
       try {
         await navigator.clipboard.writeText(url.toString());
       } catch {
-        // A refused clipboard is the browser's call, not a lost connection.
         return { error: copy.errorUnknown };
       }
       return { notice: copy.linkCopied };
@@ -465,7 +441,6 @@ export function Conversation({
         }),
     });
   };
-  // The reporter vouches for the report before it goes (DSA Art. 16(2)(d)).
   const report = (messageId: number) =>
     confirm({
       accept: copy.reportMessage,
@@ -486,17 +461,17 @@ export function Conversation({
     });
 
   const authors = new Map(messages.map((message) => [message.authorId, message.authorName]));
-  // A queued message the room already pushed back is shown once, as sent.
   const delivered = new Set(messages.map(({ nonce }) => nonce));
   const waiting = outbox.queue.filter(({ nonce }) => !delivered.has(nonce));
   const shownTypists = typists.filter((id) => !blocked.has(id));
   const typing = shownTypists.length > 0 && !offline;
   const writing = room.canWrite && speaking && muted === null;
   const composing = writing && pending === null;
+  useLayoutEffect(() => {
+    if (room.moderating && composing) composer.current?.focus();
+  }, [composing, room.moderating]);
   const problem = error ?? (composing && tooLong ? copy.messageTooLong : null);
   const counter = composing && length >= COUNT_FROM;
-  // Under the thread: a pending confirmation, else the composer or the
-  // reason there is none.
   const footer = () => {
     if (pending !== null)
       return (
@@ -535,15 +510,12 @@ export function Conversation({
         <label className="sr-only" htmlFor="parley-message">
           {copy.messageLabel}
         </label>
-        {/* The send button sits inside the field's border; pe-12 keeps text clear of it. */}
         <div className="relative">
           {picker.list}
           <textarea
             {...picker.textareaProps}
             aria-describedby={counter ? "parley-count" : undefined}
             aria-invalid={tooLong}
-            // The step to write in a moderated room lands in the composer it opened.
-            autoFocus={room.moderating}
             className={`parley-composer block min-h-10 w-full resize-none rounded-xl bg-bg-tertiary py-2.5 ps-4 pe-12 text-[0.9375rem] leading-snug text-foreground placeholder:text-foreground-muted focus:outline-2 ${tooLong ? "outline-2 outline-danger" : "focus:outline-border-focus"}`}
             id="parley-message"
             placeholder={room.moderating ? copy.organizerPlaceholder : copy.writePlaceholder}
@@ -592,8 +564,6 @@ export function Conversation({
         )}
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="relative shrink-0">
-            {/* In the window's corner the avatar shares its curve; beside the
-                back button it matches the two lines of text instead. */}
             <Avatar
               className={
                 back === null ? "size-10 rounded-xl text-xs" : "size-[34px] rounded-[10px] text-xs"
@@ -619,12 +589,12 @@ export function Conversation({
             </p>
           </div>
         </div>
-        {details !== null && (
+        {openDetails !== null && (
           <button
             aria-label={copy.detailsLabel}
             className={ICON_BUTTON}
-            onClick={details.open}
-            ref={details.trigger}
+            onClick={openDetails}
+            ref={detailsTrigger}
             type="button"
           >
             <Icon className="size-5" name={conversation?.kind === "group" ? "Group" : "More"} />
@@ -673,7 +643,6 @@ export function Conversation({
                 }
                 history={history}
                 loadEarlier={() => void loadEarlier()}
-                // A session room goes 30 days after its event, well inside the year.
                 retention={room.kind !== "session"}
                 shown={messages.length > 0}
               />
@@ -778,8 +747,6 @@ export function Conversation({
       )}
       {(problem !== null || notice !== null || counter) && (
         <div className="flex items-baseline gap-3 px-4 pt-2 text-xs">
-          {/* A lasting problem (a draft too long) must not hide news such as
-              restored access, so each keeps its own line. */}
           <div className="min-w-0 flex-1">
             {problem !== null && (
               <p className="text-danger-text" role="alert">

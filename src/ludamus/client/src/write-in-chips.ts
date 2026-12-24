@@ -1,6 +1,9 @@
+import { eventDetail } from "./dom";
+import { isText, type Json } from "./json";
+
 const JOIN = "; ";
 
-const splitValues = (raw: string): string[] => [
+const splitValues = (raw: string) => [
   ...new Set(
     raw
       .split(";")
@@ -9,7 +12,7 @@ const splitValues = (raw: string): string[] => [
   ),
 ];
 
-const initChipsInput = (draft: HTMLInputElement): void => {
+const initChipsInput = (draft: HTMLInputElement) => {
   if (draft.dataset.chipsReady) return;
   draft.dataset.chipsReady = "1";
 
@@ -27,7 +30,6 @@ const initChipsInput = (draft: HTMLInputElement): void => {
   mirror.name = draft.name;
   mirror.disabled = draft.disabled;
   draft.removeAttribute("name");
-  // SAFETY: validate the complete serialized answer without truncating pasted text.
   draft.removeAttribute("maxlength");
 
   const shell = document.createElement("div");
@@ -55,7 +57,7 @@ const initChipsInput = (draft: HTMLInputElement): void => {
   const hint = shell.parentElement?.querySelector<HTMLElement>("[data-chips-hint]");
   if (hint) hint.textContent = hint.dataset.chipsHint ?? "";
 
-  const sync = (): boolean => {
+  const sync = () => {
     mirror.value = [...new Set([...chips.keys(), ...splitValues(draft.value)])].join(JOIN);
     const overflowing = maxLength >= 0 && mirror.value.length > maxLength;
     draft.setCustomValidity(overflowing ? limitErrorText : "");
@@ -70,13 +72,13 @@ const initChipsInput = (draft: HTMLInputElement): void => {
     return !overflowing;
   };
 
-  const removeChip = (value: string): void => {
+  const removeChip = (value: string) => {
     chips.get(value)?.remove();
     chips.delete(value);
     sync();
   };
 
-  const addChip = (value: string): void => {
+  const addChip = (value: string) => {
     if (chips.has(value)) return;
     const chip = document.createElement("span");
     chip.className =
@@ -100,14 +102,14 @@ const initChipsInput = (draft: HTMLInputElement): void => {
     draft.before(chip);
   };
 
-  const commit = (completed: string, remainder = ""): void => {
+  const commit = (completed: string, remainder = "") => {
     if (!sync()) return;
     for (const value of splitValues(completed)) addChip(value);
     draft.value = remainder;
     sync();
   };
 
-  const acceptSeparators = (): void => {
+  const acceptSeparators = () => {
     const separator = draft.value.lastIndexOf(";");
     commit(draft.value.slice(0, separator), draft.value.slice(separator + 1).trimStart());
   };
@@ -138,12 +140,12 @@ const initChipsInput = (draft: HTMLInputElement): void => {
     if (event.target === shell) draft.focus();
   });
 
-  // Another script setting the answer (a copied session) replaces the chips.
   mirror.addEventListener("write-in:set", (event) => {
-    if (!(event instanceof CustomEvent) || typeof event.detail !== "string") return;
+    const detail: Json = eventDetail(event);
+    if (!isText(detail)) return;
     for (const value of chips.keys()) removeChip(value);
     draft.value = "";
-    for (const value of splitValues(event.detail)) addChip(value);
+    for (const value of splitValues(detail)) addChip(value);
     sync();
   });
 
@@ -152,7 +154,7 @@ const initChipsInput = (draft: HTMLInputElement): void => {
   sync();
 };
 
-const initWriteInChips = (): void => {
+const initWriteInChips = () => {
   for (const input of document.querySelectorAll<HTMLInputElement>("input[data-write-in-chips]")) {
     initChipsInput(input);
   }

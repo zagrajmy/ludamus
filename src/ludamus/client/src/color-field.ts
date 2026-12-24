@@ -5,7 +5,7 @@ for (const field of document.querySelectorAll<HTMLElement>("[data-color-field]")
   const picker = field.querySelector<HTMLInputElement>('input[type="color"]');
   if (!text || !picker) continue;
 
-  const syncPicker = (): void => {
+  const syncPicker = () => {
     const value = text.value.trim();
     picker.value = validColor.test(value) ? value : "#000000";
     picker.style.opacity = validColor.test(value) ? "" : "0.5";

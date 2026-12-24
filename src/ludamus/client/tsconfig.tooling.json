@@ -2,6 +2,7 @@
   "compilerOptions": {
     "composite": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "tsBuildInfoFile": "../../../.cache/tsbuildinfo/client-tooling.tsbuildinfo",
     "strict": true,
     "target": "es2024",
