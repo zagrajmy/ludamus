@@ -8,7 +8,11 @@ from django.utils.translation import gettext
 from django.utils.translation import gettext_lazy as _
 
 from ludamus.gates.uploads import validate_uploaded_image
-from ludamus.gates.web.django.forms import MarkdownTextarea, cover_image_field
+from ludamus.gates.web.django.forms import (
+    STORAGE_LIMIT_VALIDATOR,
+    MarkdownTextarea,
+    cover_image_field,
+)
 
 # NOTE: each address gets mail from our domain; the cap keeps one encounter
 # from turning the form into a bulk mailer.
@@ -36,7 +40,11 @@ class EncounterForm(forms.Form):
     )
     place = forms.CharField(label=_("Place"), max_length=255, required=False)
     max_participants = forms.IntegerField(
-        label=_("Max participants"), min_value=0, initial=0, required=False
+        label=_("Max participants"),
+        min_value=0,
+        validators=[STORAGE_LIMIT_VALIDATOR],
+        initial=0,
+        required=False,
     )
     is_public = forms.BooleanField(
         label=_("Public encounter"),
