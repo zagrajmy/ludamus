@@ -90,8 +90,12 @@ With `E2E_DATABASE_URL=postgres://user:password@host:5432/name` the server
 runs on that Postgres database; `mise run rust:e2e:reseed`
 (`scripts/reseed.sh`) with the same variable seeds it with Django's prep.
 Each run writes its JSON report, Playwright's artifacts and the server log to
-`harness/results/<time>-<target>/` (git-ignored). The harness is plain
-TypeScript that Node runs as it is; `npm run types:check` covers it.
+`harness/results/<time>-<target>/` (git-ignored). A run records no traces,
+because they make it about a quarter longer: what failed runs once more, and
+that run's trace is under `traced/`. The first result stands, also when the
+test passes the second time. With `--trace` or `--output` there is no second
+run. The harness is plain TypeScript that Node runs as
+it is; `npm run types:check` covers it.
 
 ### Rollout checks
 
@@ -111,8 +115,9 @@ E2E_ROLLOUT_RUST_HOSTS=council.localhost:8000 \
 
 `E2E_ROLLOUT_RUST_HOSTS` makes the harness serve the `rust-backend` flag's
 definition from a stand-in on `:8003`; nothing reaches PostHog. The specs in
-`harness/specs` need both backends, so they are outside `tests/e2e` and
-outside `npm run types:check`. CI's `front-door` job runs both commands on
+`harness/specs` need both backends or cover what only this server does
+(`early-actions.spec.ts`, run with `--rust`), so they are outside `tests/e2e`
+and outside `npm run types:check`. CI's `front-door` job runs them all on
 Postgres.
 
 Three more checks belong to the rollout:

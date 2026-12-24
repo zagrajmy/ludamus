@@ -16,6 +16,7 @@ declare global {
     // Set by app.html's head script.
     preHydrationNodes?: Noted;
     preHydrationFields?: Set<EventTarget>;
+    earlyMenuPress?: Element | null;
   }
 }
 
@@ -72,6 +73,13 @@ const enter = (
   }
 };
 
+/** Whether a menu's button was pressed before its menu worked; asked once, when it does. */
+export const takeEarlyMenuPress = (button: Element): boolean => {
+  if (window.earlyMenuPress !== button) return false;
+  window.earlyMenuPress = null;
+  return true;
+};
+
 /** Right before hydrating: what people entered so far. The returned function enters it again. */
 export function keepEnteredFields(): () => void {
   const fields = window.preHydrationFields ?? new Set();
@@ -88,11 +96,16 @@ export function keepEnteredFields(): () => void {
         },
       ];
     }
-    if (
-      (field instanceof HTMLInputElement && field.type !== "file") ||
-      field instanceof HTMLTextAreaElement ||
-      field instanceof HTMLSelectElement
-    ) {
+    if (field instanceof HTMLInputElement && field.type === "file") {
+      // The picked file stays in the field; only what answers a pick has missed it.
+      return [() => field.dispatchEvent(new Event("change", { bubbles: true }))];
+    }
+    if (field instanceof HTMLSelectElement) {
+      const { value } = field;
+      // NOTE: also when hydrating kept the value, because a filter visits its page on `change`.
+      return [() => enter(field, value)];
+    }
+    if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {
       const { value } = field;
       return [
         () => {
