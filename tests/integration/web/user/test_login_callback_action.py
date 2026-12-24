@@ -209,12 +209,10 @@ class TestLoginCallbackActionView:
             response,
             HTTPStatus.FOUND,
             url="http://testserver/",
-            messages=[
-                (
-                    messages.ERROR,
-                    "Invalid authentication request: missing state parameter",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Invalid authentication request: missing state parameter",
+            )],
         )
 
     def test_error_invalid_state(self, client):

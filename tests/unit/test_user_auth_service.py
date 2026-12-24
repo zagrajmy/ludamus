@@ -313,17 +313,15 @@ class TestCompleteLogin:
         result = _login(service)
 
         assert transaction.savepoints == 1
-        assert users.created == [
-            {
-                "age_band": AgeBand.UNKNOWN,
-                "slug": "user_01me",
-                "username": USERNAME,
-                "email": "new@example.com",
-                "email_verified": True,
-                "avatar_url": "https://a/b",
-                "name": "New",
-            }
-        ]
+        assert users.created == [{
+            "age_band": AgeBand.UNKNOWN,
+            "slug": "user_01me",
+            "username": USERNAME,
+            "email": "new@example.com",
+            "email_verified": True,
+            "avatar_url": "https://a/b",
+            "name": "New",
+        }]
         assert result.user.username == USERNAME
         assert result.email_conflict is False
 
@@ -353,9 +351,9 @@ class TestCompleteLogin:
 
         result = _login(service)
 
-        assert (users.created[0]["email"], users.created[0]["email_verified"]) == (
-            "",
-            False,
+        assert (
+            (users.created[0]["email"], users.created[0]["email_verified"])
+            == ("", False)
         )
         assert result.email_conflict is True
 
@@ -477,16 +475,14 @@ class TestSyncIdentity:
 
         _login(service)
 
-        assert users.updated == [
-            (
-                "me",
-                {
-                    "email": "mine@example.com",
-                    "email_verified": verified,
-                    "pending_email": "",
-                },
-            )
-        ]
+        assert users.updated == [(
+            "me",
+            {
+                "email": "mine@example.com",
+                "email_verified": verified,
+                "pending_email": "",
+            },
+        )]
 
     def test_verified_claim_proves_the_stored_address(self):
         users = FakeUsers(users=[_user_dto(name="Me", email="mine@example.com")])
@@ -540,16 +536,10 @@ class TestSyncIdentity:
 
         _login(service)
 
-        assert users.updated == [
-            (
-                "me",
-                {
-                    "email": "me@example.com",
-                    "email_verified": True,
-                    "pending_email": "",
-                },
-            )
-        ]
+        assert users.updated == [(
+            "me",
+            {"email": "me@example.com", "email_verified": True, "pending_email": ""},
+        )]
 
     @pytest.mark.parametrize(
         ("sent_ago", "blocked"),
@@ -756,10 +746,9 @@ class TestSignupRejection:
 
         assert result.user.is_active is False
         assert result.user.age_band == AgeBand.UNKNOWN
-        assert (result.user.email, result.user.name, result.user.avatar_url) == (
-            "",
-            "",
-            "",
+        assert (
+            (result.user.email, result.user.name, result.user.avatar_url)
+            == ("", "", "")
         )
 
     def test_rejection_after_completion_disables_and_revokes_subscriptions(self):
