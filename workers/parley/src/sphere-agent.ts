@@ -130,6 +130,16 @@ export class ParleySphereAgent extends Agent<Env> {
     }
   }
 
+  // Not @callable: the Worker's own room deletion reaches this. The feed,
+  // the read positions and the admissions of a deleted room go with it.
+  forgetRooms(roomIds: string[]): void {
+    for (const roomId of roomIds.filter((id) => this.holds(id))) {
+      void this.sql`DELETE FROM room_activity WHERE room_id = ${roomId}`;
+      void this.sql`DELETE FROM read_positions WHERE room_id = ${roomId}`;
+      void this.sql`DELETE FROM admissions WHERE room_id = ${roomId}`;
+    }
+  }
+
   private holds(roomId: string): boolean {
     const room = roomFromId(roomId);
     return room !== null && room.kind !== "conversation" && room.sphere === this.name;

@@ -1,0 +1,263 @@
+import { router, usePage } from "@inertiajs/react";
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+
+import type { ProfileSidebar } from "../generated/ProfileSidebar";
+import type { ProfileTab } from "../generated/ProfileTab";
+import type { ShellProps } from "./Shell";
+
+import { Avatar } from "../components/Avatar";
+import { Icon, type IconData } from "../components/Icon";
+import {
+  bellOutline,
+  chevronRightOutline,
+  fingerPrintOutline,
+  shieldExclamationOutline,
+  ticketOutline,
+  userOutline,
+  usersOutline,
+} from "../components/icons";
+import { onDialogTraverse, pushParam } from "../dialog-history";
+import { useT } from "../i18n";
+import { BottomSheet } from "../tessera/BottomSheet";
+import { ConfirmDialog, dismissDialog } from "../tessera/Dialog";
+import { Shell } from "./Shell";
+
+function NavLink({
+  tab,
+  active,
+  href,
+  icon,
+  label,
+  hint,
+  badge,
+}: {
+  tab: ProfileTab;
+  active: ProfileTab;
+  href: string;
+  icon: IconData;
+  label: string;
+  hint: string;
+  badge?: string | null;
+}) {
+  return (
+    <a
+      href={href}
+      aria-current={tab === active ? "page" : undefined}
+      className="flex items-center gap-2.5 min-h-11 max-lg:min-h-15 max-lg:py-2 px-3 rounded-lg text-sm text-foreground-secondary hover:bg-bg-tertiary hover:text-foreground lg:aria-[current=page]:bg-bg-tertiary lg:aria-[current=page]:font-semibold lg:aria-[current=page]:text-foreground transition hover:duration-0"
+    >
+      <Icon icon={icon} className="size-4.5 shrink-0" />
+      <span className="flex flex-col min-w-0 flex-1">
+        <span className="max-lg:text-base max-lg:font-medium max-lg:text-foreground">{label}</span>
+        <span className="lg:hidden text-foreground-muted">{hint}</span>
+      </span>
+      {badge !== null && badge !== undefined && (
+        <span className="lg:hidden shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">
+          {badge}
+        </span>
+      )}
+      <Icon
+        icon={chevronRightOutline}
+        className="lg:hidden size-4 shrink-0 text-foreground-muted"
+      />
+    </a>
+  );
+}
+
+/** Django's `_profile_sidebar.html`: who is signed in and the profile's sections. */
+function Sidebar({ sidebar }: { sidebar: ProfileSidebar }) {
+  const { t } = useT();
+  const active = sidebar.active;
+  return (
+    <aside className="w-full lg:w-66 lg:shrink-0 overflow-hidden rounded-2xl border border-border bg-bg-secondary">
+      <div className="flex flex-col items-center gap-1 px-4 pt-6 pb-2 text-center border-b border-border">
+        <Avatar name={sidebar.name} url={sidebar.avatarUrl} size="size-22" />
+        <p className="mt-2 max-w-full break-words font-semibold" data-ph-mask="">
+          {sidebar.name}
+        </p>
+        {sidebar.email !== "" && (
+          <p className="max-w-full break-words text-sm text-foreground-muted" data-ph-mask="">
+            {sidebar.email}
+          </p>
+        )}
+        <a
+          href="/crowd/profile/avatar/"
+          className="inline-flex items-center min-h-11 px-3 text-sm text-foreground-secondary underline hover:text-foreground"
+        >
+          {t("Change avatar")}
+        </a>
+      </div>
+      <nav className="flex flex-col gap-0.5 p-2" aria-label={t("Profile sections")}>
+        <NavLink
+          tab="profile"
+          active={active}
+          href="/crowd/profile/#personal"
+          icon={userOutline}
+          label={t("Personal Information")}
+          hint={sidebar.personalHint}
+        />
+        <NavLink
+          tab="parties"
+          active={active}
+          href="/crowd/profile/parties/"
+          icon={usersOutline}
+          label={t("Parties")}
+          hint={sidebar.partiesHint}
+          badge={sidebar.partiesBadge}
+        />
+        <NavLink
+          tab="tickets"
+          active={active}
+          href="/crowd/profile/tickets/"
+          icon={ticketOutline}
+          label={t("Tickets")}
+          hint={t("Entry codes for events")}
+        />
+        <NavLink
+          tab="safety"
+          active={active}
+          href="/crowd/profile/safety/"
+          icon={shieldExclamationOutline}
+          label={t("Safety")}
+          hint={sidebar.safetyHint}
+        />
+        <NavLink
+          tab="notifications"
+          active={active}
+          href="/crowd/profile/notifications/"
+          icon={bellOutline}
+          label={t("Notifications")}
+          hint={sidebar.notificationsHint}
+        />
+        <NavLink
+          tab="privacy"
+          active={active}
+          href="/crowd/profile/privacy/"
+          icon={fingerPrintOutline}
+          label={t("Privacy")}
+          hint={sidebar.privacyHint}
+        />
+      </nav>
+    </aside>
+  );
+}
+
+/** Django's `profile_base.html`: the sidebar, and the section beside it in a bottom sheet. */
+export function ProfileLayout({
+  shell,
+  sidebar,
+  title,
+  closeUrl,
+  height = "half",
+  sheetId = "profile-section",
+  open = true,
+  children,
+}: {
+  shell: ShellProps;
+  sidebar: ProfileSidebar;
+  title: string;
+  closeUrl: string;
+  height?: "full" | "half";
+  sheetId?: string;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <Shell shell={shell} header={null}>
+      <div className="max-w-5xl mx-auto w-full min-w-0 flex flex-col lg:flex-row lg:items-start gap-6">
+        <Sidebar sidebar={sidebar} />
+        <div className="flex-1 min-w-0">
+          <BottomSheet id={sheetId} title={title} closeUrl={closeUrl} height={height} open={open}>
+            {children}
+          </BottomSheet>
+        </div>
+      </div>
+    </Shell>
+  );
+}
+
+/** Django's `syncModalsFromUrl`: a `<dialog>` opened by a link to `?key=value`, open again
+ * when the address carries it, and the address following it open and shut. */
+export function useUrlDialog(
+  key: string,
+  value = "1",
+): {
+  ref: RefObject<HTMLDialogElement | null>;
+  open: () => void;
+  onClose: () => void;
+} {
+  const ref = useRef<HTMLDialogElement>(null);
+  const open = () => {
+    const dialog = ref.current;
+    if (dialog !== null && !dialog.open) dialog.showModal();
+    pushParam(key, value);
+  };
+  const onClose = () => {
+    if (new URLSearchParams(window.location.search).get(key) === value) pushParam(key, null);
+  };
+  // NOTE: each page Inertia lands on (a refused form renders at its own address) says
+  // again whether the dialog is open, even when it lands on the same address.
+  const landed = usePage();
+  useEffect(() => {
+    const sync = () => {
+      const dialog = ref.current;
+      if (dialog === null) return;
+      const wanted = new URLSearchParams(window.location.search).get(key) === value;
+      if (wanted && !dialog.open) dialog.showModal();
+      if (!wanted && dialog.open) dismissDialog(dialog);
+    };
+    sync();
+    return onDialogTraverse(key, sync);
+  }, [key, value, landed]);
+  return { ref, open, onClose };
+}
+
+/** Posts a form through Inertia, so the answer's flash and page arrive without a reload. */
+export const postForm = (event: FormEvent<HTMLFormElement>) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  router.post(form.getAttribute("action") ?? "", Object.fromEntries(new FormData(form)), {
+    preserveScroll: true,
+  });
+};
+
+export type Confirmation = { action: string; message: string; confirm: string };
+
+function PendingConfirm({
+  pending,
+  onClose,
+}: {
+  pending: Confirmation | null;
+  onClose: () => void;
+}) {
+  const { t } = useT();
+  return (
+    <ConfirmDialog
+      open={pending !== null}
+      message={pending?.message ?? ""}
+      labels={{
+        title: t("Please confirm"),
+        cancel: t("Cancel"),
+        confirm: pending?.confirm ?? "",
+      }}
+      onClose={onClose}
+      onConfirm={() => {
+        if (pending !== null) router.post(pending.action, {}, { preserveScroll: true });
+      }}
+    />
+  );
+}
+
+/**
+ * Django's `data-confirm` forms: one question, then the post. A page calls this above its
+ * `Shell`, which provides the language, so the dialog reads its words where it renders.
+ */
+export function useConfirm(): {
+  ask: (confirmation: Confirmation) => void;
+  dialog: ReactNode;
+} {
+  const [pending, setPending] = useState<Confirmation | null>(null);
+  return {
+    ask: setPending,
+    dialog: <PendingConfirm pending={pending} onClose={() => setPending(null)} />,
+  };
+}

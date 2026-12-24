@@ -870,11 +870,13 @@ test.describe("Rooms view filtering", () => {
     expect(rowCount).toBeGreaterThan(1);
     expect(roomCount).toBeGreaterThan(1);
 
+    // NOTE: not innerText, which is empty for a tile below the fold: content-visibility skips it.
     const title = await lanes
       .locator("[data-room-lanes-cell] .session [data-morph='title']")
       .first()
-      .innerText();
-    await page.locator("#session-filter").fill(title);
+      .textContent();
+    expect(title?.trim()).toBeTruthy();
+    await page.locator("#session-filter").fill(title!.trim());
 
     await expect.poll(shownRooms).toBeLessThan(roomCount);
     await expect.poll(shownRows).toBeLessThan(rowCount);

@@ -1,0 +1,23 @@
+# Per-Dockerfile ignore for docker/rust.Dockerfile (BuildKit reads it before the root
+# .dockerignore, which keeps laravel-rust/ out of Django's image).
+*
+!.npmrc
+!aube-workspace.yaml
+!aube-lock.yaml
+!package.json
+!patches/*.patch
+!tests/e2e/package.json
+!workers/parley/package.json
+!src/ludamus/client
+!src/ludamus/locale
+!src/ludamus/static
+!src/ludamus/content
+!laravel-rust
+**/node_modules
+laravel-rust/harness
+laravel-rust/target
+laravel-rust/public/build
+laravel-rust/public/static
+laravel-rust/bootstrap/ssr
+laravel-rust/storage
+laravel-rust/.env

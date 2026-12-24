@@ -70,6 +70,15 @@ Django event management. Python 3.14, Poetry, mise.
   them away; after genuine improvements use `mise run fallow:baseline`.
   Register new Vite inputs outside `src/*.ts` in `src/ludamus/client/.fallowrc.json`.
 
+## ui-sdk
+
+- `laravel-rust/` builds its React controls on `@ui-sdk/react` and
+  `@ui-sdk/core`. Before using ui-sdk, follow the `ui-sdk` skill
+  (`.agents/skills/ui-sdk/`) if it is installed, and read
+  `laravel-rust/node_modules/@ui-sdk/react/docs/llms.txt`. To build a new
+  component, also search `laravel-rust/node_modules/@ui-sdk/react/docs/core.md`
+  by heading, and read `rendering.md` next to it.
+
 ## Task-specific references
 
 - [Maintainer MCP](docs/agents/mcp.md), [troubleshooting](docs/agents/troubleshooting.md).

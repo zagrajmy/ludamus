@@ -1,0 +1,267 @@
+import { Form, router } from "@inertiajs/react";
+import { useState } from "react";
+
+import type { OpenInvitation } from "../../generated/OpenInvitation";
+import type { TeamMember } from "../../generated/TeamMember";
+import type { TeamRole } from "../../generated/TeamRole";
+import type { Translate } from "../../i18n";
+import type { ShellProps } from "../../layouts/Shell";
+
+import { linkOutline } from "../../components/icons";
+import { translator } from "../../i18n";
+import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
+import { Button, TextAction } from "../../tessera/Button";
+import { CopyField } from "../../tessera/Copy";
+import { ConfirmDialog } from "../../tessera/Dialog";
+import { Field } from "../../tessera/Field";
+import { Input } from "../../tessera/Input";
+import { ChoiceField } from "../../tessera/Radio";
+
+const BASE = "/multiverse/panel/team";
+
+/** Django's `ROLE_COPY`: one wording per role on every page that shows it. */
+export function roleCopy(t: Translate["t"], role: TeamRole) {
+  return role === "manager"
+    ? {
+        label: t("Manager"),
+        choice: t("Manager: runs the panel and everything in it"),
+        duty: t(
+          "Managers run the sphere's panel: events, programme, settings and the team itself.",
+        ),
+      }
+    : {
+        label: t("Comms"),
+        choice: t("Comms: sees the whole panel, changes only the Errata checklist"),
+        duty: t(
+          "Comms people see the sphere's panel and tick off schedule changes on the Errata page once they've announced them. They change nothing else.",
+        ),
+      };
+}
+
+const ROLES: TeamRole[] = ["manager", "comms"];
+const pill =
+  "shrink-0 rounded-full bg-bg-tertiary px-2.5 py-1 text-xs font-medium text-foreground-secondary";
+
+type Pending = { kind: "reissue" | "revoke"; id: number };
+
+function Invitation({
+  invitation,
+  t,
+  ask,
+}: {
+  invitation: OpenInvitation;
+  t: Translate["t"];
+  ask: (pending: Pending) => void;
+}) {
+  const label = invitation.note || roleCopy(t, invitation.role).label;
+  return (
+    <li
+      className={`rounded-lg border border-border p-3 ${invitation.link ? "ring-2 ring-primary" : ""}`}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        {invitation.note && (
+          <p className="text-sm font-medium text-foreground min-w-0 truncate" data-ph-no-capture="">
+            {invitation.note}
+          </p>
+        )}
+        <span className="rounded-full bg-bg-tertiary px-2.5 py-0.5 text-xs font-medium text-foreground-secondary">
+          {roleCopy(t, invitation.role).label}
+        </span>
+      </div>
+      {invitation.link && (
+        <>
+          <CopyField
+            className="mt-2"
+            url={invitation.link}
+            fieldLabel={t("Invitation link for %(label)s", { label })}
+            copyLabel={t("Copy the invitation link for %(label)s", { label })}
+            autoFocus
+          />
+          <p className="mt-2 text-xs font-medium text-foreground-secondary">
+            {t("Copy it now: it won't be shown again.")}
+          </p>
+        </>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-foreground-muted">
+        <span>{t("Expires in %(expires)s", { expires: invitation.expiresIn })}</span>
+        {invitation.invitedBy && (
+          <span>{t("Created by %(name)s", { name: invitation.invitedBy })}</span>
+        )}
+        <div className="ml-auto flex items-center gap-x-3">
+          {!invitation.link && (
+            <TextAction
+              tone="secondary"
+              medium
+              aria-label={t("Get a new link for %(label)s", { label })}
+              onClick={() => ask({ kind: "reissue", id: invitation.id })}
+            >
+              {t("New link")}
+            </TextAction>
+          )}
+          <TextAction
+            tone="danger"
+            medium
+            aria-label={t("Withdraw the invitation for %(label)s", { label })}
+            onClick={() => ask({ kind: "revoke", id: invitation.id })}
+          >
+            {t("Withdraw")}
+          </TextAction>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+/** Django's `sphere/panel/team.html`. */
+export default function Team({
+  shell,
+  chrome,
+  members,
+  invitations,
+  canInvite,
+  viewerId,
+}: {
+  shell: ShellProps;
+  chrome: SphereChrome;
+  members: TeamMember[];
+  invitations: OpenInvitation[];
+  canInvite: boolean;
+  viewerId: number | null;
+}) {
+  const { t } = translator(shell.locale);
+  const [pending, setPending] = useState<Pending | null>(null);
+  const confirm = () => {
+    if (pending === null) return;
+    router.post(`${BASE}/invitations/${pending.id}/do/${pending.kind}`);
+  };
+  return (
+    <PanelLayout
+      shell={shell}
+      chrome={chrome}
+      active="team"
+      title={t("Team")}
+      subtitle={shell.sphereName}
+    >
+      <div
+        className={`panel-bleed grid grid-cols-1 gap-6 items-start ${canInvite ? "lg:grid-cols-2" : "max-w-2xl"}`}
+      >
+        <section className="card p-6" aria-labelledby="team-members-heading">
+          <h2 id="team-members-heading" className="text-lg font-semibold text-foreground mb-4">
+            {t("Members")}
+          </h2>
+          {members.length > 0 ? (
+            <ul className="divide-y divide-border">
+              {members.map((member) => (
+                <li key={member.userId} className="flex items-center justify-between gap-4 py-3">
+                  <div className="min-w-0">
+                    <p
+                      className="text-sm font-medium text-foreground truncate"
+                      data-ph-no-capture=""
+                      data-ph-block=""
+                      title={member.name || member.email || undefined}
+                    >
+                      {member.name || member.email}
+                      {member.userId === viewerId && (
+                        <span className="font-normal text-foreground-muted"> {t("(you)")}</span>
+                      )}
+                    </p>
+                    {member.name && member.email && (
+                      <p
+                        className="text-sm text-foreground-muted truncate"
+                        data-ph-block=""
+                        title={member.email}
+                      >
+                        {member.email}
+                      </p>
+                    )}
+                  </div>
+                  <span className={pill}>{roleCopy(t, member.role).label}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-foreground-muted">
+              {t("Nobody is on this sphere's team yet.")}
+            </p>
+          )}
+        </section>
+        {canInvite && (
+          <section
+            className="card p-6 order-first lg:order-none"
+            aria-labelledby="team-invite-heading"
+          >
+            <h2 id="team-invite-heading" className="text-lg font-semibold text-foreground mb-1">
+              {t("Invite someone")}
+            </h2>
+            <p className="text-sm text-foreground-muted mb-4">
+              {t(
+                "Each link works once, until it expires. Whoever opens it while signed in can join with the role you pick.",
+              )}
+            </p>
+            <Form action={`${BASE}/do/invite`} method="post" resetOnSuccess>
+              <ChoiceField
+                type="radio"
+                name="role"
+                label={t("Role")}
+                required
+                options={ROLES.map((role) => ({ value: role, label: roleCopy(t, role).choice }))}
+                checked={["manager"]}
+              />
+              <Field
+                name="note"
+                label={t("Who is it for?")}
+                help={t("Only you and other managers see this.")}
+              >
+                <Input maxLength={100} placeholder={t("e.g. Kasia, programme")} />
+              </Field>
+              <div className="mt-4">
+                <Button icon={linkOutline} fullWidthMobile={false}>
+                  {t("Create invitation link")}
+                </Button>
+              </div>
+            </Form>
+            <h3 className="text-base font-semibold text-foreground mt-8 mb-1">
+              {t("Open invitations")}
+            </h3>
+            {invitations.length > 0 ? (
+              <>
+                <p className="text-xs text-foreground-muted mb-3">
+                  {t(
+                    "A link is shown once, right after it's created. Lost one? Get a new link for the same person.",
+                  )}
+                </p>
+                <ul className="space-y-4">
+                  {invitations.map((invitation) => (
+                    <Invitation
+                      key={invitation.id}
+                      invitation={invitation}
+                      t={t}
+                      ask={setPending}
+                    />
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="text-sm text-foreground-muted">{t("No open invitations.")}</p>
+            )}
+          </section>
+        )}
+      </div>
+      <ConfirmDialog
+        open={pending !== null}
+        message={
+          pending?.kind === "reissue"
+            ? t("Get a new link? The current one stops working right away.")
+            : t("Withdraw this invitation? The link stops working right away.")
+        }
+        labels={{
+          title: t("Please confirm"),
+          cancel: t("Cancel"),
+          confirm: pending?.kind === "reissue" ? t("Get a new link") : t("Withdraw invitation"),
+        }}
+        onClose={() => setPending(null)}
+        onConfirm={confirm}
+      />
+    </PanelLayout>
+  );
+}

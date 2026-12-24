@@ -1,0 +1,313 @@
+import { Link, router } from "@inertiajs/react";
+import { type FormEvent, useRef } from "react";
+
+import type { BoardCategoryFacet } from "../../generated/BoardCategoryFacet";
+import type { BoardFilters } from "../../generated/BoardFilters";
+import type { BoardTagFacet } from "../../generated/BoardTagFacet";
+import type { ListingCard } from "../../generated/ListingCard";
+import type { Pages } from "../../generated/Pages";
+import type { Translate } from "../../i18n";
+
+import { FeedTag } from "../../components/FeedCard";
+import { Icon } from "../../components/Icon";
+import {
+  chevronRightOutline,
+  clockOutline,
+  magnifyingGlassOutline,
+  mapPinOutline,
+  megaphoneOutline,
+  plusOutline,
+  userOutline,
+} from "../../components/icons";
+import { Pagination } from "../../components/Pagination";
+import { translator } from "../../i18n";
+import { Shell, type ShellProps } from "../../layouts/Shell";
+import { Button, HiddenSubmit } from "../../tessera/Button";
+import { Checkbox, CheckboxField } from "../../tessera/Checkbox";
+import { EmptyState } from "../../tessera/EmptyState";
+import { Field } from "../../tessera/Field";
+import { HiddenInput, Input } from "../../tessera/Input";
+import { ChoiceField } from "../../tessera/Radio";
+
+type T = Translate["t"];
+
+export const seekingLabel = (card: ListingCard, t: T): string =>
+  card.seeking === "players" ? t("Looking for players") : t("Looking for a GM");
+
+/** Django's `board/_status.html`: a badge for a draft or a closed listing. */
+export function StatusBadge({ card, t }: { card: ListingCard; t: T }) {
+  const label =
+    card.status === "draft"
+      ? t("Draft")
+      : card.status === "closed"
+        ? card.partyFormed
+          ? t("Party formed")
+          : t("Ended")
+        : null;
+  // Django's `board/_status.html`: a quiet feed tag; an open listing needs none.
+  return label === null ? null : <FeedTag label={label} tone="quiet" />;
+}
+
+/** Django's `components/_field_pill.html`, one per picked tag. */
+export function TagPill({ name, small = false }: { name: string; small?: boolean }) {
+  return (
+    <span
+      className={`inline-flex min-w-0 max-w-[200px] items-center gap-1 rounded-2xl font-medium bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300 ${small ? "text-xs" : "text-sm px-2.5"} px-2 py-0.5`}
+      title={name}
+    >
+      <span className="truncate">{name}</span>
+    </span>
+  );
+}
+
+/** Django's `board/_card.html`; `showStatus` is the author's own list, which leaves out the author. */
+export function Card({
+  card,
+  t,
+  showStatus = false,
+}: {
+  card: ListingCard;
+  t: T;
+  showStatus?: boolean;
+}) {
+  return (
+    <li>
+      <Link
+        href={`/board/${card.id}/`}
+        className="flex flex-col gap-1.5 px-4 py-4 transition-colors duration-150 hover:bg-bg-tertiary"
+      >
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium text-coral-700 dark:text-coral-300">
+          {seekingLabel(card, t)}
+          <StatusBadge card={card} t={t} />
+        </span>
+        <span className="break-words text-lg font-semibold leading-tight text-foreground-primary">
+          {card.title}
+        </span>
+        <span className="break-words text-sm text-foreground-secondary">{card.what}</span>
+        {card.tags.length > 0 && (
+          <span className="flex flex-wrap gap-1">
+            {card.tags.map((tag) => (
+              <TagPill key={tag} name={tag} small />
+            ))}
+          </span>
+        )}
+        <span className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-foreground-secondary">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <Icon icon={clockOutline} className="size-4 shrink-0" />
+            <span className="truncate">{card.when}</span>
+          </span>
+          {(card.medium || card.place) && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Icon icon={mapPinOutline} className="size-4 shrink-0" />
+              <span className="truncate">
+                {[card.medium, card.place].filter(Boolean).join(" · ")}
+              </span>
+            </span>
+          )}
+          {!showStatus && (
+            <span className="flex min-w-0 items-center gap-1.5">
+              <Icon icon={userOutline} className="size-4 shrink-0" />
+              <span className="truncate">{card.authorName}</span>
+            </span>
+          )}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
+/** Django's `board/_tag_facet_label.html`: a tag's box, name and count of matching listings. */
+function TagFacetLabel({ tag }: { tag: BoardTagFacet }) {
+  return (
+    <label className="flex min-w-0 grow cursor-pointer items-center gap-2 px-1 py-1">
+      <Checkbox name="tag" value={String(tag.id)} defaultChecked={tag.selected} />{" "}
+      <span className="truncate text-sm text-foreground">{tag.name}</span>{" "}
+      <span className="ml-auto text-xs tabular-nums text-foreground-muted">{tag.count}</span>
+    </label>
+  );
+}
+
+/**
+ * Django's `board/_tag_facet.html`: one tag among the board filters, recursing through the
+ * tags under it. Ticking a tag finds its descendants too, so the count rolls them up.
+ */
+function TagFacet({ tag }: { tag: BoardTagFacet }) {
+  return (
+    <li>
+      {tag.children.length > 0 ? (
+        <details className="group" open={tag.expanded}>
+          <summary className="flex cursor-pointer list-none items-center rounded-md hover:bg-bg-tertiary [&::-webkit-details-marker]:hidden">
+            <Icon
+              icon={chevronRightOutline}
+              className="size-4 shrink-0 text-foreground-muted transition-transform group-open:rotate-90"
+            />
+            <TagFacetLabel tag={tag} />
+          </summary>
+          <ul className="ml-2 flex flex-col gap-0.5 border-l border-border pl-2">
+            {tag.children.map((child) => (
+              <TagFacet key={child.id} tag={child} />
+            ))}
+          </ul>
+        </details>
+      ) : (
+        <div className="flex items-center rounded-md hover:bg-bg-tertiary">
+          <span className="size-4 shrink-0" />
+          <TagFacetLabel tag={tag} />
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Django's `board/index.html`: the filters submit themselves as they change. */
+export default function Index({
+  shell,
+  listings,
+  filters,
+  facets,
+  filtered,
+  pages,
+  fullPath,
+  signedIn,
+}: {
+  shell: ShellProps;
+  listings: ListingCard[];
+  filters: BoardFilters;
+  facets: BoardCategoryFacet[];
+  filtered: boolean;
+  pages: Pages;
+  fullPath: string;
+  signedIn: boolean;
+}) {
+  const translate = translator(shell.locale);
+  const { t } = translate;
+  const pageSize = new URL(fullPath, "http://localhost").searchParams.get("page_size");
+  const typing = useRef<number | undefined>(undefined);
+  const submit = (form: HTMLFormElement) => {
+    // The ticked tags travel as Django reads them, one repeated `tag` each.
+    const query = new URLSearchParams();
+    for (const [key, value] of new FormData(form)) {
+      if (typeof value === "string" && value !== "") query.append(key, value);
+    }
+    const search = query.toString();
+    router.get(
+      search ? `/board/?${search}` : "/board/",
+      {},
+      {
+        preserveState: true,
+        preserveScroll: true,
+        replace: true,
+      },
+    );
+  };
+  const onChange = (event: FormEvent<HTMLFormElement>) => {
+    const form = event.currentTarget;
+    window.clearTimeout(typing.current);
+    if ((event.target as HTMLInputElement).type === "search") {
+      typing.current = window.setTimeout(() => submit(form), 300);
+    } else {
+      submit(form);
+    }
+  };
+  return (
+    <Shell shell={shell} header={null}>
+      <div className="max-w-5xl w-full mx-auto">
+        <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
+          <div>
+            <h1 className="text-2xl sm:text-3xl font-bold text-foreground">{t("Board")}</h1>
+            <p className="mt-1 text-foreground-secondary">
+              {t("GMs, players and groups looking for each other.")}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {signedIn && (
+              <Button href="/board/mine/" visit variant="secondary">
+                {t("My listings")}
+              </Button>
+            )}
+            <Button href="/board/create/" visit icon={plusOutline}>
+              {t("Add listing")}
+            </Button>
+          </div>
+        </div>
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+          <form
+            method="get"
+            role="search"
+            aria-label={t("Filter listings")}
+            onChange={onChange}
+            onInput={onChange}
+            onSubmit={(event) => {
+              event.preventDefault();
+              submit(event.currentTarget);
+            }}
+            className="flex flex-col gap-5 lg:w-72 lg:shrink-0"
+          >
+            {pageSize !== null && <HiddenInput name="page_size" value={pageSize} />}
+            <ChoiceField
+              type="radio"
+              name="looking_for"
+              label={t("What are you looking for?")}
+              toggle
+              options={[
+                { value: "any", label: t("Anything") },
+                { value: "game", label: t("A game to join") },
+                { value: "players", label: t("Players") },
+              ]}
+              checked={[filters.lookingFor]}
+            />
+            <Field name="q" label={t("Search")}>
+              <Input
+                type="search"
+                maxLength={100}
+                defaultValue={filters.q}
+                placeholder={t("Title or what you'll do")}
+              />
+            </Field>
+            <CheckboxField name="closed" defaultChecked={filters.closed} label={t("Show closed")} />
+            <div className="flex flex-col gap-5">
+              {facets.map((category) => (
+                <fieldset key={category.slug}>
+                  <legend className="text-sm font-medium text-foreground">{category.name}</legend>
+                  <ul className="mt-2 flex flex-col gap-0.5">
+                    {category.tags.map((tag) => (
+                      <TagFacet key={tag.id} tag={tag} />
+                    ))}
+                  </ul>
+                </fieldset>
+              ))}
+            </div>
+            <HiddenSubmit>{t("Filter")}</HiddenSubmit>
+          </form>
+          <div className="min-w-0 grow">
+            {listings.length > 0 ? (
+              <>
+                <ul className="rounded-lg border border-border bg-bg-secondary divide-y divide-border overflow-hidden">
+                  {listings.map((card) => (
+                    <Card key={card.id} card={card} t={t} />
+                  ))}
+                </ul>
+                <Pagination pages={pages} path={fullPath} translate={translate} />
+              </>
+            ) : filtered ? (
+              <EmptyState
+                icon={magnifyingGlassOutline}
+                title={t("No listings match these filters")}
+              >
+                <Button href="/board/" visit variant="secondary">
+                  {t("Clear filters")}
+                </Button>
+              </EmptyState>
+            ) : (
+              <EmptyState
+                icon={megaphoneOutline}
+                title={t("No listings yet")}
+                text={t("Looking for players or a GM? Add the first listing.")}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </Shell>
+  );
+}
