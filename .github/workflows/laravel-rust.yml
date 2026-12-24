@@ -6,7 +6,13 @@ name: Laravel Rust
 
 on:
   push:
-    branches: ["laravel-rust", "claude/laravel-rust-*"]
+    # NOTE: main too: two pull requests that pass apart can fail once both are
+    # merged, and GitHub does not run either again before merging.
+    branches: ["main", "laravel-rust", "claude/laravel-rust-*"]
+    paths:
+      - "laravel-rust/**"
+      - "tests/e2e/**"
+      - ".github/workflows/laravel-rust.yml"
   pull_request:
     paths:
       - "laravel-rust/**"
