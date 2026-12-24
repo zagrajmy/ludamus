@@ -33,10 +33,10 @@ class TestListForSphere:
 
         result = GuildRepository.list_for_sphere(sphere_id=sphere.pk)
 
-        assert [(g.name, g.member_count) for g in result] == [
-            ("Tol Calen", 0),
-            ("Topory", 1),
-        ]
+        assert (
+            [(g.name, g.member_count) for g in result]
+            == [("Tol Calen", 0), ("Topory", 1)]
+        )
 
     def test_excludes_other_spheres(self, sphere, other_sphere):
         _guild(other_sphere)
@@ -70,10 +70,9 @@ class TestCreateAndSlugExists:
         )
 
         guild = Guild.objects.get(pk=pk)
-        assert (guild.name, guild.slug, guild.sphere_id) == (
-            "Topory",
-            "topory",
-            sphere.pk,
+        assert (
+            (guild.name, guild.slug, guild.sphere_id)
+            == ("Topory", "topory", sphere.pk)
         )
 
     def test_slug_exists_is_scoped_to_the_sphere(self, sphere, other_sphere):
@@ -531,9 +530,10 @@ class TestFacilitatorRoster:
         result = GuildRepository.read(sphere_id=sphere.pk, guild_pk=guild.pk)
 
         assert result is not None
-        assert [
-            (m.name, m.kind, m.facilitator_pk, m.event_name) for m in result.members
-        ] == [("Bea", GuildMemberKind.FACILITATOR, facilitator.pk, event.name)]
+        assert (
+            [(m.name, m.kind, m.facilitator_pk, m.event_name) for m in result.members]
+            == [("Bea", GuildMemberKind.FACILITATOR, facilitator.pk, event.name)]
+        )
 
     def test_lists_the_same_person_once_per_event(self, sphere):
         guild = _guild(sphere)
@@ -551,10 +551,10 @@ class TestFacilitatorRoster:
 
         assert roster is not None
         assert listed[0].member_count == len(roster.members)
-        assert [(m.event_name, m.facilitator_pk) for m in roster.members] == [
-            ("Kapitularz", kapitularz.pk),
-            ("Pyrkon", pyrkon.pk),
-        ]
+        assert (
+            [(m.event_name, m.facilitator_pk) for m in roster.members]
+            == [("Kapitularz", kapitularz.pk), ("Pyrkon", pyrkon.pk)]
+        )
 
     def test_counts_facilitators_on_the_list(self, sphere):
         guild = _guild(sphere)

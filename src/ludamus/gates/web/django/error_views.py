@@ -88,7 +88,7 @@ def _recover_from_404(request: HttpRequest) -> HttpResponse | None:
 
 def custom_404(
     request: HttpRequest,
-    exception: Exception | None,  # ruff: ignore [unused-function-argument]
+    exception: Exception | None,  # ruff: ignore [unused-function-parameter]
 ) -> HttpResponse:
     if (recovered := _recover_from_404(request)) is not None:
         return recovered

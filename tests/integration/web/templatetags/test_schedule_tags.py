@@ -288,9 +288,10 @@ class TestCompactSessionRow:
             rendered = _row(replace(card, guild=guild))
 
         marks = [attrs for tag, attrs in _tags(rendered) if tag == "img"]
-        assert [(mark["src"], mark["alt"]) for mark in marks] == [
-            ("https://g.test/c.png", "Guild: Cogwheel")
-        ]
+        assert (
+            [(mark["src"], mark["alt"]) for mark in marks]
+            == [("https://g.test/c.png", "Guild: Cogwheel")]
+        )
 
     def test_guild_without_a_logo_leaves_no_mark(self, card):
         rendered = _row(replace(card, guild=GuildMarkDTO(pk=1, name="Cogwheel")))
@@ -469,9 +470,10 @@ class TestRoomLaneTile:
         avatars = [
             attrs for _tag, attrs in _tags(rendered) if attrs.get("role") == "img"
         ]
-        assert [avatar["aria-label"] for avatar in avatars] == [
-            card.presenter.full_name or card.presenter.name
-        ]
+        assert (
+            [avatar["aria-label"] for avatar in avatars]
+            == [card.presenter.full_name or card.presenter.name]
+        )
         assert _element_text(
             rendered, lambda attrs: attrs.get("data-morph") == "host"
         ) == (card.presenter.full_name or card.presenter.name)

@@ -90,16 +90,14 @@ def event_track(*, event_pk):
 
 
 def con_event(**overrides):
-    return event_dto(
-        **{
-            "end_time": END + timedelta(days=1),
-            "name": "Con",
-            "slug": "con",
-            "sphere_id": 3,
-            "start_time": START - timedelta(days=1),
-            **overrides,
-        }
-    )
+    return event_dto(**{
+        "end_time": END + timedelta(days=1),
+        "name": "Con",
+        "slug": "con",
+        "sphere_id": 3,
+        "start_time": START - timedelta(days=1),
+        **overrides,
+    })
 
 
 def numbered_track(pk, name="Track"):

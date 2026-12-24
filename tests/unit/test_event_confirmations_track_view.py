@@ -303,11 +303,10 @@ class TestTrackView:
 
         card = service.track_view(event_pk=_EVENT, track_pk=_RPG_TRACK).facilitators[0]
 
-        assert [g.contact_email for g in card.email_groups] == [
-            "ada@example.com",
-            "zed@example.com",
-            "",
-        ]
+        assert (
+            [g.contact_email for g in card.email_groups]
+            == ["ada@example.com", "zed@example.com", ""]
+        )
 
     def test_co_facilitators_exclude_the_card_owner(self):
         service = _service(

@@ -321,12 +321,10 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
         # which turns bulk imports into a query per created session.
         if offered := list(availability):
             parts, slot_pks = split_offers(offered)
-            SessionAvailability.objects.bulk_create(
-                [
-                    SessionAvailability(session=session, day=day, part=part)
-                    for day, part in sorted(parts)
-                ]
-            )
+            SessionAvailability.objects.bulk_create([
+                SessionAvailability(session=session, day=day, part=part)
+                for day, part in sorted(parts)
+            ])
             if slot_pks:
                 session.time_slots.add(
                     *event_slot_pks(event_id=session.event_id, slot_pks=slot_pks)
@@ -854,12 +852,10 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
             SessionAvailability.objects.filter(
                 session_id=session_id, day=day, part=part
             ).delete()
-        SessionAvailability.objects.bulk_create(
-            [
-                SessionAvailability(session_id=session_id, day=day, part=part)
-                for day, part in sorted(wanted - existing)
-            ]
-        )
+        SessionAvailability.objects.bulk_create([
+            SessionAvailability(session_id=session_id, day=day, part=part)
+            for day, part in sorted(wanted - existing)
+        ])
 
     @staticmethod
     def read_facilitators_by_sessions(

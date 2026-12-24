@@ -223,12 +223,10 @@ class TestHeldSeatForConsentingMember:
             response,
             HTTPStatus.FOUND,
             url=f"/event/{agenda_item.session.event.slug}/",
-            messages=[
-                (
-                    messages.SUCCESS,
-                    f"Seat held (awaiting their approval): {member.name}",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                f"Seat held (awaiting their approval): {member.name}",
+            )],
         )
         participation = SessionParticipation.objects.get(user=member)
         assert participation.status == SessionParticipationStatus.OFFERED
@@ -448,15 +446,13 @@ class TestOfferedSeatTimeConflict:
             url=reverse(
                 "web:chronology:event", kwargs={"slug": agenda_item.session.event.slug}
             ),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "This spot overlaps a session you already have a seat in, "
-                        "so it was released."
-                    ),
-                )
-            ],
+                    "This spot overlaps a session you already have a seat in, "
+                    "so it was released."
+                ),
+            )],
         )
         assert not SessionParticipation.objects.filter(pk=held.pk).exists()
         clashing.refresh_from_db()
@@ -605,15 +601,13 @@ class TestHeldSeatUnavailable:
             response,
             HTTPStatus.FOUND,
             url=f"/event/{agenda_item.session.event.slug}/",
-            messages=[
+            messages=[(
+                messages.WARNING,
                 (
-                    messages.WARNING,
-                    (
-                        "Skipped (already enrolled or conflicts): "
-                        "Mira Member (manages their own enrollment)"
-                    ),
-                )
-            ],
+                    "Skipped (already enrolled or conflicts): "
+                    "Mira Member (manages their own enrollment)"
+                ),
+            )],
         )
         participation = SessionParticipation.objects.get(user=member)
         assert participation.status == SessionParticipationStatus.CONFIRMED
@@ -886,12 +880,10 @@ class TestWayOutOfHeldSeat:
                 ),
             ),
             # The hold's own flash from the setup POST is rendered on this GET.
-            messages=[
-                (
-                    messages.SUCCESS,
-                    f"Seat held (awaiting their approval): {member.name}",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                f"Seat held (awaiting their approval): {member.name}",
+            )],
             contains="Seat held — awaiting their approval",
         )
         content = " ".join(response.content.decode().split())
@@ -1004,12 +996,10 @@ class TestHeldSeatViaDesiredState:
             response,
             HTTPStatus.FOUND,
             url=f"/event/{agenda_item.session.event.slug}/",
-            messages=[
-                (
-                    messages.SUCCESS,
-                    f"Seat held (awaiting their approval): {member.name}",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                f"Seat held (awaiting their approval): {member.name}",
+            )],
         )
         participation = SessionParticipation.objects.get(user=member)
         assert participation.status == SessionParticipationStatus.OFFERED

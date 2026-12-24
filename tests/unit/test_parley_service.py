@@ -183,23 +183,20 @@ def _bootstrapping(access, conversations=None, *, signer=None):
 
 
 def test_bootstrap_grants_a_member_their_own_rooms_in_every_sphere() -> None:
-    access = Access(
-        [
-            _event(12, ends_at=1_786_100_000),
-            _session(981, event=12, can_write=False),
-            _session(5, event=3, sphere=7),
-        ]
-    )
+    access = Access([
+        _event(12, ends_at=1_786_100_000),
+        _session(981, event=12, can_write=False),
+        _session(5, event=3, sphere=7),
+    ])
     service, signer = _bootstrapping(access)
 
     result = service.bootstrap(user_id=USER_ID, sphere_id=45, now=NOW)
 
     assert result is not None
-    assert [room["id"] for room in result.model_dump(mode="json")["rooms"]] == [
-        "event:45:12",
-        "session:45:981",
-        "session:7:5",
-    ]
+    assert (
+        [room["id"] for room in result.model_dump(mode="json")["rooms"]]
+        == ["event:45:12", "session:45:981", "session:7:5"]
+    )
     assert result.model_dump(mode="json", by_alias=True)["rooms"][2] == {
         "id": "session:7:5",
         "kind": "session",
@@ -611,15 +608,15 @@ def test_a_report_from_a_sphere_room_keeps_what_the_room_said():
     created, saved, asked, signed = _reporting("event:45:12")
 
     assert created is True
-    assert [(r.sphere_id, r.conversation_id, r.message) for r in saved] == [
-        (45, None, _said_by(AUTHOR))
-    ]
+    assert (
+        [(r.sphere_id, r.conversation_id, r.message) for r in saved]
+        == [(45, None, _said_by(AUTHOR))]
+    )
     assert asked == ["token-1"]
     lookup = signed[0]
-    assert (lookup.aud, lookup.room, lookup.message) == (
-        "parley-message",
-        "event:45:12",
-        9,
+    assert (
+        (lookup.aud, lookup.room, lookup.message)
+        == ("parley-message", "event:45:12", 9)
     )
     assert lookup.exp - lookup.iat == LOOKUP_LIFETIME_SECONDS
 
@@ -833,13 +830,11 @@ class CopiedReports:
 def test_a_reports_copy_goes_once_its_message_is_a_year_old():
     now = datetime(2027, 8, 6, 12, tzinfo=UTC)
     year = timedelta(days=365)
-    reports = CopiedReports(
-        {
-            "a year ago to the second": now - year,
-            "two years ago": now - 2 * year,
-            "a minute short of a year": now - year + timedelta(minutes=1),
-        }
-    )
+    reports = CopiedReports({
+        "a year ago to the second": now - year,
+        "two years ago": now - 2 * year,
+        "a minute short of a year": now - year + timedelta(minutes=1),
+    })
     service = ParleyReportRetentionService(repository=reports)
 
     cleared = service.forget_expired_copies(now=now)

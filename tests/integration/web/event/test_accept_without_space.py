@@ -53,15 +53,13 @@ class TestAcceptingWithoutASpace:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        f"Proposal '{pending_session.title}' has been accepted and "
-                        "added to the agenda."
-                    ),
-                )
-            ],
+                    f"Proposal '{pending_session.title}' has been accepted and "
+                    "added to the agenda."
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         item = Session.objects.get(pk=pending_session.pk).agenda_item
@@ -82,15 +80,13 @@ class TestAcceptingWithoutASpace:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        f"Proposal '{pending_session.title}' has been accepted and "
-                        "added to the agenda."
-                    ),
-                )
-            ],
+                    f"Proposal '{pending_session.title}' has been accepted and "
+                    "added to the agenda."
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         assert AgendaItem.objects.get(session=pending_session).space is None
@@ -130,15 +126,13 @@ class TestAcceptingWithoutASpace:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        f"Proposal '{pending_session.title}' has been accepted and "
-                        "added to the agenda."
-                    ),
-                )
-            ],
+                    f"Proposal '{pending_session.title}' has been accepted and "
+                    "added to the agenda."
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         assert Session.objects.get(pk=pending_session.pk).agenda_item.space is None

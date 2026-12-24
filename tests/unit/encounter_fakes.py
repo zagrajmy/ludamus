@@ -386,13 +386,11 @@ class EncounterWorld:
     ):
         self.encounters = FakeEncounters(encounters)
         self.rsvps = FakeRSVPs(signups)
-        self.users = FakeUsers(
-            *(
-                users
-                if users is not None
-                else [make_user(CREATOR_ID), make_user(OTHER_USER_ID)]
-            )
-        )
+        self.users = FakeUsers(*(
+            users
+            if users is not None
+            else [make_user(CREATOR_ID), make_user(OTHER_USER_ID)]
+        ))
         self.invitees = FakeInvitees(
             invitees,
             users=self.users,

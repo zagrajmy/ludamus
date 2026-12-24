@@ -128,6 +128,9 @@ class TestProfileAvatarPageViewPost:
     ):
         response = authenticated_client.post(URL, {"avatar_source": "provider"})
 
+        expected_error = (
+            "Select a valid choice. provider is not one of the available choices."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
@@ -138,14 +141,7 @@ class TestProfileAvatarPageViewPost:
                     sources=[AvatarSource.GRAVATAR],
                     shown_source=AvatarSource.GRAVATAR,
                 ),
-                "form": FormErrorsMatcher(
-                    avatar_source=[
-                        (
-                            "Select a valid choice. provider is not one of the "
-                            "available choices."
-                        )
-                    ]
-                ),
+                "form": FormErrorsMatcher(avatar_source=[expected_error]),
                 "profile_active_tab": "avatar",
             },
             template_name="user/user/avatar.html",
@@ -170,9 +166,9 @@ class TestProfileAvatarPageViewPost:
             url=URL,
         )
         user = User.objects.get(pk=active_user.pk)
-        assert (user.avatar_source, bool(user.uploaded_avatar)) == (
-            AvatarSource.UPLOADED,
-            True,
+        assert (
+            (user.avatar_source, bool(user.uploaded_avatar))
+            == (AvatarSource.UPLOADED, True)
         )
 
     def test_remove_deletes_the_photo_and_its_file(
@@ -207,9 +203,9 @@ class TestProfileAvatarPageViewPost:
             url=URL,
         )
         user = User.objects.get(pk=active_user.pk)
-        assert (user.avatar_source, bool(user.uploaded_avatar)) == (
-            AvatarSource.PROVIDER,
-            False,
+        assert (
+            (user.avatar_source, bool(user.uploaded_avatar))
+            == (AvatarSource.PROVIDER, False)
         )
 
     def test_refuses_a_file_that_is_not_an_image(
@@ -219,6 +215,10 @@ class TestProfileAvatarPageViewPost:
 
         response = authenticated_client.post(URL, {"uploaded_avatar": fake})
 
+        expected_error = (
+            "Upload a valid image. The file you uploaded was "
+            "either not an image or a corrupted image."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
@@ -229,14 +229,7 @@ class TestProfileAvatarPageViewPost:
                     sources=[AvatarSource.GRAVATAR],
                     shown_source=AvatarSource.GRAVATAR,
                 ),
-                "form": FormErrorsMatcher(
-                    uploaded_avatar=[
-                        (
-                            "Upload a valid image. The file you uploaded was "
-                            "either not an image or a corrupted image."
-                        )
-                    ]
-                ),
+                "form": FormErrorsMatcher(uploaded_avatar=[expected_error]),
                 "profile_active_tab": "avatar",
             },
             template_name="user/user/avatar.html",

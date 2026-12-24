@@ -137,14 +137,12 @@ class TestFacilitatorHistoryPageView:
                         facilitator_name="Alice",
                         user_id=active_user.pk,
                         user_name=active_user.name,
-                        changes=[
-                            {
-                                "field": "internal_comment",
-                                "field_id": None,
-                                "old": "",
-                                "new": "VIP",
-                            }
-                        ],
+                        changes=[{
+                            "field": "internal_comment",
+                            "field_id": None,
+                            "old": "",
+                            "new": "VIP",
+                        }],
                         creation_time=log.creation_time,
                     )
                 ],
@@ -193,14 +191,12 @@ class TestFacilitatorHistoryPageView:
                         facilitator_name="Alice",
                         user_id=active_user.pk,
                         user_name=active_user.name,
-                        changes=[
-                            {
-                                "field": "deleted",
-                                "field_id": None,
-                                "old": "",
-                                "new": "yes",
-                            }
-                        ],
+                        changes=[{
+                            "field": "deleted",
+                            "field_id": None,
+                            "old": "",
+                            "new": "yes",
+                        }],
                         creation_time=log.creation_time,
                     )
                 ],

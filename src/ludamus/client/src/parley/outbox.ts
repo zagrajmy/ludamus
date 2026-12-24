@@ -1,16 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { load, outboxKey, type Queued, save } from "./outbox-store";
 import { answerOf, type Message, type Result } from "./protocol";
-import { attempt } from "../attempt";
-import { isNumber, isRecord, isText, type Json, type JsonRecord } from "../json";
-
-export type Queued = {
-  body: string;
-  createdAt: number;
-  mentions: string[];
-  nonce: string;
-  refusal: string | null;
-};
 
 type Socket = {
   addEventListener(type: "open", listener: () => void): void;
@@ -20,48 +11,6 @@ type Socket = {
 
 const LATER = new Set(["rate_limited", "timeout"]);
 const RETRY_MS = 3000;
-
-const PREFIX = "parley.outbox.";
-
-const unsaved = new Map<string, Queued[]>();
-
-const hasTexts = ({ body, nonce, refusal }: JsonRecord) =>
-  [body, nonce, refusal ?? ""].every(isText);
-
-const isQueued = (item: Json): item is Queued =>
-  isRecord(item) && isNumber(item.createdAt) && Array.isArray(item.mentions) && hasTexts(item);
-
-function parsed(raw: string | null) {
-  if (raw === null) return [];
-  try {
-    const items: Json = JSON.parse(raw);
-    return Array.isArray(items) ? items.filter(isQueued) : [];
-  } catch {
-    return [];
-  }
-}
-
-globalThis.addEventListener("storage", ({ key, newValue }) => {
-  if (key?.startsWith(PREFIX) === true) unsaved.set(key, parsed(newValue));
-});
-
-function load(key: string) {
-  const known = unsaved.get(key);
-  if (known !== undefined) return known;
-  try {
-    return parsed(localStorage.getItem(key));
-  } catch {
-    return [];
-  }
-}
-
-function save(key: string, queue: Queued[]) {
-  unsaved.set(key, queue);
-  attempt(() => {
-    if (queue.length === 0) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(queue));
-  });
-}
 
 export function useOutbox({
   held,
@@ -82,7 +31,7 @@ export function useOutbox({
   socket: Socket;
   userId: string;
 }) {
-  const key = `${PREFIX}${userId}.${roomId}`;
+  const key = outboxKey(userId, roomId);
   const [queue, setQueue] = useState(() => load(key));
   const [wake, setWake] = useState(0);
   const latest = useRef({ onMuted, onRefused, onSent, queue });
@@ -135,7 +84,12 @@ export function useOutbox({
   const nextNonce = queue.find(({ refusal }) => refusal === null)?.nonce;
   useEffect(() => {
     const item = latest.current.queue.find(({ nonce }) => nonce === nextNonce);
-    if (item === undefined || held || offline) return;
+    if (item === undefined) return;
+    if (held) {
+      refused(item.nonce, "forbidden");
+      return;
+    }
+    if (offline) return;
     let active = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const { body, mentions, nonce } = item;

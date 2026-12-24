@@ -255,15 +255,13 @@ def test_staff_changing_a_member_s_age_resyncs_their_party_chat(
     assert_response(
         response,
         HTTPStatus.FOUND,
-        messages=[
+        messages=[(
+            messages.SUCCESS,
             (
-                messages.SUCCESS,
-                (
-                    f'The user “<a href="{url}">{escape(str(friend))}</a>”'
-                    " was changed successfully."
-                ),
-            )
-        ],
+                f'The user “<a href="{url}">{escape(str(friend))}</a>”'
+                " was changed successfully."
+            ),
+        )],
         url=reverse("admin:db_main_user_changelist"),
     )
     assert set(_members(party_pk).values()) == {ParleyMemberState.LEFT}
@@ -277,9 +275,10 @@ def test_a_block_between_the_two_in_a_party_s_chat_stops_it_as_a_direct_message_
 
     services.parley_conversations.block(user_id=leader.pk, blocked_id=friend.pk)
 
-    assert [
-        chat.can_write for chat in services.parley_conversations.list_for(friend.pk)
-    ] == [False]
+    assert (
+        [chat.can_write for chat in services.parley_conversations.list_for(friend.pk)]
+        == [False]
+    )
     third = UserFactory(age_band=AgeBand.SIXTEEN_PLUS)
     services.parties.join_via_link(
         token=services.parties.read_invite_token(
@@ -287,6 +286,7 @@ def test_a_block_between_the_two_in_a_party_s_chat_stops_it_as_a_direct_message_
         ),
         user_pk=third.pk,
     )
-    assert [
-        chat.can_write for chat in services.parley_conversations.list_for(friend.pk)
-    ] == [True]
+    assert (
+        [chat.can_write for chat in services.parley_conversations.list_for(friend.pk)]
+        == [True]
+    )

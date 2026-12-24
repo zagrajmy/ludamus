@@ -81,10 +81,9 @@ class FakeGuilds:
 
     @staticmethod
     def clear_facilitator(*, sphere_id, guild_pk, facilitator_pk):
-        return (sphere_id, guild_pk, facilitator_pk) == (
-            SPHERE_PK,
-            GUILD_PK,
-            FACILITATOR_PK,
+        return (
+            (sphere_id, guild_pk, facilitator_pk)
+            == (SPHERE_PK, GUILD_PK, FACILITATOR_PK)
         )
 
     @staticmethod
@@ -395,9 +394,12 @@ class TestMarks:
         assert service.marks_for_sessions(
             sphere_id=SPHERE_PK, presenter_ids={SESSION_PK: None, 1: None}
         ) == {SESSION_PK: _mark()}
-        assert service.mark_for_session(
-            sphere_id=SPHERE_PK, session_pk=SESSION_PK, presenter_id=None
-        ) == (_mark())
+        assert (
+            service.mark_for_session(
+                sphere_id=SPHERE_PK, session_pk=SESSION_PK, presenter_id=None
+            )
+            == _mark()
+        )
         assert (
             service.mark_for_session(
                 sphere_id=SPHERE_PK, session_pk=1, presenter_id=None

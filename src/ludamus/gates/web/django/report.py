@@ -113,7 +113,7 @@ class ReportPageView(View):
                 reporter_email=data["reporter_email"],
                 reporter_id=request.context.current_user_id,
                 sphere_id=request.context.current_sphere_id,
-                language=get_language(),
+                language=get_language() or settings.LANGUAGE_CODE,
             ),
             ip_address=get_client_ip(request),
         )

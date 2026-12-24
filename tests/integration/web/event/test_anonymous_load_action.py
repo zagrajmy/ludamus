@@ -95,12 +95,10 @@ class TestAnonymousLoadActionView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "Code loaded successfully. You can now manage your enrollments.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "Code loaded successfully. You can now manage your enrollments.",
+            )],
             url=reverse(
                 "web:chronology:event", kwargs={"slug": agenda_item.space.event.slug}
             ),

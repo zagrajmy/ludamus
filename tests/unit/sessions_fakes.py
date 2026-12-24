@@ -10,31 +10,27 @@ EVENT_PK = 9
 
 
 def pending_session(**overrides):
-    return session_dto(
-        **{
-            "creation_time": NOW,
-            "facilitator_name": "Alice",
-            "modification_time": NOW,
-            "pk": SESSION_PK,
-            "status": SessionStatus.PENDING,
-            "title": "My Session",
-            **overrides,
-        }
-    )
+    return session_dto(**{
+        "creation_time": NOW,
+        "facilitator_name": "Alice",
+        "modification_time": NOW,
+        "pk": SESSION_PK,
+        "status": SessionStatus.PENDING,
+        "title": "My Session",
+        **overrides,
+    })
 
 
 def con_event(**overrides):
-    return event_dto(
-        **{
-            "end_time": NOW,
-            "name": "Con",
-            "pk": EVENT_PK,
-            "slug": "con",
-            "sphere_id": 3,
-            "start_time": NOW,
-            **overrides,
-        }
-    )
+    return event_dto(**{
+        "end_time": NOW,
+        "name": "Con",
+        "pk": EVENT_PK,
+        "slug": "con",
+        "sphere_id": 3,
+        "start_time": NOW,
+        **overrides,
+    })
 
 
 class FakeSessions:

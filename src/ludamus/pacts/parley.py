@@ -129,45 +129,43 @@ class ParleyConversationPolicy(BaseModel):
 
 
 CONVERSATION_POLICIES: Mapping[ParleyConversationKind, ParleyConversationPolicy] = (
-    MappingProxyType(
-        {
-            ParleyConversationKind.DIRECT: ParleyConversationPolicy(
-                needs_direct=True,
-                self_managed=True,
-                one_to_one=True,
-                pair_needs_direct=False,
-                staff_only=False,
-            ),
-            ParleyConversationKind.GROUP: ParleyConversationPolicy(
-                needs_direct=True,
-                self_managed=True,
-                one_to_one=False,
-                pair_needs_direct=False,
-                staff_only=False,
-            ),
-            ParleyConversationKind.PARTY: ParleyConversationPolicy(
-                needs_direct=False,
-                self_managed=False,
-                one_to_one=False,
-                pair_needs_direct=True,
-                staff_only=False,
-            ),
-            ParleyConversationKind.ENCOUNTER: ParleyConversationPolicy(
-                needs_direct=False,
-                self_managed=False,
-                one_to_one=False,
-                pair_needs_direct=True,
-                staff_only=False,
-            ),
-            ParleyConversationKind.STAFF: ParleyConversationPolicy(
-                needs_direct=False,
-                self_managed=False,
-                one_to_one=False,
-                pair_needs_direct=False,
-                staff_only=True,
-            ),
-        }
-    )
+    MappingProxyType({
+        ParleyConversationKind.DIRECT: ParleyConversationPolicy(
+            needs_direct=True,
+            self_managed=True,
+            one_to_one=True,
+            pair_needs_direct=False,
+            staff_only=False,
+        ),
+        ParleyConversationKind.GROUP: ParleyConversationPolicy(
+            needs_direct=True,
+            self_managed=True,
+            one_to_one=False,
+            pair_needs_direct=False,
+            staff_only=False,
+        ),
+        ParleyConversationKind.PARTY: ParleyConversationPolicy(
+            needs_direct=False,
+            self_managed=False,
+            one_to_one=False,
+            pair_needs_direct=True,
+            staff_only=False,
+        ),
+        ParleyConversationKind.ENCOUNTER: ParleyConversationPolicy(
+            needs_direct=False,
+            self_managed=False,
+            one_to_one=False,
+            pair_needs_direct=True,
+            staff_only=False,
+        ),
+        ParleyConversationKind.STAFF: ParleyConversationPolicy(
+            needs_direct=False,
+            self_managed=False,
+            one_to_one=False,
+            pair_needs_direct=False,
+            staff_only=True,
+        ),
+    })
 )
 
 

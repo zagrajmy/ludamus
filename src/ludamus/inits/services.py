@@ -107,15 +107,13 @@ from ludamus.mills.party_history import PartySessionHistoryService
 from ludamus.mills.printing import PrintablesReminderService, PrintMaterialsService
 from ludamus.mills.proposal_acceptance import ProposalAcceptanceService
 from ludamus.mills.proposal_categories import ProposalCategoriesService
+from ludamus.mills.propose import proposal_category_settings as category_settings
 from ludamus.mills.propose.field_layout import ImportFieldLayoutService
 from ludamus.mills.propose.import_log import ImportLogService
 from ludamus.mills.propose.importing import ProposalImportService
 from ludamus.mills.propose.personal_data_fields import (
     CFPPersonalDataFieldService,
     PersonalDataFieldValueService,
-)
-from ludamus.mills.propose.proposal_category_settings import (
-    ProposalCategorySettingsService,
 )
 from ludamus.mills.propose.session_fields import CFPSessionFieldService
 from ludamus.mills.propose.wizard import ProposeSessionService
@@ -640,8 +638,10 @@ class Services:
         )
 
     @cached_property
-    def proposal_category_settings(self) -> ProposalCategorySettingsService:
-        return ProposalCategorySettingsService(
+    def proposal_category_settings(
+        self,
+    ) -> category_settings.ProposalCategorySettingsService:
+        return category_settings.ProposalCategorySettingsService(
             self._transaction,
             ProposalCategorySettingsRepos(
                 categories=self._repos.proposal_categories,

@@ -56,9 +56,9 @@ def test_a_report_opens_a_case_and_tells_staff_once(
     report = ParleyReport.objects.get()
     assert report.case_id is not None
     (alert,) = mailoutbox
-    assert (alert.to, alert.subject) == (
-        ["staff@zagrajmy.net"],
-        f"[Z-{report.case_id}] New chat report",
+    assert (
+        (alert.to, alert.subject)
+        == (["staff@zagrajmy.net"], f"[Z-{report.case_id}] New chat report")
     )
     assert alert.body == (
         f"Chat room: organizers:{chat_sphere.pk}\n\n"

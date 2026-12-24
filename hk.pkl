@@ -103,7 +103,8 @@ local linters = new Mapping<String, Step> {
   }
   // Oxlint 1.94 only accepts typeAware in the root config of a lint run.
   ["oxlint-client"] = (Builtins.ox_lint) {
-    prefix = "aube exec --no-install"
+    // NOTE: without `--`, aube 2.12 takes the `-c` as its own flag.
+    prefix = "aube exec --no-install --"
     dir = "src/ludamus/client"
     check = "oxlint -c oxlint.config.ts --deny-warnings {{files}}"
     fix = "oxlint -c oxlint.config.ts --deny-warnings --fix {{files}}"

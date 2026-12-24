@@ -157,10 +157,9 @@ class TestDiscountRuleCreate:
             url=_list_url(event),
         )
         rule = DiscountRule.objects.get(event=event)
-        assert (rule.method, rule.quantity, rule.percent) == (
-            DiscountMethod.STARTED_HOURS.value,
-            quantity,
-            HALF_OFF,
+        assert (
+            (rule.method, rule.quantity, rule.percent)
+            == (DiscountMethod.STARTED_HOURS.value, quantity, HALF_OFF)
         )
 
     def test_post_re_renders_a_percentage_over_one_hundred(self, panel_client, event):

@@ -60,32 +60,28 @@ def _states(thread_id):
 
 
 def _notice(case, **overrides):
-    return ContentNotice.objects.create(
-        **{
-            "case": case,
-            "url": "https://zagrajmy.net/e/abc/",
-            "category": NoticeCategory.HARASSMENT,
-            "explanation": "Obraźliwy opis",
-            "reporter_name": "Ola W.",
-            "reporter_email": "ola@example.com",
-            "language": "pl",
-            **overrides,
-        }
-    )
+    return ContentNotice.objects.create(**{
+        "case": case,
+        "url": "https://zagrajmy.net/e/abc/",
+        "category": NoticeCategory.HARASSMENT,
+        "explanation": "Obraźliwy opis",
+        "reporter_name": "Ola W.",
+        "reporter_email": "ola@example.com",
+        "language": "pl",
+        **overrides,
+    })
 
 
 def _report(case, **overrides):
-    return ParleyReport.objects.create(
-        **{
-            "case": case,
-            "sphere": SphereFactory(),
-            "reporter": UserFactory(email="reporter@example.com", name="Reporter"),
-            "room_id": "organizers:1",
-            "message_id": 7,
-            "reason": "Spam",
-            **overrides,
-        }
-    )
+    return ParleyReport.objects.create(**{
+        "case": case,
+        "sphere": SphereFactory(),
+        "reporter": UserFactory(email="reporter@example.com", name="Reporter"),
+        "room_id": "organizers:1",
+        "message_id": 7,
+        "reason": "Spam",
+        **overrides,
+    })
 
 
 def _mail_in(case, address, *, name="", subject=""):
@@ -161,9 +157,9 @@ class TestThreads:
 
         kind, members = ParleyConversationRepository.snapshot(thread)
 
-        assert (kind, {m.user_id: m.is_staff for m in members}) == (
-            ParleyConversationKind.STAFF,
-            {staff.pk: True, demoted.pk: False},
+        assert (
+            (kind, {m.user_id: m.is_staff for m in members})
+            == (ParleyConversationKind.STAFF, {staff.pk: True, demoted.pk: False})
         )
 
 
@@ -206,15 +202,14 @@ class TestPeople:
 
         read = _read(case)
 
-        assert (_people(read), read.kind, read.title) == (
-            [("ola@example.com", "Ola")],
-            CaseKind.EMAIL,
-            "Pytanie",
+        assert (
+            (_people(read), read.kind, read.title)
+            == ([("ola@example.com", "Ola")], CaseKind.EMAIL, "Pytanie")
         )
-        assert [sender.address for sender in read.senders] == [
-            "stranger@example.com",
-            "ola@example.com",
-        ]
+        assert (
+            [sender.address for sender in read.senders]
+            == ["stranger@example.com", "ola@example.com"]
+        )
 
 
 def test_the_title_and_kind_follow_what_opened_the_case():
@@ -261,10 +256,9 @@ class TestRead:
 
         read = _read(case)
 
-        assert (read.title, read.child_safety, len(read.notices)) == (
-            "Obraźliwy opis",
-            True,
-            1,
+        assert (
+            (read.title, read.child_safety, len(read.notices))
+            == ("Obraźliwy opis", True, 1)
         )
         assert read.verdict == CaseVerdictDTO(
             status=ModerationStatus.ACTIONED,
@@ -273,10 +267,9 @@ class TestRead:
             decision_text="Usunięte.",
         )
         (chat,) = read.chat_reports
-        assert (chat.pk, chat.author_name, chat.author_age_band) == (
-            report.pk,
-            teen.get_full_name(),
-            AgeBand.THIRTEEN_TO_FIFTEEN,
+        assert (
+            (chat.pk, chat.author_name, chat.author_age_band)
+            == (report.pk, teen.get_full_name(), AgeBand.THIRTEEN_TO_FIFTEEN)
         )
 
     def test_a_rejected_report_reads_as_a_decision_without_ground(self):
@@ -364,9 +357,9 @@ def test_forgets_only_mail_older_than_the_cutoff():
 
     forgotten = StaffCaseRepository.forget_emails_before(cutoff)
 
-    assert (forgotten, list(CaseEmail.objects.values_list("address", flat=True))) == (
-        1,
-        ["new@example.com"],
+    assert (
+        (forgotten, list(CaseEmail.objects.values_list("address", flat=True)))
+        == (1, ["new@example.com"])
     )
 
 

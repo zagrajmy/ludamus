@@ -88,19 +88,17 @@ class NoticeService:
         urgent = data.category in URGENT_NOTICE_CATEGORIES
         with self._transaction.atomic():
             case_id = self._cases.open(status=CaseStatus.OPEN)
-            notice = self._notices.create(
-                {
-                    "case_id": case_id,
-                    "url": data.url.strip(),
-                    "category": data.category,
-                    "explanation": data.explanation.strip(),
-                    "reporter_name": name,
-                    "reporter_email": email,
-                    "reporter_id": data.reporter_id,
-                    "sphere_id": data.sphere_id,
-                    "language": data.language,
-                }
-            )
+            notice = self._notices.create({
+                "case_id": case_id,
+                "url": data.url.strip(),
+                "category": data.category,
+                "explanation": data.explanation.strip(),
+                "reporter_name": name,
+                "reporter_email": email,
+                "reporter_id": data.reporter_id,
+                "sphere_id": data.sphere_id,
+                "language": data.language,
+            })
             self._mailer.alert_staff(
                 StaffAlert(
                     case_id=case_id,
@@ -271,19 +269,17 @@ class StatementOfReasonsService:
                 if statement.case_id is not None
                 else self._cases.open(status=CaseStatus.CLOSED)
             )
-            self._statements.create(
-                {
-                    "case_id": case_id,
-                    "user_id": statement.user_id,
-                    "decision": statement.decision,
-                    "ground": statement.ground,
-                    "legal_provision": statement.legal_provision.strip(),
-                    "suspended_until": statement.suspended_until,
-                    "facts": statement.facts.strip(),
-                    "from_report": statement.from_report,
-                    "automated": statement.automated,
-                }
-            )
+            self._statements.create({
+                "case_id": case_id,
+                "user_id": statement.user_id,
+                "decision": statement.decision,
+                "ground": statement.ground,
+                "legal_provision": statement.legal_provision.strip(),
+                "suspended_until": statement.suspended_until,
+                "facts": statement.facts.strip(),
+                "from_report": statement.from_report,
+                "automated": statement.automated,
+            })
             mailed = self._mailer.send_statement(statement=statement, case_id=case_id)
         logger.info(
             "Statement of reasons issued",

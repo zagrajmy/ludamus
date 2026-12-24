@@ -90,29 +90,27 @@ class TestFacilitatorMerge:
             [2]
         )
         repos.facilitators.delete.assert_called_once_with(2)
-        repos.facilitator_change_logs.create.assert_called_once_with(
-            {
-                "event_id": 1,
-                "facilitator_id": 1,
-                "user_id": None,
-                "changes": [
-                    {"field": "merged_from", "field_id": None, "old": "Bob", "new": ""},
-                    {
-                        "field": "display_name",
-                        "field_id": None,
-                        "old": "Alice",
-                        "new": "Alice Prime",
-                    },
-                    {
-                        "field": "accreditation_type",
-                        "field_id": None,
-                        "old": "none",
-                        "new": "guest",
-                    },
-                    {"field": "", "field_id": 5, "old": None, "new": "chosen"},
-                ],
-            }
-        )
+        repos.facilitator_change_logs.create.assert_called_once_with({
+            "event_id": 1,
+            "facilitator_id": 1,
+            "user_id": None,
+            "changes": [
+                {"field": "merged_from", "field_id": None, "old": "Bob", "new": ""},
+                {
+                    "field": "display_name",
+                    "field_id": None,
+                    "old": "Alice",
+                    "new": "Alice Prime",
+                },
+                {
+                    "field": "accreditation_type",
+                    "field_id": None,
+                    "old": "none",
+                    "new": "guest",
+                },
+                {"field": "", "field_id": 5, "old": None, "new": "chosen"},
+            ],
+        })
 
     def test_kept_value_choices_naming_foreign_holder_or_gone_answer_are_dropped(self):
         fields = [make_field(5), make_field(6)]
@@ -173,13 +171,11 @@ class TestFacilitatorMerge:
         repos.guilds.assign_member.assert_not_called()
 
     def test_disagreeing_source_guilds_leave_an_empty_target_unassigned(self):
-        service, repos = _merge_service(
-            [
-                make_facilitator(1, "alice"),
-                make_facilitator(2, "bob", guild_id=7),
-                make_facilitator(3, "carol", guild_id=8),
-            ]
-        )
+        service, repos = _merge_service([
+            make_facilitator(1, "alice"),
+            make_facilitator(2, "bob", guild_id=7),
+            make_facilitator(3, "carol", guild_id=8),
+        ])
 
         service.merge(
             event_id=1,
@@ -194,21 +190,17 @@ class TestFacilitatorMerge:
         repos.facilitators.update.assert_called_once_with(
             1, {"display_name": "Alice", "accreditation_type": "none"}
         )
-        repos.facilitator_change_logs.create.assert_called_once_with(
-            {
-                "event_id": 1,
-                "facilitator_id": 1,
-                "user_id": None,
-                "changes": [
-                    {
-                        "field": "merged_from",
-                        "field_id": None,
-                        "old": "Bob, Carol",
-                        "new": "",
-                    }
-                ],
-            }
-        )
+        repos.facilitator_change_logs.create.assert_called_once_with({
+            "event_id": 1,
+            "facilitator_id": 1,
+            "user_id": None,
+            "changes": [{
+                "field": "merged_from",
+                "field_id": None,
+                "old": "Bob, Carol",
+                "new": "",
+            }],
+        })
 
     def test_linked_target_keeps_its_membership_when_a_source_has_another_guild(self):
         service, repos = _merge_service(
@@ -245,15 +237,10 @@ class TestFieldReconcile:
             target_pk=1,
         )
 
-        assert conflicts == [
-            (
-                field,
-                [
-                    (2, "Vegan", "Jan Wysocki", True),
-                    (3, "Vegetarian", "Ewa Nowak", False),
-                ],
-            )
-        ]
+        assert conflicts == [(
+            field,
+            [(2, "Vegan", "Jan Wysocki", True), (3, "Vegetarian", "Ewa Nowak", False)],
+        )]
         assert not unanimous
 
     def test_the_target_checks_the_group_it_shares_with_another_holder(self):
@@ -347,12 +334,10 @@ class TestMergeValidation:
         ),
     )
     def test_refuses_an_invalid_merge_without_writes(self, slugs, target, data, reason):
-        service, repos = _merge_service(
-            [
-                make_facilitator(1, "alice", user_id=10),
-                make_facilitator(2, "bob", user_id=11),
-            ]
-        )
+        service, repos = _merge_service([
+            make_facilitator(1, "alice", user_id=10),
+            make_facilitator(2, "bob", user_id=11),
+        ])
 
         with pytest.raises(FacilitatorMergeError) as excinfo:
             service.merge(
@@ -375,12 +360,10 @@ class TestMergeWrites:
         bob = make_facilitator(2, "bob", user_id=10, guild_id=7, organizer_id=MINE)
         service, repos = _merge_service([alice, bob], fields=fields)
         repos.personal_data_field_values.read_for_facilitator_event.side_effect = (
-            make_lookup(
-                {
-                    (1, 1): {"field-5": "Vegan", "field-6": "A"},
-                    (2, 1): {"field-5": "Vegan", "field-6": "B"},
-                }
-            )
+            make_lookup({
+                (1, 1): {"field-5": "Vegan", "field-6": "A"},
+                (2, 1): {"field-5": "Vegan", "field-6": "B"},
+            })
         )
 
         service.merge(
@@ -409,12 +392,10 @@ class TestMergeWrites:
         repos.guilds.assign_member.assert_called_once_with(
             sphere_id=3, guild_pk=7, user_pk=10
         )
-        repos.personal_data_field_values.save.assert_called_once_with(
-            [
-                {"facilitator_id": 1, "event_id": 1, "field_id": 5, "value": "Vegan"},
-                {"facilitator_id": 1, "event_id": 1, "field_id": 6, "value": "B"},
-            ]
-        )
+        repos.personal_data_field_values.save.assert_called_once_with([
+            {"facilitator_id": 1, "event_id": 1, "field_id": 5, "value": "Vegan"},
+            {"facilitator_id": 1, "event_id": 1, "field_id": 6, "value": "B"},
+        ])
         repos.sessions.replace_facilitators_in_sessions.assert_called_once_with([2], 1)
         repos.facilitators.delete.assert_called_once_with(2)
         log = repos.facilitator_change_logs.create.call_args[0][0]

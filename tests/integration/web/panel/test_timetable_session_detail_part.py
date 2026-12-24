@@ -34,14 +34,12 @@ def _windows_json(availability):
     # The overlay paints real bands, so each offered part travels as the
     # instants it opens and closes on.
     tz = get_current_timezone()
-    return json.dumps(
-        [
-            {"start": start.isoformat(), "end": end.isoformat()}
-            for start, end in (
-                part_window(entry.day, entry.offer, tz) for entry in availability
-            )
-        ]
-    )
+    return json.dumps([
+        {"start": start.isoformat(), "end": end.isoformat()}
+        for start, end in (
+            part_window(entry.day, entry.offer, tz) for entry in availability
+        )
+    ])
 
 
 class TestTimetableSessionDetailPartView:

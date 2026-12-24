@@ -149,10 +149,9 @@ class TestEventCreatePageView:
         event = Event.objects.get(slug="mim-2027")
         _assert_created(response, name="MiM 2027", url="/panel/event/mim-2027/")
         assert (
-            event.address,
-            event.use_participants_label,
-            event.publication_time,
-        ) == (source.address, True, None)
+            (event.address, event.use_participants_label, event.publication_time)
+            == (source.address, True, None)
+        )
         assert event.proposal_start_time == source.proposal_start_time + (
             NEW_START - SOURCE_START
         )

@@ -180,33 +180,31 @@ def _statement_body(statement: StatementOfReasons) -> str:
             "provision": statement.legal_provision,
         }
     terms_url = absolute_url(reverse("terms-of-service"), domain=settings.ROOT_DOMAIN)
-    return "\n\n".join(
+    return "\n\n".join((
+        _("Zagrajmy staff decided on %(decision)s.") % {"decision": decision},
+        _("What happened:\n%(facts)s") % {"facts": statement.facts},
         (
-            _("Zagrajmy staff decided on %(decision)s.") % {"decision": decision},
-            _("What happened:\n%(facts)s") % {"facts": statement.facts},
-            (
-                _("This decision followed a report from someone else.")
-                if statement.from_report
-                else _("We took this decision on our own initiative.")
-            ),
-            (
-                _(
-                    "Automated means were used to find the content or reach"
-                    " this decision."
-                )
-                if statement.automated
-                else _(
-                    "No automated means were used to find the content or reach"
-                    " this decision."
-                )
-            ),
-            _("Ground: %(ground)s. Terms of Service: %(url)s") % {
-                "ground": ground,
-                "url": terms_url,
-            },
-            _redress(),
-        )
-    )
+            _("This decision followed a report from someone else.")
+            if statement.from_report
+            else _("We took this decision on our own initiative.")
+        ),
+        (
+            _(
+                "Automated means were used to find the content or reach"
+                " this decision."
+            )
+            if statement.automated
+            else _(
+                "No automated means were used to find the content or reach"
+                " this decision."
+            )
+        ),
+        _("Ground: %(ground)s. Terms of Service: %(url)s") % {
+            "ground": ground,
+            "url": terms_url,
+        },
+        _redress(),
+    ))
 
 
 def staff_message_id(nonce: str) -> str:
@@ -248,22 +246,20 @@ class DjangoModerationMailer(ModerationMailerProtocol, StaffCaseMailerProtocol):
     @staticmethod
     def send_receipt(receipt: NoticeReceipt) -> None:
         with Voice(receipt.language, address=receipt.address) as voice:
-            body = "\n\n".join(
-                (
-                    _(
-                        "Thank you. We received your report of content that may be"
-                        " illegal (%(category)s). Its reference is %(reference)s."
-                    )
-                    % {
-                        "category": category_label(receipt.category),
-                        "reference": case_reference(receipt.case_id),
-                    },
-                    _(
-                        "Zagrajmy staff will review it and write to you with the"
-                        " decision. To add anything, reply to this email."
-                    ),
+            body = "\n\n".join((
+                _(
+                    "Thank you. We received your report of content that may be"
+                    " illegal (%(category)s). Its reference is %(reference)s."
                 )
-            )
+                % {
+                    "category": category_label(receipt.category),
+                    "reference": case_reference(receipt.case_id),
+                },
+                _(
+                    "Zagrajmy staff will review it and write to you with the"
+                    " decision. To add anything, reply to this email."
+                ),
+            ))
             message = _compose(
                 voice,
                 subject=_subject(receipt.case_id, _("We received your report")),

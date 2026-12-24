@@ -9,10 +9,8 @@ from django.utils.translation import gettext as _
 from django.utils.translation import ngettext
 from django.views.generic.base import View
 
+from ludamus.gates.web.django.event.panel.views import event_settings
 from ludamus.gates.web.django.event.panel.views.base import EventPanelMixin
-from ludamus.gates.web.django.event.panel.views.event_settings import (
-    EventSettingsPageView,
-)
 from ludamus.gates.web.django.settings_forms import EventDeletionConfirmForm
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.event_deletion import NotSphereManagerError
@@ -29,7 +27,7 @@ def _back_to_ballot(slug: str) -> HttpResponse:
     return redirect(f"{settings_url}#event-deletion")
 
 
-class EventSettingsApproveDeletionActionView(EventSettingsPageView):
+class EventSettingsApproveDeletionActionView(event_settings.EventSettingsPageView):
     # A name that does not match comes back as the settings page with the
     # error at the field, so the action renders that page instead of its own.
     http_method_names = ("post",)

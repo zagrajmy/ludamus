@@ -283,12 +283,10 @@ class TestConnect:
             response,
             HTTPStatus.FOUND,
             url=BILLING_URL,
-            messages=[
-                (
-                    messages.ERROR,
-                    "Add an email address to your profile first: Stripe needs one.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Add an email address to your profile first: Stripe needs one.",
+            )],
         )
         assert not stripe_api.calls
         assert not PayoutAccount.objects.exists()
@@ -329,9 +327,10 @@ class TestConnect:
         response = manager.get(RESUME_URL)
 
         assert_response(response, HTTPStatus.FOUND, url=ONBOARDING_URL)
-        assert [call.request.url for call in stripe_api.calls] == [
-            f"{API}/account_links"
-        ]
+        assert (
+            [call.request.url for call in stripe_api.calls]
+            == [f"{API}/account_links"]
+        )
         assert PayoutAccount.objects.count() == 1
 
     def test_stale_link_creates_no_account(self, manager, stripe_api):
@@ -381,15 +380,13 @@ class TestConnect:
             response,
             HTTPStatus.FOUND,
             url=BILLING_URL,
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "Stripe didn't respond. Nothing was changed; try again in"
-                        " a moment."
-                    ),
-                )
-            ],
+                    "Stripe didn't respond. Nothing was changed; try again in"
+                    " a moment."
+                ),
+            )],
         )
         assert not PayoutAccount.objects.exists()
 
@@ -442,15 +439,13 @@ class TestConnect:
             response,
             HTTPStatus.FOUND,
             url=BILLING_URL,
-            messages=[
+            messages=[(
+                messages.INFO,
                 (
-                    messages.INFO,
-                    (
-                        "Stripe still needs a few details. Continue the setup"
-                        " whenever you have them at hand."
-                    ),
-                )
-            ],
+                    "Stripe still needs a few details. Continue the setup"
+                    " whenever you have them at hand."
+                ),
+            )],
         )
         account.refresh_from_db()
         assert (account.details_submitted, account.charges_enabled) == (True, False)

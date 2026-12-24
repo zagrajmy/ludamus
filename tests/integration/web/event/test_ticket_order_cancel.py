@@ -95,15 +95,13 @@ class TestEventTicketOrderCancelActionView:
             response,
             HTTPStatus.FOUND,
             url=tickets_url(event),
-            messages=[
+            messages=[(
+                messages.WARNING,
                 (
-                    messages.WARNING,
-                    (
-                        "Stripe didn't confirm the cancellation. If you didn't pay,"
-                        " the tickets go back on sale within the hour."
-                    ),
-                )
-            ],
+                    "Stripe didn't confirm the cancellation. If you didn't pay,"
+                    " the tickets go back on sale within the hour."
+                ),
+            )],
         )
         assert TicketOrder.objects.get().status == OrderStatus.PENDING
 

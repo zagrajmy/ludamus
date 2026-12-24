@@ -121,10 +121,10 @@ class TestOrderPage:
             for viewer in (None, OTHER_BUYER_ID)
         ]
 
-        assert [(page.order, page.claimable) for page in pages] == [
-            (order, True),
-            (order, True),
-        ]
+        assert (
+            [(page.order, page.claimable) for page in pages]
+            == [(order, True), (order, True)]
+        )
 
     def test_order_held_by_an_account_is_not_offered_to_claim(
         self, sales, types, orders

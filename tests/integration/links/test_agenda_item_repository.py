@@ -257,9 +257,10 @@ class TestAgendaItemRepositoryFacilitatorSchedule:
 
         rows = AgendaItemRepository.list_facilitator_schedule(event.pk)
 
-        assert [
-            (row.facilitator_id, row.session_count, row.minutes) for row in rows
-        ] == [(alice.pk, 1, 120)]
+        assert (
+            [(row.facilitator_id, row.session_count, row.minutes) for row in rows]
+            == [(alice.pk, 1, 120)]
+        )
 
     def test_co_run_session_splits_its_minutes(self, event, session, space):
         alice = _facilitator(event, "Alice")

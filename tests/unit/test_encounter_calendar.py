@@ -212,9 +212,10 @@ class TestSend:
             guests=world.guests.guests(make_encounter(1)),
         )
 
-        assert [(i.organizer_name, i.attendee_email) for i in world.mailer.invites] == [
-            ("Sphere", OTHER_EMAIL)
-        ]
+        assert (
+            [(i.organizer_name, i.attendee_email) for i in world.mailer.invites]
+            == [("Sphere", OTHER_EMAIL)]
+        )
 
     def test_each_invite_carries_the_encounters_uid_and_default_end(self):
         world = EncounterWorld(users=[make_user(CREATOR_ID, name="Ola")])
@@ -225,9 +226,10 @@ class TestSend:
             guests=world.guests.guests(make_encounter(1)),
         )
 
-        assert [
-            (i.uid, i.end_time, i.organizer_name) for i in world.mailer.invites
-        ] == [("CODE1@ludamus", START_TIME + ENCOUNTER_DEFAULT_DURATION, "Ola")]
+        assert (
+            [(i.uid, i.end_time, i.organizer_name) for i in world.mailer.invites]
+            == [("CODE1@ludamus", START_TIME + ENCOUNTER_DEFAULT_DURATION, "Ola")]
+        )
 
     def test_an_invitee_without_an_account_is_mailed_unnamed(self):
         world = EncounterWorld(invitees={(1, "ola@example.com"): InviteeStatus.INVITED})
@@ -238,10 +240,10 @@ class TestSend:
             guests=world.guests.guests(make_encounter(1)),
         )
 
-        assert [(i.attendee_email, i.attendee_name) for i in world.mailer.invites] == [
-            (CREATOR_EMAIL, ""),
-            ("ola@example.com", ""),
-        ]
+        assert (
+            [(i.attendee_email, i.attendee_name) for i in world.mailer.invites]
+            == [(CREATOR_EMAIL, ""), ("ola@example.com", "")]
+        )
 
     def test_a_deleted_creators_invitees_are_mailed_without_a_budget(self):
         world = EncounterWorld(users=[])

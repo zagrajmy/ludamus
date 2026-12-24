@@ -299,15 +299,13 @@ class TestApplyFieldLayout:
 
         assert (result.session_builtins_filled, result.session_links_filled) == (2, 3)
         assert repos.sessions.facilitator_ids == [50]
-        assert repos.facilitators.created == [
-            {
-                "display_name": "Anna",
-                "event_id": EVENT_ID,
-                "slug": "anna",
-                "ident": dedup_ident(event_id=EVENT_ID, identity="a@x"),
-                "user_id": None,
-            }
-        ]
+        assert repos.facilitators.created == [{
+            "display_name": "Anna",
+            "event_id": EVENT_ID,
+            "slug": "anna",
+            "ident": dedup_ident(event_id=EVENT_ID, identity="a@x"),
+            "user_id": None,
+        }]
         assert repos.sessions.updates == {"contact_email": "a@x", "category_id": 1}
         assert repos.sessions.availability == [_SAT_OFFERED]
         assert repos.sessions.tracks == [1]

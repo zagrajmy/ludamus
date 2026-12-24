@@ -260,7 +260,7 @@ def cmd_launch() -> int:
         "No healthy instance at Site.domain. Start one in another terminal:\n"
         "  mise run start\n"
         "Do not reuse `mise run kill` / test:e2e:kill. Those kill by port.",
-        file=sys.stderr,
+        file=sys.stderr
     )
     print(json.dumps(report, indent=2))
     return 1

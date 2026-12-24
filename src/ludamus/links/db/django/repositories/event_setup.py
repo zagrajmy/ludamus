@@ -31,34 +31,30 @@ if TYPE_CHECKING:
 
     type _Value = int | datetime | list[str] | None
 
-COPIED_RELATIONS: Final = frozenset(
-    {
-        DiscountRule,
-        EnrollmentConfig,
-        EventPanelSettings,
-        EventProposalSettings,
-        PersonalDataField,
-        ProposalCategory,
-        SessionField,
-        Space,
-        TimeSlot,
-        Track,
-    }
-)
-COPIED_FIELDS: Final = frozenset(
-    {
-        "address",
-        "allow_facilitator_session_edit",
-        "auto_confirm_sessions",
-        "description",
-        "parley_enabled",
-        "proposal_end_time",
-        "proposal_start_time",
-        "require_session_space",
-        "use_participants_label",
-        "use_session_cover_placeholders",
-    }
-)
+COPIED_RELATIONS: Final = frozenset({
+    DiscountRule,
+    EnrollmentConfig,
+    EventPanelSettings,
+    EventProposalSettings,
+    PersonalDataField,
+    ProposalCategory,
+    SessionField,
+    Space,
+    TimeSlot,
+    Track,
+})
+COPIED_FIELDS: Final = frozenset({
+    "address",
+    "allow_facilitator_session_edit",
+    "auto_confirm_sessions",
+    "description",
+    "parley_enabled",
+    "proposal_end_time",
+    "proposal_start_time",
+    "require_session_space",
+    "use_participants_label",
+    "use_session_cover_placeholders",
+})
 
 _FIELD_COLUMN_PREFIX = "field_"
 

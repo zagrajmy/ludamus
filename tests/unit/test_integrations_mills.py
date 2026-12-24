@@ -208,13 +208,11 @@ def _service(
     service = EventIntegrationsService(
         transaction=FakeTransaction(),
         integrations=integrations,
-        connections=FakeConnections(
-            {
-                (SPHERE, CONNECTION): b"blob",
-                (SPHERE, OTHER_CONNECTION): b"other",
-                (SPHERE, EMPTY_CONNECTION): b"",
-            }
-        ),
+        connections=FakeConnections({
+            (SPHERE, CONNECTION): b"blob",
+            (SPHERE, OTHER_CONNECTION): b"other",
+            (SPHERE, EMPTY_CONNECTION): b"",
+        }),
         decryptor=FakeDecryptor(broken=broken_decryptor),
         implementations=IntegrationImplementations(
             imports=imports if imports is not None else {_IMPL: _ImportImpl()},
@@ -253,9 +251,10 @@ class TestCrud:
         )
 
         assert [r.pk for r in service.list_for_event(EVENT)] == [1, 2]
-        assert [
-            r.pk for r in service.list_for_event(EVENT, IntegrationKind.IMPORT)
-        ] == [1]
+        assert (
+            [r.pk for r in service.list_for_event(EVENT, IntegrationKind.IMPORT)]
+            == [1]
+        )
         assert service.get(EVENT, 1).pk == 1
         with pytest.raises(NotFoundError):
             service.get(EVENT, 3)
@@ -582,15 +581,13 @@ class TestTicketApi:
         assert impl.calls == [(_SECRET, _MembershipConfig(base_url=_SHOP_URL), _EMAIL)]
 
     def test_a_row_of_another_kind_is_not_a_ticket_api(self):
-        service, _ = _ticketing_service(
-            [
-                _row(
-                    kind=IntegrationKind.EXPORT,
-                    implementation=_TICKET_IMPL,
-                    config_json=f'{{"base_url": "{_SHOP_URL}"}}',
-                )
-            ]
-        )
+        service, _ = _ticketing_service([
+            _row(
+                kind=IntegrationKind.EXPORT,
+                implementation=_TICKET_IMPL,
+                config_json=f'{{"base_url": "{_SHOP_URL}"}}',
+            )
+        ])
 
         client = service.resolve(event_id=EVENT, sphere_id=SPHERE)
 
@@ -648,8 +645,9 @@ class TestTicketApi:
         with caplog.at_level(logging.WARNING):
             client = service.resolve(event_id=EVENT, sphere_id=SPHERE)
 
-        assert [r.getMessage() for r in caplog.records] == [
-            f"Ticketing integration 1 {message}"
-        ]
+        assert (
+            [r.getMessage() for r in caplog.records]
+            == [f"Ticketing integration 1 {message}"]
+        )
         with pytest.raises(MembershipAPIError):
             client.fetch_membership_count(_EMAIL)
