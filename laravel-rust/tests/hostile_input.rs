@@ -180,6 +180,13 @@ mod hostile_input {
         .await;
         let limits = [("name", "RPG"), ("max_participants_limit", TOO_LARGE)];
         refused(&app, "cfp/rpg/", &limits, "max_participants_limit").await;
+        let window = [
+            ("start_time", "2998-01-01T10:00"),
+            ("end_time", "2998-04-01T10:00"),
+            ("percentage_slots", "100"),
+            ("max_waitlist_sessions", TOO_LARGE),
+        ];
+        refused(&app, "settings/enrollment/create/", &window, "max_waitlist_sessions").await;
         for page in ["cfp/personal-data/create/", "cfp/session-fields/create/"] {
             refused(&app, page, &field, "max_length").await;
             refused(&app, page, &field, "options").await;
