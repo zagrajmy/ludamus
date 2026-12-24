@@ -159,6 +159,30 @@ test("A message the room took without answering shows once when sent again", asy
   await expect(panel.getByText("Only once")).toHaveCount(1);
 });
 
+test("Once someone else signed in, a waiting message is not sent as them", async ({ page }) => {
+  await routeBootstrap(page, [
+    twoRooms,
+    { ...twoRooms, user: { avatarUrl: "", id: "2", name: "Someone Else" } },
+  ]);
+  const worker = await FakeWorker.install(page);
+  worker.on("sendMessage", () => {
+    void worker.close(4401, /parley-event-agent/u);
+    return { code: "wrong_account", ok: false };
+  });
+  await page.goto("/");
+  await queueOffline(page, worker, "Not from them");
+  // The pass is refused well after it was issued, so the chat asks for another.
+  await page.waitForTimeout(5200);
+  worker.reachable();
+
+  await expect.poll(() => queuedKeys(page), { timeout: 15_000 }).toEqual([]);
+  const panel = page.getByRole("dialog", { name: "Chat" });
+  await expect(panel.getByRole("heading", { name: "Zagrajmy" })).toBeVisible();
+  await expect(panel.getByText("Not from them")).toHaveCount(0);
+  await expect(panel.getByRole("alert")).toHaveCount(0);
+  expect(worker.called("sendMessage").every(({ input }) => input.authorId === "1")).toBe(true);
+});
+
 test("Signed out in another tab, the chat stops and forgets what was unsent", async ({ page }) => {
   const served = await routeBootstrap(page, [{}, 401, {}]);
   const worker = await FakeWorker.install(page);

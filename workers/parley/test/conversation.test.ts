@@ -156,6 +156,34 @@ describe("a conversation", () => {
   }, 20_000);
 });
 
+describe("a message naming its author", () => {
+  it("is refused on someone else's pass, whose socket closes to fetch a new one", async () => {
+    const id = conversationId();
+    await sync(id, [
+      { state: "active", user: "57", writable: true },
+      { state: "active", user: "58", writable: true },
+    ]);
+    const room = `parley-conversation-agent/${id}`;
+    const own = await open(room, await direct("57"));
+    const taken = await own.call<Result>("sendMessage", {
+      authorId: "57",
+      body: "Mine",
+      nonce: "mine",
+    });
+    expect(taken.ok).toBe(true);
+
+    // A tab still holding 57's messages, dialling after 58 signed in.
+    const other = await open(room, await direct("58"));
+    void other
+      .call("sendMessage", { authorId: "57", body: "Not theirs", nonce: "other" })
+      .catch(() => null);
+    await expect(other.closed).resolves.toBe(4401);
+    const history = await own.call<{ value: { body: string }[] }>("loadBefore", {});
+    expect(history.value.map(({ body }) => body)).toEqual(["Mine"]);
+    own.socket.close();
+  }, 20_000);
+});
+
 describe("an inbox", () => {
   it("is its owner's alone, whatever their age", async () => {
     const someone = await open("parley-inbox-agent/7", await direct("8"));

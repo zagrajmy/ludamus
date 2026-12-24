@@ -9,9 +9,10 @@ type Socket = {
   removeEventListener(type: "open", listener: () => void): void;
 };
 
-// Answers that say "not yet" rather than "no": the socket went quiet, or the
-// room's limit of 5 messages in 10 s is reached.
-const LATER = new Set(["rate_limited", "timeout"]);
+// Answers that say "not yet" rather than "no": the socket went quiet, the
+// room's limit of 5 messages in 10 s is reached, or someone else has signed in
+// and the room is closing this socket, so that the chat starts over as them.
+const LATER = new Set(["rate_limited", "timeout", "wrong_account"]);
 const RETRY_MS = 3000;
 
 const isWaiting = ({ refusal }: Queued): boolean => refusal === null;
@@ -130,7 +131,9 @@ export function useOutbox({
     let active = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const { body, mentions, nonce } = item;
-    const call = socket.call<Result<Message>>("sendMessage", [{ body, mentions, nonce }]);
+    const call = socket.call<Result<Message>>("sendMessage", [
+      { authorId: userId, body, mentions, nonce },
+    ]);
     void answerOf(call).then((result) => {
       if (!active) return;
       if (result.ok) sent(nonce, result.value);
@@ -141,7 +144,7 @@ export function useOutbox({
       active = false;
       clearTimeout(retry);
     };
-  }, [held, nextNonce, offline, refused, sent, socket, wake]);
+  }, [held, nextNonce, offline, refused, sent, socket, userId, wake]);
 
   return {
     discard: (nonce: string) => change((current) => current.filter((each) => each.nonce !== nonce)),

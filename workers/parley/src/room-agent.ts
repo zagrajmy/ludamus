@@ -21,6 +21,7 @@ import { mentionsIn } from "./mentions";
 import { admittedPass, closeRevokedIn, passOf, sendWhere } from "./passes";
 import {
   NOT_A_MEMBER,
+  PASS_EXPIRED,
   PASS_REVOKED,
   type Capability,
   type ConnectionState,
@@ -211,8 +212,21 @@ export abstract class RoomAgent extends Agent<Env> {
   }
 
   @callable()
-  sendMessage(input: { body?: unknown; mentions?: unknown; nonce?: unknown }): RpcResult<Message> {
+  sendMessage(input: {
+    authorId?: unknown;
+    body?: unknown;
+    mentions?: unknown;
+    nonce?: unknown;
+  }): RpcResult<Message> {
     const capability = this.currentCapability();
+    // SAFETY: a tab left open may still hold one person's messages after
+    // another signed in, and it dials with the new person's cookie. Closed
+    // like an expired pass, it finds out who is signed in now.
+    // NOTE: pages loaded before this shipped name no author.
+    if (input?.authorId !== undefined && input.authorId !== capability.sub) {
+      getCurrentAgent<RoomAgent>().connection?.close(PASS_EXPIRED, "Pass of another account");
+      return { ok: false, code: "wrong_account" };
+    }
     const writeError = this.writeError(capability);
     if (writeError !== null) return writeError;
     const body = normalizeMessage(input?.body);
