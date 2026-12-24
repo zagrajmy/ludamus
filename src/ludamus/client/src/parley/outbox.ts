@@ -1,18 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { load, outboxKey, type Queued, save } from "./outbox-store";
 import { answerOf, type Message, type Result } from "./protocol";
-
-// A message written in this browser that the room has not taken yet. It
-// keeps its nonce from the start, so sending it twice still makes one
-// message: the Worker answers a repeated nonce with what it already holds.
-export type Queued = {
-  body: string;
-  createdAt: number;
-  mentions: string[];
-  nonce: string;
-  // Why the room turned it down; null while it waits its turn.
-  refusal: string | null;
-};
 
 type Socket = {
   addEventListener(type: "open", listener: () => void): void;
@@ -24,61 +13,6 @@ type Socket = {
 // room's limit of 5 messages in 10 s is reached.
 const LATER = new Set(["rate_limited", "timeout"]);
 const RETRY_MS = 3000;
-
-const PREFIX = "parley.outbox.";
-
-// Each queue as this tab last saw it. NOTE: with storage off or full, a
-// queue lives as long as the page.
-const unsaved = new Map<string, Queued[]>();
-
-const SHAPE = { body: "string", createdAt: "number", nonce: "string", refusal: "string" };
-
-// Storage another version of this page wrote may hold anything.
-const isQueued = (item: unknown): item is Queued => {
-  const fields: Record<string, unknown> = { ...(item as object) };
-  // NOTE: a message still waiting has no refusal (null).
-  fields.refusal ??= "";
-  return (
-    Object.entries(SHAPE).every(([name, kind]) => typeof fields[name] === kind) &&
-    Array.isArray(fields.mentions)
-  );
-};
-
-function parsed(raw: string | null): Queued[] {
-  if (raw === null) return [];
-  try {
-    const items: unknown = JSON.parse(raw);
-    return Array.isArray(items) ? items.filter(isQueued) : [];
-  } catch {
-    return [];
-  }
-}
-
-// Another tab's change, whether or not its room is open here.
-globalThis.addEventListener("storage", ({ key, newValue }) => {
-  if (key?.startsWith(PREFIX) === true) unsaved.set(key, parsed(newValue));
-});
-
-// This tab's copy once it has one, kept current by other tabs' changes.
-function load(key: string): Queued[] {
-  const known = unsaved.get(key);
-  if (known !== undefined) return known;
-  try {
-    return parsed(localStorage.getItem(key));
-  } catch {
-    return [];
-  }
-}
-
-function save(key: string, queue: Queued[]): void {
-  unsaved.set(key, queue);
-  try {
-    if (queue.length === 0) localStorage.removeItem(key);
-    else localStorage.setItem(key, JSON.stringify(queue));
-  } catch {
-    // NOTE: the copy in memory still sends.
-  }
-}
 
 // Messages wait here, in this browser, for the room to take them: written
 // offline, they go out in order once the socket is open. The queue is kept
@@ -94,7 +28,7 @@ export function useOutbox({
   socket,
   userId,
 }: {
-  // Nothing goes out meanwhile: this person may not write here.
+  // This person may not write here: what waits is refused at once.
   held: boolean;
   offline: boolean;
   onMuted: () => void;
@@ -104,7 +38,7 @@ export function useOutbox({
   socket: Socket;
   userId: string;
 }) {
-  const key = `${PREFIX}${userId}.${roomId}`;
+  const key = outboxKey(userId, roomId);
   const [queue, setQueue] = useState(() => load(key));
   const [wake, setWake] = useState(0);
   const latest = useRef({ onMuted, onRefused, onSent, queue });
@@ -164,7 +98,13 @@ export function useOutbox({
   const nextNonce = queue.find(({ refusal }) => refusal === null)?.nonce;
   useEffect(() => {
     const item = latest.current.queue.find(({ nonce }) => nonce === nextNonce);
-    if (item === undefined || held || offline) return;
+    if (item === undefined) return;
+    // NOTE: the room would refuse it too; saying so here needs no socket.
+    if (held) {
+      refused(item.nonce, "forbidden");
+      return;
+    }
+    if (offline) return;
     let active = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const { body, mentions, nonce } = item;

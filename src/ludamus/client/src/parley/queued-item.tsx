@@ -1,7 +1,7 @@
 import { MessageScroller } from "@shadcn/react/message-scroller";
 import { useEffect, useState } from "react";
 
-import type { Queued } from "./outbox";
+import type { Queued } from "./outbox-store";
 import type { Bootstrap } from "./protocol";
 
 import { fullTime } from "./format";
@@ -12,7 +12,8 @@ import { MessageBody } from "./message-item";
 const LINK_BUTTON =
   "cursor-pointer whitespace-nowrap rounded-sm text-xs text-foreground-muted underline decoration-foreground-muted/40 underline-offset-3 transition-colors hover:text-primary hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary";
 
-type Choices = { discard: () => void; retry: () => void };
+// NOTE: no retry where this person may no longer write.
+type Choices = { discard: () => void; retry: (() => void) | null };
 
 // A message the room takes within this long never says it was on its way.
 const SLOW_MS = 1000;
@@ -34,9 +35,11 @@ function Refused({ copy, discard, retry }: Choices & { copy: Bootstrap["copy"] }
   return (
     <p className="mt-1 flex items-center gap-3 text-xs">
       <span className="text-danger-text">{copy.notSent}</span>
-      <button className={LINK_BUTTON} onClick={retry} type="button">
-        {copy.retry}
-      </button>
+      {retry !== null && (
+        <button className={LINK_BUTTON} onClick={retry} type="button">
+          {copy.retry}
+        </button>
+      )}
       <button className={LINK_BUTTON} onClick={discard} type="button">
         {copy.discardMessage}
       </button>
