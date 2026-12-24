@@ -15,9 +15,10 @@ test.describe("The seat label where sign-up is not on offer", () => {
       await page.goto("/event/closed-enrollment/");
     });
 
-    // The tester holds one of this session's five seats.
+    // The tester holds one of this session's five seats. Not the first demo's:
+    // resign-after-close.auth.spec.ts gives that seat up.
     test("states what is free of the room", async ({ page }) => {
-      const seen = row(page, "Late Resignation Demo 1");
+      const seen = row(page, "Late Resignation Demo 3");
       await expect(seen).toContainText("4 free");
       await expect(seen).not.toContainText("spots left");
     });

@@ -21,6 +21,9 @@ const rustPrivacyServer = {
   E2E_PRIVACY_SERVER_COMMAND: `exec "${process.execPath}" "${path.join(import.meta.dirname, "privacy-server.ts")}"`,
 };
 
+/** With E2E_COVERAGE=1, what the browsers ran of the pages (coverage-rust-client/lcov.info). */
+const pagesCoverage = process.env.E2E_COVERAGE === "1" ? { E2E_COVERAGE_SITE: "rust" } : {};
+
 const SIGNAL_EXIT_CODES = { SIGINT: 130, SIGTERM: 143 } as const;
 
 const stopAndExit = async (server: Server, signal: keyof typeof SIGNAL_EXIT_CODES) => {
@@ -51,7 +54,10 @@ export const runAgainst = async (
   try {
     // NOTE: behind the front door the privacy spec keeps the suite's own (Django) server.
     const serverEnvironment = target === "rust" ? rustPrivacyServer : {};
-    const run = await runPlaywright(args, resultsDirectory, serverEnvironment);
+    const run = await runPlaywright(args, resultsDirectory, {
+      ...serverEnvironment,
+      ...(target === "rust" ? pagesCoverage : {}),
+    });
     const report = existsSync(run.reportFile) ? readReport(run.reportFile) : undefined;
 
     if (report !== undefined && totalOf(report.byFile.values()).failed > 0) {

@@ -52,11 +52,13 @@ export const runPlaywright = async (
   // .env.e2e loader keeps the quotes around a value, so the servers and the
   // specs would hold different secrets; mise exports the file unquoted.
   const stripe = readEnvFile(harnessPaths.e2eEnv);
+  // NOTE: tests/e2e/coverage.ts collects only into a file of this name.
+  const coverage = serverEnvironment.E2E_COVERAGE_SITE === undefined ? "disabled" : "e2e";
   const environment: NodeJS.ProcessEnv = {
     STRIPE_CONNECT_WEBHOOK_SECRET: stripe.get("STRIPE_CONNECT_WEBHOOK_SECRET"),
     ...process.env,
     ...serverEnvironment,
-    COVERAGE_FILE: path.join(resultsDirectory, "coverage.disabled"),
+    COVERAGE_FILE: path.join(resultsDirectory, `.coverage.${coverage}`),
     E2E_BASE_URL: BASE_URL,
     E2E_RESULTS_DIR: resultsDirectory,
     E2E_SERIAL_FIRST: namesProject(args) ? "" : "1",

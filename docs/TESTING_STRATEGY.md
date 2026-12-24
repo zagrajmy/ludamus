@@ -103,6 +103,12 @@ Client coverage: Chromium V8 coverage maps through inline sourcemaps to
 CI uploads the combined report once all shards finish (Codecov `client`
 flag); a partial first upload can leave a stale status.
 
+The Rust site's pages are measured the same way by its SQLite e2e jobs
+(Codecov `rust-client` flag, `coverage-rust-client/lcov.info`), including the
+parts of Django's client they import. Locally, with `E2E_COVERAGE=1` set for
+both, run `npm run build:ssr` in `laravel-rust` and then `mise run rust:e2e`.
+The Rust server's own code is not measured.
+
 Treat coverage as a ceiling: unloaded modules disappear from the denominator,
 independent `browser.newContext()` pages are not measured, and Firefox-only
 behavior contributes no coverage.
