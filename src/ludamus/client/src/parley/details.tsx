@@ -42,17 +42,12 @@ function Action({
   );
 }
 
-// What the chat does about blocks: who is blocked, and blocking or
-// unblocking someone, each answering with the problem if it failed.
 export type Blocks = {
   block: (person: Person) => Promise<string | null>;
   has: (userId: string) => boolean;
   unblock: (person: Person) => Promise<string | null>;
 };
 
-// Who is in a conversation and what its member can do about it: an admin
-// adds and removes people, anyone leaves, and a direct conversation's other
-// person can be blocked and unblocked.
 export function Details({
   api,
   back,
@@ -76,7 +71,6 @@ export function Details({
 }) {
   const { copy, user } = bootstrap;
   const group = conversation.kind === "group";
-  // A party's or encounter's chat follows who is in it; nobody manages it here.
   const ownedHints: Partial<Record<ConversationInfo["kind"], string>> = {
     encounter: copy.encounterHint,
     party: copy.partyHint,
@@ -90,7 +84,6 @@ export function Details({
   const [question, setQuestion] = useState<Pending | null>(null);
   const [name, setName] = useState(conversation.name);
   const nameId = useId();
-  // A question answered "no" hands focus back to the button that asked it.
   const opener = useRef<HTMLElement | null>(null);
   const ask = (next: Pending) => {
     if (document.activeElement instanceof HTMLElement) opener.current = document.activeElement;
@@ -101,7 +94,6 @@ export function Details({
     opener.current?.focus();
   };
 
-  // Runs a change, then what follows it, or says why it did not go through.
   const act = async (run: () => Promise<string | null>, then: () => void) => {
     setQuestion(null);
     setBusy(true);
@@ -112,7 +104,7 @@ export function Details({
     if (problem === null) then();
     else setError(problem);
   };
-  const said = async (call: Promise<{ code: string; ok: false } | { ok: true }>) => {
+  const said = async (call: Promise<{ ok: false; code: string } | { ok: true }>) => {
     const answer = await call;
     return answer.ok ? null : refusal(answer.code, copy);
   };
@@ -163,8 +155,6 @@ export function Details({
     ask({
       accept: copy.block,
       question: copy.blockConfirm.replace("%(name)s", person.name),
-      // Blocked, the conversation can no longer be written in; back in it,
-      // that shows.
       run: () => void act(() => blocks.block(person), back),
     });
   const unblock = (person: Person) =>
@@ -183,7 +173,6 @@ export function Details({
         title={copy.detailsLabel}
       />
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pt-2 pb-4">
-        {/* A request is answered before it is renamed. */}
         {conversation.state === "active" && ownedHint === undefined && (
           <form className="px-2 pb-4" onSubmit={rename}>
             <label
@@ -256,10 +245,10 @@ export function Details({
                 <div className="pb-2">
                   <PeoplePicker
                     api={api}
-                    autoFocus
                     busy={busy}
                     copy={copy}
                     exclude={new Set(conversation.members.map(({ id }) => id))}
+                    focusOnOpen
                     label={copy.addPeople}
                     onPick={add}
                   />

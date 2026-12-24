@@ -45,7 +45,7 @@ export const RAMPS = {
 } as const;
 
 /**
- * ground: the floor; shape: main objects; shape2: quiet objects; ink: fine
+ * ground: the floor; motif: main objects; motifQuiet: quiet objects; ink: fine
  * detail; accent: taken seats, tokens, the route; accent2: one rare highlight;
  * light: card faces and text plates on dark grounds.
  */
@@ -55,77 +55,82 @@ export interface Palette {
   ground: string;
   ink: string;
   light: string;
-  shape: string;
-  shape2: string;
+  motif: string;
+  motifQuiet: string;
 }
 
 const { coral, teal, warm } = RAMPS;
 
-export const PALETTES: Record<string, Palette> = {
-  coral: {
-    accent: warm[50],
-    accent2: teal[700],
-    ground: coral[500],
-    ink: coral[950],
-    light: coral[50],
-    shape: coral[700],
-    shape2: coral[400],
-  },
-  hall: {
-    accent: coral[500],
-    accent2: teal[500],
-    ground: warm[150],
-    ink: warm[800],
-    light: warm[50],
-    shape: warm[400],
-    shape2: warm[300],
-  },
-  mint: {
-    accent: coral[500],
-    accent2: teal[600],
-    ground: teal[50],
-    ink: teal[900],
-    light: "#ffffff",
-    shape: teal[200],
-    shape2: teal[100],
-  },
-  night: {
-    accent: coral[500],
-    accent2: teal[400],
-    ground: warm[900],
-    ink: "#141210",
-    light: warm[100],
-    shape: warm[700],
-    shape2: warm[800],
-  },
-  paper: {
-    accent: warm[900],
-    accent2: coral[500],
-    ground: warm[50],
-    ink: warm[900],
-    light: "#ffffff",
-    shape: warm[300],
-    shape2: warm[200],
-  },
-  peach: {
-    accent: teal[700],
-    accent2: coral[600],
-    ground: coral[100],
-    ink: coral[900],
-    light: coral[50],
-    shape: coral[300],
-    shape2: coral[200],
-  },
-  sea: {
-    accent: coral[400],
-    accent2: teal[200],
-    ground: teal[700],
-    ink: "#0a2b26",
-    light: teal[50],
-    shape: teal[900],
-    shape2: teal[600],
-  },
-};
+export const PALETTES = new Map<string, Palette>(
+  Object.entries({
+    coral: {
+      accent: warm[50],
+      accent2: teal[700],
+      ground: coral[500],
+      ink: coral[950],
+      light: coral[50],
+      motif: coral[700],
+      motifQuiet: coral[400],
+    },
+    hall: {
+      accent: coral[500],
+      accent2: teal[500],
+      ground: warm[150],
+      ink: warm[800],
+      light: warm[50],
+      motif: warm[400],
+      motifQuiet: warm[300],
+    },
+    mint: {
+      accent: coral[500],
+      accent2: teal[600],
+      ground: teal[50],
+      ink: teal[900],
+      light: "#ffffff",
+      motif: teal[200],
+      motifQuiet: teal[100],
+    },
+    night: {
+      accent: coral[500],
+      accent2: teal[400],
+      ground: warm[900],
+      ink: "#141210",
+      light: warm[100],
+      motif: warm[700],
+      motifQuiet: warm[800],
+    },
+    paper: {
+      accent: warm[900],
+      accent2: coral[500],
+      ground: warm[50],
+      ink: warm[900],
+      light: "#ffffff",
+      motif: warm[300],
+      motifQuiet: warm[200],
+    },
+    peach: {
+      accent: teal[700],
+      accent2: coral[600],
+      ground: coral[100],
+      ink: coral[900],
+      light: coral[50],
+      motif: coral[300],
+      motifQuiet: coral[200],
+    },
+    sea: {
+      accent: coral[400],
+      accent2: teal[200],
+      ground: teal[700],
+      ink: "#0a2b26",
+      light: teal[50],
+      motif: teal[900],
+      motifQuiet: teal[600],
+    },
+  }),
+);
+
+export const isPaletteRole = (palette: Palette, role: string | undefined): role is keyof Palette =>
+  role !== undefined && Object.hasOwn(palette, role);
 
 /**
  * In the shader's order: the index is the pattern number it switches on.
@@ -141,43 +146,51 @@ export const PATTERNS = [
 
 export type PatternId = (typeof PATTERNS)[number]["id"];
 
+export const isPatternId = (id: string | undefined): id is PatternId =>
+  PATTERNS.some((pattern) => pattern.id === id);
+
 type Vec3 = [number, number, number];
 
-export const hexToRgb = (hex: string): Vec3 => [
-  Number.parseInt(hex.slice(1, 3), 16) / 255,
-  Number.parseInt(hex.slice(3, 5), 16) / 255,
-  Number.parseInt(hex.slice(5, 7), 16) / 255,
-];
-
-const toLinear = (c: number): number => (c <= 0.040_45 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
-const toSrgb = (c: number): number =>
-  c <= 0.003_130_8 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
-const clamp01 = (c: number): number => Math.min(1, Math.max(0, c));
-
-const rgbToOklab = (rgb: Vec3): Vec3 => {
-  const [r, g, b] = rgb.map(toLinear) as Vec3;
-  const l = Math.cbrt(0.412_221_470_8 * r + 0.536_332_536_3 * g + 0.051_445_992_9 * b);
-  const m = Math.cbrt(0.211_903_498_2 * r + 0.680_699_545_1 * g + 0.107_396_956_6 * b);
-  const s = Math.cbrt(0.088_302_461_9 * r + 0.281_718_837_6 * g + 0.629_978_700_5 * b);
-  return [
-    0.210_454_255_3 * l + 0.793_617_785 * m - 0.004_072_046_8 * s,
-    1.977_998_495_1 * l - 2.428_592_205 * m + 0.450_593_709_9 * s,
-    0.025_904_037_1 * l + 0.782_771_766_2 * m - 0.808_675_766 * s,
-  ];
+const vec3 = (x: number, y: number, z: number) => {
+  const vector: Vec3 = [x, y, z];
+  return vector;
 };
 
-const oklabToRgb = ([lightness, a, b]: Vec3): Vec3 => {
-  const l = (lightness + 0.396_337_777_4 * a + 0.215_803_757_3 * b) ** 3;
-  const m = (lightness - 0.105_561_345_8 * a - 0.063_854_172_8 * b) ** 3;
-  const s = (lightness - 0.089_484_177_5 * a - 1.291_485_548 * b) ** 3;
-  return [
-    4.076_741_662_1 * l - 3.307_711_591_3 * m + 0.230_969_929_2 * s,
-    -1.268_438_004_6 * l + 2.609_757_401_1 * m - 0.341_319_396_5 * s,
-    -0.004_196_086_3 * l - 0.703_418_614_7 * m + 1.707_614_701 * s,
-  ].map((c) => clamp01(toSrgb(c))) as Vec3;
+export const hexToRgb = (hex: string) =>
+  vec3(
+    Number.parseInt(hex.slice(1, 3), 16) / 255,
+    Number.parseInt(hex.slice(3, 5), 16) / 255,
+    Number.parseInt(hex.slice(5, 7), 16) / 255,
+  );
+
+const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toSrgb = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+const clamp01 = (c: number) => Math.min(1, Math.max(0, c));
+
+const rgbToOklab = ([red, green, blue]: Vec3) => {
+  const [r, g, b] = [toLinear(red), toLinear(green), toLinear(blue)];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return vec3(
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  );
 };
 
-const rgbToHex = (rgb: Vec3): string =>
+const oklabToRgb = ([lightness, a, b]: Vec3) => {
+  const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return vec3(
+    clamp01(toSrgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s)),
+    clamp01(toSrgb(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s)),
+    clamp01(toSrgb(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s)),
+  );
+};
+
+const rgbToHex = (rgb: Vec3) =>
   `#${rgb
     .map((c) =>
       Math.round(c * 255)
@@ -186,25 +199,25 @@ const rgbToHex = (rgb: Vec3): string =>
     )
     .join("")}`;
 
-const mixHex = (from: string, to: string, t: number): string => {
+const mixHex = (from: string, to: string, t: number) => {
   const a = rgbToOklab(hexToRgb(from));
   const b = rgbToOklab(hexToRgb(to));
-  return rgbToHex(oklabToRgb([0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t) as Vec3));
+  const between = (start: number, end: number) => start + (end - start) * t;
+  return rgbToHex(oklabToRgb([between(a[0], b[0]), between(a[1], b[1]), between(a[2], b[2])]));
 };
 
 /** Whether a color reads as dark, by its OKLab lightness. */
-export const isDark = (hex: string): boolean => rgbToOklab(hexToRgb(hex))[0] < 0.6;
+export const isDark = (hex: string) => rgbToOklab(hexToRgb(hex))[0] < 0.6;
 
-/** How a custom palette leans away from its ground, light or dark. */
 const GROUND_TONES = {
-  dark: { ink: "#000000", inkMix: 0.55, light: warm[100], shapeMix: 0.22, toward: "#ffffff" },
-  light: { ink: "#1b1917", inkMix: 0.85, light: "#ffffff", shapeMix: 0.24, toward: "#1b1917" },
+  dark: { ink: "#000000", inkMix: 0.55, light: warm[100], motifMix: 0.22, toward: "#ffffff" },
+  light: { ink: "#1b1917", inkMix: 0.85, light: "#ffffff", motifMix: 0.24, toward: "#1b1917" },
 } as const;
 
 const TEAL_STEPS: readonly string[] = Object.values(teal);
 
 /** A whole palette from the two colors a person picks: the rest lean toward ink. */
-export const customPalette = (ground: string, accent: string): Palette => {
+export const customPalette = (ground: string, accent: string) => {
   const tone = GROUND_TONES[isDark(ground) ? "dark" : "light"];
   return {
     accent,
@@ -212,7 +225,7 @@ export const customPalette = (ground: string, accent: string): Palette => {
     ground,
     ink: mixHex(ground, tone.ink, tone.inkMix),
     light: tone.light,
-    shape: mixHex(ground, tone.toward, tone.shapeMix),
-    shape2: mixHex(ground, tone.toward, 0.1),
+    motif: mixHex(ground, tone.toward, tone.motifMix),
+    motifQuiet: mixHex(ground, tone.toward, 0.1),
   };
 };

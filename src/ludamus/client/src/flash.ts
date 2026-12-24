@@ -1,8 +1,4 @@
-// Flash messages (Django `messages`). The markup carries the full intent —
-// `data-flash="sticky|transient"`, a `[data-flash-dismiss]` button, and
-// role/aria-live — but nothing implemented it. This wires that up: every flash
-// is dismissible, and transient ones auto-dismiss after a pause-able delay.
-// Exits are reduced-motion-safe.
+import { eventDetail } from "./dom";
 
 const AUTO_DISMISS_MS = 5000;
 const EXIT_MS = 260;
@@ -10,15 +6,15 @@ const EXIT_FALLBACK_MS = EXIT_MS + 100;
 const STACK_GAP = 8;
 const VISIBLE_TOASTS = 3;
 
-const prefersReducedMotion = (): boolean =>
+const prefersReducedMotion = () =>
   globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-const activeFlashes = (region: HTMLElement): HTMLElement[] =>
+const activeFlashes = (region: HTMLElement) =>
   Array.from(region.querySelectorAll<HTMLElement>("[data-flash]"), (flash) => flash).filter(
     (flash) => flash.dataset.flashClosing !== "true",
   );
 
-const layoutRegion = (region: HTMLElement): void => {
+const layoutRegion = (region: HTMLElement) => {
   const flashes = activeFlashes(region);
   if (flashes.length === 0) {
     region.style.height = "0px";
@@ -67,12 +63,12 @@ const layoutRegion = (region: HTMLElement): void => {
     : `${frontHeight + STACK_GAP * (visibleCount - 1)}px`;
 };
 
-const setExpanded = (region: HTMLElement, expanded: boolean): void => {
+const setExpanded = (region: HTMLElement, expanded: boolean) => {
   region.dataset.flashExpanded = String(expanded);
   layoutRegion(region);
 };
 
-const wireRegion = (region: HTMLElement): void => {
+const wireRegion = (region: HTMLElement) => {
   if (region.dataset.flashStackWired === "true") return;
   region.dataset.flashStackWired = "true";
   region.dataset.flashExpanded = "false";
@@ -85,13 +81,13 @@ const wireRegion = (region: HTMLElement): void => {
   });
 };
 
-const finishRemoval = (flash: HTMLElement): void => {
+const finishRemoval = (flash: HTMLElement) => {
   const region = flash.closest<HTMLElement>(".flash-region");
   flash.remove();
   if (region) layoutRegion(region);
 };
 
-const remove = (flash: HTMLElement): void => {
+const remove = (flash: HTMLElement) => {
   if (flash.dataset.flashClosing === "true") return;
   const region = flash.closest<HTMLElement>(".flash-region");
   const wasFront = flash.dataset.flashFront === "true";
@@ -110,12 +106,12 @@ const remove = (flash: HTMLElement): void => {
   }
 
   let finished = false;
-  const finish = (): void => {
+  const finish = () => {
     if (finished) return;
     finished = true;
     finishRemoval(flash);
   };
-  const onTransitionEnd = (event: TransitionEvent): void => {
+  const onTransitionEnd = (event: TransitionEvent) => {
     if (event.target !== flash || event.propertyName !== "transform") return;
     flash.removeEventListener("transitionend", onTransitionEnd);
     finish();
@@ -127,7 +123,7 @@ const remove = (flash: HTMLElement): void => {
   }, EXIT_FALLBACK_MS);
 };
 
-const reveal = (flash: HTMLElement): void => {
+const reveal = (flash: HTMLElement) => {
   const region = flash.closest<HTMLElement>(".flash-region");
   if (region) wireRegion(region);
   flash.dataset.flashMounted = "false";
@@ -147,7 +143,7 @@ const reveal = (flash: HTMLElement): void => {
   });
 };
 
-const initFlash = (flash: HTMLElement): void => {
+const initFlash = (flash: HTMLElement) => {
   if (flash.dataset.flashInitialized === "true") return;
   flash.dataset.flashInitialized = "true";
   reveal(flash);
@@ -160,17 +156,16 @@ const initFlash = (flash: HTMLElement): void => {
   if (flash.dataset.flash !== "transient") return;
 
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const start = (): void => {
+  const start = () => {
     timer = setTimeout(() => {
       remove(flash);
     }, AUTO_DISMISS_MS);
   };
-  const pause = (): void => {
+  const pause = () => {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
   };
 
-  // Don't yank a message out from under someone who's reading or interacting.
   flash.addEventListener("pointerenter", pause);
   flash.addEventListener("focusin", pause);
   flash.addEventListener("pointerleave", start);
@@ -179,24 +174,20 @@ const initFlash = (flash: HTMLElement): void => {
   start();
 };
 
-const wire = (): void => {
+const wire = () => {
   for (const flash of document.querySelectorAll<HTMLElement>("[data-flash]")) {
     initFlash(flash);
   }
 };
 
-const cloneTemplate = (id: string): HTMLElement | undefined => {
+const cloneTemplate = (id: string) => {
   const node = document
     .querySelector<HTMLTemplateElement>(`#${id}`)
     ?.content.firstElementChild?.cloneNode(true);
   return node instanceof HTMLElement ? node : undefined;
 };
 
-// Raise a toast with the server's own flash markup, cloned from base.html's
-// templates. The `.flash-region` toaster is only server-rendered when there
-// are messages, so an empty one goes on <body> (it's position:fixed) when a
-// client-side flash needs to surface with none present.
-export const pushFlash = (level: "error" | "success", message: string): void => {
+export const pushFlash = (level: "error" | "success", message: string) => {
   let region = document.querySelector<HTMLElement>(".flash-region") ?? undefined;
   if (!region) {
     region = cloneTemplate("flash-region-template");
@@ -207,24 +198,17 @@ export const pushFlash = (level: "error" | "success", message: string): void => 
   if (!alert) return;
   const text = alert.querySelector<HTMLElement>("[data-flash-text]");
   if (text) text.textContent = message;
-  // The stack's front is its first child; anything appended lands behind,
-  // with its content hidden until someone hovers the stack.
   region.prepend(alert);
   initFlash(alert);
 };
 
-// htmx silently drops non-2xx responses (no swap, no navigation), so a server
-// error on an htmx form/component leaves the user with no feedback — exactly
-// the "it said it worked but didn't" trap. Surface 5xx and transport failures
-// as an error toast. 4xx is left alone: endpoints may return it deliberately
-// with their own inline handling.
 const SERVER_ERROR_STATUS = 500;
 
-const serverErrorMessage = (): string =>
+const serverErrorMessage = () =>
   document.body.dataset.serverErrorMessage ?? "Something went wrong.";
 
 document.body.addEventListener("htmx:responseError", (event) => {
-  const { xhr } = (event as CustomEvent<{ xhr?: XMLHttpRequest }>).detail;
+  const xhr: XMLHttpRequest | undefined = eventDetail(event)?.xhr;
   if (xhr && xhr.status >= SERVER_ERROR_STATUS) pushFlash("error", serverErrorMessage());
 });
 document.body.addEventListener("htmx:sendError", () => {

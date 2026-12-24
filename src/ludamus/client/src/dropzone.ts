@@ -1,11 +1,10 @@
-const formatBytes = (bytes: number): string => {
+const formatBytes = (bytes: number) => {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
 
-/** Takes one id out of an element's description, keeping any others it has. */
-const dropDescription = (element: HTMLElement, id: string): void => {
+const dropDescription = (element: HTMLElement, id: string) => {
   const rest = (element.getAttribute("aria-describedby") ?? "")
     .split(/\s+/u)
     .filter((each) => each !== "" && each !== id);
@@ -13,8 +12,7 @@ const dropDescription = (element: HTMLElement, id: string): void => {
   if (rest.length === 0) element.removeAttribute("aria-describedby");
 };
 
-/** A server error was about the file that went up; a new choice leaves it behind. */
-const clearServerError = (input: HTMLInputElement): void => {
+const clearServerError = (input: HTMLInputElement) => {
   const error = document.getElementById(`${input.id}_error`);
   if (error?.dataset.dropzoneError === undefined) return;
   error.remove();
@@ -22,11 +20,9 @@ const clearServerError = (input: HTMLInputElement): void => {
   dropDescription(input, error.id);
 };
 
-const carriesFiles = (event: DragEvent): boolean =>
-  event.dataTransfer?.types.includes("Files") ?? false;
+const carriesFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files") ?? false;
 
-/** A file dropped anywhere in the area is the input's, over a text field too. */
-const takeDrops = (area: HTMLElement, input: HTMLInputElement): void => {
+const takeDrops = (area: HTMLElement, input: HTMLInputElement) => {
   area.addEventListener("dragover", (event) => {
     if (!carriesFiles(event)) return;
     event.preventDefault();
@@ -49,37 +45,27 @@ const takeDrops = (area: HTMLElement, input: HTMLInputElement): void => {
   });
 };
 
-const captionOf = (files: readonly File[]): { name: string; size: string } => {
-  // A multi-file input previews the first file and counts the rest, so the
-  // caption says how much is going up rather than naming one of several.
+const captionOf = (files: readonly File[]) => {
   const rest = files.length > 1 ? ` +${files.length - 1}` : "";
   const total = files.reduce((sum, one) => sum + one.size, 0);
   return { name: `${files[0]?.name ?? ""}${rest}`, size: formatBytes(total) };
 };
 
-/**
- * Whether the browser can show the file as the input's image. Reads the
- * accepted formats off the input rather than restating them, so an
- * about-to-be-rejected file (e.g. GIF) doesn't get a misleading preview.
- */
-const isPreviewable = (input: HTMLInputElement, file: File): boolean => {
+const isPreviewable = (input: HTMLInputElement, file: File) => {
   const accepted = new Set(input.accept.split(",").map((each) => each.trim()));
   return accepted.has(file.type) || accepted.has("image/*");
 };
 
-/** Shows one file at a time in the image, and lets go of the one before. */
 const previewer = (image: HTMLImageElement | null) => {
   let url: string | null = null;
-  const clear = (): void => {
+  const clear = () => {
     if (url) URL.revokeObjectURL(url);
     url = null;
     image?.removeAttribute("src");
   };
-  const show = (file: File): boolean => {
+  const show = (file: File) => {
     clear();
     if (!image) return false;
-    // NOTE: a blob: URL has nothing to escape, so this changes nothing at
-    // runtime. CodeQL counts the file as page text, and wants it escaped.
     url = encodeURI(URL.createObjectURL(file));
     image.src = url;
     return true;
@@ -87,12 +73,11 @@ const previewer = (image: HTMLImageElement | null) => {
   return { clear, show };
 };
 
-const setText = (elements: Iterable<HTMLElement>, text: string): void => {
+const setText = (elements: Iterable<HTMLElement>, text: string) => {
   for (const element of elements) element.textContent = text;
 };
 
-const initDropzone = (label: HTMLLabelElement): void => {
-  // Idempotent: a label may be re-scanned after an HTMX swap.
+const initDropzone = (label: HTMLLabelElement) => {
   if (label.dataset.dropzoneReady === "1") return;
   label.dataset.dropzoneReady = "1";
   const input = label.querySelector<HTMLInputElement>("[data-dropzone-input]");
@@ -115,7 +100,6 @@ const initDropzone = (label: HTMLLabelElement): void => {
       label.dataset.state = "empty";
       return;
     }
-    // A fresh selection cancels any pending removal of the stored file.
     if (clearFlag) clearFlag.checked = false;
     const caption = captionOf(files);
     setText(nameEls, caption.name);
@@ -129,14 +113,13 @@ const initDropzone = (label: HTMLLabelElement): void => {
       e.preventDefault();
       e.stopPropagation();
       input.value = "";
-      // Signal removal of the already-stored file on the next submit.
       if (clearFlag) clearFlag.checked = true;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
   }
 };
 
-const initDropzones = (root: ParentNode = document): void => {
+const initDropzones = (root: ParentNode = document) => {
   for (const label of root.querySelectorAll<HTMLLabelElement>("[data-dropzone]")) {
     initDropzone(label);
   }
@@ -144,9 +127,7 @@ const initDropzones = (root: ParentNode = document): void => {
 
 initDropzones();
 
-// This module evaluates once, so dropzones swapped in later (the propose
-// wizard's review step) never run it. Re-scan swapped-in content instead.
 document.body.addEventListener("htmx:afterSwap", (event) => {
-  const { target } = event as CustomEvent;
+  const { target } = event;
   initDropzones(target instanceof Element ? target : document);
 });

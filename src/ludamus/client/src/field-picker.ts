@@ -1,28 +1,15 @@
-// The category page's session-field picker: the server
-// renders every option as a row holding a hidden <select>, and this splits
-// them into "Chosen" (ordered, with move/remove and the required toggle) and
-// "Available" (add only). The selects and the order input are what posts;
-// without this module they stay hidden and the stored choice saves as it was.
-//
-//   <div data-field-picker="<order input id>" data-requirable>
-//     <div data-field-item data-field-id data-original-index [data-optional-only]>
-//       <select data-field-select>…</select>
-//
-// data-requirable: chosen rows toggle required/optional; without it a chosen
-// row is simply "Included". data-optional-only: a row that can never be
-// required (the server's rule, e.g. a checkbox field).
+import { targetElement } from "./dom";
+import { embeddedJson } from "./json";
 
 type Labels = Record<
   "available" | "chosen" | "included" | "noFieldsSelected" | "optional" | "required",
   string
 >;
 
-const labels = JSON.parse(
-  document.querySelector("#field-picker-labels")?.textContent ?? "{}",
-) as Partial<Labels>;
-const text = (key: keyof Labels): string => labels[key] ?? "";
+const labels: Partial<Labels> = embeddedJson("#field-picker-labels");
+const text = (key: keyof Labels) => labels[key] ?? "";
 
-const svg = (path: string): string =>
+const svg = (path: string) =>
   `<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="${path}" /></svg>`;
 const ICON_UP = svg("M5 15l7-7 7 7");
 const ICON_DOWN = svg("M19 9l-7 7-7-7");
@@ -33,7 +20,7 @@ const BADGE = "text-xs px-2 py-1 rounded border";
 const BADGE_ON = `${BADGE} border-primary/30 bg-primary/10 text-primary`;
 const BADGE_OFF = `${BADGE} border-border bg-bg-tertiary text-foreground-muted`;
 
-const button = (className: string, html: string, move?: "down" | "up"): HTMLButtonElement => {
+const button = (className: string, html: string, move?: "down" | "up") => {
   const el = document.createElement("button");
   el.type = "button";
   el.className = className;
@@ -42,14 +29,14 @@ const button = (className: string, html: string, move?: "down" | "up"): HTMLButt
   return el;
 };
 
-const badge = (className: string, label: string): HTMLSpanElement => {
+const badge = (className: string, label: string) => {
   const el = document.createElement("span");
   el.className = className;
   el.textContent = label;
   return el;
 };
 
-const header = (label: string, countAttr: string, extraClass: string): HTMLDivElement => {
+const header = (label: string, countAttr: string, extraClass: string) => {
   const el = document.createElement("div");
   el.className = `flex items-center gap-2 mb-2${extraClass}`;
   el.append(
@@ -60,17 +47,17 @@ const header = (label: string, countAttr: string, extraClass: string): HTMLDivEl
   return el;
 };
 
-const selectOf = (item: HTMLElement): HTMLSelectElement | null =>
+const selectOf = (item: HTMLElement) =>
   item.querySelector<HTMLSelectElement>("[data-field-select]");
 
-const isChosen = (item: HTMLElement): boolean => (selectOf(item)?.value ?? "none") !== "none";
+const isChosen = (item: HTMLElement) => (selectOf(item)?.value ?? "none") !== "none";
 
-const setUpPicker = (list: HTMLElement): void => {
+const setUpPicker = (list: HTMLElement) => {
   const orderInput = document.querySelector<HTMLInputElement>(`#${list.dataset.fieldPicker}`);
   if (!orderInput) return;
   const requirable = Object.hasOwn(list.dataset, "requirable");
   const items = [...list.querySelectorAll<HTMLElement>("[data-field-item]")];
-  const togglesRequired = (item: HTMLElement): boolean =>
+  const togglesRequired = (item: HTMLElement) =>
     requirable && !Object.hasOwn(item.dataset, "optionalOnly");
 
   const chosenList = document.createElement("div");
@@ -84,7 +71,7 @@ const setUpPicker = (list: HTMLElement): void => {
     availList,
   );
 
-  const buildControls = (item: HTMLElement): void => {
+  const buildControls = (item: HTMLElement) => {
     item.querySelector(".field-controls")?.remove();
     const controls = document.createElement("div");
     controls.className = "field-controls flex items-center gap-1";
@@ -106,9 +93,7 @@ const setUpPicker = (list: HTMLElement): void => {
     item.append(controls);
   };
 
-  const distribute = (): void => {
-    // Chosen rows keep the order they have on screen; a newly chosen one goes
-    // last; available rows go back to the server's order.
+  const distribute = () => {
     const kept = [...chosenList.querySelectorAll<HTMLElement>("[data-field-item]")].filter(
       isChosen,
     );
@@ -133,7 +118,7 @@ const setUpPicker = (list: HTMLElement): void => {
     if (availCount) availCount.textContent = String(available.length);
   };
 
-  const sync = (): void => {
+  const sync = () => {
     const chosen = [...chosenList.querySelectorAll<HTMLElement>("[data-field-item]")];
     orderInput.value = chosen.map((item) => item.dataset.fieldId).join(",");
     for (const toggle of chosenList.querySelectorAll<HTMLButtonElement>(".toggle-req")) {
@@ -157,7 +142,7 @@ const setUpPicker = (list: HTMLElement): void => {
     }
   };
 
-  const choose = (item: HTMLElement, value: string): void => {
+  const choose = (item: HTMLElement, value: string) => {
     const select = selectOf(item);
     if (select) select.value = value;
     buildControls(item);
@@ -166,7 +151,7 @@ const setUpPicker = (list: HTMLElement): void => {
   };
 
   list.addEventListener("click", (event) => {
-    const target = event.target as Element | null;
+    const target = targetElement(event);
     const item = target?.closest<HTMLElement>("[data-field-item]");
     if (!target || !item) return;
     if (target.closest(".add-field")) {

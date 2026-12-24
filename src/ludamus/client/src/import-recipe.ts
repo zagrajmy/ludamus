@@ -1,69 +1,30 @@
-/**
- * Import recipe editor — per row:
- *   - reveal the new-field setup when the target is a "New personal/session
- *     field…" option;
- *   - reveal the options block when the field type takes options;
- *   - auto-fill a name's slug (the [data-recipe-slug] in the same [data-slug-scope])
- *     until the operator types into the slug directly, OR the row is confirmed
- *     (slug stays locked); emptying the slug field unlocks auto-sync again.
- *     Applies to field setup + each entity row;
- *   - reveal the available-days editor when the target is "Available days", and
- *     let each option gain/drop day rows;
- *   - reveal the track/category entity editor for those targets.
- *
- * Markup (one per recipe row, keyed by a shared data-row):
- *   <select data-recipe-target data-row="0">…</select>
- *   <div class="recipe-setup" data-row="0">
- *     <div data-slug-scope>
- *       <input data-recipe-name><input data-recipe-slug>
- *     </div>
- *     <select data-recipe-fieldtype data-row="0">…</select>
- *     <div data-recipe-options data-row="0">…</div>
- *   </div>
- *   <div data-recipe-times data-row="0">
- *     <div data-time-option><div data-time-rows>
- *       <div data-time-row>…<button data-time-remove>…</div>
- *     </div><button data-time-add>…</button></div>
- *   </div>
- *   <div data-recipe-entities data-row="0">
- *     <div data-slug-scope>
- *       <input data-recipe-name><input data-recipe-slug>
- *     </div>…
- *   </div>
- */
-
 import slugifyLib from "slugify";
+import { cloneOf, eventDetail } from "./dom";
 
 const NEW_FIELD_TARGETS = new Set(["personal-field", "session-field"]);
 const AVAILABILITY_TARGET = "session.availability";
 const DURATION_TARGET = "session.duration";
 const ENTITY_TARGETS = new Set(["category", "track"]);
 
-function rowElement(selector: string, row: string): HTMLElement | null {
+function rowElement(selector: string, row: string) {
   return document.querySelector<HTMLElement>(`${selector}[data-row="${row}"]`);
 }
 
-// Lowercase ASCII slug for the live name→slug preview. It only approximates the
-// server's slugify (pacts/slugs.py, unidecode): Polish letters agree, but this
-// one spells symbols out ("&" → "and") and drops "_" and CJK, while the server
-// drops symbols, keeps "_", transliterates CJK, and caps slugs at 50 chars.
-function slugify(value: string): string {
+function slugify(value: string) {
   return slugifyLib(value, { locale: "pl", lower: true, strict: true });
 }
 
-// The slug paired with a name lives in the same [data-slug-scope] (the field
-// setup, or one track/category row).
-function pairedSlug(name: HTMLElement): HTMLInputElement | null {
+function pairedSlug(name: HTMLElement) {
   const slug = name.closest("[data-slug-scope]")?.querySelector("[data-recipe-slug]");
   return slug instanceof HTMLInputElement ? slug : null;
 }
 
-function syncSlug(name: HTMLInputElement): void {
+function syncSlug(name: HTMLInputElement) {
   const slug = pairedSlug(name);
   if (slug && !slug.dataset.edited) slug.value = slugify(name.value);
 }
 
-function syncTarget(select: HTMLSelectElement): void {
+function syncTarget(select: HTMLSelectElement) {
   const row = select.dataset.row ?? "";
   rowElement(".recipe-setup", row)?.classList.toggle(
     "is-open",
@@ -84,23 +45,23 @@ function syncTarget(select: HTMLSelectElement): void {
   rowElement("[data-recipe-overrides]", row)?.classList.toggle("hidden", select.value === "ignore");
 }
 
-function syncFieldType(select: HTMLSelectElement): void {
+function syncFieldType(select: HTMLSelectElement) {
   const options = rowElement("[data-recipe-options]", select.dataset.row ?? "");
   options?.classList.toggle("hidden", select.value === "text");
 }
 
-function addTime(button: HTMLElement): void {
+function addTime(button: HTMLElement) {
   const days = button.closest("[data-time-option]")?.querySelector("[data-time-rows]");
   const last = days?.querySelector<HTMLElement>("[data-time-row]:last-child");
   if (!days || !last) return;
-  const clone = last.cloneNode(true) as HTMLElement;
+  const clone = cloneOf(last);
   for (const input of clone.querySelectorAll<HTMLInputElement>("input")) {
     if (input.type !== "hidden") input.value = "";
   }
   days.append(clone);
 }
 
-function removeTime(button: HTMLElement): void {
+function removeTime(button: HTMLElement) {
   const day = button.closest<HTMLElement>("[data-time-row]");
   const days = day?.parentElement;
   if (!day || !days) return;
@@ -113,20 +74,20 @@ function removeTime(button: HTMLElement): void {
   }
 }
 
-function addOverride(button: HTMLElement): void {
+function addOverride(button: HTMLElement) {
   const rows = button
     .closest<HTMLElement>("[data-recipe-overrides]")
     ?.querySelector<HTMLElement>("[data-ov-rows]");
   const last = rows?.querySelector<HTMLElement>("[data-ov-row]:last-child");
   if (!rows || !last) return;
-  const clone = last.cloneNode(true) as HTMLElement;
+  const clone = cloneOf(last);
   for (const input of clone.querySelectorAll<HTMLInputElement>("input")) {
     input.value = "";
   }
   rows.append(clone);
 }
 
-function removeOverride(button: HTMLElement): void {
+function removeOverride(button: HTMLElement) {
   const row = button.closest<HTMLElement>("[data-ov-row]");
   const rows = row?.parentElement;
   if (!row || !rows) return;
@@ -180,16 +141,13 @@ document.addEventListener("click", (e) => {
   }
 });
 
-function initRecipe(): void {
+function initRecipe() {
   for (const target of document.querySelectorAll<HTMLSelectElement>("[data-recipe-target]")) {
     syncTarget(target);
   }
   for (const fieldType of document.querySelectorAll<HTMLSelectElement>("[data-recipe-fieldtype]")) {
     syncFieldType(fieldType);
   }
-  // Lock every populated slug in a confirmed row from name-driven auto-sync.
-  // The input listener clears the flag when the operator empties the slug,
-  // reopening auto-sync for that field.
   for (const row of document.querySelectorAll<HTMLElement>(
     "[data-recipe-row][data-confirmed='true']",
   )) {
@@ -199,24 +157,18 @@ function initRecipe(): void {
   }
 }
 
-// Column-key chip editor (Run tab): selected columns as removable chips with
-// hidden inputs, plus a dropdown of the remaining candidates. Click "Add" to
-// move the dropdown's selected value into the chip list; click a chip's × to
-// drop it back into the dropdown. Submission is plain form POST — the hidden
-// inputs carry the selection under the field name in data-name, so one editor
-// drives both the unique-key and facilitator-key pickers.
-function initColumnKeys(root: HTMLElement): void {
+function initColumnKeys(root: HTMLElement) {
   const list = root.querySelector<HTMLElement>("[data-column-keys-list]");
   const select = root.querySelector<HTMLSelectElement>("[data-column-keys-select]");
   const addBtn = root.querySelector<HTMLButtonElement>("[data-column-keys-add]");
   const { name } = root.dataset;
   if (!list || !select || !addBtn || !name) return;
 
-  const removeEmpty = (): void => {
+  const removeEmpty = () => {
     list.querySelector("[data-column-keys-empty]")?.remove();
   };
 
-  const restoreEmptyIfNeeded = (): void => {
+  const restoreEmptyIfNeeded = () => {
     if (list.querySelector("li:not([data-column-keys-empty])")) return;
     const empty = document.createElement("li");
     empty.dataset.columnKeysEmpty = "";
@@ -225,20 +177,20 @@ function initColumnKeys(root: HTMLElement): void {
     list.append(empty);
   };
 
-  const addToDropdown = (value: string): void => {
+  const addToDropdown = (value: string) => {
     const opt = document.createElement("option");
     opt.value = value;
     opt.textContent = value;
     select.append(opt);
   };
 
-  const removeChip = (li: HTMLElement, value: string): void => {
+  const removeChip = (li: HTMLElement, value: string) => {
     li.remove();
     addToDropdown(value);
     restoreEmptyIfNeeded();
   };
 
-  const buildChip = (value: string): HTMLLIElement => {
+  const buildChip = (value: string) => {
     const li = document.createElement("li");
     li.className =
       "inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-bg-secondary px-3 py-1 text-sm text-foreground-secondary";
@@ -260,8 +212,6 @@ function initColumnKeys(root: HTMLElement): void {
     btn.dataset.columnKeysRemove = "";
     btn.className =
       "ml-1 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-foreground-muted hover:bg-bg-tertiary hover:text-foreground";
-    // Same msgid as the server-rendered chips: the template hands over the
-    // translated sentence with a placeholder standing in for the column name.
     btn.setAttribute(
       "aria-label",
       (root.dataset.removeLabel ?? "Remove __COL__").replace("__COL__", value),
@@ -291,7 +241,7 @@ function initColumnKeys(root: HTMLElement): void {
   });
 }
 
-function initColumnKeysAll(): void {
+function initColumnKeysAll() {
   for (const element of document.querySelectorAll<HTMLElement>("[data-column-keys]")) {
     initColumnKeys(element);
   }
@@ -307,11 +257,8 @@ if (document.readyState === "loading") {
   initColumnKeysAll();
 }
 
-// The review region is HTMX-swapped when walking Prev/Next/dropdown through
-// questions; re-seed visibility classes and slug-edited flags on the freshly
-// inserted DOM.
 document.body.addEventListener("htmx:afterSwap", (event) => {
-  const target = (event as CustomEvent).detail?.target;
+  const target = eventDetail(event)?.target;
   if (target instanceof HTMLElement && target.id === "import-review-region") {
     initRecipe();
   }

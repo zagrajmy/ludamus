@@ -1,17 +1,17 @@
 const OPEN_DELAY_MS = 100;
 const CLOSE_DELAY_MS = 200;
 
-const init = (details: HTMLDetailsElement): void => {
+const init = (details: HTMLDetailsElement) => {
   let openTimer: number | undefined;
   let closeTimer: number | undefined;
 
-  const open = (): void => {
+  const open = () => {
     globalThis.clearTimeout(closeTimer);
     openTimer = globalThis.setTimeout(() => {
       details.open = true;
     }, OPEN_DELAY_MS);
   };
-  const close = (): void => {
+  const close = () => {
     globalThis.clearTimeout(openTimer);
     closeTimer = globalThis.setTimeout(() => {
       details.open = false;
@@ -26,7 +26,7 @@ const init = (details: HTMLDetailsElement): void => {
   });
 };
 
-const wire = (): void => {
+const wire = () => {
   for (const details of document.querySelectorAll<HTMLDetailsElement>(
     "details[data-info-popover]",
   )) {

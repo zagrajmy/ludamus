@@ -1,9 +1,8 @@
-// In-place session editing inside the detail dialog: optimistic switch to the
-// edit form on click, rolled back with a message if loading the form fails.
+import { eventDetail, targetElement } from "./dom";
 
 const EDIT_ERROR_TIMEOUT_MS = 6000;
 
-const setSessionEditMode = (dialog: HTMLElement | null, editing: boolean): void => {
+const setSessionEditMode = (dialog: HTMLElement | null, editing: boolean) => {
   if (!dialog) return;
   const body = dialog.querySelector<HTMLElement>("[data-session-body]");
   const editform = dialog.querySelector<HTMLElement>('[id$="-editform"]');
@@ -17,7 +16,7 @@ const setSessionEditMode = (dialog: HTMLElement | null, editing: boolean): void 
   if (editing) dialog.querySelector("[data-edit-error]")?.remove();
 };
 
-const showSessionEditError = (dialog: HTMLElement | null): void => {
+const showSessionEditError = (dialog: HTMLElement | null) => {
   const body = dialog?.querySelector<HTMLElement>("[data-session-body]");
   if (!dialog || !body || dialog.querySelector("[data-edit-error]")) return;
   const alert = document.createElement("div");
@@ -30,7 +29,7 @@ const showSessionEditError = (dialog: HTMLElement | null): void => {
 };
 
 document.addEventListener("click", (e) => {
-  const target = e.target as Element | null;
+  const target = targetElement(e);
   const openBtn = target?.closest("[data-edit-open]");
   if (openBtn) {
     setSessionEditMode(openBtn.closest("dialog"), true);
@@ -40,8 +39,8 @@ document.addEventListener("click", (e) => {
   if (cancelBtn) setSessionEditMode(cancelBtn.closest("dialog"), false);
 });
 
-const rollbackSessionEdit = (e: Event): void => {
-  const elt = (e as CustomEvent<{ elt?: unknown }>).detail?.elt;
+const rollbackSessionEdit = (e: Event) => {
+  const elt = eventDetail(e)?.elt;
   if (!(elt instanceof Element) || !elt.matches("[data-edit-open]")) return;
   const dialog = elt.closest("dialog");
   setSessionEditMode(dialog, false);
@@ -50,7 +49,6 @@ const rollbackSessionEdit = (e: Event): void => {
 document.body.addEventListener("htmx:responseError", rollbackSessionEdit);
 document.body.addEventListener("htmx:sendError", rollbackSessionEdit);
 
-// After the form loads: focus the title.
 document.body.addEventListener("htmx:afterSwap", (e) => {
   const root = e.target;
   if (!(root instanceof Element)) return;
@@ -61,13 +59,7 @@ document.body.addEventListener("htmx:afterSwap", (e) => {
   form?.querySelector<HTMLElement>('[name="title"]')?.focus();
 });
 
-// Swap the session's card for the page's fresh one, so the board shows the
-// edit the moment the dialog is gone. Through htmx, so the new card is wired
-// like any swapped-in card (modal.ts binds its link on htmx:afterSwap).
-// A session past the day's turnover is drawn once per day it touches, every
-// piece under its id; each is swapped for the piece with its own start, or
-// one fetch would put both new pieces where the first old one stood.
-const refreshSessionCard = (sessionId: string): void => {
+const refreshSessionCard = (sessionId: string) => {
   const key = `[data-session-card="${sessionId}"]`;
   for (const card of document.querySelectorAll<HTMLElement>(key)) {
     const start = card.querySelector<HTMLElement>("[data-start]")?.dataset.start;
@@ -80,18 +72,14 @@ const refreshSessionCard = (sessionId: string): void => {
   }
 };
 
-// A save answers with the session-saved event and no content: close the
-// dialog and drop it, so the next open fetches it fresh, then refresh the
-// session's cards.
 document.body.addEventListener("session-saved", (e) => {
-  const sessionId = String((e as CustomEvent<{ id?: number }>).detail?.id ?? "");
+  const sessionId = String(eventDetail(e)?.id ?? "");
   const dialog = document.getElementById(`session-${sessionId}`);
   if (!(dialog instanceof HTMLDialogElement)) return;
-  const finish = (): void => {
+  const finish = () => {
     dialog.remove();
     refreshSessionCard(sessionId);
   };
-  // Closed while the save was in flight (Esc): no close event is coming.
   if (!dialog.open) {
     finish();
     return;
@@ -100,8 +88,6 @@ document.body.addEventListener("session-saved", (e) => {
   dialog.querySelector<HTMLElement>("[data-modal-close]")?.click();
 });
 
-// Restore the read view if a session dialog is closed while editing, so
-// reopening it never lands in a stale edit state.
 for (const dialog of document.querySelectorAll<HTMLDialogElement>('dialog[id^="session-"]')) {
   dialog.addEventListener("close", () => setSessionEditMode(dialog, false));
 }

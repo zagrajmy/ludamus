@@ -10,8 +10,6 @@ import { ReactionChips, reactionPalette } from "./reactions";
 
 export type MuteAction = "restore" | number | null;
 
-// Asks before a destructive action: the question, the button that goes
-// ahead, and what going ahead does.
 export type Confirm = (request: { accept: string; question: string; run: () => void }) => void;
 
 const HOUR = 3_600_000;
@@ -39,9 +37,7 @@ function Linked({ text }: { text: string }) {
   );
 }
 
-// A mention of the reader stands out most; in one's own bubble a mention
-// sits on the bubble's colour.
-function mentionStyle(id: string, { own, userId }: { own: boolean; userId: string }): string {
+function mentionStyle(id: string, { own, userId }: { own: boolean; userId: string }) {
   if (id === userId) return "rounded-md bg-coral-700 px-1 text-white";
   return own ? "rounded-md bg-white/20 px-1" : "text-coral-700 dark:text-coral-300";
 }
@@ -75,9 +71,7 @@ export function MessageBody({
   );
 }
 
-// A run is one author's consecutive messages: the bubbles' joined corners
-// tighten, and only the last bubble carries the author's face.
-function corners(own: boolean, first: boolean, last: boolean): string {
+function corners(own: boolean, first: boolean, last: boolean) {
   if (own) return `${first ? "" : "rounded-tr-md"} ${last ? "" : "rounded-br-md"}`;
   return `${first ? "" : "rounded-tl-md"} ${last ? "" : "rounded-bl-md"}`;
 }
@@ -101,25 +95,19 @@ export function MessageItem({
   report,
   room,
 }: {
-  // Blocks the author; null where blocking is not offered.
   block: ((message: Message) => void) | null;
-  // Ids of the people this person blocked, left unnamed among reactions.
   blocked: Set<string>;
   bootstrap: Bootstrap;
   confirm: Confirm;
   copyLink: (id: number) => void;
   first: boolean;
-  // Written by someone this person blocked: shown as a gap, nothing more.
   hidden: boolean;
   last: boolean;
   message: Message;
   moderate: (id: number) => void;
   mute: (id: string, action: MuteAction) => void;
-  // A mentioned person's name as it is now.
   nameOf: (id: string) => string;
-  // Opens the full emoji set beside an element, for this message.
   pick: (id: number, anchor: HTMLElement) => void;
-  // Toggles one of this person's reactions; null where they may not react.
   react: ((id: number, emoji: string) => void) | null;
   remove: (id: number) => void;
   report: (id: number) => void;

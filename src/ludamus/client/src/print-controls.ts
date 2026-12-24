@@ -1,19 +1,15 @@
-// The print page sidebar is not a form — there is nothing to submit or
-// apply. Each control in `#print-controls` owns one query param (its `name`):
-// changing it rewrites that param and reloads, so untouched params keep their
-// defaults and an unticked box or cleared field drops its param entirely.
 const controls = document.getElementById("print-controls");
 
 type Control = HTMLInputElement | HTMLSelectElement;
 
-const controlValue = (control: Control): string =>
+const controlValue = (control: Control) =>
   control instanceof HTMLInputElement && control.type === "checkbox"
     ? control.checked
       ? control.value
       : ""
     : control.value;
 
-const apply = (control: Control): void => {
+const apply = (control: Control) => {
   const params = new URLSearchParams(globalThis.location.search);
   const value = controlValue(control);
   if (value) {
@@ -24,9 +20,7 @@ const apply = (control: Control): void => {
   globalThis.location.search = params.toString();
 };
 
-// Was the control edited relative to the server-rendered state? True only
-// when a change fired before this module loaded (see the healing pass below).
-const editedBeforeLoad = (control: Control): boolean =>
+const editedBeforeLoad = (control: Control) =>
   control instanceof HTMLSelectElement
     ? [...control.options].some((option) => option.selected !== option.defaultSelected)
     : control.type === "checkbox"
@@ -40,9 +34,6 @@ controls?.addEventListener("change", (event) => {
   apply(control);
 });
 
-// Heal the startup race: a control changed before this module executed fired
-// its change event into the void. Apply the first such edit now (applying one
-// navigates, which re-renders everything anyway).
 for (const control of controls?.querySelectorAll<Control>("select[name], input[name]") ?? []) {
   if (editedBeforeLoad(control)) {
     apply(control);

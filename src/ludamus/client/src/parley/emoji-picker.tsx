@@ -12,16 +12,12 @@ import { createPortal } from "react-dom";
 import type { Copy } from "./protocol";
 
 import { locale } from "./format";
+import { targetsInside } from "../dom";
 
-// Served by the site itself (vite.config.ts copies it from emojibase-data):
-// the CSP keeps connect-src to 'self'. Only the picker asks for it, and only
-// for the page's own language.
 const EMOJIBASE = new URL(/* @vite-ignore */ "/static/vite/emojibase", import.meta.url).href;
 const GAP = 4;
 const EDGE = 8;
 
-// The full emoji set beside a message, for a reaction the quick ones lack.
-// Loaded on first use, it stays out of the chat's own bundle.
 export function ReactionPicker({
   anchor,
   close,
@@ -33,8 +29,6 @@ export function ReactionPicker({
   copy: Copy;
   pick: (emoji: string) => void;
 }) {
-  // Done with, it hands focus back to what opened it, unless the person
-  // moved on elsewhere.
   const end = useCallback(
     (refocus: boolean) => {
       close();
@@ -46,8 +40,6 @@ export function ReactionPicker({
   const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
   const placedTop = useRef(0);
 
-  // Above what opened it when there is room, else below, kept inside the
-  // thread's box the way the actions menu is.
   useLayoutEffect(() => {
     const { offsetHeight: height, offsetWidth: width } = box.current!;
     const at = anchor.getBoundingClientRect();
@@ -60,18 +52,14 @@ export function ReactionPicker({
     });
   }, [anchor]);
 
-  // NOTE: hidden until placed, the search cannot take focus any earlier.
   useEffect(() => {
     if (position !== null) box.current!.querySelector("input")!.focus();
   }, [position]);
 
-  // A press elsewhere, or a scroll that carries the anchor off, leaves it
-  // behind; one that keeps the anchor in place does not.
   useEffect(() => {
     const thread = anchor.closest("[data-menu-scroller]")!;
     const dismiss = (event: PointerEvent) => {
-      const target = event.target as Node;
-      if (!box.current!.contains(target) && !anchor.contains(target)) end(false);
+      if (!targetsInside(event, box.current!) && !targetsInside(event, anchor)) end(false);
     };
     const moved = () => end(false);
     const scrolled = () => {
@@ -89,7 +77,6 @@ export function ReactionPicker({
 
   const keydown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape") return;
-    // NOTE: preventDefault keeps the panel's own Escape (close chat) out of it.
     event.preventDefault();
     event.stopPropagation();
     end(true);
@@ -99,7 +86,6 @@ export function ReactionPicker({
     <div
       aria-label={copy.reactionPicker}
       className="parley-menu fixed z-60 flex h-80 w-72 flex-col overflow-hidden rounded-xl border border-border bg-bg-secondary text-foreground shadow-lg"
-      onKeyDown={keydown}
       ref={box}
       role="dialog"
       style={position ?? { left: 0, top: 0, visibility: "hidden" }}
@@ -113,14 +99,13 @@ export function ReactionPicker({
           end(true);
           pick(emoji);
         }}
+        onKeyDown={keydown}
       >
         <EmojiPicker.Search
           aria-label={copy.searchEmoji}
           className="m-2 h-9 shrink-0 rounded-full bg-bg-tertiary px-3 text-sm text-foreground placeholder:text-foreground-muted focus:outline-2 focus:outline-border-focus"
           placeholder={copy.searchEmoji}
         />
-        {/* Focusable, so the keyboard reaches what scrolls; Frimousse moves
-            through the emoji from there. */}
         <EmojiPicker.Viewport
           className="relative min-h-0 flex-1 outline-none focus-visible:ring-2 focus-visible:ring-border-focus focus-visible:ring-inset"
           tabIndex={0}
@@ -145,6 +130,7 @@ export function ReactionPicker({
               Emoji: ({ emoji, ...props }) => (
                 <button
                   className="grid size-7 place-items-center rounded-md text-lg leading-none data-active:bg-bg-tertiary"
+                  type="button"
                   {...props}
                 >
                   {emoji.emoji}
