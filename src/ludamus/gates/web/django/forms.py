@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Literal, NamedTuple, assert_nev
 
 from django import forms
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator
+from django.core.validators import MaxLengthValidator, MaxValueValidator
 from django.utils.translation import gettext_lazy as _
 from django.utils.translation import pgettext_lazy
 
@@ -75,6 +75,9 @@ MAX_STORED_PARTICIPANTS_LIMIT = 2_147_483_647
 STORAGE_LIMIT_VALIDATOR = MaxValueValidator(
     MAX_STORED_PARTICIPANTS_LIMIT, message=_("Enter a smaller number.")
 )
+
+# Width of the label and value columns of a field's options.
+OPTION_LENGTH_VALIDATOR = MaxLengthValidator(255)
 
 
 class SavedDesigns(NamedTuple):
@@ -241,8 +244,12 @@ class ProposalCategoryForm(forms.Form):
     )
     start_time = forms.DateTimeField(required=False)
     end_time = forms.DateTimeField(required=False)
-    min_participants_limit = forms.IntegerField(required=False, min_value=0, initial=0)
-    max_participants_limit = forms.IntegerField(required=False, min_value=0, initial=0)
+    min_participants_limit = forms.IntegerField(
+        required=False, min_value=0, initial=0, validators=[STORAGE_LIMIT_VALIDATOR]
+    )
+    max_participants_limit = forms.IntegerField(
+        required=False, min_value=0, initial=0, validators=[STORAGE_LIMIT_VALIDATOR]
+    )
     promotion_mode = forms.ChoiceField(
         required=False,
         initial=PromotionMode.AUTO.value,
@@ -285,12 +292,18 @@ class ProposalCategoryForm(forms.Form):
         return cleaned
 
 
+def validate_option_lengths(options: str) -> None:
+    for option in options.split("\n"):
+        OPTION_LENGTH_VALIDATOR(option.strip())
+
+
 def check_select_has_options(form: forms.Form, cleaned: dict[str, object]) -> None:
     # A select with nothing to pick and no write-in cannot be answered, and a
     # required one blocks every proposal.
     options = cleaned.get("options")
     if (
         cleaned.get("field_type") == "select"
+        and "options" not in form.errors
         and not cleaned.get("allow_custom")
         and not (isinstance(options, str) and options.strip())
     ):
@@ -331,6 +344,7 @@ class OrganizerFieldForm(forms.Form):
     options = forms.CharField(
         required=False,
         widget=forms.Textarea,
+        validators=[validate_option_lengths],
         help_text=_("One option per line (for Select fields only)."),
     )
     is_multiple = forms.BooleanField(
@@ -346,6 +360,7 @@ class OrganizerFieldForm(forms.Form):
     max_length = forms.IntegerField(
         required=False,
         min_value=0,
+        validators=[STORAGE_LIMIT_VALIDATOR],
         help_text=_(
             "Maximum number of characters allowed (0 = no limit)."
             " Applies to text fields and custom value inputs."
@@ -379,7 +394,9 @@ class PersonalDataFieldForm(OrganizerFieldForm):
         choices=FIELD_TYPE_CHOICES, initial="text", required=False
     )
     is_required = forms.BooleanField(required=False, initial=False)
-    order = forms.IntegerField(required=False, min_value=0, initial=0)
+    order = forms.IntegerField(
+        required=False, min_value=0, initial=0, validators=[STORAGE_LIMIT_VALIDATOR]
+    )
 
     def clean(self) -> dict[str, object]:
         cleaned = super().clean()
@@ -457,6 +474,7 @@ class SpaceForm(forms.Form):
     capacity = forms.IntegerField(
         required=False,
         min_value=1,
+        validators=[STORAGE_LIMIT_VALIDATOR],
         label=_("Capacity"),
         help_text=_(
             "Set the number of seats for a room that holds sessions, at any level."

@@ -104,6 +104,15 @@ pub(crate) fn option_lines(locale: Locale, errors: &mut InvalidInput, value: Opt
     options
 }
 
+/// Why a whole number over `maximum` is refused. The column's own width is no
+/// limit the organiser chose, so its message does not name the number.
+pub(crate) fn too_large(locale: Locale, maximum: i64) -> String {
+    if maximum == MAX_STORED_INTEGER {
+        return locale.t("Enter a smaller number.");
+    }
+    above_maximum(locale, maximum)
+}
+
 /// Django's `IntegerField(min_value=0, max_value=maximum)`: blank is zero.
 pub(crate) fn whole_number(
     locale: Locale,
@@ -120,8 +129,7 @@ pub(crate) fn whole_number(
         Err(_) => locale.t("Enter a whole number."),
         Ok(number) if number < 0 => below_minimum(locale, 0),
         Ok(number) if number <= maximum => return number,
-        Ok(_) if maximum == MAX_STORED_INTEGER => locale.t("Enter a smaller number."),
-        Ok(_) => above_maximum(locale, maximum),
+        Ok(_) => too_large(locale, maximum),
     };
     errors.add(field, refusal);
     0
