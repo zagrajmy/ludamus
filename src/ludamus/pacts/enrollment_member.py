@@ -62,7 +62,6 @@ class EnrollOptionLabel(StrEnum):
     NO_CHANGE = auto()
     NO_CHANGE_CONFLICT = auto()
     CANCEL_ENROLLMENT = auto()
-    MOVE_TO_WAITLIST = auto()
     ENROLL_IF_SPOTS = auto()
     DECLINE_OFFER = auto()
     ENROLL = auto()

@@ -37,7 +37,6 @@ _LABELS: dict[EnrollOptionLabel, Promise] = {
     EnrollOptionLabel.NO_CHANGE: gettext_lazy("No change"),
     EnrollOptionLabel.NO_CHANGE_CONFLICT: gettext_lazy("No change (time conflict)"),
     EnrollOptionLabel.CANCEL_ENROLLMENT: gettext_lazy("Cancel enrollment"),
-    EnrollOptionLabel.MOVE_TO_WAITLIST: gettext_lazy("Move to waiting list"),
     EnrollOptionLabel.ENROLL_IF_SPOTS: gettext_lazy("Enroll (if spots available)"),
     EnrollOptionLabel.DECLINE_OFFER: gettext_lazy("Decline offer"),
     EnrollOptionLabel.ENROLL: gettext_lazy("Enroll"),

@@ -212,16 +212,9 @@ pub(crate) struct PersonFacts<'a> {
 /// `person_field` for someone the household page manages: their own row's options, else why
 /// there are none.
 fn managed_field(facts: &PersonFacts<'_>, fresh: impl Fn() -> (Vec<Choice>, Help)) -> (Vec<Choice>, Help) {
-    use Choice::{Cancel, Enroll, Waitlist};
+    use Choice::{Cancel, Enroll};
     let when = |choice: Choice, keep: bool| keep.then_some(choice);
     let own = match facts.status {
-        Some("confirmed") => (
-            [Some(Cancel), when(Waitlist, facts.allowance.can_join_wl)]
-                .into_iter()
-                .flatten()
-                .collect(),
-            Help::None,
-        ),
         Some("waiting") => (
             [Some(Cancel), when(Enroll, facts.allowance.can_enroll)]
                 .into_iter()
@@ -229,7 +222,7 @@ fn managed_field(facts: &PersonFacts<'_>, fresh: impl Fn() -> (Vec<Choice>, Help
                 .collect(),
             Help::None,
         ),
-        Some("offered") => (vec![Cancel], Help::None),
+        Some("confirmed" | "offered") => (vec![Cancel], Help::None),
         _ => fresh(),
     };
     if own.0.is_empty() && !facts.has_conflict {

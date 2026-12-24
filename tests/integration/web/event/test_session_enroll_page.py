@@ -1806,39 +1806,10 @@ class TestSessionEnrollPageView:
         )
 
     @pytest.mark.usefixtures("enrollment_config")
-    def test_post_ok_move_to_waiting_list(
-        self, active_user, agenda_item, authenticated_client, event
-    ):
-        agenda_item.session.presenter = None
-        agenda_item.session.save(update_fields=["presenter_id"])
-        SessionParticipation.objects.create(
-            user=active_user,
-            session=agenda_item.session,
-            status=SessionParticipationStatus.CONFIRMED,
-        )
-        response = authenticated_client.post(
-            self._get_url(agenda_item.session.pk, agenda_item.session.event.slug),
-            data={f"user_{active_user.id}": "waitlist"},
-        )
-
-        assert_response(
-            response,
-            HTTPStatus.FOUND,
-            messages=[(messages.SUCCESS, f"Added to waiting list: {active_user.name}")],
-            url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
-        )
-        SessionParticipation.objects.get(
-            user=active_user,
-            session=agenda_item.session,
-            status=SessionParticipationStatus.WAITING,
-        )
-
-    def test_post_cant_move_to_waiting_list(
-        self, active_user, agenda_item, authenticated_client, enrollment_config
+    def test_post_confirmed_seat_cant_move_to_waiting_list(
+        self, active_user, agenda_item, authenticated_client
     ):
         _viewer_not_hosting(agenda_item)
-        enrollment_config.max_waitlist_sessions = 0
-        enrollment_config.save()
         SessionParticipation.objects.create(
             user=active_user,
             session=agenda_item.session,
@@ -1881,6 +1852,11 @@ class TestSessionEnrollPageView:
             },
             template_name="event/enroll_select.html",
         )
+        assert SessionParticipation.objects.filter(
+            user=active_user,
+            session=agenda_item.session,
+            status=SessionParticipationStatus.CONFIRMED,
+        ).exists()
 
     def test_post_restrict_to_configured_users_cant_move_to_enroll(
         self, active_user, agenda_item, authenticated_client, enrollment_config, event
