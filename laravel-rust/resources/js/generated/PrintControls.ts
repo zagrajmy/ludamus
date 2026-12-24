@@ -4,4 +4,15 @@ import type { PrintMaterial } from "./PrintMaterial";
 import type { PrintTrack } from "./PrintTrack";
 import type { ScopeOption } from "./ScopeOption";
 
-export type PrintControls = { materials: Array<MaterialOption>, material: PrintMaterial, scopes: Array<ScopeOption>, selectedScope: string, tracks: Array<PrintTrack>, selectedTrack: string, descriptions: boolean, showRange: boolean, rangeStart: string, rangeHours: number | null, };
+export type PrintControls = {
+  materials: Array<MaterialOption>;
+  material: PrintMaterial;
+  scopes: Array<ScopeOption>;
+  selectedScope: string;
+  tracks: Array<PrintTrack>;
+  selectedTrack: string;
+  descriptions: boolean;
+  showRange: boolean;
+  rangeStart: string;
+  rangeHours: number | null;
+};

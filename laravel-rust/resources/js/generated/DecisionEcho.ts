@@ -3,4 +3,12 @@
 /**
  * What the decision form holds: the choices made so far and what was refused.
  */
-export type DecisionEcho = { decision: string, ground: string, legalProvision: string, suspendedUntil: string, decisionText: string, affectedAccount: string, errors: { [key in string]: string }, };
+export type DecisionEcho = {
+  decision: string;
+  ground: string;
+  legalProvision: string;
+  suspendedUntil: string;
+  decisionText: string;
+  affectedAccount: string;
+  errors: { [key in string]: string };
+};

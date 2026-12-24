@@ -4,4 +4,10 @@ import type { ImportSummaryStatus } from "./ImportSummaryStatus";
 /**
  * Django's `SummaryRow`.
  */
-export type ImportSummaryRow = { index: number, status: ImportSummaryStatus, question: string, mapping: string, details: string, };
+export type ImportSummaryRow = {
+  index: number;
+  status: ImportSummaryStatus;
+  question: string;
+  mapping: string;
+  details: string;
+};

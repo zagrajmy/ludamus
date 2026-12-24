@@ -4,4 +4,11 @@
  * One row of the dialog's roster: Django's `_roster_confirmed_row.html` and
  * `_roster_waiting_row.html`.
  */
-export type RosterSeat = { me: boolean, discord: string | null, joined: string, name: string, url: string | null, flagged: boolean, };
+export type RosterSeat = {
+  me: boolean;
+  discord: string | null;
+  joined: string;
+  name: string;
+  url: string | null;
+  flagged: boolean;
+};

@@ -3,4 +3,11 @@
 /**
  * A session the viewer and a player were both at (Django's `ShadowbanMeetSessionDTO`).
  */
-export type MetSession = { sessionId: number, title: string, eventSlug: string, eventName: string, sphereName: string, sphereDomain: string, };
+export type MetSession = {
+  sessionId: number;
+  title: string;
+  eventSlug: string;
+  eventName: string;
+  sphereName: string;
+  sphereDomain: string;
+};

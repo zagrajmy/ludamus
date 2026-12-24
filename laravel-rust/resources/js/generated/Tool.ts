@@ -3,4 +3,4 @@
 /**
  * What the page shows of a tool: its name and the https address the frame opens.
  */
-export type Tool = { name: string, url: string, };
+export type Tool = { name: string; url: string };

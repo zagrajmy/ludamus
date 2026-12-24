@@ -3,4 +3,4 @@
 /**
  * What the hero offers of the ticket shop: Django's `ticket_shop` on the event page.
  */
-export type HeroTickets = { onSale: boolean, hasTickets: boolean, viewerTickets: number, };
+export type HeroTickets = { onSale: boolean; hasTickets: boolean; viewerTickets: number };

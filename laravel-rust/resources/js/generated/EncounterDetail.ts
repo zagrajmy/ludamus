@@ -6,4 +6,34 @@ import type { EncounterStanding } from "./EncounterStanding";
 /**
  * The detail page (Django's `encounter/detail.html`).
  */
-export type EncounterDetail = { title: string, game: string, place: string, when: string, startIso: string, startUtc: string, isPublic: boolean, headerImageUrl: string | null, descriptionHtml: string, creator: EncounterPerson, creatorDiscord: string, attendees: Array<EncounterPerson>, rsvpCount: number, maxParticipants: number, spotsRemaining: number, isFull: boolean, standing: EncounterStanding, shareUrl: string, shareInfo: string, qrUrl: string, editUrl: string, deleteUrl: string, invitees: Array<EncounterInvitee>, rsvpUrl: string, cancelUrl: string, icsUrl: string, googleUrl: string, outlookUrl: string, loginUrl: string, };
+export type EncounterDetail = {
+  title: string;
+  game: string;
+  place: string;
+  when: string;
+  startIso: string;
+  startUtc: string;
+  isPublic: boolean;
+  headerImageUrl: string | null;
+  descriptionHtml: string;
+  creator: EncounterPerson;
+  creatorDiscord: string;
+  attendees: Array<EncounterPerson>;
+  rsvpCount: number;
+  maxParticipants: number;
+  spotsRemaining: number;
+  isFull: boolean;
+  standing: EncounterStanding;
+  shareUrl: string;
+  shareInfo: string;
+  qrUrl: string;
+  editUrl: string;
+  deleteUrl: string;
+  invitees: Array<EncounterInvitee>;
+  rsvpUrl: string;
+  cancelUrl: string;
+  icsUrl: string;
+  googleUrl: string;
+  outlookUrl: string;
+  loginUrl: string;
+};

@@ -6,4 +6,19 @@ import type { Notifications } from "./Notifications";
 import type { PosthogConfig } from "./PosthogConfig";
 import type { ShellViewer } from "./ShellViewer";
 
-export type ShellProps = { locale: Locale, path: string, requestUrl: string, sphereName: string, sphereLogo: string | null, isRootSphere: boolean, links: Links, viewer: ShellViewer | null, notifications: Notifications | null, supportEmail: string, year: number, posthog: PosthogConfig | null, parleyOpen: boolean, emailNag: EmailNag | null, };
+export type ShellProps = {
+  locale: Locale;
+  path: string;
+  requestUrl: string;
+  sphereName: string;
+  sphereLogo: string | null;
+  isRootSphere: boolean;
+  links: Links;
+  viewer: ShellViewer | null;
+  notifications: Notifications | null;
+  supportEmail: string;
+  year: number;
+  posthog: PosthogConfig | null;
+  parleyOpen: boolean;
+  emailNag: EmailNag | null;
+};

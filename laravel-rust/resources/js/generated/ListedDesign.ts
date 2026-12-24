@@ -3,4 +3,11 @@
 /**
  * One earlier design, as Django's `src/cover-designer/history.ts` reads it.
  */
-export type ListedDesign = { id: number, event: string, created: string, preview: string, design: Record<string, unknown>, assets: Array<string>, };
+export type ListedDesign = {
+  id: number;
+  event: string;
+  created: string;
+  preview: string;
+  design: Record<string, unknown>;
+  assets: Array<string>;
+};

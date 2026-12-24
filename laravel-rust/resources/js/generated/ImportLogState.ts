@@ -4,4 +4,16 @@ import type { ImportLogItem } from "./ImportLogItem";
 /**
  * `EventImportLogPageView`'s context.
  */
-export type ImportLogState = { status: string, search: string, focus: number | null, showErrors: boolean, showSuccesses: boolean, successesOpen: boolean, errors: Array<ImportLogItem>, successes: Array<ImportLogItem>, total: number, successCount: number, errorCount: number, };
+export type ImportLogState = {
+  status: string;
+  search: string;
+  focus: number | null;
+  showErrors: boolean;
+  showSuccesses: boolean;
+  successesOpen: boolean;
+  errors: Array<ImportLogItem>;
+  successes: Array<ImportLogItem>;
+  total: number;
+  successCount: number;
+  errorCount: number;
+};

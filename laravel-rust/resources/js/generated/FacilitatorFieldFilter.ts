@@ -5,7 +5,12 @@ import type { Choice } from "./Choice";
  * One of Django's `filterable_fields`, with what the request asked of it.
  */
 export type FacilitatorFieldFilter = {
-/**
- * The parameter's name, `field_<pk>`.
- */
-key: string, name: string, isCheckbox: boolean, options: Array<Choice>, value: string, };
+  /**
+   * The parameter's name, `field_<pk>`.
+   */
+  key: string;
+  name: string;
+  isCheckbox: boolean;
+  options: Array<Choice>;
+  value: string;
+};

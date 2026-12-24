@@ -4,4 +4,16 @@ import type { TimetableBlockState } from "./TimetableBlockState";
 /**
  * One session drawn in a column of one day.
  */
-export type TimetableBlock = { sessionId: number, title: string, presenter: string, duration: number, startMinutes: number, durationMinutes: number, participantsLimit: number, confirmed: boolean, laneStart: number, laneWidth: number, state: TimetableBlockState, };
+export type TimetableBlock = {
+  sessionId: number;
+  title: string;
+  presenter: string;
+  duration: number;
+  startMinutes: number;
+  durationMinutes: number;
+  participantsLimit: number;
+  confirmed: boolean;
+  laneStart: number;
+  laneWidth: number;
+  state: TimetableBlockState;
+};

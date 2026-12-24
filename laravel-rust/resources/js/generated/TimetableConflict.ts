@@ -4,4 +4,14 @@ import type { TimetableConflictKind } from "./TimetableConflictKind";
 /**
  * Django's `ConflictDTO`, with the other track named for a facilitator clash.
  */
-export type TimetableConflict = { kind: TimetableConflictKind, subjectId: number, subjectTitle: string, otherTitle: string, capacity: number, limit: number, facilitator: string, track: string | null, managers: Array<string>, };
+export type TimetableConflict = {
+  kind: TimetableConflictKind;
+  subjectId: number;
+  subjectTitle: string;
+  otherTitle: string;
+  capacity: number;
+  limit: number;
+  facilitator: string;
+  track: string | null;
+  managers: Array<string>;
+};

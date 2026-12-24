@@ -3,4 +3,17 @@ import type { MultiselectOption } from "./MultiselectOption";
 import type { Named } from "./Named";
 import type { TrackOption } from "./TrackOption";
 
-export type TimetableFilters = { tracks: Array<TrackOption>, track: number | null, spaces: Array<MultiselectOption>, pickedSpaces: Array<number>, facilitators: Array<MultiselectOption>, pickedFacilitators: Array<number>, categories: Array<Named>, category: number | null, maxDuration: number | null, search: string, roomPage: number, printUrl: string, };
+export type TimetableFilters = {
+  tracks: Array<TrackOption>;
+  track: number | null;
+  spaces: Array<MultiselectOption>;
+  pickedSpaces: Array<number>;
+  facilitators: Array<MultiselectOption>;
+  pickedFacilitators: Array<number>;
+  categories: Array<Named>;
+  category: number | null;
+  maxDuration: number | null;
+  search: string;
+  roomPage: number;
+  printUrl: string;
+};

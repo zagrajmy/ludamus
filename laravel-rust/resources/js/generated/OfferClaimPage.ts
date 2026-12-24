@@ -3,4 +3,4 @@
 /**
  * What the claim page shows.
  */
-export type OfferClaimPage = { sessionTitle: string, deadline: string, };
+export type OfferClaimPage = { sessionTitle: string; deadline: string };

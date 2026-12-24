@@ -3,4 +3,4 @@
 /**
  * What the star toggle answers: the viewer's flag and the session's new total.
  */
-export type Mark = { bookmarked: boolean, count: number, };
+export type Mark = { bookmarked: boolean; count: number };

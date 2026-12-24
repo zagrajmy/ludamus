@@ -4,4 +4,10 @@ import type { ImportNavOption } from "./ImportNavOption";
 /**
  * Django's `EditNav`.
  */
-export type ImportEditNav = { index: number, total: number, prevIndex: number | null, nextIndex: number | null, options: Array<ImportNavOption>, };
+export type ImportEditNav = {
+  index: number;
+  total: number;
+  prevIndex: number | null;
+  nextIndex: number | null;
+  options: Array<ImportNavOption>;
+};

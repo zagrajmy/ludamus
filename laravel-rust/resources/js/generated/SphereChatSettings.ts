@@ -3,4 +3,8 @@
 /**
  * The sphere's three chat switches (Django's `SphereChatSettings`).
  */
-export type SphereChatSettings = { parleyEnabled: boolean, parleyOrganizersEnabled: boolean, parleyEventsEnabled: boolean, };
+export type SphereChatSettings = {
+  parleyEnabled: boolean;
+  parleyOrganizersEnabled: boolean;
+  parleyEventsEnabled: boolean;
+};

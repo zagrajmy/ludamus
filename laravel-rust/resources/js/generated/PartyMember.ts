@@ -2,4 +2,17 @@
 import type { PartyConsentMode } from "./PartyConsentMode";
 import type { PartyMembershipStatus } from "./PartyMembershipStatus";
 
-export type PartyMember = { membershipId: number, userId: number, name: string, slug: string, avatarUrl: string | null, isLeader: boolean, isLoginLess: boolean, isViewer: boolean, isManagedByViewer: boolean, consentMode: PartyConsentMode, status: PartyMembershipStatus, claimToken: string, };
+export type PartyMember = {
+  membershipId: number;
+  userId: number;
+  name: string;
+  slug: string;
+  avatarUrl: string | null;
+  isLeader: boolean;
+  isLoginLess: boolean;
+  isViewer: boolean;
+  isManagedByViewer: boolean;
+  consentMode: PartyConsentMode;
+  status: PartyMembershipStatus;
+  claimToken: string;
+};

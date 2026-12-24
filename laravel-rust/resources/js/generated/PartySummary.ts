@@ -4,4 +4,12 @@ import type { PartyMember } from "./PartyMember";
 /**
  * Django's `PartyDTO` as the pages read it.
  */
-export type PartySummary = { id: number, name: string, leaderName: string, created: string, isLeader: boolean, isActiveMember: boolean, members: Array<PartyMember>, };
+export type PartySummary = {
+  id: number;
+  name: string;
+  leaderName: string;
+  created: string;
+  isLeader: boolean;
+  isActiveMember: boolean;
+  members: Array<PartyMember>;
+};

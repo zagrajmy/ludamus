@@ -3,4 +3,4 @@
 /**
  * Django's `ClaimableProfileDTO`.
  */
-export type Claimable = { name: string, managerName: string, };
+export type Claimable = { name: string; managerName: string };

@@ -3,4 +3,11 @@ import type { GridRow } from "./GridRow";
 import type { GridTile } from "./GridTile";
 import type { SheetNumber } from "./SheetNumber";
 
-export type TimetableSheet = { day: string, spaceNames: Array<string | null>, spaceRangeName: string | null, rows: Array<GridRow>, tiles: Array<GridTile>, sheet: SheetNumber, };
+export type TimetableSheet = {
+  day: string;
+  spaceNames: Array<string | null>;
+  spaceRangeName: string | null;
+  rows: Array<GridRow>;
+  tiles: Array<GridTile>;
+  sheet: SheetNumber;
+};

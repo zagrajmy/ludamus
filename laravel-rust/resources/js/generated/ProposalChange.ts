@@ -4,4 +4,10 @@ import type { ProposalChangeAction } from "./ProposalChangeAction";
 /**
  * One line of the "Schedule changes" card.
  */
-export type ProposalChange = { id: number, at: string, action: ProposalChangeAction, spaces: string, user: string, };
+export type ProposalChange = {
+  id: number;
+  at: string;
+  action: ProposalChangeAction;
+  spaces: string;
+  user: string;
+};

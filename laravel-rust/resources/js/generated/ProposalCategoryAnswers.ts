@@ -5,4 +5,8 @@ import type { ProposalOrphanAnswer } from "./ProposalOrphanAnswer";
 /**
  * One category's questions as the form draws them, and the answers outside them.
  */
-export type ProposalCategoryAnswers = { categoryId: number, fields: Array<PersonalField>, orphans: Array<ProposalOrphanAnswer>, };
+export type ProposalCategoryAnswers = {
+  categoryId: number;
+  fields: Array<PersonalField>;
+  orphans: Array<ProposalOrphanAnswer>;
+};

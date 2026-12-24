@@ -4,4 +4,7 @@ import type { IntegrationChoice } from "./IntegrationChoice";
 /**
  * The integration form's choices.
  */
-export type IntegrationFormOptions = { implementations: Array<IntegrationChoice>, connections: Array<IntegrationChoice>, };
+export type IntegrationFormOptions = {
+  implementations: Array<IntegrationChoice>;
+  connections: Array<IntegrationChoice>;
+};

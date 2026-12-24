@@ -3,4 +3,11 @@
 /**
  * Django's `OfferedTimeViolationDTO`, worded for the problems page.
  */
-export type TimetableViolation = { sessionId: number, title: string, scheduled: string, offered: Array<string>, track: string | null, managers: Array<string>, };
+export type TimetableViolation = {
+  sessionId: number;
+  title: string;
+  scheduled: string;
+  offered: Array<string>;
+  track: string | null;
+  managers: Array<string>;
+};

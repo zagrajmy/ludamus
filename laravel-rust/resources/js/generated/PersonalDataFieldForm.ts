@@ -4,4 +4,14 @@ import type { PersonalDataFlags } from "./PersonalDataFlags";
 /**
  * What the create and edit forms start from.
  */
-export type PersonalDataFieldForm = { slug: string | null, name: string, question: string, fieldType: string, options: string, flags: PersonalDataFlags, maxLength: number, helpText: string, order: number, };
+export type PersonalDataFieldForm = {
+  slug: string | null;
+  name: string;
+  question: string;
+  fieldType: string;
+  options: string;
+  flags: PersonalDataFlags;
+  maxLength: number;
+  helpText: string;
+  order: number;
+};

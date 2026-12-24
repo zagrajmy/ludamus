@@ -4,4 +4,4 @@ import type { Session } from "./Session";
 /**
  * One event's sessions the party sat at together.
  */
-export type PartyHistoryGroup = { eventName: string, eventSlug: string, cards: Array<Session>, };
+export type PartyHistoryGroup = { eventName: string; eventSlug: string; cards: Array<Session> };

@@ -4,4 +4,8 @@ import type { SessionFieldRequirement } from "./SessionFieldRequirement";
 /**
  * One of the event's categories and how it asks the field on the form.
  */
-export type SessionFieldCategory = { id: number, name: string, requirement: SessionFieldRequirement, };
+export type SessionFieldCategory = {
+  id: number;
+  name: string;
+  requirement: SessionFieldRequirement;
+};

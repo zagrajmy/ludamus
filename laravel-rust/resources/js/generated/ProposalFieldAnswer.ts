@@ -3,8 +3,11 @@
 /**
  * A session field's answer as the detail page shows it.
  */
-export type ProposalFieldAnswer = { name: string, value: string,
-/**
- * A public field's answer shows on the schedule; a private one is masked in session replay.
- */
-isPublic: boolean, };
+export type ProposalFieldAnswer = {
+  name: string;
+  value: string;
+  /**
+   * A public field's answer shows on the schedule; a private one is masked in session replay.
+   */
+  isPublic: boolean;
+};

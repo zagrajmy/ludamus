@@ -3,4 +3,11 @@
 /**
  * The form's fields as shown, with the errors a refused save left on them.
  */
-export type ProfileForm = { name: string, email: string, discordUsername: string, nameError: string | null, emailError: string | null, discordUsernameError: string | null, };
+export type ProfileForm = {
+  name: string;
+  email: string;
+  discordUsername: string;
+  nameError: string | null;
+  emailError: string | null;
+  discordUsernameError: string | null;
+};

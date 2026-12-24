@@ -7,4 +7,21 @@ import type { ImportOverride } from "./ImportOverride";
 /**
  * Django's `RecipeRow`: one question's editor.
  */
-export type ImportRecipeRow = { index: number, question: string, selected: string, confirmed: boolean, fieldName: string, fieldSlug: string, fieldType: string, isMultiple: boolean, allowCustom: boolean, options: string, optionTimes: Array<ImportOptionTimes>, optionEntities: Array<ImportOptionEntity>, optionDurations: Array<ImportOptionDuration>, overrides: Array<ImportOverride>, catchallName: string, catchallSlug: string, };
+export type ImportRecipeRow = {
+  index: number;
+  question: string;
+  selected: string;
+  confirmed: boolean;
+  fieldName: string;
+  fieldSlug: string;
+  fieldType: string;
+  isMultiple: boolean;
+  allowCustom: boolean;
+  options: string;
+  optionTimes: Array<ImportOptionTimes>;
+  optionEntities: Array<ImportOptionEntity>;
+  optionDurations: Array<ImportOptionDuration>;
+  overrides: Array<ImportOverride>;
+  catchallName: string;
+  catchallSlug: string;
+};

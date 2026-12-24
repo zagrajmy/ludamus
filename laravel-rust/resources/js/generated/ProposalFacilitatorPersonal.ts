@@ -4,4 +4,8 @@ import type { PersonalField } from "./PersonalField";
 /**
  * One assigned facilitator's card: the event's personal-data questions under their name.
  */
-export type ProposalFacilitatorPersonal = { id: number, name: string, fields: Array<PersonalField>, };
+export type ProposalFacilitatorPersonal = {
+  id: number;
+  name: string;
+  fields: Array<PersonalField>;
+};

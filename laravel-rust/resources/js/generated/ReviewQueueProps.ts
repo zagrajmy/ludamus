@@ -2,4 +2,4 @@
 import type { ProposalCard } from "./ProposalCard";
 import type { QueueKind } from "./QueueKind";
 
-export type ReviewQueueProps = { kind: QueueKind, wizard: boolean, cards: Array<ProposalCard>, };
+export type ReviewQueueProps = { kind: QueueKind; wizard: boolean; cards: Array<ProposalCard> };

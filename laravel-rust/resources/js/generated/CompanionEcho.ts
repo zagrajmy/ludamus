@@ -4,4 +4,4 @@ import type { FieldEcho } from "./FieldEcho";
 /**
  * A refused companion edit, echoed back so its row reopens in edit mode.
  */
-export type CompanionEcho = { slug: string, field: FieldEcho, };
+export type CompanionEcho = { slug: string; field: FieldEcho };

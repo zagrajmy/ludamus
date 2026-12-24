@@ -3,4 +3,4 @@
 /**
  * One answer a reconcile question offers: what is kept, how it reads, who holds it.
  */
-export type MergePick = { value: string, label: string, sources: string | null, checked: boolean, };
+export type MergePick = { value: string; label: string; sources: string | null; checked: boolean };

@@ -4,4 +4,16 @@ import type { SessionFieldType } from "./SessionFieldType";
 /**
  * What the create and edit forms start from.
  */
-export type SessionFieldForm = { slug: string | null, name: string, question: string, fieldType: SessionFieldType, options: string, isMultiple: boolean, allowCustom: boolean, isPublic: boolean, maxLength: number, helpText: string, icon: string, };
+export type SessionFieldForm = {
+  slug: string | null;
+  name: string;
+  question: string;
+  fieldType: SessionFieldType;
+  options: string;
+  isMultiple: boolean;
+  allowCustom: boolean;
+  isPublic: boolean;
+  maxLength: number;
+  helpText: string;
+  icon: string;
+};

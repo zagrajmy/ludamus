@@ -6,4 +6,21 @@ import type { TimetableGroup } from "./TimetableGroup";
 /**
  * Django's `TimetableGridDTO`, as the page draws it.
  */
-export type TimetableGrid = { days: Array<TimetableGridDay>, groups: Array<TimetableGroup>, columnsPerDay: number, slotMinutes: number, snapMinutes: number, page: number, totalPages: number, totalSpaces: number, firstSpaceNumber: number, lastSpaceNumber: number, extendBeforeHours: number, extendAfterHours: number, canExtendBefore: boolean, canExtendAfter: boolean, dates: Array<TimetableDate>, date: string, };
+export type TimetableGrid = {
+  days: Array<TimetableGridDay>;
+  groups: Array<TimetableGroup>;
+  columnsPerDay: number;
+  slotMinutes: number;
+  snapMinutes: number;
+  page: number;
+  totalPages: number;
+  totalSpaces: number;
+  firstSpaceNumber: number;
+  lastSpaceNumber: number;
+  extendBeforeHours: number;
+  extendAfterHours: number;
+  canExtendBefore: boolean;
+  canExtendAfter: boolean;
+  dates: Array<TimetableDate>;
+  date: string;
+};

@@ -3,4 +3,19 @@ import type { BoughtLine } from "./BoughtLine";
 import type { IssuedTicket } from "./IssuedTicket";
 import type { OrderPageState } from "./OrderPageState";
 
-export type OrderPage = { id: number, reference: string, eventName: string, eventSlug: string, state: OrderPageState, isGuest: boolean, claimable: boolean, email: string, signedIn: boolean, tickets: Array<IssuedTicket>, lines: Array<BoughtLine>, total: string, signInUrl: string, signUpUrl: string, };
+export type OrderPage = {
+  id: number;
+  reference: string;
+  eventName: string;
+  eventSlug: string;
+  state: OrderPageState;
+  isGuest: boolean;
+  claimable: boolean;
+  email: string;
+  signedIn: boolean;
+  tickets: Array<IssuedTicket>;
+  lines: Array<BoughtLine>;
+  total: string;
+  signInUrl: string;
+  signUpUrl: string;
+};

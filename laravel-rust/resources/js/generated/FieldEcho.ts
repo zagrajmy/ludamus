@@ -3,4 +3,4 @@
 /**
  * A refused dialog's field, echoed back so the reopened dialog keeps what was typed.
  */
-export type FieldEcho = { value: string, error: string | null, };
+export type FieldEcho = { value: string; error: string | null };

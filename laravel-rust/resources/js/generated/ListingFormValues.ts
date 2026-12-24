@@ -3,4 +3,21 @@
 /**
  * The listing form's values as the author left them, for the edit page.
  */
-export type ListingFormValues = { action: string, cancelUrl: string, seeking: string, title: string, what: string, description: string, startsAt: string, whenText: string, medium: string, place: string, seats: string, contact: string, tags: Array<string>, party: string, headerImageUrl: string, headerImageName: string, };
+export type ListingFormValues = {
+  action: string;
+  cancelUrl: string;
+  seeking: string;
+  title: string;
+  what: string;
+  description: string;
+  startsAt: string;
+  whenText: string;
+  medium: string;
+  place: string;
+  seats: string;
+  contact: string;
+  tags: Array<string>;
+  party: string;
+  headerImageUrl: string;
+  headerImageName: string;
+};

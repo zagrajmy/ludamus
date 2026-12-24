@@ -4,4 +4,4 @@
  * Django's default `header_actions` in `panel/base.html`: the event's dates and whether its
  * call for proposals is open.
  */
-export type EventStatus = { dates: string, proposalsOpen: boolean, };
+export type EventStatus = { dates: string; proposalsOpen: boolean };

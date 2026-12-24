@@ -5,11 +5,13 @@ import type { FeedItem } from "./FeedItem";
  * Django's `design_fixtures`: the parts of the made-up cards that hang on today's date.
  */
 export type DesignPreview = {
-/**
- * Django's `mock_event_info`: an event a week away, with proposals open.
- */
-event: FeedItem,
-/**
- * Django's `mock_session_proposal`: the evening a week away, then the next morning.
- */
-firstOffer: string, moreOffers: Array<string>, };
+  /**
+   * Django's `mock_event_info`: an event a week away, with proposals open.
+   */
+  event: FeedItem;
+  /**
+   * Django's `mock_session_proposal`: the evening a week away, then the next morning.
+   */
+  firstOffer: string;
+  moreOffers: Array<string>;
+};

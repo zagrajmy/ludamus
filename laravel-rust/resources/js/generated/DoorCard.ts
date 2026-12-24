@@ -2,4 +2,10 @@
 import type { PrintEntry } from "./PrintEntry";
 import type { SheetNumber } from "./SheetNumber";
 
-export type DoorCard = { spaceName: string, capacity: number | null, day: string, entries: Array<PrintEntry>, sheet: SheetNumber, };
+export type DoorCard = {
+  spaceName: string;
+  capacity: number | null;
+  day: string;
+  entries: Array<PrintEntry>;
+  sheet: SheetNumber;
+};

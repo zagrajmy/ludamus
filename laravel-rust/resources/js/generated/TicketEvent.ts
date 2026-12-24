@@ -4,4 +4,10 @@ import type { OwnedTicket } from "./OwnedTicket";
 /**
  * One event's tickets, as Django's `{% regroup tickets by event_slug %}` groups them.
  */
-export type TicketEvent = { name: string, slug: string, start: string, startLabel: string, tickets: Array<OwnedTicket>, };
+export type TicketEvent = {
+  name: string;
+  slug: string;
+  start: string;
+  startLabel: string;
+  tickets: Array<OwnedTicket>;
+};

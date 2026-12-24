@@ -3,4 +3,13 @@
 /**
  * One log entry as the Log tab shows it.
  */
-export type ImportLogItem = { id: number, rowNumber: number, attemptedAt: string, reason: string, title: string, displayName: string, responseJson: string, sessionId: number | null, };
+export type ImportLogItem = {
+  id: number;
+  rowNumber: number;
+  attemptedAt: string;
+  reason: string;
+  title: string;
+  displayName: string;
+  responseJson: string;
+  sessionId: number | null;
+};

@@ -4,4 +4,12 @@ import type { Named } from "./Named";
 /**
  * What the create and edit forms start from, and the choices they offer.
  */
-export type TrackForm = { slug: string | null, name: string, isPublic: boolean, spaces: Array<Named>, managers: Array<Named>, spaceIds: Array<number>, managerIds: Array<number>, };
+export type TrackForm = {
+  slug: string | null;
+  name: string;
+  isPublic: boolean;
+  spaces: Array<Named>;
+  managers: Array<Named>;
+  spaceIds: Array<number>;
+  managerIds: Array<number>;
+};

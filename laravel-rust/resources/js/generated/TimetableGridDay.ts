@@ -2,4 +2,11 @@
 import type { TimetableColumn } from "./TimetableColumn";
 import type { TimetableTimeLabel } from "./TimetableTimeLabel";
 
-export type TimetableGridDay = { date: string, title: string, eventStart: string, totalMinutes: number, timeLabels: Array<TimetableTimeLabel>, columns: Array<TimetableColumn>, };
+export type TimetableGridDay = {
+  date: string;
+  title: string;
+  eventStart: string;
+  totalMinutes: number;
+  timeLabels: Array<TimetableTimeLabel>;
+  columns: Array<TimetableColumn>;
+};

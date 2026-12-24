@@ -3,4 +3,10 @@
 /**
  * What the edit page's inputs start from, in the event's zone.
  */
-export type TimeSlotForm = { id: number, date: string, endDate: string, startTime: string, endTime: string, };
+export type TimeSlotForm = {
+  id: number;
+  date: string;
+  endDate: string;
+  startTime: string;
+  endTime: string;
+};

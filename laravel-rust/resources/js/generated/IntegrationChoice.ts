@@ -3,4 +3,4 @@
 /**
  * One option of a select.
  */
-export type IntegrationChoice = { value: string, label: string, };
+export type IntegrationChoice = { value: string; label: string };

@@ -3,4 +3,4 @@
 /**
  * An answer to a question its category no longer asks.
  */
-export type ProposalOrphanAnswer = { fieldId: number, name: string, value: string, };
+export type ProposalOrphanAnswer = { fieldId: number; name: string; value: string };

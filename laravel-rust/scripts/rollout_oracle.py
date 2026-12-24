@@ -64,36 +64,26 @@ CASES = {
     "hosts not containing": flag(
         [group(person("sphere_host", "zagrajmy", "not_icontains"))]
     ),
-    "no operator means exact": flag(
-        [
-            group(
-                {
-                    "key": "sphere_host",
-                    "type": "person",
-                    "value": ["council.zagrajmy.net"],
-                }
-            )
-        ]
-    ),
+    "no operator means exact": flag([
+        group(
+            {"key": "sphere_host", "type": "person", "value": ["council.zagrajmy.net"]}
+        )
+    ]),
     "no percentage means everyone matched": flag(
         [group(person("sphere_host", ["council.zagrajmy.net"]), percentage=None)]
     ),
     "everyone": flag([group()]),
     "everyone, no percentage": flag([group(percentage=None)]),
-    "a host or an id": flag(
-        [
-            group(person("sphere_host", ["council.zagrajmy.net"])),
-            group(person("sphere_id", [12])),
-        ]
-    ),
-    "a host and an id": flag(
-        [
-            group(
-                person("sphere_host", "zagrajmy.net", "icontains"),
-                person("sphere_id", [1], "is_not"),
-            )
-        ]
-    ),
+    "a host or an id": flag([
+        group(person("sphere_host", ["council.zagrajmy.net"])),
+        group(person("sphere_id", [12])),
+    ]),
+    "a host and an id": flag([
+        group(
+            person("sphere_host", "zagrajmy.net", "icontains"),
+            person("sphere_id", [1], "is_not"),
+        )
+    ]),
     "switched off": {**flag([group()]), "active": False},
     "no conditions": flag([]),
     "half of everyone": flag([group(percentage=50)]),

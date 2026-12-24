@@ -3,4 +3,4 @@
 /**
  * A value and the label a select shows for it.
  */
-export type Choice = { value: string, label: string, };
+export type Choice = { value: string; label: string };

@@ -3,4 +3,4 @@
 /**
  * One logged field change as `_change-log-table.html` prints it.
  */
-export type ChangeLogLine = { label: string, old: string, new: string, };
+export type ChangeLogLine = { label: string; old: string; new: string };

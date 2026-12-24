@@ -3,4 +3,4 @@
 /**
  * The import that made the proposal: the sentence and the log entry's address under the panel.
  */
-export type ProposalImport = { text: string, path: string, };
+export type ProposalImport = { text: string; path: string };

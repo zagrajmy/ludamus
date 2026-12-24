@@ -3,4 +3,27 @@ import type { HeroCover } from "./HeroCover";
 import type { HeroTickets } from "./HeroTickets";
 import type { StatusPill } from "./StatusPill";
 
-export type Hero = { name: string, slug: string, descriptionHtml: string, cover: HeroCover, addressLines: Array<string>, addressQuery: string, googleCalendarUrl: string, mapsUrl: string | null, printUrl: string, isEnded: boolean, isProposalActive: boolean, isUnlisted: boolean, pills: Array<StatusPill>, tickets: HeroTickets, startIso: string, endIso: string, sameDay: boolean, dayLabel: string, startShort: string, endShort: string, startTime: string, endTime: string, };
+export type Hero = {
+  name: string;
+  slug: string;
+  descriptionHtml: string;
+  cover: HeroCover;
+  addressLines: Array<string>;
+  addressQuery: string;
+  googleCalendarUrl: string;
+  mapsUrl: string | null;
+  printUrl: string;
+  isEnded: boolean;
+  isProposalActive: boolean;
+  isUnlisted: boolean;
+  pills: Array<StatusPill>;
+  tickets: HeroTickets;
+  startIso: string;
+  endIso: string;
+  sameDay: boolean;
+  dayLabel: string;
+  startShort: string;
+  endShort: string;
+  startTime: string;
+  endTime: string;
+};

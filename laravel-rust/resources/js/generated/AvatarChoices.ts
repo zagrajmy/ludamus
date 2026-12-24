@@ -4,4 +4,9 @@ import type { AvatarSource } from "./AvatarSource";
 /**
  * Django's `AvatarPageDTO`: the picture behind each source that has one, and the one shown.
  */
-export type AvatarChoices = { uploaded: string | null, provider: string | null, gravatar: string | null, shown: AvatarSource | null, };
+export type AvatarChoices = {
+  uploaded: string | null;
+  provider: string | null;
+  gravatar: string | null;
+  shown: AvatarSource | null;
+};

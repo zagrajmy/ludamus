@@ -4,4 +4,4 @@ import type { Choice } from "./Choice";
 /**
  * Django's `TagCategoryOptionsDTO`: one category's tags, each by its path from the root.
  */
-export type ListingTagCategory = { slug: string, name: string, options: Array<Choice>, };
+export type ListingTagCategory = { slug: string; name: string; options: Array<Choice> };

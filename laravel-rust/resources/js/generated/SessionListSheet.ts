@@ -2,4 +2,4 @@
 import type { ListedSession } from "./ListedSession";
 import type { SheetNumber } from "./SheetNumber";
 
-export type SessionListSheet = { day: string, sessions: Array<ListedSession>, sheet: SheetNumber, };
+export type SessionListSheet = { day: string; sessions: Array<ListedSession>; sheet: SheetNumber };

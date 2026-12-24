@@ -2,4 +2,4 @@
 import type { TimetableBlock } from "./TimetableBlock";
 import type { TimetableRoom } from "./TimetableRoom";
 
-export type TimetableColumn = { room: TimetableRoom | null, blocks: Array<TimetableBlock>, };
+export type TimetableColumn = { room: TimetableRoom | null; blocks: Array<TimetableBlock> };

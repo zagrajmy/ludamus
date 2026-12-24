@@ -3,4 +3,4 @@
 /**
  * One rule as the tab lists it.
  */
-export type DiscountRuleRow = { id: number, order: number, condition: string, percent: string, };
+export type DiscountRuleRow = { id: number; order: number; condition: string; percent: string };

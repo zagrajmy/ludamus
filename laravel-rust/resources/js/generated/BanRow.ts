@@ -3,4 +3,4 @@
 /**
  * Django's `EventBanDTO`, as `panel/bans.html` prints it.
  */
-export type BanRow = { id: number, userName: string, reason: string, bannedOn: string, };
+export type BanRow = { id: number; userName: string; reason: string; bannedOn: string };

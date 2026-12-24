@@ -3,4 +3,15 @@ import type { ListingCard } from "./ListingCard";
 import type { ListingContact } from "./ListingContact";
 import type { OwnResponse } from "./OwnResponse";
 
-export type ListingDetail = { card: ListingCard, description: string, seats: number | null, contact: ListingContact, headerImageUrl: string | null, isAuthor: boolean, ownResponse: OwnResponse | null, canRespond: boolean, waitingCount: number | null, partyMembers: Array<string>, };
+export type ListingDetail = {
+  card: ListingCard;
+  description: string;
+  seats: number | null;
+  contact: ListingContact;
+  headerImageUrl: string | null;
+  isAuthor: boolean;
+  ownResponse: OwnResponse | null;
+  canRespond: boolean;
+  waitingCount: number | null;
+  partyMembers: Array<string>;
+};

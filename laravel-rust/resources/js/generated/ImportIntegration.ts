@@ -3,4 +3,4 @@
 /**
  * The integration the tabs belong to.
  */
-export type ImportIntegration = { id: number, displayName: string, };
+export type ImportIntegration = { id: number; displayName: string };

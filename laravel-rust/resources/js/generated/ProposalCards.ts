@@ -3,4 +3,11 @@ import type { ProposalChange } from "./ProposalChange";
 import type { ProposalImport } from "./ProposalImport";
 import type { ProposalTrack } from "./ProposalTrack";
 
-export type ProposalCards = { timetableDate: string | null, imported: ProposalImport | null, coverUrl: string, tracks: Array<ProposalTrack>, availability: Array<string>, changes: Array<ProposalChange>, };
+export type ProposalCards = {
+  timetableDate: string | null;
+  imported: ProposalImport | null;
+  coverUrl: string;
+  tracks: Array<ProposalTrack>;
+  availability: Array<string>;
+  changes: Array<ProposalChange>;
+};

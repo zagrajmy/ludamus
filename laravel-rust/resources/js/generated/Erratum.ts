@@ -4,4 +4,17 @@ import type { ErratumKind } from "./ErratumKind";
 /**
  * Django's `ErratumDTO`, its times printed as `SHORT_DATETIME_FORMAT`.
  */
-export type Erratum = { logPks: string, kind: ErratumKind, sessionId: number, sessionTitle: string, userName: string, created: string, oldSpaceName: string | null, oldStart: string, newSpaceName: string | null, newStart: string, acknowledgedByName: string | null, important: boolean, };
+export type Erratum = {
+  logPks: string;
+  kind: ErratumKind;
+  sessionId: number;
+  sessionTitle: string;
+  userName: string;
+  created: string;
+  oldSpaceName: string | null;
+  oldStart: string;
+  newSpaceName: string | null;
+  newStart: string;
+  acknowledgedByName: string | null;
+  important: boolean;
+};

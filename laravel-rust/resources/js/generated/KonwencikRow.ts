@@ -3,4 +3,4 @@
 /**
  * One category's icon or one track's colour.
  */
-export type KonwencikRow = { pk: number, name: string, value: string, };
+export type KonwencikRow = { pk: number; name: string; value: string };

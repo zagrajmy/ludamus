@@ -4,4 +4,10 @@ import type { MetSession } from "./MetSession";
 /**
  * Django's `ShadowbanCandidateDTO`.
  */
-export type Candidate = { name: string, slug: string, avatarUrl: string | null, isShadowbanned: boolean, metSessions: Array<MetSession>, };
+export type Candidate = {
+  name: string;
+  slug: string;
+  avatarUrl: string | null;
+  isShadowbanned: boolean;
+  metSessions: Array<MetSession>;
+};

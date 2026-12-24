@@ -2,4 +2,13 @@
 import type { ConfirmationOrganizerRow } from "./ConfirmationOrganizerRow";
 import type { ConfirmationTrackRow } from "./ConfirmationTrackRow";
 
-export type ConfirmationDashboard = { organizers: Array<ConfirmationOrganizerRow>, tracks: Array<ConfirmationTrackRow>, scheduledCount: number, confirmedCount: number, progressPct: number, claimedFacilitatorCount: number, unclaimedFacilitatorCount: number, withoutFacilitatorCount: number, };
+export type ConfirmationDashboard = {
+  organizers: Array<ConfirmationOrganizerRow>;
+  tracks: Array<ConfirmationTrackRow>;
+  scheduledCount: number;
+  confirmedCount: number;
+  progressPct: number;
+  claimedFacilitatorCount: number;
+  unclaimedFacilitatorCount: number;
+  withoutFacilitatorCount: number;
+};
