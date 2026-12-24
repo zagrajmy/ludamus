@@ -1096,6 +1096,19 @@ def _create_closed_enrollment_scenario(sphere: Sphere, *, tester: User) -> None:
         )
         _seat(waiting, tester, SessionParticipationStatus.WAITING)
 
+    # Its seat stays taken, for the spec that reads how many are free.
+    kept = _scheduled_session(
+        event,
+        space,
+        title="Late Kept Seat Demo",
+        slug="late-kept-seat-demo",
+        presenter="Closed GM",
+        description="A session whose enrollment window has already closed.",
+        seats=5,
+        hour=_E2E_ATTEMPTS,
+    )
+    _seat(kept, tester, SessionParticipationStatus.CONFIRMED)
+
 
 # A seat on a convention that is already over. Nothing can be handed over any
 # more, so the footer drops its controls and the info tab states the seat in

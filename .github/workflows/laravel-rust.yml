@@ -222,6 +222,8 @@ jobs:
         timeout-minutes: 10
         env:
           WITH_PAGES: ${{ matrix.database == 'sqlite' }}
+          # Source maps for the `coverage` job (laravel-rust/vite.config.ts).
+          E2E_COVERAGE: "1"
         run: |
           if [ "$WITH_PAGES" = true ]; then
             (cd laravel-rust && npm ci && npm run build:ssr) > pages.log 2>&1 &
@@ -379,10 +381,13 @@ jobs:
         # (laravel-rust/harness/privacy-server.ts).
         # One worker per core: the browsers take nearly all of the CPU, the
         # server next to none.
+        # The pages are the same on both databases, so one of them measures.
+        env:
+          E2E_COVERAGE: ${{ matrix.database == 'sqlite' && '1' || '' }}
         run: node laravel-rust/harness/e2e.ts --rust --workers=4
           --shard=${{ matrix.shard }}
       - name: Name the results
-        if: failure()
+        if: always() && !cancelled()
         id: results
         env:
           SHARD: ${{ matrix.shard }}
@@ -396,3 +401,47 @@ jobs:
           name: ${{ steps.results.outputs.name }}
           path: laravel-rust/harness/results/
           retention-days: 14
+      # The shards merge into one directory, so each file needs its own name.
+      - name: Name this shard's coverage
+        if: matrix.database == 'sqlite'
+        env:
+          NAME: ${{ steps.results.outputs.name }}
+        run: mv coverage-rust-client/lcov.info "lcov.${NAME}.info"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.database == 'sqlite'
+        with:
+          name: rust-client-coverage-${{ steps.results.outputs.name }}
+          path: lcov.${{ steps.results.outputs.name }}.info
+          if-no-files-found: error
+          retention-days: 7
+
+  # NOTE: once every shard has passed, as ci.yml does: a shard alone reads as a
+  # drop. ci.yml publishes Codecov's statuses, so nothing is published here.
+  coverage:
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Codecov matches the report's paths against the repository's files.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: rust-client-coverage-*
+          path: coverage-rust-client
+          merge-multiple: true
+      - name: Require every shard's report
+        id: reports
+        run: |
+          shopt -s nullglob
+          files=(coverage-rust-client/lcov.*.info)
+          printf '%s\n' "${files[@]}"
+          [ "${#files[@]}" -eq 4 ]
+          (IFS=,; echo "files=${files[*]}") >> "$GITHUB_OUTPUT"
+      - name: Upload to Codecov
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ${{ steps.reports.outputs.files }}
+          flags: rust-client
+          disable_search: true
+          fail_ci_if_error: true

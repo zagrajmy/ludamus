@@ -127,7 +127,8 @@ test.describe("CSP enforcement doesn't break legitimate scripts", () => {
       // than just a blocked <script> tag) would also be caught. The rendered
       // rows are plain divs with no distinct accessible role, so the count
       // assertion stays scoped by id/class rather than getByRole/getByText.
-      await page.getByRole("button", { name: "Add" }).click();
+      // Exact: fields that other specs add to the event bring "Add: <field>" buttons.
+      await page.getByRole("button", { name: "Add", exact: true }).click();
       await expect(page.locator("#durations-list [data-duration-item]")).not.toHaveCount(0);
 
       await assertNoCspViolations(page);

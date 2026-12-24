@@ -2,7 +2,7 @@ import type { FullConfig } from "@playwright/test";
 
 import { CoverageReport } from "monocart-coverage-reports";
 
-import { collecting, coverageOptions } from "./coverage";
+import { collecting, coverageOptions, isMapped } from "./coverage";
 
 // Every worker appends raw V8 data to the same cache; one report at the end
 // merges it into the lcov Codecov reads alongside the Python coverage. A
@@ -11,12 +11,12 @@ import { collecting, coverageOptions } from "./coverage";
 export default async function globalTeardown(config: FullConfig) {
   if (!collecting) return;
   const files = (await new CoverageReport(coverageOptions).generate())?.files ?? [];
-  const unmapped = files.filter((file) => !file.sourcePath.startsWith("src/ludamus/client/src/"));
+  const unmapped = files.filter((file) => !isMapped(file.sourcePath));
   if (unmapped.length) {
     throw new Error(
       `Client coverage did not reach the TypeScript sources (${files.length} files,` +
         ` ${unmapped.length} unmapped). The server was likely reused from a build without` +
-        " inline sourcemaps — stop it and let the e2e run start its own. Unmapped: " +
+        " sourcemaps — stop it and let the e2e run start its own. Unmapped: " +
         unmapped.map((file) => file.sourcePath).join(", "),
     );
   }

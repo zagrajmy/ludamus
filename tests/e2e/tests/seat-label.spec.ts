@@ -17,7 +17,7 @@ test.describe("The seat label where sign-up is not on offer", () => {
 
     // The tester holds one of this session's five seats.
     test("states what is free of the room", async ({ page }) => {
-      const seen = row(page, "Late Resignation Demo 1");
+      const seen = row(page, "Late Kept Seat Demo");
       await expect(seen).toContainText("4 free");
       await expect(seen).not.toContainText("spots left");
     });
