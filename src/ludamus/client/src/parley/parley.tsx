@@ -14,6 +14,7 @@ import { createRoot } from "react-dom/client";
 
 import { Conversation, type RequestAnswers } from "./conversation";
 import { asRoom, conversationsApi, counterpart, refusal } from "./conversations";
+import { Courier } from "./courier";
 import { type Blocks, Details } from "./details";
 import { counted } from "./format";
 import { IconButton, TitleBar } from "./header";
@@ -27,6 +28,7 @@ import {
   type Room,
   type RoomActivity,
 } from "./protocol";
+import { useUnsent } from "./outbox";
 import { forgetOutboxes } from "./outbox-store";
 import { roomCache } from "./room-cache";
 import { RoomList } from "./room-list";
@@ -297,6 +299,10 @@ function Connected({
   useEffect(() => {
     if (roomId !== null) setCurrent(roomId);
   }, [roomId]);
+  const unsent = useUnsent(
+    user.id,
+    rooms.map(({ id }) => id),
+  );
   const unreadRooms = own.filter(
     ({ id }) => activity[id]?.unread === true && !(shown.kind === "room" && roomId === id),
   ).length;
@@ -437,6 +443,18 @@ function Connected({
           source={{ inbox: true }}
         />
       )}
+      {rooms
+        .filter(({ canWrite, id }) => canWrite && id !== roomId && unsent.waiting.has(id))
+        .map((each) => (
+          <Courier
+            bootstrap={bootstrap}
+            cache={cache}
+            key={each.id}
+            onPassClosed={onPassClosed}
+            onRefused={() => refused(each.id)}
+            room={each}
+          />
+        ))}
       {shown.kind !== "closed" && (
         <>
           {shown.kind === "list" && (
@@ -451,6 +469,7 @@ function Connected({
               moderation={moderationUrl === null ? null : { rooms: moderated, url: moderationUrl }}
               notice={linkFailed ? copy.linkUnavailable : null}
               open={open}
+              refused={unsent.refused}
               rooms={listed}
               showBlocked={
                 !bootstrap.canMessage && blocked.length > 0

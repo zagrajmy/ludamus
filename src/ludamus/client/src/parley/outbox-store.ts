@@ -39,9 +39,22 @@ function parsed(raw: string | null): Queued[] {
   }
 }
 
+const listeners = new Set<() => void>();
+const changed = () => {
+  for (const listener of listeners) listener();
+};
+
+// Calls back after every change to any queue, here or in another tab.
+export function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 // Another tab's change, whether or not its room is open here.
 globalThis.addEventListener("storage", ({ key, newValue }) => {
-  if (key?.startsWith(PREFIX) === true) unsaved.set(key, parsed(newValue));
+  if (key?.startsWith(PREFIX) !== true) return;
+  unsaved.set(key, parsed(newValue));
+  changed();
 });
 
 export const outboxKey = (userId: string, roomId: string): string => `${PREFIX}${userId}.${roomId}`;
@@ -65,6 +78,7 @@ export function save(key: string, queue: Queued[]): void {
   } catch {
     // NOTE: the copy in memory still sends.
   }
+  changed();
 }
 
 // Queues among these keys that are not under the kept prefix.
@@ -86,4 +100,5 @@ export function forgetOutboxes(owner: string | null): void {
   const kept = `${PREFIX}${owner ?? ""}.`;
   for (const key of strays(unsaved.keys(), kept)) unsaved.delete(key);
   forgetSaved(kept);
+  changed();
 }

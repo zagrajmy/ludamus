@@ -72,12 +72,33 @@ const byActivity = (rooms: Room[], activity: Record<string, RoomActivity>): Sort
     .map((room, order) => ({ order, room, seen: activity[room.id] }))
     .toSorted((a, b) => lastActivity(b) - lastActivity(a) || a.order - b.order);
 
+// What a room's row says under its name: what most needs this person, else
+// what kind of room it is.
+function Standing({
+  copy,
+  mentioned,
+  refused,
+  room,
+}: {
+  copy: Bootstrap["copy"];
+  mentioned: boolean;
+  refused: boolean;
+  room: Room;
+}) {
+  if (room.conversation?.state === "request") return copy.requestFrom;
+  if (refused) return <span className="text-danger-text">{copy.notSent}</span>;
+  if (mentioned)
+    return <span className="text-coral-700 dark:text-coral-300">{copy.mentionedYou}</span>;
+  return roomKind(copy, room);
+}
+
 function RoomRow({
   blocked,
   bootstrap,
   current,
   focus,
   open,
+  refused,
   sorted: { room, seen },
 }: {
   blocked: Set<string>;
@@ -85,6 +106,7 @@ function RoomRow({
   current: string | null;
   focus: ReturnType<ReturnType<typeof useRowFocus>>;
   open: (room: Room) => void;
+  refused: boolean;
   sorted: Sorted;
 }) {
   const { copy } = bootstrap;
@@ -113,13 +135,7 @@ function RoomRow({
           <span
             className={`block truncate text-xs ${unread ? "font-semibold text-foreground" : "text-foreground-muted"}`}
           >
-            {conversation?.state === "request" ? (
-              copy.requestFrom
-            ) : mentioned ? (
-              <span className="text-coral-700 dark:text-coral-300">{copy.mentionedYou}</span>
-            ) : (
-              roomKind(copy, room)
-            )}
+            <Standing copy={copy} mentioned={mentioned} refused={refused} room={room} />
             {seen !== undefined && seen.at > 0 && ` · ${ago(seen.at)}`}
           </span>
         </span>
@@ -145,6 +161,7 @@ export function RoomList({
   moderation,
   notice,
   open,
+  refused,
   rooms,
   showBlocked,
 }: {
@@ -162,6 +179,8 @@ export function RoomList({
   // Why the chat did not open where a link pointed.
   notice: string | null;
   open: (room: Room) => void;
+  // Ids of the rooms that turned down a message still kept here.
+  refused: Set<string>;
   rooms: Room[];
   showBlocked: (() => void) | null;
 }) {
@@ -185,6 +204,7 @@ export function RoomList({
       focus={focus(each.room.id)}
       key={each.room.id}
       open={open}
+      refused={refused.has(each.room.id)}
       sorted={each}
     />
   );

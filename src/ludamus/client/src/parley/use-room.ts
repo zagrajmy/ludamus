@@ -171,6 +171,44 @@ function useHistory({
   };
 }
 
+// The room's socket, and whether it has dropped.
+export function useRoomSocket({
+  agentHost,
+  onPassClosed,
+  onRefused,
+  room,
+}: {
+  agentHost: string;
+  onPassClosed: () => void;
+  onRefused: () => Promise<boolean>;
+  room: Room;
+}): { agent: RoomAgent; offline: boolean } {
+  const url = agentUrl(agentHost);
+  const [offline, setOffline] = useState(false);
+  const agent: RoomAgent = useAgent({
+    agent: AGENTS[room.kind],
+    host: url.host,
+    // NOTE: everything after the kind; a session room's name is "<sphere>:<session>".
+    name: room.id.slice(room.id.indexOf(":") + 1),
+    protocol: url.protocol === "https:" ? "wss" : "ws",
+    ...REDIAL_BY_HAND,
+  });
+  useRedial(agent, { onPassClosed, onRefused });
+  // NOTE: useAgent's connectionError is set by every close, since useRedial
+  // does the redialling; whether the socket is up shows only through these.
+  useEffect(() => {
+    const lost = () => setOffline(true);
+    const back = () => setOffline(false);
+    agent.addEventListener("close", lost);
+    agent.addEventListener("open", back);
+    return () => {
+      agent.removeEventListener("close", lost);
+      agent.removeEventListener("open", back);
+    };
+  }, [agent]);
+  return { agent, offline };
+}
+
 export function useRoom({
   agentHost,
   cache,
@@ -186,20 +224,10 @@ export function useRoom({
   room: Room;
   userId: string;
 }): UseRoomResult {
-  const url = agentUrl(agentHost);
   const [presence, setPresence] = useState(0);
   const [typing, setTyping] = useState<Record<string, number>>({});
   const [muted, setMuted] = useState<Muted>(null);
-  const [offline, setOffline] = useState(false);
-  const agent: RoomAgent = useAgent({
-    agent: AGENTS[room.kind],
-    host: url.host,
-    // NOTE: everything after the kind; a session room's name is "<sphere>:<session>".
-    name: room.id.slice(room.id.indexOf(":") + 1),
-    protocol: url.protocol === "https:" ? "wss" : "ws",
-    ...REDIAL_BY_HAND,
-  });
-  useRedial(agent, { onPassClosed, onRefused });
+  const { agent, offline } = useRoomSocket({ agentHost, onPassClosed, onRefused, room });
   const { earlier, history, loadEarlier, messages, setMessages } = useHistory({
     agent,
     cache,
@@ -251,19 +279,6 @@ export function useRoom({
     agent.addEventListener("message", listener);
     return () => agent.removeEventListener("message", listener);
   }, [agent, setMessages, userId]);
-
-  // NOTE: useAgent's connectionError is set by every close, since useRedial
-  // does the redialling; whether the socket is up shows only through these.
-  useEffect(() => {
-    const lost = () => setOffline(true);
-    const back = () => setOffline(false);
-    agent.addEventListener("close", lost);
-    agent.addEventListener("open", back);
-    return () => {
-      agent.removeEventListener("close", lost);
-      agent.removeEventListener("open", back);
-    };
-  }, [agent]);
 
   // A typist who goes quiet without saying so drops off at their expiry.
   useEffect(() => {

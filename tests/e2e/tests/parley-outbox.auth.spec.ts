@@ -5,6 +5,7 @@ import {
   bootstrap,
   eventRoom,
   FakeWorker,
+  message,
   openRoom,
   routeBootstrap,
   sessionRoom,
@@ -45,6 +46,60 @@ test("A message left waiting in a room that turned read-only is not sent", async
   await note.getByRole("button", { name: copy.discardMessage }).click();
   await expect(panel.getByText("Too late")).toHaveCount(0);
   expect(worker.called("sendMessage")).toHaveLength(0);
+});
+
+const twoRooms = { rooms: [eventRoom, { ...sessionRoom, canWrite: true }] };
+
+test("A message left waiting goes out while another conversation is open", async ({ page }) => {
+  await routeBootstrap(page, [twoRooms]);
+  const worker = await FakeWorker.install(page);
+  worker.on("sendMessage", ({ body, nonce }) => ({
+    ok: true,
+    value: message({ authorId: "1", body: String(body), id: 200, nonce: String(nonce) }),
+  }));
+  await page.goto("/");
+  await queueOffline(page, worker, "See you there");
+  const panel = page.getByRole("dialog", { name: "Chat" });
+  await panel.getByRole("button", { name: copy.backLabel }).click();
+  await panel.getByRole("button", { name: /Mothership/u }).click();
+  await expect(panel.getByRole("heading", { name: "Mothership" })).toBeVisible();
+  expect(await queuedKeys(page)).toHaveLength(1);
+  expect(worker.called("sendMessage")).toHaveLength(0);
+
+  worker.reachable();
+  await expect.poll(() => queuedKeys(page), { timeout: 15_000 }).toEqual([]);
+  await expect(panel.getByRole("heading", { name: "Mothership" })).toBeVisible();
+  const sends = worker.called("sendMessage");
+  expect(sends.every(({ url }) => url.includes("parley-event-agent"))).toBe(true);
+  // One message, however often it was offered: the room keeps one per nonce.
+  expect(new Set(sends.map(({ input }) => input.nonce)).size).toBe(1);
+
+  // With nothing left to send, the room's own connection goes.
+  await expect
+    .poll(() => worker.sockets.filter((socket) => socket.url().includes("parley-event-agent")))
+    .toEqual([]);
+});
+
+test("A message refused while its conversation is closed says so in the list", async ({ page }) => {
+  await routeBootstrap(page, [twoRooms]);
+  const worker = await FakeWorker.install(page);
+  worker.on("sendMessage", () => ({ code: "muted", ok: false }));
+  await page.goto("/");
+  await queueOffline(page, worker, "Can you hear me");
+  const panel = page.getByRole("dialog", { name: "Chat" });
+  await panel.getByRole("button", { name: copy.backLabel }).click();
+  const row = panel.getByRole("button", { name: /Zagrajmy/u });
+  await expect(row).not.toContainText(copy.notSent);
+
+  worker.reachable();
+  await expect(row).toContainText(copy.notSent, { timeout: 15_000 });
+
+  await row.click();
+  await expect(panel.getByText("Can you hear me")).toBeVisible();
+  await panel.getByRole("button", { name: copy.discardMessage }).click();
+  await panel.getByRole("button", { name: copy.backLabel }).click();
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText(copy.notSent);
 });
 
 test("Signed out in another tab, the chat stops and forgets what was unsent", async ({ page }) => {

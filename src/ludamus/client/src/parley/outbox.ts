@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { load, outboxKey, type Queued, save } from "./outbox-store";
+import { load, outboxKey, type Queued, save, subscribe } from "./outbox-store";
 import { answerOf, type Message, type Result } from "./protocol";
 
 type Socket = {
@@ -13,6 +13,28 @@ type Socket = {
 // room's limit of 5 messages in 10 s is reached.
 const LATER = new Set(["rate_limited", "timeout"]);
 const RETRY_MS = 3000;
+
+const isWaiting = ({ refusal }: Queued): boolean => refusal === null;
+const isRefused = ({ refusal }: Queued): boolean => refusal !== null;
+
+// The rooms whose queue holds a message like this.
+function useRoomsHolding(
+  kind: (item: Queued) => boolean,
+  userId: string,
+  roomIds: string[],
+): Set<string> {
+  // NOTE: a string, so an unchanged answer compares equal between renders.
+  const held = useSyncExternalStore(subscribe, () =>
+    JSON.stringify(roomIds.filter((id) => load(outboxKey(userId, id)).some(kind))),
+  );
+  return new Set(JSON.parse(held) as string[]);
+}
+
+// Which rooms still have messages to send, and which turned one down.
+export const useUnsent = (userId: string, roomIds: string[]) => ({
+  refused: useRoomsHolding(isRefused, userId, roomIds),
+  waiting: useRoomsHolding(isWaiting, userId, roomIds),
+});
 
 // Messages wait here, in this browser, for the room to take them: written
 // offline, they go out in order once the socket is open. The queue is kept
@@ -95,7 +117,7 @@ export function useOutbox({
 
   // One send at a time, oldest first. A send cut short by a change here has
   // its answer ignored; the next try reuses the nonce.
-  const nextNonce = queue.find(({ refusal }) => refusal === null)?.nonce;
+  const nextNonce = queue.find(isWaiting)?.nonce;
   useEffect(() => {
     const item = latest.current.queue.find(({ nonce }) => nonce === nextNonce);
     if (item === undefined) return;
