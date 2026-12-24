@@ -188,7 +188,7 @@ async fn apply(scheme: &str, reply: &CalendarReply) -> laravel::Result<&'static 
     let Some(home) = home.filter(|home| home.encounters_policy != "none") else {
         return Ok("ignored");
     };
-    let Some(row) = encounter_in(home.sphere_id, &code).await? else {
+    let Some(EncounterRow { id: encounter_id, .. }) = encounter_in(home.sphere_id, &code).await? else {
         return Ok("ignored");
     };
     let email = reply.attendee_email.as_str();
@@ -197,10 +197,18 @@ async fn apply(scheme: &str, reply: &CalendarReply) -> laravel::Result<&'static 
             .select_one_as()
             .await?;
     let origin = format!("{scheme}://{}", home.domain);
-    write::transaction(async |_| match reply.partstat.as_str() {
-        "ACCEPTED" => accept(&row, (home.sphere_id, &origin), email, account.as_ref()).await,
-        "DECLINED" => decline(&row, email, account.as_ref()).await,
-        _ => Ok("ignored"),
+    write::transaction(async |_| {
+        // SAFETY: two answers at once must not both count the last free place, nor sign one
+        // person up twice. The row is read again under the lock, as its limit may have changed.
+        write::lock_row("encounter", encounter_id).await?;
+        let Some(row) = encounter_in(home.sphere_id, &code).await? else {
+            return Ok("ignored");
+        };
+        match reply.partstat.as_str() {
+            "ACCEPTED" => accept(&row, (home.sphere_id, &origin), email, account.as_ref()).await,
+            "DECLINED" => decline(&row, email, account.as_ref()).await,
+            _ => Ok("ignored"),
+        }
     })
     .await
 }

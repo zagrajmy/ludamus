@@ -171,22 +171,20 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
         return Ok(refused("Invalid space_ids"));
     };
     let event_id = panel.event.id;
-    let held = spaces_with_sessions(event_id).await?;
     let sent: HashSet<i64> = ids.iter().copied().collect();
-    if sent.len() != ids.len() || sent != held {
-        crate::note!(event_id, count = ids.len(), "programme order refused");
-        return Ok(refused(
-            "Programme order must contain every scheduled space exactly once.",
-        ));
-    }
-    let rest: Vec<i64> = ordered_spaces(event_id)
-        .await?
-        .into_iter()
-        .map(|space| space.id)
-        .filter(|id| !held.contains(id))
-        .collect();
     let now = crate::http::context::stored(laravel::now().timestamp());
-    write::transaction(async |tx| {
+    let written = write::transaction(async |tx| {
+        write::lock_row("event", event_id).await?;
+        let held = spaces_with_sessions(event_id).await?;
+        if sent.len() != ids.len() || sent != held {
+            return Ok(false);
+        }
+        let rest: Vec<i64> = ordered_spaces(event_id)
+            .await?
+            .into_iter()
+            .map(|space| space.id)
+            .filter(|id| !held.contains(id))
+            .collect();
         for (order, id) in (0_i64..).zip(ids.iter().chain(&rest)) {
             db::query!(
                 tx,
@@ -196,9 +194,15 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
             .update()
             .await?;
         }
-        Ok(())
+        Ok(true)
     })
     .await?;
+    if !written {
+        crate::note!(event_id, count = ids.len(), "programme order refused");
+        return Ok(refused(
+            "Programme order must contain every scheduled space exactly once.",
+        ));
+    }
     crate::note!(
         event_id,
         count = ids.len(),

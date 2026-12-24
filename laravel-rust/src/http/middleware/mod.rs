@@ -175,6 +175,38 @@ impl Middleware for ParleyBody {
     }
 }
 
+/// Postgres keeps no NUL character in a text column, and answers an error to any query that
+/// carries one. Nobody types it, so an address that holds one is no page of ours, a query string
+/// that holds one is a bad request, and a posted field loses it before the handler reads it.
+/// Django's form fields refuse such a field with "Null characters are not allowed.". A handler
+/// that parses the body itself calls [`drop_nul`].
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct NoNulCharacters;
+
+impl Middleware for NoNulCharacters {
+    async fn handle(&self, mut request: Request, next: Next) -> laravel::Result<Response> {
+        const ENCODED: &str = "%00";
+        if request.uri().path().contains(ENCODED) {
+            return Err(laravel::abort(404));
+        }
+        if request.uri().query().is_some_and(|query| query.contains(ENCODED)) {
+            return Err(laravel::abort(400));
+        }
+        request.transform_input(|fields| fields.values_mut().for_each(drop_nul));
+        Ok(next.run(request).await)
+    }
+}
+
+/// Takes the NUL characters out of every text in `value`.
+pub(crate) fn drop_nul(value: &mut serde_json::Value) {
+    match value {
+        serde_json::Value::String(text) => text.retain(|character| character != '\0'),
+        serde_json::Value::Array(values) => values.iter_mut().for_each(drop_nul),
+        serde_json::Value::Object(fields) => fields.values_mut().for_each(drop_nul),
+        serde_json::Value::Null | serde_json::Value::Bool(_) | serde_json::Value::Number(_) => {}
+    }
+}
+
 /// Vite names every file under `/build/assets/` after a hash of its contents, so a browser can
 /// keep one for a year without asking again; a new build links new names.
 #[derive(Debug, Clone, Copy, Default)]

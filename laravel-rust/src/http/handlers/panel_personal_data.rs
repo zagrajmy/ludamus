@@ -1,7 +1,7 @@
 //! The session configuration's host tab (Django's `personal_data_fields` views): the
 //! questions every proposer at the event answers once, with their create, edit and delete.
 
-use crate::http::forms::{checked, text_within};
+use crate::http::forms::{checked, option_lines, text_within};
 use crate::slugs::{self, InEvent, slugify};
 use crate::write;
 use laravel::db;
@@ -272,14 +272,7 @@ fn clean(panel: &Panel, input: FieldInput, stored_type: Option<&str>) -> Result<
             .replace("%(value)s", &raw_type);
         errors.add("field_type", message);
     }
-    let options: Vec<String> = input
-        .options
-        .unwrap_or_default()
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .map(str::to_owned)
-        .collect();
+    let options = option_lines(panel.context.locale, &mut errors, input.options.as_deref());
     let allow_custom = checked(input.allow_custom.as_deref());
     if raw_type == "select" && !allow_custom && options.is_empty() {
         errors.add("options", panel.t("Add at least one option, or allow custom values."));
@@ -331,10 +324,10 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let input: FieldInput = request.parse()?;
     let field = clean(&panel, input, None)?;
     let event_id = panel.event.id;
-    let field_slug =
-        slugs::unique_in_event(InEvent::PersonalDataField, event_id, slugs::base(&field.name, "field")).await?;
     let flags = field.flags.0;
-    let field_id = write::transaction(async |tx| {
+    let (field_id, field_slug) = write::transaction(async |tx| {
+        let field_slug =
+            slugs::unique_in_event(InEvent::PersonalDataField, event_id, slugs::base(&field.name, "field")).await?;
         let field_id = db::query!(
             tx,
             "INSERT INTO personal_data_field (name, slug, \"order\", event_id, field_type, is_multiple,
@@ -350,7 +343,7 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         if field.field_type == "select" {
             replace_options(tx, field_id, &field.options).await?;
         }
-        Ok(field_id)
+        Ok((field_id, field_slug))
     })
     .await?;
     crate::note!(event_id, field_id, field = %field_slug, user_id = panel.user_id, "personal data field created");
@@ -420,16 +413,16 @@ pub(crate) async fn update(
         return Err(errors.into());
     }
     let event_id = panel.event.id;
-    // NOTE: re-derived only on a rename, so a slug minted under an older rule survives.
-    let new_slug = if field.name == row.name || slugify(&field.name) == row.slug {
-        row.slug.clone()
-    } else {
-        slugs::unique_in_event(InEvent::PersonalDataField, event_id, slugs::base(&field.name, "field")).await?
-    };
     let select = row.field_type == "select";
     let field_id = row.id;
     let flags = field.flags.0;
     write::transaction(async |tx| {
+        // NOTE: re-derived only on a rename, so a slug minted under an older rule survives.
+        let new_slug = if field.name == row.name || slugify(&field.name) == row.slug {
+            row.slug.clone()
+        } else {
+            slugs::unique_in_event(InEvent::PersonalDataField, event_id, slugs::base(&field.name, "field")).await?
+        };
         db::query!(
             tx,
             "UPDATE personal_data_field SET name = {field.name}, slug = {new_slug},

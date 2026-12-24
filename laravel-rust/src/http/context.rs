@@ -431,12 +431,14 @@ impl Context {
     }
 
     /// Django's `DateTimeField` with the `%Y-%m-%dT%H:%M` input format: a `datetime-local`
-    /// value read in the event's zone, stored as UTC text.
+    /// value read in the event's zone, stored as UTC text; `None` for a moment no column holds.
     #[must_use]
     pub(crate) fn stored_from_input(&self, value: &str) -> Option<Stamp> {
         let civil: laravel::time::civil::DateTime = value.trim().parse().ok()?;
-        let zoned = civil.to_zoned_datetime(self.zone.clone()).ok()?;
-        Some(stored(zoned.timestamp()))
+        let at = civil.to_zoned_datetime(self.zone.clone()).ok()?.timestamp();
+        // NOTE: the first hours of year 1 east of Greenwich are in year 0 in UTC, and Postgres has
+        // no year 0.
+        (at.to_zoned_datetime(TimeZone::UTC).year() > 0).then(|| stored(at))
     }
 }
 

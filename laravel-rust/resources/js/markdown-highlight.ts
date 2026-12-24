@@ -61,7 +61,9 @@ const INLINE_RULES: readonly Rule[] = [
   },
   {
     kind: "link",
-    pattern: /^!?\[[\s\S]+\]\(\s*[\s\S]+(?:\s+[\s\S]+)?\s*\)/u,
+    // NOTE: the original spells out the optional title and the spaces around it. That matches the
+    // same text, but takes seconds on an unclosed link followed by a few hundred spaces.
+    pattern: /^!?\[[\s\S]+\]\([\s\S]+\)/u,
   },
   {
     kind: "text",

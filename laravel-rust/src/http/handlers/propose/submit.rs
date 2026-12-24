@@ -23,9 +23,7 @@ pub(super) struct Proposal<'a> {
     pub(super) event_id: i64,
     pub(super) user_id: Option<i64>,
     pub(super) host: String,
-    host_slug: String,
     pub(super) title: String,
-    session_slug: String,
     pub(super) description: String,
     pub(super) duration: String,
     pub(super) limit: i64,
@@ -100,9 +98,7 @@ pub(super) async fn proposal<'a>(
     Ok(Proposal {
         event_id,
         user_id: wizard.context.viewer.as_ref().map(|viewer| viewer.id),
-        host_slug: slugs::unique_in_event(InEvent::Facilitator, event_id, slugs::base(&host, "facilitator")).await?,
         host,
-        session_slug: slugs::unique_in_event(InEvent::Session, event_id, slugs::base(&title, "session")).await?,
         title,
         description: text("description"),
         duration: text("duration"),
@@ -139,9 +135,10 @@ pub(super) async fn host_row(tx: &mut db::AnyTransaction<'_>, proposal: &Proposa
         event_id,
         user_id,
         host,
-        host_slug,
         ..
     } = proposal;
+    // SAFETY: one person's two proposals at once must not each make them a host row.
+    write::lock_row("event", *event_id).await?;
     if let Some(user_id) = user_id {
         let existing = db::query!(tx, "SELECT id FROM facilitator WHERE user_id = {user_id} AND event_id = {event_id} AND deleted_at IS NULL ORDER BY id LIMIT 1")
             .scalar::<i64>()
@@ -150,6 +147,7 @@ pub(super) async fn host_row(tx: &mut db::AnyTransaction<'_>, proposal: &Proposa
             return Ok(id);
         }
     }
+    let host_slug = slugs::unique_in_event(InEvent::Facilitator, *event_id, slugs::base(host, "facilitator")).await?;
     db::query!(
         tx,
         "INSERT INTO facilitator (display_name, slug, event_id, user_id, accreditation_type, internal_comment,
@@ -167,7 +165,6 @@ pub(super) async fn session_row(tx: &mut db::AnyTransaction<'_>, proposal: &Prop
         user_id,
         host,
         title,
-        session_slug,
         description,
         duration,
         limit,
@@ -179,6 +176,7 @@ pub(super) async fn session_row(tx: &mut db::AnyTransaction<'_>, proposal: &Prop
         ..
     } = proposal;
     let language = proposal.language;
+    let session_slug = slugs::unique_in_event(InEvent::Session, *event_id, slugs::base(title, "session")).await?;
     db::query!(
         tx,
         "INSERT INTO session (title, slug, description, creation_time, modification_time, participants_limit, min_age,

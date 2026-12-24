@@ -334,7 +334,8 @@ pub(super) async fn create_track(actor: &Actor, mut args: Args) -> Outcome {
         space_ids,
         manager_ids,
     };
-    let (track_id, slug) = panel_tracks::insert_track(event.pk, &cleaned).await?;
-    crate::note!(event_id = event.pk, track_id, track = %slug, "track created over MCP");
+    if let Some((track_id, slug)) = panel_tracks::insert_track(event.pk, &cleaned).await? {
+        crate::note!(event_id = event.pk, track_id, track = %slug, "track created over MCP");
+    }
     Ok(track_named(event.pk, &cleaned.name).await?.ok_or(ToolError::NotFound))
 }

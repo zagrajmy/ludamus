@@ -154,6 +154,9 @@ async fn replace_members(conversation_id: i64, wanted: &[i64], now: &Stamp) -> l
 /// Returns the database's error.
 pub async fn sync(owner: Owner, owner_id: i64) -> laravel::Result<()> {
     let now = stored(Timestamp::now());
+    // SAFETY: a join and a leave synced at once would each write the list they read, the older
+    // one last.
+    crate::write::lock_row(owner.kind(), owner_id).await?;
     let members = chat_members(&candidates(owner, owner_id).await?);
     let Some(conversation_id) = chat_for(owner, owner_id, &members, &now).await? else {
         return Ok(());

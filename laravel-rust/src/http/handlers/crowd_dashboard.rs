@@ -418,6 +418,8 @@ pub(crate) async fn subscribe(Params(sphere_id): Params<i64>, request: Request) 
     };
     let now = context.now_stored();
     let outcome = write::transaction(async |tx| {
+        // SAFETY: a new age range drops the subscriptions; one made meanwhile must not stay.
+        write::lock_row("user", user_id).await?;
         let band = db::query!(tx, "SELECT age_band FROM \"user\" WHERE id = {user_id}")
             .scalar::<String>()
             .await?

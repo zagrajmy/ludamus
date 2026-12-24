@@ -88,6 +88,22 @@ pub(crate) fn required_text(
     text_within(errors, field, value, refusals, TEXT_MAX_LENGTH)
 }
 
+/// A field's answer options, one to a line, refused when one is longer than its column.
+pub(crate) fn option_lines(locale: Locale, errors: &mut InvalidInput, value: Option<&str>) -> Vec<String> {
+    let options: Vec<String> = value
+        .unwrap_or_default()
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect();
+    let longest = options.iter().map(|option| option.chars().count()).max().unwrap_or(0);
+    if longest > TEXT_MAX_LENGTH {
+        errors.add("options", too_long(locale, TEXT_MAX_LENGTH, longest));
+    }
+    options
+}
+
 /// Django's `IntegerField(min_value=0, max_value=maximum)`: blank is zero.
 pub(crate) fn whole_number(
     locale: Locale,

@@ -80,6 +80,7 @@ pub fn configure() -> ApplicationBuilder {
                 "ludamus.privacy",
                 "rollout",
             ]));
+            middleware.prepend(crate::http::middleware::NoNulCharacters);
             middleware.prepend(crate::http::middleware::ParleyBody);
             middleware.prepend(crate::http::middleware::DjangoCsrfCookie);
             middleware.prepend(crate::http::middleware::DjangoCsrfHeader);

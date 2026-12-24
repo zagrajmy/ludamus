@@ -11,7 +11,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::discount_sync::{Rule, rules};
-use crate::http::forms::{above_maximum, below_minimum};
+use crate::http::forms::{MAX_STORED_INTEGER, above_maximum, below_minimum};
 use crate::http::panel::{Choice, Panel, panel};
 
 /// Django's `DISCOUNT_METHOD_LABELS`.
@@ -162,7 +162,7 @@ struct Cleaned {
 fn whole(
     panel: &Panel,
     (name, raw): (&str, Option<&String>),
-    (min, max): (i64, Option<i64>),
+    (min, max): (i64, i64),
     errors: &mut InvalidInput,
 ) -> i64 {
     let raw = raw.map_or_default(|raw| raw.trim());
@@ -176,7 +176,7 @@ fn whole(
     };
     if value < min {
         errors.add(name, below_minimum(panel.context.locale, min));
-    } else if let Some(max) = max.filter(|max| value > *max) {
+    } else if value > max {
         errors.add(name, above_maximum(panel.context.locale, max));
     }
     value
@@ -196,9 +196,19 @@ fn clean(panel: &Panel, input: &RuleInput) -> Result<Cleaned, InvalidInput> {
                 .replace("%(value)s", method),
         );
     }
-    let quantity = whole(panel, ("quantity", input.quantity.as_ref()), (1, None), &mut errors);
-    let percent = whole(panel, ("percent", input.percent.as_ref()), (0, Some(100)), &mut errors);
-    let order = whole(panel, ("order", input.order.as_ref()), (0, None), &mut errors);
+    let quantity = whole(
+        panel,
+        ("quantity", input.quantity.as_ref()),
+        (1, MAX_STORED_INTEGER),
+        &mut errors,
+    );
+    let percent = whole(panel, ("percent", input.percent.as_ref()), (0, 100), &mut errors);
+    let order = whole(
+        panel,
+        ("order", input.order.as_ref()),
+        (0, MAX_STORED_INTEGER),
+        &mut errors,
+    );
     if !errors.is_empty() {
         return Err(errors);
     }

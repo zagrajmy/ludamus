@@ -2,7 +2,7 @@
 //! categories with their accepted counts and submission windows, and the delete action,
 //! which refuses a category that still holds proposals.
 
-use crate::http::forms::{below_minimum, checked};
+use crate::http::forms::{MAX_STORED_INTEGER, checked, whole_number};
 use crate::slugs::{self, InEvent};
 use crate::write;
 use laravel::db;
@@ -177,9 +177,11 @@ pub(crate) struct CreateInput {
 /// Django's `ProposalCategoryRepository.create`: a category with the model's defaults and a
 /// slug free in the event. Its id and slug.
 pub(crate) async fn create_category(event_id: i64, name: &str) -> laravel::Result<(i64, String)> {
+    write::transaction(async |tx| {
     let category_slug =
         slugs::unique_in_event(InEvent::ProposalCategory, event_id, slugs::base(name, "category")).await?;
     let id = db::query!(
+        tx,
         "INSERT INTO proposal_category (name, slug, start_time, end_time, max_participants_limit,
              min_participants_limit, event_id, durations, description, offer_claim_window,
              promotion_mode, asks_availability)
@@ -191,6 +193,8 @@ pub(crate) async fn create_category(event_id: i64, name: &str) -> laravel::Resul
     .await?
     .unwrap_or_default();
     Ok((id, category_slug))
+    })
+    .await
 }
 
 pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
@@ -289,22 +293,7 @@ pub(crate) struct EditInput {
 }
 
 pub(crate) fn limit(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>) -> i64 {
-    let raw = value.unwrap_or_default().trim();
-    if raw.is_empty() {
-        return 0;
-    }
-    match raw.parse::<i64>() {
-        Ok(number) if number >= 0 => number,
-        Ok(_) => {
-            let message = below_minimum(panel.context.locale, 0);
-            errors.add(field, message);
-            0
-        }
-        Err(_) => {
-            errors.add(field, panel.t("Enter a whole number."));
-            0
-        }
-    }
+    whole_number(panel.context.locale, errors, field, value, MAX_STORED_INTEGER)
 }
 
 fn window_time(panel: &Panel, errors: &mut InvalidInput, field: &str, value: Option<&str>) -> Option<Stamp> {

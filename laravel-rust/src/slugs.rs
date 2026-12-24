@@ -112,8 +112,10 @@ async fn taken_in_event(table: InEvent, event_id: i64, slug: String) -> laravel:
 }
 
 /// [`unique`] among one event's rows, read in the caller's transaction, so a slug that
-/// transaction just took is taken.
+/// transaction just took is taken. The event is locked until that transaction ends: of two
+/// proposals with one title sent at once, the second must see the first one's slug.
 pub(crate) async fn unique_in_event(table: InEvent, event_id: i64, base: String) -> laravel::Result<String> {
+    crate::write::lock_row("event", event_id).await?;
     unique(base, |slug| taken_in_event(table, event_id, slug))
         .await?
         .ok_or_else(|| laravel::abort(500))

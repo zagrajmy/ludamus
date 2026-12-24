@@ -257,20 +257,8 @@ async fn clean(panel: &Panel, input: TrackInput, track_id: Option<i64>) -> larav
         );
         return Err(errors.into());
     };
-    let event_id = panel.event.id;
-    let other = track_id.unwrap_or(0);
-    let taken = db::query!(
-        "SELECT COUNT(*) FROM track WHERE event_id = {event_id} AND lower(name) = lower({name}) AND id <> {other}"
-    )
-    .scalar::<i64>()
-    .await?
-    .unwrap_or(0);
-    if taken > 0 {
-        errors.add(
-            "name",
-            panel.t("A track with this name already exists in this event. Pick another name."),
-        );
-        return Err(errors.into());
+    if name_taken(panel.event.id, &name, track_id).await? {
+        return Err(taken_name(panel));
     }
     Ok(Cleaned {
         name,
@@ -278,6 +266,25 @@ async fn clean(panel: &Panel, input: TrackInput, track_id: Option<i64>) -> larav
         space_ids,
         manager_ids,
     })
+}
+
+async fn name_taken(event_id: i64, name: &str, except: Option<i64>) -> laravel::Result<bool> {
+    let except = except.unwrap_or(0);
+    let taken = db::query!(
+        "SELECT COUNT(*) FROM track WHERE event_id = {event_id} AND lower(name) = lower({name}) AND id <> {except}"
+    )
+    .scalar::<i64>()
+    .await?;
+    Ok(taken.unwrap_or(0) > 0)
+}
+
+fn taken_name(panel: &Panel) -> laravel::Error {
+    InvalidInput::new()
+        .with(
+            "name",
+            panel.t("A track with this name already exists in this event. Pick another name."),
+        )
+        .into()
 }
 
 async fn assign(tx: &mut db::AnyTransaction<'_>, track_id: i64, cleaned: &Cleaned) -> laravel::Result<()> {
@@ -290,7 +297,7 @@ async fn assign(tx: &mut db::AnyTransaction<'_>, track_id: i64, cleaned: &Cleane
     for space_id in &cleaned.space_ids {
         db::query!(
             tx,
-            "INSERT INTO track_spaces (track_id, space_id) VALUES ({track_id}, {space_id})"
+            "INSERT INTO track_spaces (track_id, space_id) SELECT {track_id}, id FROM space WHERE id = {space_id}"
         )
         .insert()
         .await?;
@@ -323,11 +330,16 @@ fn to_list(panel: &Panel) -> Response {
     Redirect::to(panel.url("tracks/")).into_response()
 }
 
-/// Django's `TrackRepository.create`: the track, its spaces and its managers. Its id and slug.
-pub(crate) async fn insert_track(event_id: i64, cleaned: &Cleaned) -> laravel::Result<(i64, String)> {
-    let track_slug = free_slug(event_id, &cleaned.name, None).await?;
+/// Django's `TrackRepository.create`: the track, its spaces and its managers. Its id and slug;
+/// `None` when another request took the name first.
+pub(crate) async fn insert_track(event_id: i64, cleaned: &Cleaned) -> laravel::Result<Option<(i64, String)>> {
     let now = stored(laravel::now().timestamp());
-    let track_id = write::transaction(async |tx| {
+    write::transaction(async |tx| {
+        write::lock_row("event", event_id).await?;
+        if name_taken(event_id, &cleaned.name, None).await? {
+            return Ok(None);
+        }
+        let track_slug = free_slug(event_id, &cleaned.name, None).await?;
         let track_id = db::query!(
             tx,
             "INSERT INTO track (name, slug, is_public, creation_time, modification_time, event_id)
@@ -338,10 +350,9 @@ pub(crate) async fn insert_track(event_id: i64, cleaned: &Cleaned) -> laravel::R
         .await?
         .ok_or_else(|| laravel::abort(500))?;
         assign(tx, track_id, cleaned).await?;
-        Ok(track_id)
+        Ok(Some((track_id, track_slug)))
     })
-    .await?;
-    Ok((track_id, track_slug))
+    .await
 }
 
 pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
@@ -349,7 +360,9 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
     let input: TrackInput = request.parse()?;
     let cleaned = clean(&panel, input, None).await?;
     let event_id = panel.event.id;
-    let (track_id, track_slug) = insert_track(event_id, &cleaned).await?;
+    let Some((track_id, track_slug)) = insert_track(event_id, &cleaned).await? else {
+        return Err(taken_name(&panel));
+    };
     crate::note!(event_id, track_id, track = %track_slug, user_id = panel.user_id, "track created");
     inertia::flash("success", panel.t("Track created successfully."))?;
     Ok(to_list(&panel))
@@ -382,15 +395,19 @@ pub(crate) async fn update(
     let input: TrackInput = request.parse()?;
     let cleaned = clean(&panel, input, Some(track.id)).await?;
     let event_id = panel.event.id;
-    // NOTE: Django re-derives the slug only on a rename.
-    let new_slug = if cleaned.name == track.name {
-        track.slug.clone()
-    } else {
-        free_slug(event_id, &cleaned.name, Some(track.id)).await?
-    };
     let now = stored(laravel::now().timestamp());
     let track_id = track.id;
-    write::transaction(async |tx| {
+    let written = write::transaction(async |tx| {
+        write::lock_row("event", event_id).await?;
+        if name_taken(event_id, &cleaned.name, Some(track_id)).await? {
+            return Ok(false);
+        }
+        // NOTE: Django re-derives the slug only on a rename.
+        let new_slug = if cleaned.name == track.name {
+            track.slug.clone()
+        } else {
+            free_slug(event_id, &cleaned.name, Some(track_id)).await?
+        };
         db::query!(
             tx,
             "UPDATE track SET name = {cleaned.name}, slug = {new_slug}, is_public = {cleaned.is_public},
@@ -400,9 +417,12 @@ pub(crate) async fn update(
         .update()
         .await?;
         assign(tx, track_id, &cleaned).await?;
-        Ok(())
+        Ok(true)
     })
     .await?;
+    if !written {
+        return Err(taken_name(&panel));
+    }
     crate::note!(event_id, track_id, user_id = panel.user_id, "track updated");
     inertia::flash("success", panel.t("Track updated successfully."))?;
     Ok(to_list(&panel))

@@ -164,6 +164,7 @@ pub(crate) async fn destroy(Params(encounter_id): Params<i64>, request: Request)
     };
     let sphere_id = context.sphere.id;
     let deleted = write::transaction(async |_| {
+        write::lock_row("encounter", encounter_id).await?;
         let owned: Option<String> = db::query!(
             "SELECT share_code FROM encounter WHERE id = {encounter_id} AND sphere_id = {sphere_id} AND creator_id = {user_id}"
         )
@@ -210,10 +211,16 @@ pub(crate) async fn rsvp(Params(code): Params<String>, request: Request) -> lara
     }
     let encounter_id = row.id;
     let now = context.now_stored();
-    let max = row.max_participants;
     let outcome = write::transaction(async |tx| {
-        // SAFETY: two signups at once must not both count a free place and overbook.
+        // SAFETY: two signups at once must not both count a free place and overbook, and the
+        // creator may lower the limit or delete the encounter just before.
         write::lock_row("encounter", encounter_id).await?;
+        let Some(max) = db::query!(tx, "SELECT max_participants FROM encounter WHERE id = {encounter_id}")
+            .scalar::<i64>()
+            .await?
+        else {
+            return Err(laravel::abort(404));
+        };
         let already = db::query!(
             tx,
             "SELECT COUNT(*) FROM encounter_rsvp WHERE encounter_id = {encounter_id} AND user_id = {user_id}"
@@ -275,6 +282,7 @@ pub(crate) async fn cancel_rsvp(Params(code): Params<String>, request: Request) 
     };
     let encounter_id = row.id;
     write::transaction(async |tx| {
+        write::lock_row("encounter", encounter_id).await?;
         let removed = db::query!(
             tx,
             "DELETE FROM encounter_rsvp WHERE encounter_id = {encounter_id} AND user_id = {user_id}"

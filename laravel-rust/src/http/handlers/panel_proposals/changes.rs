@@ -28,6 +28,7 @@ pub(crate) async fn soft_delete(
     now: &Stamp,
 ) -> laravel::Result<bool> {
     write::transaction(async |tx| {
+        write::lock_row("session", proposal_id).await?;
         let alive = db::query!(
             tx,
             "SELECT id FROM session WHERE id = {proposal_id} AND event_id = {event_id} AND deleted_at IS NULL"
@@ -166,6 +167,7 @@ pub(super) async fn transition(panel: &Panel, proposal_id: i64, target: &'static
     let now = panel.context.now_stored();
     let url = format!("{}/event/{}/", panel.context.sphere_origin(), panel.event.slug);
     write::transaction(async |tx| {
+        write::lock_row("session", proposal_id).await?;
         let row: Option<StatusRow> = db::query!(
             tx,
             "SELECT s.title AS title, s.status AS status, s.contact_email AS contact_email,
@@ -352,6 +354,9 @@ pub(crate) async fn set_facilitators(
     let wanted = posted_ids(input.facilitator_ids.as_deref());
     let event_id = panel.event.id;
     let found = write::transaction(async |tx| {
+        write::lock_row("session", proposal_id).await?;
+        // SAFETY: a facilitator being deleted is refused or gone before the names are read.
+        write::lock_rows("facilitator", &wanted).await?;
         let exists = db::query!(
             tx,
             "SELECT id FROM session WHERE id = {proposal_id} AND event_id = {event_id} AND deleted_at IS NULL"
