@@ -32,14 +32,12 @@ def vendor_dir_fixture(tmp_path: Path) -> Path:
 
 @pytest.fixture(name="single_dependency")
 def single_dependency_fixture() -> list[dict[str, str]]:
-    return [
-        {
-            "name": "test-lib",
-            "url": "https://cdn.example.com/test-lib.min.js",
-            "filename": "test-lib.min.js",
-            "sha384": SAMPLE_JS_HASH,
-        }
-    ]
+    return [{
+        "name": "test-lib",
+        "url": "https://cdn.example.com/test-lib.min.js",
+        "filename": "test-lib.min.js",
+        "sha384": SAMPLE_JS_HASH,
+    }]
 
 
 @pytest.fixture(name="multiple_dependencies")
@@ -62,14 +60,12 @@ def multiple_dependencies_fixture() -> list[dict[str, str]]:
 
 @pytest.fixture(name="nested_dependency")
 def nested_dependency_fixture() -> list[dict[str, str]]:
-    return [
-        {
-            "name": "icon-font",
-            "url": "https://cdn.example.com/fonts/icons.woff2",
-            "filename": "fonts/icons.woff2",
-            "sha384": SAMPLE_JS_HASH,
-        }
-    ]
+    return [{
+        "name": "icon-font",
+        "url": "https://cdn.example.com/fonts/icons.woff2",
+        "filename": "fonts/icons.woff2",
+        "sha384": SAMPLE_JS_HASH,
+    }]
 
 
 class TestDownloadVendorCommand:

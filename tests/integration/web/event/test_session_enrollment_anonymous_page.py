@@ -123,12 +123,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "Anonymous enrollment session is not valid for this site.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Anonymous enrollment session is not valid for this site.",
+            )],
             url=reverse("web:index"),
         )
 
@@ -374,12 +372,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    f"Successfully enrolled in session: {agenda_item.session.title}",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                f"Successfully enrolled in session: {agenda_item.session.title}",
+            )],
             url=reverse(
                 "web:chronology:event", kwargs={"slug": agenda_item.space.event.slug}
             ),
@@ -461,15 +457,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    (
-                        "Successfully cancelled enrollment in session: "
-                        f"{session.title}"
-                    ),
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                (f"Successfully cancelled enrollment in session: {session.title}"),
+            )],
             url=reverse(
                 "web:chronology:event", kwargs={"slug": agenda_item.space.event.slug}
             ),
@@ -560,15 +551,13 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Successfully cancelled enrollment in session: "
-                        f"{agenda_item.session.title}"
-                    ),
-                )
-            ],
+                    "Successfully cancelled enrollment in session: "
+                    f"{agenda_item.session.title}"
+                ),
+            )],
             url=reverse(
                 "web:chronology:event", kwargs={"slug": agenda_item.space.event.slug}
             ),
@@ -605,15 +594,13 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Successfully cancelled enrollment in session: "
-                        f"{agenda_item.session.title}"
-                    ),
-                )
-            ],
+                    "Successfully cancelled enrollment in session: "
+                    f"{agenda_item.session.title}"
+                ),
+            )],
             url=reverse(
                 "web:chronology:event", kwargs={"slug": agenda_item.space.event.slug}
             ),
@@ -646,12 +633,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    f"Successfully cancelled enrollment in session: {session.title}",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                f"Successfully cancelled enrollment in session: {session.title}",
+            )],
             url=reverse(
                 "web:chronology:event", kwargs={"slug": agenda_item.space.event.slug}
             ),
@@ -696,15 +681,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    (
-                        "Successfully cancelled enrollment in session: "
-                        f"{session.title}"
-                    ),
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                (f"Successfully cancelled enrollment in session: {session.title}"),
+            )],
             url=reverse(
                 "web:chronology:event", kwargs={"slug": agenda_item.space.event.slug}
             ),
@@ -747,15 +727,13 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "Cannot enroll: You are already enrolled in another session "
-                        "that conflicts with this time slot."
-                    ),
-                )
-            ],
+                    "Cannot enroll: You are already enrolled in another session "
+                    "that conflicts with this time slot."
+                ),
+            )],
             url=reverse(
                 "web:chronology:session-enrollment-anonymous",
                 kwargs={
@@ -798,15 +776,13 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Session is full. You have been added to the waiting list "
-                        f"for: {agenda_item.session.title}"
-                    ),
-                )
-            ],
+                    "Session is full. You have been added to the waiting list "
+                    f"for: {agenda_item.session.title}"
+                ),
+            )],
             url=reverse(
                 "web:chronology:event", kwargs={"slug": agenda_item.space.event.slug}
             ),
@@ -843,12 +819,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    f"Successfully enrolled in session: {agenda_item.session.title}",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                f"Successfully enrolled in session: {agenda_item.session.title}",
+            )],
             url=reverse(
                 "web:chronology:event", kwargs={"slug": agenda_item.space.event.slug}
             ),
@@ -888,12 +862,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "Anonymous enrollment is not available for this session.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Anonymous enrollment is not available for this session.",
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": other_event.slug}),
         )
         assert not SessionParticipation.objects.filter(
@@ -927,12 +899,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "No enrollment configuration is available for this session.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "No enrollment configuration is available for this session.",
+            )],
             url=reverse(
                 "web:chronology:event", kwargs={"slug": enrollment_config.event.slug}
             ),
@@ -993,12 +963,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "Anonymous enrollment is not available for this session.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Anonymous enrollment is not available for this session.",
+            )],
             url="/",
         )
 
@@ -1020,12 +988,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "Anonymous enrollment is not available for this session.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Anonymous enrollment is not available for this session.",
+            )],
             url="/",
         )
 
@@ -1057,12 +1023,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "No enrollment configuration is available for this session.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "No enrollment configuration is available for this session.",
+            )],
             url=reverse(
                 "web:chronology:event", kwargs={"slug": enrollment_config.event.slug}
             ),
@@ -1095,15 +1059,10 @@ class TestSessionEnrollmentAnonymousPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    (
-                        "Successfully cancelled enrollment in session: "
-                        f"{session.title}"
-                    ),
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                (f"Successfully cancelled enrollment in session: {session.title}"),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": session.event.slug}),
         )
         assert not SessionParticipation.objects.filter(

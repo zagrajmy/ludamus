@@ -707,9 +707,9 @@ class TestOrganizerToolsForMaintainers:
             "update_event",
             {"sphere_id": sphere.pk, "event_id": event.pk, "parley_enabled": False},
         )
-        assert (updated["parley_enabled"], updated["parley_enabled_effective"]) == (
-            False,
-            False,
+        assert (
+            (updated["parley_enabled"], updated["parley_enabled_effective"])
+            == (False, False)
         )
         assert chat_of(sibling) == (None, True)
 
@@ -719,9 +719,9 @@ class TestOrganizerToolsForMaintainers:
         )
         sphere.refresh_from_db()
         event.refresh_from_db()
-        assert (sphere.parley_enabled, sphere.parley_organizers_enabled) == (
-            True,
-            False,
+        assert (
+            (sphere.parley_enabled, sphere.parley_organizers_enabled)
+            == (True, False)
         )
         assert event.parley_enabled is None
         assert chat_of(event) == (None, True)

@@ -203,42 +203,37 @@ class TestGoogleDocsProposalImporterFetchQuestions:
         # the form only supplies the field type and options for the columns it
         # recognizes.
         google.session.get.side_effect = _route_questions(
-            form=_form_response(
-                [
-                    {
-                        "title": "Imię",
-                        "questionItem": {"question": {"textQuestion": {}}},
-                    },
-                    {"title": "Ogólne informacje"},  # section header, no question
-                    {"title": "", "questionItem": {"question": {}}},  # empty title
-                    {
-                        "title": "Ile masz lat?",
-                        "questionItem": {
-                            "question": {
-                                "choiceQuestion": {
-                                    "type": "RADIO",
-                                    "options": [
-                                        {"value": "do 16"},
-                                        {"value": "18+"},
-                                        {"isOther": True},
-                                    ],
-                                }
+            form=_form_response([
+                {"title": "Imię", "questionItem": {"question": {"textQuestion": {}}}},
+                {"title": "Ogólne informacje"},  # section header, no question
+                {"title": "", "questionItem": {"question": {}}},  # empty title
+                {
+                    "title": "Ile masz lat?",
+                    "questionItem": {
+                        "question": {
+                            "choiceQuestion": {
+                                "type": "RADIO",
+                                "options": [
+                                    {"value": "do 16"},
+                                    {"value": "18+"},
+                                    {"isOther": True},
+                                ],
                             }
-                        },
+                        }
                     },
-                    {
-                        "title": "Dostępność",
-                        "questionItem": {
-                            "question": {
-                                "choiceQuestion": {
-                                    "type": "CHECKBOX",
-                                    "options": [{"value": "18+"}, {"value": "dzieci"}],
-                                }
+                },
+                {
+                    "title": "Dostępność",
+                    "questionItem": {
+                        "question": {
+                            "choiceQuestion": {
+                                "type": "CHECKBOX",
+                                "options": [{"value": "18+"}, {"value": "dzieci"}],
                             }
-                        },
+                        }
                     },
-                ]
-            ),
+                },
+            ]),
             values=_header_values(["Dostępność", "Imię", "Ile masz lat?"]),
         )
 
@@ -305,18 +300,10 @@ class TestGoogleDocsProposalImporterFetchQuestions:
     def test_falls_back_to_form_questions_when_the_sheet_read_fails(self, google):
         # A transient Sheets outage must not blank the whole recipe.
         google.session.get.side_effect = _route_questions(
-            form=_form_response(
-                [
-                    {
-                        "title": "Imię",
-                        "questionItem": {"question": {"textQuestion": {}}},
-                    },
-                    {
-                        "title": "Wiek",
-                        "questionItem": {"question": {"textQuestion": {}}},
-                    },
-                ]
-            ),
+            form=_form_response([
+                {"title": "Imię", "questionItem": {"question": {"textQuestion": {}}}},
+                {"title": "Wiek", "questionItem": {"question": {"textQuestion": {}}}},
+            ]),
             values=MagicMock(ok=False),
         )
 
@@ -332,22 +319,11 @@ class TestGoogleDocsProposalImporterFetchQuestions:
         # cell at the title-level. ImportRow.get_value re-collapses the sheet
         # columns the same way.
         google.session.get.side_effect = _route_questions(
-            form=_form_response(
-                [
-                    {
-                        "title": "Imię",
-                        "questionItem": {"question": {"textQuestion": {}}},
-                    },
-                    {
-                        "title": "Imię",
-                        "questionItem": {"question": {"textQuestion": {}}},
-                    },
-                    {
-                        "title": "Wiek",
-                        "questionItem": {"question": {"textQuestion": {}}},
-                    },
-                ]
-            ),
+            form=_form_response([
+                {"title": "Imię", "questionItem": {"question": {"textQuestion": {}}}},
+                {"title": "Imię", "questionItem": {"question": {"textQuestion": {}}}},
+                {"title": "Wiek", "questionItem": {"question": {"textQuestion": {}}}},
+            ]),
             values=_header_values(["Imię", "Wiek"]),
         )
 
@@ -410,36 +386,34 @@ class TestGoogleDocsProposalImporterFetchQuestions:
         # Same title, both select: the second occurrence folds into the first —
         # multiple/allow_custom OR together, options become the deduped union.
         google.session.get.side_effect = _route_questions(
-            form=_form_response(
-                [
-                    {
-                        "title": "Q",
-                        "questionItem": {
-                            "question": {
-                                "choiceQuestion": {
-                                    "type": "RADIO",
-                                    "options": [{"value": "a"}, {"value": "b"}],
-                                }
+            form=_form_response([
+                {
+                    "title": "Q",
+                    "questionItem": {
+                        "question": {
+                            "choiceQuestion": {
+                                "type": "RADIO",
+                                "options": [{"value": "a"}, {"value": "b"}],
                             }
-                        },
+                        }
                     },
-                    {
-                        "title": "Q",
-                        "questionItem": {
-                            "question": {
-                                "choiceQuestion": {
-                                    "type": "CHECKBOX",
-                                    "options": [
-                                        {"value": "b"},
-                                        {"value": "c"},
-                                        {"isOther": True},
-                                    ],
-                                }
+                },
+                {
+                    "title": "Q",
+                    "questionItem": {
+                        "question": {
+                            "choiceQuestion": {
+                                "type": "CHECKBOX",
+                                "options": [
+                                    {"value": "b"},
+                                    {"value": "c"},
+                                    {"isOther": True},
+                                ],
                             }
-                        },
+                        }
                     },
-                ]
-            ),
+                },
+            ]),
             values=_header_values(["Q"]),
         )
 
@@ -715,9 +689,10 @@ class TestGoogleDocsProposalImporterFetchResponses:
             secret=SECRET, config=CONFIG
         )
 
-        assert [r.data for r in result] == [
-            {"Timestamp": "t1", "Imię": "Anna", "Imię (2)": "Bartek"}
-        ]
+        assert (
+            [r.data for r in result]
+            == [{"Timestamp": "t1", "Imię": "Anna", "Imię (2)": "Bartek"}]
+        )
 
     def test_invalid_credentials_returns_empty(self):
         # An empty secret trips _CredentialsError inside _session.

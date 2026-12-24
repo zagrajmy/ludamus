@@ -169,13 +169,11 @@ def _sheet_with_one_room():
 
 
 def _extract_saturday():
-    return sync.extract_programme(
-        {
-            "Piątek": wb.SheetData(cells={"C3": "0.5"}, merges=()),
-            "Sobota": _sheet_with_one_room(),
-            "Niedziela": wb.SheetData(cells={"C3": "0.5"}, merges=()),
-        }
-    )
+    return sync.extract_programme({
+        "Piątek": wb.SheetData(cells={"C3": "0.5"}, merges=()),
+        "Sobota": _sheet_with_one_room(),
+        "Niedziela": wb.SheetData(cells={"C3": "0.5"}, merges=()),
+    })
 
 
 def test_extract_programme_reads_titles_presenters_and_durations() -> None:
@@ -324,13 +322,11 @@ def test_continuation_marker_borrows_the_sibling_day_content() -> None:
     del saturday_cells["C5"], saturday_cells["C6"]
     saturday = wb.SheetData(cells=saturday_cells, merges=friday.merges)
 
-    items = sync.extract_programme(
-        {
-            "Piątek": friday,
-            "Sobota": saturday,
-            "Niedziela": wb.SheetData(cells={"C3": "0.5"}, merges=()),
-        }
-    )
+    items = sync.extract_programme({
+        "Piątek": friday,
+        "Sobota": saturday,
+        "Niedziela": wb.SheetData(cells={"C3": "0.5"}, merges=()),
+    })
 
     borrowed = next(
         item for item in items if item.sheet == "Sobota" and item.cell == "C4"
@@ -346,13 +342,11 @@ def test_arrow_padded_title_keeps_its_core_text() -> None:
     cells["C4"] = "> > Wystawa prac < <"
     saturday = wb.SheetData(cells=cells, merges=friday.merges)
 
-    items = sync.extract_programme(
-        {
-            "Piątek": wb.SheetData(cells={"C3": "0.5"}, merges=()),
-            "Sobota": saturday,
-            "Niedziela": wb.SheetData(cells={"C3": "0.5"}, merges=()),
-        }
-    )
+    items = sync.extract_programme({
+        "Piątek": wb.SheetData(cells={"C3": "0.5"}, merges=()),
+        "Sobota": saturday,
+        "Niedziela": wb.SheetData(cells={"C3": "0.5"}, merges=()),
+    })
 
     unpadded = next(item for item in items if item.cell == "C4")
     assert unpadded.title == "Wystawa prac"

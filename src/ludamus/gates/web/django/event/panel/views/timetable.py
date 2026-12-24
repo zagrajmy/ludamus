@@ -389,12 +389,10 @@ class TimetableSessionDetailPartView(EventPanelMixin, View):
         # Parts and slots both have hours, so the drag hint can paint the real
         # bands rather than outlining a whole day.
         tz = get_current_timezone()
-        availability_json = json.dumps(
-            [
-                {"start": start.isoformat(), "end": end.isoformat()}
-                for start, end in (offered_window(entry, tz) for entry in availability)
-            ]
-        )
+        availability_json = json.dumps([
+            {"start": start.isoformat(), "end": end.isoformat()}
+            for start, end in (offered_window(entry, tz) for entry in availability)
+        ])
 
         context = {
             "session": session,

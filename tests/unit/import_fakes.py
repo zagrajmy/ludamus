@@ -169,13 +169,11 @@ class ImportWorld(SimpleNamespace):
 
     def snapshot(self) -> dict:
         # NOTE: pks stay consumed after a rollback, as database sequences do.
-        return copy.deepcopy(
-            {
-                name: value
-                for name, value in vars(self).items()
-                if name not in {"pks", "idents_claimed_concurrently"}
-            }
-        )
+        return copy.deepcopy({
+            name: value
+            for name, value in vars(self).items()
+            if name not in {"pks", "idents_claimed_concurrently"}
+        })
 
     def restore(self, snapshot: dict) -> None:
         for name, value in snapshot.items():

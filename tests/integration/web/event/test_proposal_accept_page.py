@@ -399,12 +399,10 @@ class TestProposalAcceptPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "You don't have permission to accept proposals for this event.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "You don't have permission to accept proposals for this event.",
+            )],
             url=f"/event/{event.slug}/",
         )
 
@@ -418,12 +416,10 @@ class TestProposalAcceptPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "You don't have permission to accept proposals for this event.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "You don't have permission to accept proposals for this event.",
+            )],
             url=f"/event/{event.slug}/",
         )
 
@@ -484,15 +480,13 @@ class TestProposalAcceptPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        f"Proposal '{pending_session.title}' has been accepted and "
-                        "added to the agenda."
-                    ),
-                )
-            ],
+                    f"Proposal '{pending_session.title}' has been accepted and "
+                    "added to the agenda."
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         session = Session.objects.get(pk=pending_session.pk)
@@ -526,17 +520,15 @@ class TestProposalAcceptPageView:
                 "new_start_time",
                 "new_end_time",
             )
-        ) == [
-            {
-                "event_id": event.pk,
-                "user_id": manager_user.pk,
-                "action": ScheduleChangeAction.ASSIGN,
-                "old_space_id": None,
-                "new_space_id": space.pk,
-                "new_start_time": start,
-                "new_end_time": start + timedelta(hours=1),
-            }
-        ]
+        ) == [{
+            "event_id": event.pk,
+            "user_id": manager_user.pk,
+            "action": ScheduleChangeAction.ASSIGN,
+            "old_space_id": None,
+            "new_space_id": space.pk,
+            "new_start_time": start,
+            "new_end_time": start + timedelta(hours=1),
+        }]
 
     def test_post_tells_the_proposer_the_session_is_on_the_agenda(
         self,
@@ -581,15 +573,13 @@ class TestProposalAcceptPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        f"Proposal '{pending_session.title}' has been accepted and "
-                        "added to the agenda."
-                    ),
-                )
-            ],
+                    f"Proposal '{pending_session.title}' has been accepted and "
+                    "added to the agenda."
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         session = Session.objects.get(pk=pending_session.pk)
@@ -622,15 +612,13 @@ class TestProposalAcceptPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        f"Proposal '{pending_session.title}' has been accepted and "
-                        "added to the agenda."
-                    ),
-                )
-            ],
+                    f"Proposal '{pending_session.title}' has been accepted and "
+                    "added to the agenda."
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         session = Session.objects.get(pk=pending_session.pk)
@@ -651,12 +639,10 @@ class TestProposalAcceptPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "You don't have permission to accept proposals for this event.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "You don't have permission to accept proposals for this event.",
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
 
@@ -759,15 +745,13 @@ class TestProposalAcceptPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        f"Proposal '{pending_session.title}' has been accepted and "
-                        "added to the agenda."
-                    ),
-                )
-            ],
+                    f"Proposal '{pending_session.title}' has been accepted and "
+                    "added to the agenda."
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         assert Session.objects.get(pk=pending_session.pk).status == "accepted"
@@ -802,14 +786,11 @@ class TestProposalAcceptPageView:
             },
             template_name="event/accept_proposal.html",
         )
-        assert response.context["form"].errors == {
-            "start_time": [
-                (
-                    "This is before the event is published. "
-                    "Move the publication time in the event settings first."
-                )
-            ]
-        }
+        expected_error = (
+            "This is before the event is published. "
+            "Move the publication time in the event settings first."
+        )
+        assert response.context["form"].errors == {"start_time": [expected_error]}
         event.refresh_from_db()
         assert (event.start_time, event.end_time) == event_dates
         assert Session.objects.get(pk=pending_session.pk).status == "pending"
@@ -992,15 +973,13 @@ class TestProposalAcceptPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        f"Proposal '{pending_session.title}' has been accepted and "
-                        "added to the agenda."
-                    ),
-                )
-            ],
+                    f"Proposal '{pending_session.title}' has been accepted and "
+                    "added to the agenda."
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         assert AgendaItem.objects.filter(session=pending_session).count() == 1
@@ -1038,15 +1017,13 @@ class TestProposalAcceptPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        f"Proposal '{pending_session.title}' has been accepted and "
-                        "added to the agenda."
-                    ),
-                )
-            ],
+                    f"Proposal '{pending_session.title}' has been accepted and "
+                    "added to the agenda."
+                ),
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
         item = AgendaItem.objects.get(session=pending_session)

@@ -237,14 +237,12 @@ class TestImportRows:
 
 class TestPicker:
     def test_paths_per_category_sorted(self):
-        repo = FakeTags(
-            [
-                _tag("ttrpg", name="TTRPG"),
-                _tag("osr", "ttrpg", name="OSR"),
-                _tag("mork-borg", "osr", name="Mörk Borg"),
-                _tag("horror", category="genre", name="Horror"),
-            ]
-        )
+        repo = FakeTags([
+            _tag("ttrpg", name="TTRPG"),
+            _tag("osr", "ttrpg", name="OSR"),
+            _tag("mork-borg", "osr", name="Mörk Borg"),
+            _tag("horror", category="genre", name="Horror"),
+        ])
 
         picker = TagService(FakeTransaction(), repo).picker()
 

@@ -5,9 +5,7 @@ from datetime import UTC, datetime
 from django import forms
 from django.forms.widgets import CheckboxSelectMultiple, RadioSelect, Select
 
-from ludamus.gates.web.django.templatetags.tessera.checkbox import (
-    render_multi_choice_field,
-)
+from ludamus.gates.web.django.templatetags.tessera import checkbox
 from ludamus.gates.web.django.templatetags.tessera.errors import (
     render_errors,
     render_help_text,
@@ -145,20 +143,20 @@ class TestRenderErrors:
 class TestRenderMultiChoiceField:
     def test_escapes_xss_in_choice_values(self) -> None:
         form = XSSChoiceForm()
-        html = render_multi_choice_field(form["xss_radio"], is_radio=True)
+        html = checkbox.render_multi_choice_field(form["xss_radio"], is_radio=True)
         # Value should be escaped
         assert '<script>alert("v")</script>' not in html
         assert "onclick" not in html or "&quot;" in html
 
     def test_escapes_xss_in_choice_labels(self) -> None:
         form = XSSChoiceForm()
-        html = render_multi_choice_field(form["xss_radio"], is_radio=True)
+        html = checkbox.render_multi_choice_field(form["xss_radio"], is_radio=True)
         # Label should be escaped
         assert 'onerror="alert(1)"' not in html
 
     def test_escapes_attribute_injection_in_values(self) -> None:
         form = XSSChoiceForm()
-        html = render_multi_choice_field(form["xss_checkbox"], is_radio=False)
+        html = checkbox.render_multi_choice_field(form["xss_checkbox"], is_radio=False)
         # The value tries to break out of the attribute
         # Should NOT result in onclick attribute being injected
         assert 'onclick="alert(1)"' not in html
@@ -241,7 +239,9 @@ class TestSingleOptionRendering:
                 widget=RadioSelect,
             )
 
-        html = render_multi_choice_field(GroupedRadioForm()["where"], is_radio=True)
+        html = checkbox.render_multi_choice_field(
+            GroupedRadioForm()["where"], is_radio=True
+        )
 
         assert 'value="1"' in html
         assert 'value="2"' in html

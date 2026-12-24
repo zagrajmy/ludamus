@@ -321,10 +321,10 @@ class TestConsent:
 
         assert allowed.consent(
             _pending(), sphere_id=SPHERE_ID, user_slug=USER_SLUG
-        ) == (McpConsentDTO(may_grant=True, events=[]))
+        ) == McpConsentDTO(may_grant=True, events=[])
         assert refused.consent(
             _pending(), sphere_id=SPHERE_ID, user_slug=USER_SLUG
-        ) == (McpConsentDTO(may_grant=False, events=[]))
+        ) == McpConsentDTO(may_grant=False, events=[])
 
     def test_organizer_lists_upcoming_soonest_first_then_past_newest_first(self):
         deps = _Deps(

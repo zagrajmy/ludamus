@@ -391,14 +391,12 @@ class TestAddCompanion:
         parties.companion_dtos = [_companion_dto()]
 
         assert self._add(parties, "  kID ") == CompanionAddOutcome.ADDED
-        assert parties.memberships == [
-            {
-                "party_pk": OWN_PARTY_PK,
-                "user_pk": _companion_dto().pk,
-                "consent_mode": PartyConsentMode.ACCEPT_BY_DEFAULT,
-                "status": PartyMembershipStatus.ACTIVE,
-            }
-        ]
+        assert parties.memberships == [{
+            "party_pk": OWN_PARTY_PK,
+            "user_pk": _companion_dto().pk,
+            "consent_mode": PartyConsentMode.ACCEPT_BY_DEFAULT,
+            "status": PartyMembershipStatus.ACTIVE,
+        }]
 
 
 class TestInviteLink:
@@ -410,9 +408,10 @@ class TestInviteLink:
 
         assert token is not None
         assert len(token) == _TOKEN_LENGTH
-        assert service.read_invite_token(
-            leader_pk=VIEWER_PK, party_pk=OWN_PARTY_PK
-        ) == (token)
+        assert (
+            service.read_invite_token(leader_pk=VIEWER_PK, party_pk=OWN_PARTY_PK)
+            == token
+        )
 
     def test_reset_refused_for_a_foreign_party(self):
         parties = FakeParties()

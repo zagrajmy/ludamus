@@ -173,13 +173,11 @@ def _service(mentions=(), *, recipient=None, blocked=(), mailer=None, refuse=Fal
 
 
 def test_mails_the_mentions_grouped_by_chat_under_current_names():
-    service, repository, mailer = _service(
-        [
-            _mention("conversation:20", KUBA, f"<@{OLA}> and <@{ADA}>, go"),
-            _mention("conversation:21", ADA, "hi <@99>", message=2),
-            _mention("conversation:20", ZED, "me too <@ada> <@", message=3),
-        ]
-    )
+    service, repository, mailer = _service([
+        _mention("conversation:20", KUBA, f"<@{OLA}> and <@{ADA}>, go"),
+        _mention("conversation:21", ADA, "hi <@99>", message=2),
+        _mention("conversation:20", ZED, "me too <@ada> <@", message=3),
+    ])
 
     assert service.deliver(token="signed", now=NOW) == SENT
     [digest] = mailer.digests

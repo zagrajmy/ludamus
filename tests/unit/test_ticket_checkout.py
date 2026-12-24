@@ -289,10 +289,9 @@ class TestStartCheckout:
             <= ORDER_REFERENCE_MAX_LENGTH
         )
         request = payments.checkouts[0]
-        assert (request.customer_email, request.success_url, request.cancel_url) == (
-            "",
-            f"/orders/{first.reference}/",
-            f"/orders/{first.reference}/cancel/",
+        assert (
+            (request.customer_email, request.success_url, request.cancel_url)
+            == ("", f"/orders/{first.reference}/", f"/orders/{first.reference}/cancel/")
         )
 
     @pytest.mark.parametrize(
@@ -350,9 +349,9 @@ class TestGuestHoldLimit:
         started = _start(sales, book, {regular.pk: 1}, buyer=_GUEST)
         refused = _start(sales, book, {regular.pk: 1}, buyer=_GUEST)
 
-        assert (started.outcome, refused.outcome) == (
-            CheckoutOutcome.STARTED,
-            CheckoutOutcome.TOO_MANY_HOLDS,
+        assert (
+            (started.outcome, refused.outcome)
+            == (CheckoutOutcome.STARTED, CheckoutOutcome.TOO_MANY_HOLDS)
         )
         assert book.guest_clients == dict.fromkeys(book.orders, _CLIENT)
 

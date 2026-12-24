@@ -125,39 +125,33 @@ class TestBuildCardDays:
         no_sign_up = make_session_data()
         tomorrow = make_session_data()
 
-        days = build_card_days(
-            {
-                self._hour(10, 14): [no_sign_up],
-                self._hour(11, 9): [tomorrow],
-                self._hour(10, 10): [not_open_yet],
-            }
-        )
+        days = build_card_days({
+            self._hour(10, 14): [no_sign_up],
+            self._hour(11, 9): [tomorrow],
+            self._hour(10, 10): [not_open_yet],
+        })
 
         assert [day.day_start.date().day for day in days] == [10, 11]
-        assert [(slot.hour.hour, slot.sessions) for slot in days[0].slots] == [
-            (10, [not_open_yet]),
-            (14, [no_sign_up]),
-        ]
+        assert (
+            [(slot.hour.hour, slot.sessions) for slot in days[0].slots]
+            == [(10, [not_open_yet]), (14, [no_sign_up])]
+        )
         assert days[1].slots[0].sessions == [tomorrow]
         # The day headings state the dates, so no label repeats them.
         assert not any(slot.show_date for day in days for slot in day.slots)
 
     def test_only_the_first_slot_still_to_run_is_marked_now(self):
-        days = build_card_days(
-            {
-                self._hour(10, 8): [make_session_data(is_ended=True)],
-                self._hour(10, 10): [
-                    make_session_data(is_ended=True),
-                    make_session_data(),
-                ],
-                self._hour(10, 12): [make_session_data()],
-            }
-        )
+        days = build_card_days({
+            self._hour(10, 8): [make_session_data(is_ended=True)],
+            self._hour(10, 10): [make_session_data(is_ended=True), make_session_data()],
+            self._hour(10, 12): [make_session_data()],
+        })
 
         # A slot is over only once every session in it is.
-        assert [
-            (slot.is_ended, slot.marks_now) for day in days for slot in day.slots
-        ] == [(True, False), (False, True), (False, False)]
+        assert (
+            [(slot.is_ended, slot.marks_now) for day in days for slot in day.slots]
+            == [(True, False), (False, True), (False, False)]
+        )
         # A single-day schedule has no day heading, so every label keeps its date.
         assert all(slot.show_date for slot in days[0].slots)
 

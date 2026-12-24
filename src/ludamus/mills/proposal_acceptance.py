@@ -161,17 +161,15 @@ def _take_down_placement(
     if placed is None:
         return None
     agenda.agenda_items.delete(placed.pk)
-    return agenda.schedule_change_logs.create(
-        {
-            "event_id": event_id,
-            "session_id": session_id,
-            "user_id": user_id,
-            "action": ScheduleChangeAction.UNASSIGN,
-            "old_space_id": placed.space_id,
-            "old_start_time": placed.start_time,
-            "old_end_time": placed.end_time,
-        }
-    )
+    return agenda.schedule_change_logs.create({
+        "event_id": event_id,
+        "session_id": session_id,
+        "user_id": user_id,
+        "action": ScheduleChangeAction.UNASSIGN,
+        "old_space_id": placed.space_id,
+        "old_start_time": placed.start_time,
+        "old_end_time": placed.end_time,
+    })
 
 
 class ProposalAcceptanceService:
@@ -317,14 +315,12 @@ class ProposalAcceptanceService:
                 )
             else:
                 self._sessions.update(session_id, {"schedule_confirmed": confirmed})
-            self._agenda.agenda_items.create(
-                {
-                    "space_id": space_id,
-                    "session_id": session_id,
-                    "start_time": start_time,
-                    "end_time": end_time,
-                }
-            )
+            self._agenda.agenda_items.create({
+                "space_id": space_id,
+                "session_id": session_id,
+                "start_time": start_time,
+                "end_time": end_time,
+            })
             # NOTE: errata are read from these logs, so a placement made here must
             # leave the same trace as one made on the timetable.
             log_data: ScheduleChangeLogData = {

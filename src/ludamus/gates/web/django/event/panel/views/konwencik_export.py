@@ -134,9 +134,10 @@ class KonwencikOverridesForm(forms.Form):
         self, *args: Any, session_fields: Iterable[KonwencikNamedItemDTO], **kwargs: Any
     ) -> None:
         super().__init__(*args, **kwargs)
-        choices = [("", _("No override"))] + [
-            (str(field.pk), field.name) for field in session_fields
-        ]
+        choices = (
+            [("", _("No override"))]
+            + [(str(field.pk), field.name) for field in session_fields]
+        )
         for name in ("photo_url_field", "icon_field"):
             field = self.fields[name]
             if isinstance(field, forms.ChoiceField):

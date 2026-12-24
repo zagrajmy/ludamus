@@ -236,17 +236,15 @@ class TestSpherePanelServiceUpdateSettings:
         outcome = self._update(_service(spheres=spheres))
 
         assert outcome is SphereSettingsOutcome.SAVED
-        assert spheres.updates == [
-            (
-                SPHERE_PK,
-                {
-                    "allow_facilitator_session_edit": False,
-                    **CHAT_OFF,
-                    "event_cover_buttons_at_bottom": True,
-                    "encounters_policy": "managers",
-                },
-            )
-        ]
+        assert spheres.updates == [(
+            SPHERE_PK,
+            {
+                "allow_facilitator_session_edit": False,
+                **CHAT_OFF,
+                "event_cover_buttons_at_bottom": True,
+                "encounters_policy": "managers",
+            },
+        )]
 
     def test_a_named_space_requirement_is_saved(self):
         spheres = FakeSpheres()
@@ -350,17 +348,15 @@ class TestSpherePanelServicePatchSettings:
         )
 
         assert outcome is SphereSettingsOutcome.SAVED
-        assert spheres.updates == [
-            (
-                SPHERE_PK,
-                {
-                    "allow_facilitator_session_edit": False,
-                    "require_session_space": False,
-                    "event_cover_buttons_at_bottom": True,
-                    "visibility": SphereVisibility.PRIVATE,
-                },
-            )
-        ]
+        assert spheres.updates == [(
+            SPHERE_PK,
+            {
+                "allow_facilitator_session_edit": False,
+                "require_session_space": False,
+                "event_cover_buttons_at_bottom": True,
+                "visibility": SphereVisibility.PRIVATE,
+            },
+        )]
 
     @pytest.mark.parametrize("switch", tuple(CHAT_ON))
     def test_a_patch_turning_any_part_of_chat_off_takes_back_every_pass(self, switch):

@@ -16,10 +16,8 @@ def listed_events(*, now: datetime, prefix: str = "") -> Q:
     # Where an event shows up without its link — sphere and landing lists,
     # the dashboard, subscriber announcements. `prefix` reaches it through a
     # relation (`"events__"`). An unlisted event never qualifies.
-    return Q(
-        **{
-            f"{prefix}publication_time__isnull": False,
-            f"{prefix}publication_time__lte": now,
-            f"{prefix}visibility": EventVisibility.PUBLIC,
-        }
-    )
+    return Q(**{
+        f"{prefix}publication_time__isnull": False,
+        f"{prefix}publication_time__lte": now,
+        f"{prefix}visibility": EventVisibility.PUBLIC,
+    })

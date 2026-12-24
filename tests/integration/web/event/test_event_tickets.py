@@ -217,10 +217,9 @@ class TestEventTicketsPageView:
         response = client.get(tickets_url(event))
 
         shop = response.context_data["shop"]
-        assert (response.status_code, shop.has_tickets, shop.on_sale) == (
-            HTTPStatus.OK,
-            True,
-            False,
+        assert (
+            (response.status_code, shop.has_tickets, shop.on_sale)
+            == (HTTPStatus.OK, True, False)
         )
 
     def test_unpublished_event_stays_hidden(self, client, sphere):
@@ -246,11 +245,9 @@ class TestEventTicketsBuyActionView:
         created = TicketOrder.objects.get()
         # The network is kept keyed, never as the address, while seats are held.
         assert (
-            created.buyer_id,
-            created.email,
-            created.status,
-            created.guest_client,
-        ) == (None, "", OrderStatus.PENDING, _keyed("127.0.0.1/32"))
+            (created.buyer_id, created.email, created.status, created.guest_client)
+            == (None, "", OrderStatus.PENDING, _keyed("127.0.0.1/32"))
+        )
         sent = _sent(stripe_api)
         assert "customer_email" not in sent
         assert sent["success_url"] == [f"http://testserver{order_url(event, created)}"]
@@ -292,12 +289,10 @@ class TestEventTicketsBuyActionView:
             response,
             HTTPStatus.FOUND,
             url=tickets_url(event),
-            messages=[
-                (
-                    messages.ERROR,
-                    f"You can buy up to {MAX_TICKETS_PER_ORDER} tickets in one order.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                f"You can buy up to {MAX_TICKETS_PER_ORDER} tickets in one order.",
+            )],
         )
         assert not TicketOrder.objects.exists()
         assert not stripe_api.calls
@@ -436,12 +431,10 @@ class TestEventTicketsBuyActionView:
             response,
             HTTPStatus.FOUND,
             url=tickets_url(event),
-            messages=[
-                (
-                    messages.ERROR,
-                    "Not enough tickets left. Pick fewer, or another ticket type.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Not enough tickets left. Pick fewer, or another ticket type.",
+            )],
         )
         assert TicketOrder.objects.count() == 1
         assert not stripe_api.calls
@@ -463,12 +456,10 @@ class TestEventTicketsBuyActionView:
             response,
             HTTPStatus.FOUND,
             url=tickets_url(event),
-            messages=[
-                (
-                    messages.ERROR,
-                    "Not enough tickets left. Pick fewer, or another ticket type.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Not enough tickets left. Pick fewer, or another ticket type.",
+            )],
         )
         assert not stripe_api.calls
 
@@ -501,15 +492,13 @@ class TestEventTicketsBuyActionView:
             response,
             HTTPStatus.FOUND,
             url=tickets_url(event),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "We couldn't reach the payment provider. Nothing was"
-                        " charged; try again in a moment."
-                    ),
-                )
-            ],
+                    "We couldn't reach the payment provider. Nothing was"
+                    " charged; try again in a moment."
+                ),
+            )],
         )
         assert TicketOrder.objects.get().status == OrderStatus.FAILED
 
@@ -527,12 +516,10 @@ class TestEventTicketsBuyActionView:
             response,
             HTTPStatus.FOUND,
             url=tickets_url(event),
-            messages=[
-                (
-                    messages.ERROR,
-                    "Ticket sales for this event are paused. Try again later.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Ticket sales for this event are paused. Try again later.",
+            )],
         )
         assert not TicketOrder.objects.exists()
         assert not stripe_api.calls
@@ -552,12 +539,10 @@ class TestEventTicketsBuyActionView:
             response,
             HTTPStatus.FOUND,
             url=tickets_url(event),
-            messages=[
-                (
-                    messages.ERROR,
-                    "Ticket sales for this event are paused. Try again later.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Ticket sales for this event are paused. Try again later.",
+            )],
         )
         assert not TicketOrder.objects.exists()
         assert not stripe_api.calls
@@ -734,22 +719,18 @@ class TestHoldCommitsBeforeStripe:
         seen = []
 
         def _session(_request):
-            seen.append(
-                (
-                    connection.in_atomic_block,
-                    list(TicketOrder.objects.values_list("status", flat=True)),
-                )
-            )
+            seen.append((
+                connection.in_atomic_block,
+                list(TicketOrder.objects.values_list("status", flat=True)),
+            ))
             return (
                 HTTPStatus.OK,
                 {"Content-Type": "application/json"},
-                json.dumps(
-                    {
-                        "id": "cs_test_new",
-                        "object": "checkout.session",
-                        "url": CHECKOUT_URL,
-                    }
-                ),
+                json.dumps({
+                    "id": "cs_test_new",
+                    "object": "checkout.session",
+                    "url": CHECKOUT_URL,
+                }),
             )
 
         stripe_api.add_callback(

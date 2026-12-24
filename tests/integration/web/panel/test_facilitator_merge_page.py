@@ -353,15 +353,13 @@ class TestFacilitatorMergeConfirm:
                     ("guest", "Adam Kowalski", True),
                     ("none", "Jan Wysocki", False),
                 ],
-                field_choices=[
-                    (
-                        _field_dto(field),
-                        [
-                            (adam.pk, "Vegan", "Adam Kowalski", True),
-                            (jan.pk, "Vegetarian", "Jan Wysocki", False),
-                        ],
-                    )
-                ],
+                field_choices=[(
+                    _field_dto(field),
+                    [
+                        (adam.pk, "Vegan", "Adam Kowalski", True),
+                        (jan.pk, "Vegetarian", "Jan Wysocki", False),
+                    ],
+                )],
                 error=None,
             ),
         )
@@ -411,15 +409,13 @@ class TestFacilitatorMergeConfirm:
                     ("guest", "Adam Kowalski", False),
                     ("none", "Jan Wysocki", True),
                 ],
-                field_choices=[
-                    (
-                        _field_dto(field),
-                        [
-                            (adam.pk, "Vegan", "Adam Kowalski", False),
-                            (jan.pk, "Vegetarian", "Jan Wysocki", True),
-                        ],
-                    )
-                ],
+                field_choices=[(
+                    _field_dto(field),
+                    [
+                        (adam.pk, "Vegan", "Adam Kowalski", False),
+                        (jan.pk, "Vegetarian", "Jan Wysocki", True),
+                    ],
+                )],
                 error=None,
             ),
         )

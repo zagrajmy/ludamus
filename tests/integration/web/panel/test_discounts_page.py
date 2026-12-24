@@ -127,13 +127,11 @@ class TestDiscountsPageView:
                 **panel_context(event, active_nav="discounts"),
                 **_filter_context(event),
                 "assignments": [],
-                "rows": [
-                    {
-                        "facilitator": facilitator_list_item_dto(facilitator),
-                        "accreditation_type_display": "Guest",
-                        "discount": DiscountDTO.model_validate(discount),
-                    }
-                ],
+                "rows": [{
+                    "facilitator": facilitator_list_item_dto(facilitator),
+                    "accreditation_type_display": "Guest",
+                    "discount": DiscountDTO.model_validate(discount),
+                }],
             },
             contains=["Alice", "Guest", "15.00", "VIP", "Edit", "Remove"],
         )
@@ -154,13 +152,11 @@ class TestDiscountsPageView:
                 "assignments": [
                     {"facilitator": facilitator_list_item_dto(guest), "form": ANY}
                 ],
-                "rows": [
-                    {
-                        "facilitator": facilitator_list_item_dto(guest),
-                        "accreditation_type_display": "Guest",
-                        "discount": None,
-                    }
-                ],
+                "rows": [{
+                    "facilitator": facilitator_list_item_dto(guest),
+                    "accreditation_type_display": "Guest",
+                    "discount": None,
+                }],
                 "back_url": f"{self.get_url(event)}?accreditation=guest",
                 "filter_accreditation": "guest",
                 "filters_active": True,
@@ -184,13 +180,11 @@ class TestDiscountsPageView:
                 "assignments": [
                     {"facilitator": facilitator_list_item_dto(facilitator), "form": ANY}
                 ],
-                "rows": [
-                    {
-                        "facilitator": facilitator_list_item_dto(facilitator),
-                        "accreditation_type_display": "None",
-                        "discount": None,
-                    }
-                ],
+                "rows": [{
+                    "facilitator": facilitator_list_item_dto(facilitator),
+                    "accreditation_type_display": "None",
+                    "discount": None,
+                }],
             },
             contains=[
                 "Assign",
@@ -217,13 +211,11 @@ class TestDiscountsPageView:
                 **panel_context(event, active_nav="discounts"),
                 **_filter_context(event),
                 "assignments": [],
-                "rows": [
-                    {
-                        "facilitator": facilitator_list_item_dto(facilitator),
-                        "accreditation_type_display": "None",
-                        "discount": DiscountDTO.model_validate(discount),
-                    }
-                ],
+                "rows": [{
+                    "facilitator": facilitator_list_item_dto(facilitator),
+                    "accreditation_type_display": "None",
+                    "discount": DiscountDTO.model_validate(discount),
+                }],
             },
             contains="20.00",
         )
@@ -242,13 +234,11 @@ class TestDiscountsPageView:
                 **panel_context(event, active_nav="discounts"),
                 **_filter_context(event),
                 "assignments": [],
-                "rows": [
-                    {
-                        "facilitator": facilitator_list_item_dto(facilitator),
-                        "accreditation_type_display": "Program creator",
-                        "discount": DiscountDTO.model_validate(discount),
-                    }
-                ],
+                "rows": [{
+                    "facilitator": facilitator_list_item_dto(facilitator),
+                    "accreditation_type_display": "Program creator",
+                    "discount": DiscountDTO.model_validate(discount),
+                }],
             },
         )
 
@@ -357,13 +347,11 @@ class TestDiscountCreatePageView:
                 "assignments": [
                     {"facilitator": facilitator_list_item_dto(facilitator), "form": ANY}
                 ],
-                "rows": [
-                    {
-                        "facilitator": facilitator_list_item_dto(facilitator),
-                        "accreditation_type_display": "None",
-                        "discount": None,
-                    }
-                ],
+                "rows": [{
+                    "facilitator": facilitator_list_item_dto(facilitator),
+                    "accreditation_type_display": "None",
+                    "discount": None,
+                }],
             },
             contains=[
                 f'<dialog id="discount-assign-modal-{facilitator.pk}"',
@@ -388,13 +376,11 @@ class TestDiscountCreatePageView:
                 "assignments": [
                     {"facilitator": facilitator_list_item_dto(facilitator), "form": ANY}
                 ],
-                "rows": [
-                    {
-                        "facilitator": facilitator_list_item_dto(facilitator),
-                        "accreditation_type_display": "None",
-                        "discount": None,
-                    }
-                ],
+                "rows": [{
+                    "facilitator": facilitator_list_item_dto(facilitator),
+                    "accreditation_type_display": "None",
+                    "discount": None,
+                }],
             },
         )
         assert not Discount.objects.filter(facilitator=facilitator).exists()
@@ -416,13 +402,11 @@ class TestDiscountCreatePageView:
                 "assignments": [
                     {"facilitator": facilitator_list_item_dto(facilitator), "form": ANY}
                 ],
-                "rows": [
-                    {
-                        "facilitator": facilitator_list_item_dto(facilitator),
-                        "accreditation_type_display": "None",
-                        "discount": None,
-                    }
-                ],
+                "rows": [{
+                    "facilitator": facilitator_list_item_dto(facilitator),
+                    "accreditation_type_display": "None",
+                    "discount": None,
+                }],
             },
         )
 
@@ -444,13 +428,11 @@ class TestDiscountCreatePageView:
                 "assignments": [
                     {"facilitator": facilitator_list_item_dto(facilitator), "form": ANY}
                 ],
-                "rows": [
-                    {
-                        "facilitator": facilitator_list_item_dto(facilitator),
-                        "accreditation_type_display": "None",
-                        "discount": None,
-                    }
-                ],
+                "rows": [{
+                    "facilitator": facilitator_list_item_dto(facilitator),
+                    "accreditation_type_display": "None",
+                    "discount": None,
+                }],
             },
         )
 
@@ -737,15 +719,13 @@ class TestDiscountSyncActionView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Agenda applied — marked as creators: 1, unmarked: 0,"
-                        " discounts assigned: 1, discounts withdrawn: 0."
-                    ),
-                )
-            ],
+                    "Agenda applied — marked as creators: 1, unmarked: 0,"
+                    " discounts assigned: 1, discounts withdrawn: 0."
+                ),
+            )],
             url=reverse("panel:discounts", kwargs={"slug": event.slug}),
         )
         facilitator.refresh_from_db()
@@ -762,15 +742,13 @@ class TestDiscountSyncActionView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Agenda applied — marked as creators: 0, unmarked: 1,"
-                        " discounts assigned: 0, discounts withdrawn: 1."
-                    ),
-                )
-            ],
+                    "Agenda applied — marked as creators: 0, unmarked: 1,"
+                    " discounts assigned: 0, discounts withdrawn: 1."
+                ),
+            )],
             url=reverse("panel:discounts", kwargs={"slug": event.slug}),
         )
         facilitator.refresh_from_db()

@@ -80,9 +80,10 @@ class TestPayoutService:
         )
 
         assert first == again == "https://connect.stripe.test/acct_new_1"
-        assert [account.stripe_account_id for account in accounts.rows.values()] == [
-            "acct_new_1"
-        ]
+        assert (
+            [account.stripe_account_id for account in accounts.rows.values()]
+            == ["acct_new_1"]
+        )
         assert payout.page(sphere_id=SPHERE_ID).status is PayoutStatus.INCOMPLETE
 
     def test_connecting_without_stripe_records_nothing(

@@ -321,10 +321,9 @@ class TestSubmit:
         result = world.submit(_wizard())
 
         (facilitator,) = world.facilitators.rows.values()
-        assert (facilitator.display_name, facilitator.slug, facilitator.user_id) == (
-            "Anon Host",
-            "anon-host",
-            None,
+        assert (
+            (facilitator.display_name, facilitator.slug, facilitator.user_id)
+            == ("Anon Host", "anon-host", None)
         )
         session = world.sessions.rows[result.session_id]
         assert result.title == "Test Session"
@@ -409,9 +408,9 @@ class TestSubmit:
         assert list(world.facilitators.rows) == [own.pk]
         assert session["facilitator_ids"] == [own.pk]
         assert (
-            session["data"]["presenter_id"],
-            session["data"]["facilitator_name"],
-        ) == (USER_PK, "Ada")
+            (session["data"]["presenter_id"], session["data"]["facilitator_name"])
+            == (USER_PK, "Ada")
+        )
 
     def test_a_facilitator_of_another_event_is_not_reused(self):
         elsewhere = FacilitatorDTO(
@@ -428,10 +427,9 @@ class TestSubmit:
 
         (linked,) = world.only_session()["facilitator_ids"]
         created = world.facilitators.rows[linked]
-        assert (created.event_id, created.user_id, created.display_name) == (
-            EVENT_PK,
-            USER_PK,
-            "Ada",
+        assert (
+            (created.event_id, created.user_id, created.display_name)
+            == (EVENT_PK, USER_PK, "Ada")
         )
 
     @pytest.mark.parametrize(
@@ -456,27 +454,25 @@ class TestSubmit:
             personal=[_field(1, "email"), _field(2, "phone")],
         )
 
-        world.submit(
-            {
-                "category_id": 1,
-                "session_data": {
-                    "title": "T",
-                    "facilitator_name": "Anon Host",
-                    "session_notes": "   ",
-                    "session_notes_custom": "typed",
-                    "session_system": "D&D",
-                    "session_players": 4,
-                    "session_gone": "old",
-                },
-                "personal_data": {
-                    "other": "ignored",
-                    "personal_phone": "",
-                    "personal_phone_custom": "typed",
-                    "personal_email": "a@x.z",
-                    "personal_gone": "old",
-                },
-            }
-        )
+        world.submit({
+            "category_id": 1,
+            "session_data": {
+                "title": "T",
+                "facilitator_name": "Anon Host",
+                "session_notes": "   ",
+                "session_notes_custom": "typed",
+                "session_system": "D&D",
+                "session_players": 4,
+                "session_gone": "old",
+            },
+            "personal_data": {
+                "other": "ignored",
+                "personal_phone": "",
+                "personal_phone_custom": "typed",
+                "personal_email": "a@x.z",
+                "personal_gone": "old",
+            },
+        })
 
         assert world.only_session()["field_values"] == {55: "D&D"}
         (facilitator,) = world.facilitators.rows
@@ -485,13 +481,11 @@ class TestSubmit:
     def test_stores_nothing_when_no_answer_matches_a_field(self):
         world = World()
 
-        world.submit(
-            {
-                "category_id": 1,
-                "session_data": {"title": "T", "session_ghost": "boo"},
-                "personal_data": {"personal_ghost": "boo"},
-            }
-        )
+        world.submit({
+            "category_id": 1,
+            "session_data": {"title": "T", "session_ghost": "boo"},
+            "personal_data": {"personal_ghost": "boo"},
+        })
 
         assert world.only_session()["field_values"] == {}
         assert not world.personal_values.rows
@@ -583,9 +577,10 @@ class TestReads:
     def test_personal_fields_are_the_events_own(self):
         world = World(personal=[_field(1, "email")])
 
-        assert [f.slug for f in world.service().get_personal_fields(EVENT_PK)] == [
-            "email"
-        ]
+        assert (
+            [f.slug for f in world.service().get_personal_fields(EVENT_PK)]
+            == ["email"]
+        )
         assert world.service().get_personal_fields(OTHER_EVENT_PK) == []
 
 
@@ -651,10 +646,10 @@ class TestListReusableSessions:
 
         found = world.service().list_reusable_sessions(user_id=USER_PK, event=_event())
 
-        assert [s.field_values for s in found] == [
-            {"system": "Fate", "notes": "Bring a socket"},
-            {"system": "Fate"},
-        ]
+        assert (
+            [s.field_values for s in found]
+            == [{"system": "Fate", "notes": "Bring a socket"}, {"system": "Fate"}]
+        )
 
 
 class TestProfileDiscordFill:

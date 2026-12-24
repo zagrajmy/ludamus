@@ -547,12 +547,10 @@ class TestGuildMemberAddActionView:
             response,
             HTTPStatus.FOUND,
             url=_edit_url(guild),
-            messages=[
-                (
-                    messages.ERROR,
-                    "No presenter matches that name, email or Discord username.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "No presenter matches that name, email or Discord username.",
+            )],
         )
 
     def test_post_adds_an_accountless_presenter_by_name(
@@ -755,15 +753,13 @@ class TestGuildMemberAddOutcomes:
             response,
             HTTPStatus.FOUND,
             url=_edit_url(guild),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "More than one presenter matches. Use the exact email "
-                        "if they have an account."
-                    ),
-                )
-            ],
+                    "More than one presenter matches. Use the exact email "
+                    "if they have an account."
+                ),
+            )],
         )
 
     def test_post_with_a_blank_identifier_asks_for_one(

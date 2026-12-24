@@ -79,13 +79,11 @@ _STATUS_BY_CHOICE = {
     EnrollmentChoice.WAITLIST: SessionParticipationStatus.WAITING,
 }
 # Someone holding one of these is in already: a ticked box leaves them be.
-_CURRENTLY_IN = frozenset(
-    {
-        SessionParticipationStatus.CONFIRMED,
-        SessionParticipationStatus.WAITING,
-        SessionParticipationStatus.OFFERED,
-    }
-)
+_CURRENTLY_IN = frozenset({
+    SessionParticipationStatus.CONFIRMED,
+    SessionParticipationStatus.WAITING,
+    SessionParticipationStatus.OFFERED,
+})
 
 
 @dataclass(frozen=True)

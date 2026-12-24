@@ -183,10 +183,10 @@ def test_notify_signups_dedupes_per_recipient():
 
     service.notify_signups(session_id=_SESSION_ID, signed_up=[(2, "Bob")])
 
-    assert [(n.recipient_user_id, n.player_names) for n in notifier.signups] == [
-        (_PRESENTER_ID, ["Bob"]),
-        (_OTHER_PRESENTER_ID, ["Bob"]),
-    ]
+    assert (
+        [(n.recipient_user_id, n.player_names) for n in notifier.signups]
+        == [(_PRESENTER_ID, ["Bob"]), (_OTHER_PRESENTER_ID, ["Bob"])]
+    )
 
 
 def test_notify_signups_reports_distinct_users_sharing_a_name():
@@ -212,9 +212,10 @@ def test_notify_signups_skips_a_hit_for_a_player_not_in_the_signup():
         session_id=_SESSION_ID, signed_up=[(9, "Zed")]
     )
 
-    assert [(n.recipient_user_id, n.player_names) for n in notifier.signups] == [
-        (_OTHER_PRESENTER_ID, ["Zed"])
-    ]
+    assert (
+        [(n.recipient_user_id, n.player_names) for n in notifier.signups]
+        == [(_OTHER_PRESENTER_ID, ["Zed"])]
+    )
 
 
 def test_notify_signups_splits_event_and_session_players():

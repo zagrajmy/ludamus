@@ -158,24 +158,20 @@ class TestSpacesTreePage:
                         undeletable_reason=str(SPACE_UNDELETABLE_REASON),
                     )
                 ],
-                programme_spaces=[
-                    {
-                        "space": ProgrammeSpaceRowDTO(
-                            pk=room.pk,
-                            name=room.name,
-                            path=room.name,
-                            programme_order=room.programme_order,
-                            track_names=[],
-                        ),
-                        "location": {
-                            "location_label": room.name,
-                            "location_crumbs": [
-                                {"name": room.name, "space_filter": None}
-                            ],
-                        },
-                        "tracks": [],
-                    }
-                ],
+                programme_spaces=[{
+                    "space": ProgrammeSpaceRowDTO(
+                        pk=room.pk,
+                        name=room.name,
+                        path=room.name,
+                        programme_order=room.programme_order,
+                        track_names=[],
+                    ),
+                    "location": {
+                        "location_label": room.name,
+                        "location_crumbs": [{"name": room.name, "space_filter": None}],
+                    },
+                    "tracks": [],
+                }],
                 location_preview={
                     "location_label": room.name,
                     "location_crumbs": [{"name": room.name, "space_filter": None}],

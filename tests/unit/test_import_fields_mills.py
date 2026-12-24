@@ -251,15 +251,13 @@ class TestProposalImportFields:
                 "Mail": {"to": "personal.mail"},
                 "System": {"to": "field.system"},
             },
-            responses=[
-                {
-                    "Title": "Talk",
-                    "Nick": "GM Bob",
-                    "Phone": "555",
-                    "Mail": "b@x.z",
-                    "System": "D&D",
-                }
-            ],
+            responses=[{
+                "Title": "Talk",
+                "Nick": "GM Bob",
+                "Phone": "555",
+                "Mail": "b@x.z",
+                "System": "D&D",
+            }],
         )
 
         assert result == ProposalImportResult(created=1, fields_created=2)

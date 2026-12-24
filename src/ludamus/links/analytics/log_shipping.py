@@ -73,13 +73,11 @@ class OtlpHandler(logging.Handler):
     def __init__(self, processor: LogRecordProcessor) -> None:
         super().__init__()
         self._provider = LoggerProvider(
-            resource=Resource.create(
-                {
-                    "service.name": "ludamus",
-                    "service.version": settings.COMMIT_SHA,
-                    "deployment.environment": identity.environment(),
-                }
-            )
+            resource=Resource.create({
+                "service.name": "ludamus",
+                "service.version": settings.COMMIT_SHA,
+                "deployment.environment": identity.environment(),
+            })
         )
         self._provider.add_log_record_processor(processor)
 

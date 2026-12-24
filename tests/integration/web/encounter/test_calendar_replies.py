@@ -22,17 +22,15 @@ WEBHOOK_SECRET = "s3cret"
 
 
 def _reply_mail(*, uid, attendee, partstat):
-    ics = "\r\n".join(
-        [
-            "BEGIN:VCALENDAR",
-            "METHOD:REPLY",
-            "BEGIN:VEVENT",
-            f"UID:{uid}",
-            f"ATTENDEE;PARTSTAT={partstat}:mailto:{attendee}",
-            "END:VEVENT",
-            "END:VCALENDAR",
-        ]
-    )
+    ics = "\r\n".join([
+        "BEGIN:VCALENDAR",
+        "METHOD:REPLY",
+        "BEGIN:VEVENT",
+        f"UID:{uid}",
+        f"ATTENDEE;PARTSTAT={partstat}:mailto:{attendee}",
+        "END:VEVENT",
+        "END:VCALENDAR",
+    ])
     message = EmailMessage()
     message["From"] = attendee
     message["Subject"] = "Accepted"

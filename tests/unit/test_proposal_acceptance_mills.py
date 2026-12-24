@@ -433,14 +433,12 @@ class TestProposalAcceptanceWithFakes:
                 "schedule_confirmed": True,
             }
         }
-        assert agenda_items.created == [
-            {
-                "space_id": 7,
-                "session_id": SESSION_PK,
-                "start_time": NOW,
-                "end_time": _END,
-            }
-        ]
+        assert agenda_items.created == [{
+            "space_id": 7,
+            "session_id": SESSION_PK,
+            "start_time": NOW,
+            "end_time": _END,
+        }]
 
     def test_a_repeat_accept_with_the_same_placement_does_nothing(self):
         sessions = self._sessions()
@@ -509,26 +507,22 @@ class TestProposalAcceptanceWithFakes:
         )
 
         assert sessions.updates == {SESSION_PK: {"schedule_confirmed": True}}
-        assert agenda_items.created == [
-            {
-                "space_id": 7,
-                "session_id": SESSION_PK,
-                "start_time": NOW,
-                "end_time": _END,
-            }
-        ]
-        assert logs.rows == [
-            {
-                "event_id": sessions.event.pk,
-                "session_id": SESSION_PK,
-                "user_id": 1,
-                "action": ScheduleChangeAction.ASSIGN,
-                "new_space_id": 7,
-                "new_start_time": NOW,
-                "new_end_time": _END,
-                "moved_from_id": None,
-            }
-        ]
+        assert agenda_items.created == [{
+            "space_id": 7,
+            "session_id": SESSION_PK,
+            "start_time": NOW,
+            "end_time": _END,
+        }]
+        assert logs.rows == [{
+            "event_id": sessions.event.pk,
+            "session_id": SESSION_PK,
+            "user_id": 1,
+            "action": ScheduleChangeAction.ASSIGN,
+            "new_space_id": 7,
+            "new_start_time": NOW,
+            "new_end_time": _END,
+            "moved_from_id": None,
+        }]
         assert not notifier.sent
 
     def test_an_accepted_session_placed_elsewhere_moves_without_telling_anyone(self):
@@ -561,14 +555,12 @@ class TestProposalAcceptanceWithFakes:
 
         assert placed.pk not in agenda_items.rows
         assert sessions.updates == {SESSION_PK: {"schedule_confirmed": False}}
-        assert agenda_items.created == [
-            {
-                "space_id": 7,
-                "session_id": SESSION_PK,
-                "start_time": NOW,
-                "end_time": _END,
-            }
-        ]
+        assert agenda_items.created == [{
+            "space_id": 7,
+            "session_id": SESSION_PK,
+            "start_time": NOW,
+            "end_time": _END,
+        }]
         assert logs.rows == [
             {
                 "event_id": sessions.event.pk,

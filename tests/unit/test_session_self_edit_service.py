@@ -201,43 +201,26 @@ class TestUpdate:
             }
         }
         assert world.sessions.saved_field_values == [(_SESSION_PK, [answer])]
-        assert world.logs.created == [
-            {
-                "event_id": _EVENT_PK,
-                "session_id": _SESSION_PK,
-                "user_id": _USER_PK,
-                "changes": [
-                    {"field": "title", "field_id": None, "old": "Session", "new": "T"},
-                    {
-                        "field": "facilitator_name",
-                        "field_id": None,
-                        "old": "",
-                        "new": "D",
-                    },
-                    {
-                        "field": "description",
-                        "field_id": None,
-                        "old": "",
-                        "new": "About",
-                    },
-                    {
-                        "field": "contact_email",
-                        "field_id": None,
-                        "old": "",
-                        "new": "d@example.com",
-                    },
-                    {"field": "duration", "field_id": None, "old": "", "new": "PT2H"},
-                    {
-                        "field": "participants_limit",
-                        "field_id": None,
-                        "old": 0,
-                        "new": 4,
-                    },
-                    {"field": "min_age", "field_id": None, "old": 0, "new": 12},
-                    {"field": "", "field_id": 4, "old": None, "new": "Pathfinder"},
-                ],
-            }
-        ]
+        assert world.logs.created == [{
+            "event_id": _EVENT_PK,
+            "session_id": _SESSION_PK,
+            "user_id": _USER_PK,
+            "changes": [
+                {"field": "title", "field_id": None, "old": "Session", "new": "T"},
+                {"field": "facilitator_name", "field_id": None, "old": "", "new": "D"},
+                {"field": "description", "field_id": None, "old": "", "new": "About"},
+                {
+                    "field": "contact_email",
+                    "field_id": None,
+                    "old": "",
+                    "new": "d@example.com",
+                },
+                {"field": "duration", "field_id": None, "old": "", "new": "PT2H"},
+                {"field": "participants_limit", "field_id": None, "old": 0, "new": 4},
+                {"field": "min_age", "field_id": None, "old": 0, "new": 12},
+                {"field": "", "field_id": 4, "old": None, "new": "Pathfinder"},
+            ],
+        }]
 
     def test_raising_the_limit_seats_waiters(self):
         # The organizer's edit always did; the presenter's own edit of the same

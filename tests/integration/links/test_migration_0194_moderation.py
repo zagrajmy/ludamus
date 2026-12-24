@@ -29,9 +29,8 @@ def test_reports_resolved_before_decisions_close_and_open_ones_stay_open(sphere)
 
     resolved.refresh_from_db()
     waiting.refresh_from_db()
-    assert (resolved.status, resolved.decision, resolved.decision_text) == (
-        "rejected",
-        "no_action",
-        migration.PREDATES_DECISIONS,
+    assert (
+        (resolved.status, resolved.decision, resolved.decision_text)
+        == ("rejected", "no_action", migration.PREDATES_DECISIONS)
     )
     assert (waiting.status, waiting.decision, waiting.decision_text) == ("open", "", "")

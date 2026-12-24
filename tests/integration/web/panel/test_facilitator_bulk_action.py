@@ -7,12 +7,7 @@ import pytest
 from django.contrib import messages
 from django.urls import reverse
 
-from ludamus.gates.web.django.event.panel.views import (
-    facilitators as facilitators_views,
-)
-from ludamus.gates.web.django.event.panel.views.facilitators import (
-    BULK_FACILITATOR_ACTIONS,
-)
+from ludamus.gates.web.django.event.panel.views import facilitators as facilitator_views
 from ludamus.links.db.django.models import Facilitator
 from tests.integration.conftest import ProposalCategoryFactory, SessionFactory
 from tests.integration.utils import assert_response
@@ -139,7 +134,7 @@ class TestFacilitatorBulkActionView:
         assert alice.deleted_at is None
         assert alice.accreditation_type == "guest"
 
-    @pytest.mark.parametrize("action", BULK_FACILITATOR_ACTIONS)
+    @pytest.mark.parametrize("action", facilitator_views.BULK_FACILITATOR_ACTIONS)
     def test_post_handles_every_offered_action(
         self, authenticated_client, active_user, sphere, event, action
     ):
@@ -173,9 +168,9 @@ class TestFacilitatorBulkActionView:
         sphere.managers.add(active_user)
         _make_facilitator(event, "alice")
         monkeypatch.setattr(
-            facilitators_views,
+            facilitator_views,
             "BULK_FACILITATOR_ACTIONS",
-            (*BULK_FACILITATOR_ACTIONS, "teleport"),
+            (*facilitator_views.BULK_FACILITATOR_ACTIONS, "teleport"),
         )
 
         with pytest.raises(

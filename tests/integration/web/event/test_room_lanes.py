@@ -89,10 +89,10 @@ class TestNightSessions:
         days = build_schedule_days({1: session})
 
         assert [[hour.start.hour for hour in day.hours] for day in days] == [[4], [6]]
-        assert [[tile.data for tile in day.hours[0].tiles] for day in days] == [
-            [session],
-            [session],
-        ]
+        assert (
+            [[tile.data for tile in day.hours[0].tiles] for day in days]
+            == [[session], [session]]
+        )
         assert [day.day_start.day for day in days] == [10, 11]
 
     def test_room_lanes_span_the_seam_with_one_tile(self):
@@ -102,12 +102,14 @@ class TestNightSessions:
         # the first day's two hours are rows 1 and 2, the seam that opens the
         # second day takes row 3, and the session is one tile from row 1 across
         # the seam to row 5.
-        assert [
-            (row.day, row.start.hour if row.start else None) for row in lanes.rows
-        ] == [(0, 4), (0, 5), (1, None), (1, 6), (1, 7)]
-        assert [(row, tile.row_span) for row, tile in positioned_room_tiles(lanes)] == [
-            (1, 5)
-        ]
+        assert (
+            [(row.day, row.start.hour if row.start else None) for row in lanes.rows]
+            == [(0, 4), (0, 5), (1, None), (1, 6), (1, 7)]
+        )
+        assert (
+            [(row, tile.row_span) for row, tile in positioned_room_tiles(lanes)]
+            == [(1, 5)]
+        )
         assert lanes.spans == [5]
         # The seam measures no time, so it is no hour's cut and anchors no slot.
         seam = next(row for row in lanes.rows if row.start is None)
@@ -156,10 +158,10 @@ class TestRoomLaneFolds:
             for row in lanes.rows
             if row.start and row.end
         ] == [(10, 11, False), (11, 15, True), (15, 16, False)]
-        assert [(row, tile.row_span) for row, tile in positioned_room_tiles(lanes)] == [
-            (1, 1),
-            (3, 1),
-        ]
+        assert (
+            [(row, tile.row_span) for row, tile in positioned_room_tiles(lanes)]
+            == [(1, 1), (3, 1)]
+        )
         # A fold is no length the stylesheet needs a track for.
         assert lanes.row_lengths == [60]
 
@@ -179,9 +181,10 @@ class TestRoomLaneFolds:
         # The runner's own first and last hours stay whole; the four hours it
         # passes through are the fold, so it is three rows tall, not six.
         assert [row.is_fold for row in lanes.rows] == [False, True, False]
-        assert [
-            (tile.data.agenda_item.pk, tile.row_span) for tile in room_tiles(lanes)
-        ] == [(2, 1), (1, 3)]
+        assert (
+            [(tile.data.agenda_item.pk, tile.row_span) for tile in room_tiles(lanes)]
+            == [(2, 1), (1, 3)]
+        )
 
     def test_the_night_between_two_days_is_the_seam_not_a_fold(self):
         lanes = self._lanes(
@@ -198,16 +201,14 @@ class TestRoomLaneFolds:
 
     def test_a_lull_ending_at_a_half_hour_keeps_that_hours_head(self):
         lanes = build_room_lanes(
-            build_schedule_days(
-                {
-                    1: self._session(pk=1, start=self._at(10, 8), end=self._at(10, 9)),
-                    2: self._session(
-                        pk=2,
-                        start=self._at(10, 13).replace(minute=30),
-                        end=self._at(10, 14).replace(minute=30),
-                    ),
-                }
-            )
+            build_schedule_days({
+                1: self._session(pk=1, start=self._at(10, 8), end=self._at(10, 9)),
+                2: self._session(
+                    pk=2,
+                    start=self._at(10, 13).replace(minute=30),
+                    end=self._at(10, 14).replace(minute=30),
+                ),
+            })
         )
 
         # 13:00 is a busy hour — its second half starts a session — so the
@@ -232,12 +233,10 @@ class TestRoomLaneFolds:
 
         # Ending at 12:00 sharp occupies the 11:00 row, not the 12:00 one, so
         # the fold opens at 12:00 and the tile is two rows tall.
-        assert [(row.start.hour, row.is_fold) for row in lanes.rows if row.start] == [
-            (10, False),
-            (11, False),
-            (12, True),
-            (16, False),
-        ]
+        assert (
+            [(row.start.hour, row.is_fold) for row in lanes.rows if row.start]
+            == [(10, False), (11, False), (12, True), (16, False)]
+        )
         assert [tile.row_span for tile in room_tiles(lanes)] == [2, 1]
 
 
@@ -320,9 +319,10 @@ class TestDaylightSavingRows:
             lanes = build_room_lanes(build_schedule_days(sessions))
 
         folds = [row for row in lanes.rows if row.is_fold and row.start and row.end]
-        assert [
-            (row.minutes, row.start.tzname(), row.end.tzname()) for row in folds
-        ] == [(240, "CEST", "CET")]
+        assert (
+            [(row.minutes, row.start.tzname(), row.end.tzname()) for row in folds]
+            == [(240, "CEST", "CET")]
+        )
 
     @pytest.mark.parametrize(
         ("start", "expected_zone"),
@@ -350,14 +350,12 @@ class TestDaylightSavingRows:
 
     def test_session_crossing_repeated_hours_keeps_both_offsets(self):
         with timezone.override("Europe/Warsaw"):
-            days = build_schedule_days(
-                {
-                    1: self._session(
-                        start=datetime(2026, 10, 25, 0, 30, tzinfo=UTC),
-                        end=datetime(2026, 10, 25, 1, 30, tzinfo=UTC),
-                    )
-                }
-            )
+            days = build_schedule_days({
+                1: self._session(
+                    start=datetime(2026, 10, 25, 0, 30, tzinfo=UTC),
+                    end=datetime(2026, 10, 25, 1, 30, tzinfo=UTC),
+                )
+            })
 
         tile = days[0].hours[0].tiles[0]
         assert tile.start.hour == tile.end.hour
@@ -367,18 +365,16 @@ class TestDaylightSavingRows:
 
     def test_repeated_wall_hours_have_distinct_targets(self):
         with timezone.override("Europe/Warsaw"):
-            days = build_schedule_days(
-                {
-                    1: self._session(
-                        start=datetime(2026, 10, 25, 0, 15, tzinfo=UTC),
-                        end=datetime(2026, 10, 25, 0, 45, tzinfo=UTC),
-                    ),
-                    2: self._session(
-                        start=datetime(2026, 10, 25, 1, 15, tzinfo=UTC),
-                        end=datetime(2026, 10, 25, 1, 45, tzinfo=UTC),
-                    ),
-                }
-            )
+            days = build_schedule_days({
+                1: self._session(
+                    start=datetime(2026, 10, 25, 0, 15, tzinfo=UTC),
+                    end=datetime(2026, 10, 25, 0, 45, tzinfo=UTC),
+                ),
+                2: self._session(
+                    start=datetime(2026, 10, 25, 1, 15, tzinfo=UTC),
+                    end=datetime(2026, 10, 25, 1, 45, tzinfo=UTC),
+                ),
+            })
             lanes = build_room_lanes(days)
 
         expected_hours = [_REPEATED_HOUR] * _REPEATED_HOUR_COUNT
@@ -428,10 +424,10 @@ class TestRoomLaneColumns:
         # Day one's session holds column 1, day two's holds column 2 — neither
         # day renumbers the columns for itself. Each day is its one hour, so
         # the seam is row 2 and day two's session sits on row 3.
-        assert [(tile.col, row) for row, tile in positioned_room_tiles(lanes)] == [
-            (1, 1),
-            (2, 3),
-        ]
+        assert (
+            [(tile.col, row) for row, tile in positioned_room_tiles(lanes)]
+            == [(1, 1), (2, 3)]
+        )
 
 
 class TestRoomLaneConflicts:
@@ -463,29 +459,25 @@ class TestRoomLaneConflicts:
 
     def test_exact_conflicts_get_separate_visual_lanes(self):
         lanes = build_room_lanes(
-            build_schedule_days(
-                {
-                    1: self._session(pk=1, start_hour=10, end_hour=11),
-                    2: self._session(pk=2, start_hour=10, end_hour=11),
-                }
-            )
+            build_schedule_days({
+                1: self._session(pk=1, start_hour=10, end_hour=11),
+                2: self._session(pk=2, start_hour=10, end_hour=11),
+            })
         )
 
-        assert [(tile.lane_index, tile.lane_count) for tile in room_tiles(lanes)] == [
-            (0, 2),
-            (1, 2),
-        ]
+        assert (
+            [(tile.lane_index, tile.lane_count) for tile in room_tiles(lanes)]
+            == [(0, 2), (1, 2)]
+        )
         assert lanes.lane_indices == [0, 1]
         assert lanes.lane_counts == [2]
 
     def test_partial_conflicts_keep_their_lanes_across_rows(self):
         lanes = build_room_lanes(
-            build_schedule_days(
-                {
-                    1: self._session(pk=1, start_hour=10, end_hour=12),
-                    2: self._session(pk=2, start_hour=11, end_hour=13),
-                }
-            )
+            build_schedule_days({
+                1: self._session(pk=1, start_hour=10, end_hour=12),
+                2: self._session(pk=2, start_hour=11, end_hour=13),
+            })
         )
 
         assert [
@@ -504,26 +496,24 @@ class TestRoomLaneConflicts:
         lanes = build_room_lanes(build_schedule_days({1: later, 2: earlier}))
 
         assert [tile.data.session.pk for tile in room_tiles(lanes)] == [2, 1]
-        assert [(tile.lane_index, tile.lane_count) for tile in room_tiles(lanes)] == [
-            (0, 1),
-            (0, 1),
-        ]
+        assert (
+            [(tile.lane_index, tile.lane_count) for tile in room_tiles(lanes)]
+            == [(0, 1), (0, 1)]
+        )
 
     def test_back_to_back_sessions_do_not_read_as_a_clash(self):
         # The reported case: nothing between them, so both live in the 16:00
         # hour. An hour-only row ruler had them sharing a row and split them
         # into half-width lanes, which reads as two sessions running at once.
         lanes = build_room_lanes(
-            build_schedule_days(
-                {
-                    1: self._session(
-                        pk=1, start_hour=15, start_minute=30, end_hour=16, end_minute=30
-                    ),
-                    2: self._session(
-                        pk=2, start_hour=16, start_minute=30, end_hour=17, end_minute=30
-                    ),
-                }
-            )
+            build_schedule_days({
+                1: self._session(
+                    pk=1, start_hour=15, start_minute=30, end_hour=16, end_minute=30
+                ),
+                2: self._session(
+                    pk=2, start_hour=16, start_minute=30, end_hour=17, end_minute=30
+                ),
+            })
         )
 
         assert [row.minutes for row in lanes.rows] == [30, 30, 30, 30, 30, 30]
@@ -549,9 +539,10 @@ class TestRoomLaneConflicts:
 
         lanes = build_room_lanes(days)
 
-        assert [row.slot_key for row in lanes.rows if row.opens_slot] == [
-            hour.slot_key for day in days for hour in day.hours
-        ]
+        assert (
+            [row.slot_key for row in lanes.rows if row.opens_slot]
+            == [hour.slot_key for day in days for hour in day.hours]
+        )
 
 
 class TestRoomLaneOrdering:
@@ -641,10 +632,10 @@ class TestRoomLaneOrdering:
 
         lanes = build_room_lanes(build_schedule_days(sessions))
 
-        assert [(lane.group, lane.name, lane.starts_group) for lane in lanes.rooms] == [
-            ("Parter", "Sala | A", True),
-            ("Parter", "Sala B", True),
-        ]
+        assert (
+            [(lane.group, lane.name, lane.starts_group) for lane in lanes.rooms]
+            == [("Parter", "Sala | A", True), ("Parter", "Sala B", True)]
+        )
 
 
 class TestSessionsWithoutASpace:
@@ -670,13 +661,11 @@ class TestSessionsWithoutASpace:
             sort_path=((0, "Sala A", 5),),
         )
         lanes = build_room_lanes(
-            build_schedule_days(
-                {
-                    1: session(1, NO_LOCATION),
-                    2: session(2, room),
-                    3: session(3, NO_LOCATION),
-                }
-            )
+            build_schedule_days({
+                1: session(1, NO_LOCATION),
+                2: session(2, room),
+                3: session(3, NO_LOCATION),
+            })
         )
 
         # A room ordered late in the programme still comes before the lane of

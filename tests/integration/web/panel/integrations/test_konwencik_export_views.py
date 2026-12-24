@@ -198,12 +198,10 @@ class TestKonwencikExportActionView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "Export failed: Spreadsheet write request failed with 500: boom",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Export failed: Spreadsheet write request failed with 500: boom",
+            )],
             url=_settings_page_url(event, export_integration),
         )
 
@@ -344,18 +342,14 @@ class TestKonwencikExportSettingsPageView:
                 "icon_formset": ANY,
                 "color_formset": ANY,
                 "overrides_form": ANY,
-                "category_rows": [
-                    {
-                        "item": KonwencikNamedItemDTO(pk=category.pk, name="RPG"),
-                        "form": ANY,
-                    }
-                ],
-                "track_rows": [
-                    {
-                        "item": KonwencikNamedItemDTO(pk=public.pk, name="Main"),
-                        "form": ANY,
-                    }
-                ],
+                "category_rows": [{
+                    "item": KonwencikNamedItemDTO(pk=category.pk, name="RPG"),
+                    "form": ANY,
+                }],
+                "track_rows": [{
+                    "item": KonwencikNamedItemDTO(pk=public.pk, name="Main"),
+                    "form": ANY,
+                }],
             },
         )
 
@@ -610,12 +604,10 @@ class TestKonwencikExportSettingsPageView:
                 ),
                 "overrides_form": ANY,
                 "category_rows": [],
-                "track_rows": [
-                    {
-                        "item": KonwencikNamedItemDTO(pk=track.pk, name="Main"),
-                        "form": ANY,
-                    }
-                ],
+                "track_rows": [{
+                    "item": KonwencikNamedItemDTO(pk=track.pk, name="Main"),
+                    "form": ANY,
+                }],
             },
         )
 

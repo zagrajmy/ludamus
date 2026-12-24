@@ -85,14 +85,12 @@ class FakeRepo:
         self.log.confirmed.append(ids)
 
     def offer(self, ids, *, offered_at, offer_expires_at, claim_token):
-        self.log.offered.append(
-            {
-                "ids": ids,
-                "token": claim_token,
-                "at": offered_at,
-                "exp": offer_expires_at,
-            }
-        )
+        self.log.offered.append({
+            "ids": ids,
+            "token": claim_token,
+            "at": offered_at,
+            "exp": offer_expires_at,
+        })
 
     def read_offer_by_token(self, token):
         self.log.tokens_read.append(token)
@@ -251,14 +249,12 @@ class TestFillFreedSeats:
 
         assert result.offered == [1]
         assert not result.promoted
-        assert repo.log.offered == [
-            {
-                "ids": [1],
-                "token": "tok-xyz",
-                "at": _NOW,
-                "exp": _NOW + timedelta(hours=24),
-            }
-        ]
+        assert repo.log.offered == [{
+            "ids": [1],
+            "token": "tok-xyz",
+            "at": _NOW,
+            "exp": _NOW + timedelta(hours=24),
+        }]
         assert len(notifier.offered) == 1
         assert notifier.offered[0].claim_token == "tok-xyz"
         assert notifier.offered[0].offer_expires_at == _NOW + timedelta(hours=24)
@@ -449,12 +445,11 @@ class TestClaimMemberOffer:
         # A session id alone must never reach someone else's offer.
         assert repo.log.members_read == [(_MEMBER_ID, _SESSION_ID)]
         assert repo.log.claimed == [([1, 2], _NOW)]
-        assert caplog.messages == [
-            (
-                f"Dashboard offer claim by member {_MEMBER_ID} "
-                f"on session {_SESSION_ID}: claimed"
-            )
-        ]
+        expected_error = (
+            f"Dashboard offer claim by member {_MEMBER_ID} "
+            f"on session {_SESSION_ID}: claimed"
+        )
+        assert caplog.messages == [expected_error]
 
     def test_an_overlapping_seat_is_released_and_logged(self, caplog):
         service, repo, _, _ = _build(
@@ -487,12 +482,11 @@ class TestClaimMemberOffer:
 
         assert result == ClaimResult(success=False, reason="not_found")
         assert not repo.log.claimed
-        assert caplog.messages == [
-            (
-                f"Dashboard offer claim by member {_MEMBER_ID} "
-                f"on session {_SESSION_ID}: not_found"
-            )
-        ]
+        expected_error = (
+            f"Dashboard offer claim by member {_MEMBER_ID} "
+            f"on session {_SESSION_ID}: not_found"
+        )
+        assert caplog.messages == [expected_error]
 
     def test_a_session_this_member_holds_no_offer_at_is_not_found(self, caplog):
         # The lookup is scoped to the session asked for, so the member's offer
@@ -508,12 +502,11 @@ class TestClaimMemberOffer:
         assert result == ClaimResult(success=False, reason="not_found")
         assert repo.log.members_read == [(_MEMBER_ID, other_session_id)]
         assert not repo.log.claimed
-        assert caplog.messages == [
-            (
-                f"Dashboard offer claim by member {_MEMBER_ID} "
-                f"on session {other_session_id}: not_found"
-            )
-        ]
+        expected_error = (
+            f"Dashboard offer claim by member {_MEMBER_ID} "
+            f"on session {other_session_id}: not_found"
+        )
+        assert caplog.messages == [expected_error]
 
     def test_past_deadline_is_rejected_and_logged(self, caplog):
         service, repo, _, _ = _build(offer=_offer(expires=_NOW - timedelta(minutes=1)))
@@ -527,12 +520,11 @@ class TestClaimMemberOffer:
             success=False, reason="expired", session_id=_SESSION_ID, event_slug="con"
         )
         assert not repo.log.claimed
-        assert caplog.messages == [
-            (
-                f"Dashboard offer claim by member {_MEMBER_ID} "
-                f"on session {_SESSION_ID}: expired"
-            )
-        ]
+        expected_error = (
+            f"Dashboard offer claim by member {_MEMBER_ID} "
+            f"on session {_SESSION_ID}: expired"
+        )
+        assert caplog.messages == [expected_error]
 
 
 class TestExpireOffer:
@@ -743,14 +735,12 @@ class TestFillFreedSeatsOutcomes:
         result = service.fill_freed_seats(session_id=_SESSION_ID)
 
         assert result.offered == [1]
-        assert repo.log.offered == [
-            {
-                "ids": [1],
-                "token": "tok-xyz",
-                "at": _NOW,
-                "exp": _NOW + timedelta(hours=24),
-            }
-        ]
+        assert repo.log.offered == [{
+            "ids": [1],
+            "token": "tok-xyz",
+            "at": _NOW,
+            "exp": _NOW + timedelta(hours=24),
+        }]
         assert notifier.offered[0].offer_expires_at == _NOW + timedelta(hours=24)
         assert scheduler.scheduled == [(1, _NOW + timedelta(hours=24))]
 

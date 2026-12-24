@@ -109,10 +109,10 @@ class TestRun:
 
         assert result == ProposalImportResult(created=2, fields_created=0)
         assert [data["title"] for data in sessions.created] == ["Cats", "Dogs"]
-        assert [(e.row_index, e.status) for e in log_entries.entries] == [
-            (0, ImportLogStatus.SUCCESS),
-            (1, ImportLogStatus.SUCCESS),
-        ]
+        assert (
+            [(e.row_index, e.status) for e in log_entries.entries]
+            == [(0, ImportLogStatus.SUCCESS), (1, ImportLogStatus.SUCCESS)]
+        )
 
 
 class TestRunSample:
@@ -138,16 +138,14 @@ class TestRunSample:
         )
 
         assert result == ProposalImportResult(created=1, fields_created=0)
-        assert sessions.created == [
-            {
-                "event_id": EVENT_ID,
-                "status": SessionStatus.PENDING,
-                "title": "Dogs",
-                "description": "",
-                "facilitator_name": "",
-                "participants_limit": 0,
-                "slug": "dogs",
-            }
-        ]
+        assert sessions.created == [{
+            "event_id": EVENT_ID,
+            "status": SessionStatus.PENDING,
+            "title": "Dogs",
+            "description": "",
+            "facilitator_name": "",
+            "participants_limit": 0,
+            "slug": "dogs",
+        }]
         [entry] = log_entries.entries
         assert (entry.row_index, entry.title, entry.session_id) == (1, "Dogs", 101)

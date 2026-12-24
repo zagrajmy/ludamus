@@ -603,19 +603,17 @@ class ImportEngine:
                 )
                 # pragma: no mutate end
             return matched.pk
-        return self._repos.facilitators.create(
-            {
-                "display_name": display_name,
-                "event_id": event_id,
-                "slug": unique_slug(
-                    display_name,
-                    exists=lambda s: self._repos.facilitators.slug_exists(event_id, s),
-                    fallback="facilitator",
-                ),
-                "ident": ident,
-                "user_id": None,
-            }
-        ).pk
+        return self._repos.facilitators.create({
+            "display_name": display_name,
+            "event_id": event_id,
+            "slug": unique_slug(
+                display_name,
+                exists=lambda s: self._repos.facilitators.slug_exists(event_id, s),
+                fallback="facilitator",
+            ),
+            "ident": ident,
+            "user_id": None,
+        }).pk
 
     def _match_facilitator(
         self, *, event_id: int, ident: str, display_name: str

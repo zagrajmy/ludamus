@@ -544,13 +544,11 @@ class FakeClaimCodec:
 
 def add_order(orders, ticket_type, *, quantity=2, **overrides):
     return orders.add(
-        lines=[
-            {
-                "ticket_type_id": ticket_type.pk,
-                "quantity": quantity,
-                "unit_price": ticket_type.price,
-            }
-        ],
+        lines=[{
+            "ticket_type_id": ticket_type.pk,
+            "quantity": quantity,
+            "unit_price": ticket_type.price,
+        }],
         **overrides,
     )
 

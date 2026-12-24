@@ -881,23 +881,21 @@ class TestProposeSessionPageView:
                     allow_anonymous_proposals=False, description="", pk=0
                 ),
                 "category": ProposalCategoryDTO.model_validate(proposal_category),
-                "day_descriptors": [
-                    {
-                        "day": localtime(early.start_time).date(),
-                        "parts": [
-                            {
-                                "value": f"slot:{early.pk}",
-                                "label": "18:00–20:00",
-                                "is_selected": False,
-                            },
-                            {
-                                "value": f"slot:{late.pk}",
-                                "label": "20:00–00:00",
-                                "is_selected": False,
-                            },
-                        ],
-                    }
-                ],
+                "day_descriptors": [{
+                    "day": localtime(early.start_time).date(),
+                    "parts": [
+                        {
+                            "value": f"slot:{early.pk}",
+                            "label": "18:00–20:00",
+                            "is_selected": False,
+                        },
+                        {
+                            "value": f"slot:{late.pk}",
+                            "label": "20:00–00:00",
+                            "is_selected": False,
+                        },
+                    ],
+                }],
                 "offers_slots": True,
                 "error": "Pick at least one time you could host.",
                 "current_step": "days",
@@ -1527,14 +1525,12 @@ class TestProposeSessionPageView:
 
         assert response.status_code == HTTPStatus.OK
         assert response.template_name == "event/propose/parts/review.html"
-        assert response.context["review"]["public_session_fields"] == [
-            {
-                "name": "What RPG system will you use?",
-                "value": "D&D 5e",
-                "is_public": True,
-                "icon": "sparkles",
-            }
-        ]
+        assert response.context["review"]["public_session_fields"] == [{
+            "name": "What RPG system will you use?",
+            "value": "D&D 5e",
+            "is_public": True,
+            "icon": "sparkles",
+        }]
 
     def test_post_review_renders_review_step(
         self, authenticated_client, event, faker, time_zone, proposal_category
@@ -3296,12 +3292,10 @@ class TestAnonymousProposalSubmission:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "Proposal submission is not currently active for this event.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Proposal submission is not currently active for this event.",
+            )],
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
 

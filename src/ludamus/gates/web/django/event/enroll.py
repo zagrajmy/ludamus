@@ -354,17 +354,15 @@ class SessionEnrollPageView(LoginRequiredMixin, View):
         )
         # The modal's roster showed the viewer's change before this answer
         # came; the real outcome replaces that guess, refusals included.
-        response["HX-Trigger"] = json.dumps(
-            {
-                "roster-sync": {
-                    "session": session.pk,
-                    "status": footer_state.viewer_status or "",
-                    "enrolled": seats.enrolled_count,
-                    "waiting": seats.waiting_count,
-                    "limit": seats.effective_participants_limit,
-                }
+        response["HX-Trigger"] = json.dumps({
+            "roster-sync": {
+                "session": session.pk,
+                "status": footer_state.viewer_status or "",
+                "enrolled": seats.enrolled_count,
+                "waiting": seats.waiting_count,
+                "limit": seats.effective_participants_limit,
             }
-        )
+        })
         return response
 
     def _drain_messages(self) -> str:

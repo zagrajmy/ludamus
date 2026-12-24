@@ -180,9 +180,10 @@ class TestSphereSubscriptionService:
         assert announced == 1
         assert repo.announced == [(7, NOW)]
         assert [n.recipient_user_id for n in notifier.sent] == [1, 2]
-        assert {(n.event_slug, n.sphere_domain) for n in notifier.sent} == {
-            ("kapitularz-2026", "kapitularz.example.test")
-        }
+        assert (
+            {(n.event_slug, n.sphere_domain) for n in notifier.sent}
+            == {("kapitularz-2026", "kapitularz.example.test")}
+        )
 
     @pytest.mark.parametrize("age_band", (AgeBand.UNKNOWN, AgeBand.THIRTEEN_TO_FIFTEEN))
     def test_a_subscriber_without_a_16_plus_range_hears_nothing(self, age_band):

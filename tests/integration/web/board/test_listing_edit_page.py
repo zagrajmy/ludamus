@@ -78,10 +78,9 @@ class TestListingEditPageView:
             url=reverse("web:board:detail", kwargs={"pk": listing.pk}),
         )
         listing.refresh_from_db()
-        assert (listing.seeking, listing.title, listing.what) == (
-            "gm",
-            "New title",
-            "Board games",
+        assert (
+            (listing.seeking, listing.title, listing.what)
+            == ("gm", "New title", "Board games")
         )
 
     def test_post_a_party_that_vanishes_mid_request_is_not_found(
@@ -157,18 +156,14 @@ class TestListingEditPageView:
 
         response = authenticated_client.post(_url(listing), _post(seeking="group"))
 
+        expected_error = (
+            "Select a valid choice. group is not one of the available choices."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
             context_data={
-                "form": FormErrorsMatcher(
-                    seeking=[
-                        (
-                            "Select a valid choice. group is not one of the "
-                            "available choices."
-                        )
-                    ]
-                ),
+                "form": FormErrorsMatcher(seeking=[expected_error]),
                 "listing": before,
             },
             template_name="board/edit.html",
@@ -186,18 +181,14 @@ class TestListingEditPageView:
 
         response = authenticated_client.post(_url(listing), _post(contact="email"))
 
+        expected_error = (
+            "Add an email address to your profile, or pick another contact."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
             context_data={
-                "form": FormErrorsMatcher(
-                    contact=[
-                        (
-                            "Add an email address to your profile, or pick "
-                            "another contact."
-                        )
-                    ]
-                ),
+                "form": FormErrorsMatcher(contact=[expected_error]),
                 "listing": before,
             },
             template_name="board/edit.html",

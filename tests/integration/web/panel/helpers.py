@@ -617,16 +617,14 @@ def make_proposal(event, **kwargs):
     category, _ = ProposalCategory.objects.get_or_create(
         event=event, slug="rpg", defaults={"name": "RPG"}
     )
-    return Session.objects.create(
-        **{
-            "event": event,
-            "category": category,
-            "presenter": None,
-            "facilitator_name": "Test Host",
-            "title": "Test Session",
-            "slug": "test-session",
-            "participants_limit": 5,
-            "status": "pending",
-            **kwargs,
-        }
-    )
+    return Session.objects.create(**{
+        "event": event,
+        "category": category,
+        "presenter": None,
+        "facilitator_name": "Test Host",
+        "title": "Test Session",
+        "slug": "test-session",
+        "participants_limit": 5,
+        "status": "pending",
+        **kwargs,
+    })

@@ -236,13 +236,11 @@ class TestApproveDeletion:
         ) == [(event.pk, active_user.pk)]
         assert list(
             Notification.objects.values_list("recipient_id", "kind", "title")
-        ) == [
-            (
-                other.pk,
-                NotificationKind.EVENT_DELETION_REQUESTED,
-                f"{active_user.name} wants to delete {event.name}",
-            )
-        ]
+        ) == [(
+            other.pk,
+            NotificationKind.EVENT_DELETION_REQUESTED,
+            f"{active_user.name} wants to delete {event.name}",
+        )]
 
     def test_second_of_two_managers_completes_the_deletion(
         self, panel_client, event, sphere

@@ -228,12 +228,10 @@ class TestTimeSlotEditPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "Availability window updated. The event dates now cover it.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "Availability window updated. The event dates now cover it.",
+            )],
             url=f"/panel/event/{event.slug}/settings/availability/",
         )
         time_slot.refresh_from_db()
@@ -372,12 +370,10 @@ class TestTimeSlotEditPageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "Availability window updated. The event dates now cover it.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "Availability window updated. The event dates now cover it.",
+            )],
             url=f"/panel/event/{event.slug}/settings/availability/",
         )
         time_slot.refresh_from_db()

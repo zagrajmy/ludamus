@@ -1,9 +1,7 @@
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
-from ludamus.mills.propose.proposal_category_settings import (
-    ProposalCategorySettingsService,
-)
+from ludamus.mills.propose import proposal_category_settings
 from ludamus.pacts.enrollment import PromotionMode
 from ludamus.pacts.fields import OrganizerFieldDTO
 from ludamus.pacts.proposal_categories import ProposalCategoryDTO
@@ -141,7 +139,9 @@ def _repos(
 
 
 def _service(repos: ProposalCategorySettingsRepos, transaction=None):
-    return ProposalCategorySettingsService(transaction or RecordingTransaction(), repos)
+    return proposal_category_settings.ProposalCategorySettingsService(
+        transaction or RecordingTransaction(), repos
+    )
 
 
 def test_update_writes_everything_inside_one_transaction() -> None:
@@ -166,21 +166,19 @@ def test_update_leaves_promotion_config_untouched_when_not_submitted() -> None:
         event_id=EVENT_ID, category_slug="rpg", data=data
     )
 
-    assert categories.updated == [
-        (
-            CATEGORY_PK,
-            {
-                "name": "RPG",
-                "description": "Games",
-                "start_time": _START,
-                "end_time": _END,
-                "durations": ["PT4H"],
-                "min_participants_limit": 2,
-                "max_participants_limit": 5,
-                "asks_availability": True,
-            },
-        )
-    ]
+    assert categories.updated == [(
+        CATEGORY_PK,
+        {
+            "name": "RPG",
+            "description": "Games",
+            "start_time": _START,
+            "end_time": _END,
+            "durations": ["PT4H"],
+            "min_participants_limit": 2,
+            "max_participants_limit": 5,
+            "asks_availability": True,
+        },
+    )]
 
 
 def test_read_context_sorts_by_saved_order_and_appends_unordered() -> None:
@@ -216,21 +214,19 @@ def test_update_writes_submitted_promotion_config() -> None:
         event_id=EVENT_ID, category_slug="rpg", data=_data()
     )
 
-    assert categories.updated == [
-        (
-            CATEGORY_PK,
-            {
-                "name": "RPG",
-                "description": "Games",
-                "start_time": _START,
-                "end_time": _END,
-                "durations": ["PT4H"],
-                "min_participants_limit": 2,
-                "max_participants_limit": 5,
-                "promotion_mode": PromotionMode.OFFER_CLAIM,
-                "offer_claim_window": timedelta(minutes=30),
-                "asks_availability": True,
-            },
-        )
-    ]
+    assert categories.updated == [(
+        CATEGORY_PK,
+        {
+            "name": "RPG",
+            "description": "Games",
+            "start_time": _START,
+            "end_time": _END,
+            "durations": ["PT4H"],
+            "min_participants_limit": 2,
+            "max_participants_limit": 5,
+            "promotion_mode": PromotionMode.OFFER_CLAIM,
+            "offer_claim_window": timedelta(minutes=30),
+            "asks_availability": True,
+        },
+    )]
     assert categories.requirements_set == [(CATEGORY_PK, {2: False}, [2])]

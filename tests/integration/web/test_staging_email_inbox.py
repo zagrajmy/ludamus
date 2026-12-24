@@ -144,10 +144,10 @@ class TestStagingEmailInboxView:
         response = staff_client.get(URL)
 
         days = response.context_data["days"]
-        assert [(e.id, e.subject) for day in days for e in day.emails] == [
-            ("20260701-000000-1-1", "Newer"),
-            ("20260701-000000-1-0", "Older"),
-        ]
+        assert (
+            [(e.id, e.subject) for day in days for e in day.emails]
+            == [("20260701-000000-1-1", "Newer"), ("20260701-000000-1-0", "Older")]
+        )
 
     @freeze_time("2026-07-02 09:00")
     def test_selects_requested_email(self, staff_client, inbox):
@@ -208,9 +208,10 @@ class TestStagingEmailInboxView:
         context = response.context_data
         assert context["query"] == "NEW@example"
         assert context["match_count"] == 1
-        assert [e.subject for day in context["days"] for e in day.emails] == [
-            "Confirm your address"
-        ]
+        assert (
+            [e.subject for day in context["days"] for e in day.emails]
+            == ["Confirm your address"]
+        )
         assert context["selected"].subject == "Confirm your address"
         # The header still counts and polls the whole inbox.
         assert (context["total"], context["newest_id"]) == (2, "20260701-000000-1-1")
@@ -235,14 +236,12 @@ class TestStagingEmailInboxView:
 
         _write_email(
             inbox,
-            raw=f"{SEPARATOR}\n".join(
-                [
-                    _msg("Undated"),
-                    _dated("Older", "Mon, 29 Jun 2026 10:00:00 +0000"),
-                    _dated("Yesterday's", "Wed, 01 Jul 2026 10:00:00 +0000"),
-                    _dated("Today's", "Thu, 02 Jul 2026 08:00:00 +0000"),
-                ]
-            ),
+            raw=f"{SEPARATOR}\n".join([
+                _msg("Undated"),
+                _dated("Older", "Mon, 29 Jun 2026 10:00:00 +0000"),
+                _dated("Yesterday's", "Wed, 01 Jul 2026 10:00:00 +0000"),
+                _dated("Today's", "Thu, 02 Jul 2026 08:00:00 +0000"),
+            ]),
         )
 
         response = staff_client.get(URL)

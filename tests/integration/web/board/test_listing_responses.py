@@ -138,12 +138,10 @@ class TestListingRespondActionView:
         assert list(
             ListingResponse.objects.values_list("user", "message", "contact", "status")
         ) == [(active_user.pk, "Hi!", "email", "waiting")]
-        assert _bell(listing.author) == [
-            (
-                NotificationKind.LISTING_INTERESTED,
-                "Test User is interested in Mörk Borg",
-            )
-        ]
+        assert _bell(listing.author) == [(
+            NotificationKind.LISTING_INTERESTED,
+            "Test User is interested in Mörk Borg",
+        )]
 
     def test_a_long_title_is_cut_to_fit_the_bell(self, authenticated_client, sphere):
         listing = ListingFactory(sphere=sphere, title="x" * 255)
@@ -152,12 +150,10 @@ class TestListingRespondActionView:
             _respond(listing), {"message": "Hi!", "contact": ListingContact.EMAIL}
         )
 
-        assert _bell(listing.author) == [
-            (
-                NotificationKind.LISTING_INTERESTED,
-                f"Test User is interested in {'x' * 227}…",
-            )
-        ]
+        assert _bell(listing.author) == [(
+            NotificationKind.LISTING_INTERESTED,
+            f"Test User is interested in {'x' * 227}…",
+        )]
 
     def test_shows_the_viewer_their_response(
         self, authenticated_client, active_user, sphere
@@ -243,6 +239,9 @@ class TestListingRespondActionView:
             _respond(listing), {"contact": ListingContact.DISCORD}
         )
 
+        expected_error = (
+            "Select a valid choice. discord is not one of the available choices."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
@@ -251,14 +250,7 @@ class TestListingRespondActionView:
                 "is_author": False,
                 "open_for_days": 30,
                 "own_response": None,
-                "response_form": FormErrorsMatcher(
-                    contact=[
-                        (
-                            "Select a valid choice. discord is not one of the "
-                            "available choices."
-                        )
-                    ]
-                ),
+                "response_form": FormErrorsMatcher(contact=[expected_error]),
                 "waiting_count": None,
                 "party_members": [],
             },
@@ -400,9 +392,9 @@ class TestListingResponseDeclineActionView:
             url=_responses(listing),
         )
         waiting.refresh_from_db()
-        assert (waiting.status, waiting.decline_message) == (
-            ListingResponseStatus.DECLINED,
-            "Table is full.",
+        assert (
+            (waiting.status, waiting.decline_message)
+            == (ListingResponseStatus.DECLINED, "Table is full.")
         )
         assert _bell(responder) == [
             (NotificationKind.LISTING_DECLINED, "Not this time: Mörk Borg")
@@ -452,13 +444,13 @@ class TestCloseDismissesWaiting:
             waiting.pk: ListingResponseStatus.NOT_CHOSEN,
             declined.pk: ListingResponseStatus.DECLINED,
         }
-        assert list(Notification.objects.values_list("recipient", "kind", "title")) == [
-            (
-                waiting.user_id,
-                NotificationKind.LISTING_NOT_CHOSEN,
-                "Mörk Borg has closed",
-            )
-        ]
+        assert list(
+            Notification.objects.values_list("recipient", "kind", "title")
+        ) == [(
+            waiting.user_id,
+            NotificationKind.LISTING_NOT_CHOSEN,
+            "Mörk Borg has closed",
+        )]
 
 
 class TestListingResponseInviteActionView:
@@ -490,25 +482,23 @@ class TestListingResponseInviteActionView:
             responder.pk: PartyMembershipStatus.INVITED,
         }
         waiting.refresh_from_db()
-        assert (waiting.status, waiting.party_id) == (
-            ListingResponseStatus.INVITED,
-            party.pk,
+        assert (
+            (waiting.status, waiting.party_id)
+            == (ListingResponseStatus.INVITED, party.pk)
         )
         assert list(
             Notification.objects.filter(recipient=responder).values_list(
                 "kind", "title", "body"
             )
-        ) == [
+        ) == [(
+            NotificationKind.PARTY_INVITE,
+            "Test User invited you to Mörk Borg",
             (
-                NotificationKind.PARTY_INVITE,
-                "Test User invited you to Mörk Borg",
-                (
-                    "You showed interest in Mörk Borg. Accept to join the party "
-                    "and share contact. Session signups still need your OK unless "
-                    "you allow direct enrollment."
-                ),
-            )
-        ]
+                "You showed interest in Mörk Borg. Accept to join the party "
+                "and share contact. Session signups still need your OK unless "
+                "you allow direct enrollment."
+            ),
+        )]
 
     def test_adds_them_to_a_party_the_author_leads(
         self, authenticated_client, active_user, sphere
@@ -547,9 +537,9 @@ class TestListingResponseInviteActionView:
             url=_responses(listing),
         )
         waiting.refresh_from_db()
-        assert (waiting.status, waiting.party_id) == (
-            ListingResponseStatus.WAITING,
-            None,
+        assert (
+            (waiting.status, waiting.party_id)
+            == (ListingResponseStatus.WAITING, None)
         )
         assert not PartyMembership.objects.filter(member=waiting.user).exists()
         assert not Notification.objects.exists()
@@ -576,9 +566,9 @@ class TestListingResponseInviteActionView:
             url=_responses(listing),
         )
         waiting.refresh_from_db()
-        assert (waiting.status, waiting.party_id) == (
-            ListingResponseStatus.WAITING,
-            None,
+        assert (
+            (waiting.status, waiting.party_id)
+            == (ListingResponseStatus.WAITING, None)
         )
         assert not Notification.objects.exists()
 

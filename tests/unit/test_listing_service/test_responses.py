@@ -50,18 +50,16 @@ class TestRespond:
 
         assert (responses.waiting_user_ids(listing.pk), notifier.sent) == (
             [STRANGER_PK],
-            [
-                (
-                    "interested",
-                    ListingInterestedNotification(
-                        recipient_user_id=AUTHOR_PK,
-                        listing_id=listing.pk,
-                        listing_title="Zew Cthulhu",
-                        responder_name="Ola",
-                        message="Count me in",
-                    ),
-                )
-            ],
+            [(
+                "interested",
+                ListingInterestedNotification(
+                    recipient_user_id=AUTHOR_PK,
+                    listing_id=listing.pk,
+                    listing_title="Zew Cthulhu",
+                    responder_name="Ola",
+                    message="Count me in",
+                ),
+            )],
         )
 
     @pytest.mark.parametrize(
@@ -161,17 +159,15 @@ class TestDecline:
         ) == (
             ListingResponseStage.DECLINED,
             "Table is full",
-            [
-                (
-                    "declined",
-                    ListingDeclinedNotification(
-                        recipient_user_id=STRANGER_PK,
-                        listing_id=listing.pk,
-                        listing_title="Zew Cthulhu",
-                        message="Table is full",
-                    ),
-                )
-            ],
+            [(
+                "declined",
+                ListingDeclinedNotification(
+                    recipient_user_id=STRANGER_PK,
+                    listing_id=listing.pk,
+                    listing_title="Zew Cthulhu",
+                    message="Table is full",
+                ),
+            )],
         )
 
     def test_refuses_a_response_no_longer_waiting(self):
@@ -188,9 +184,9 @@ class TestDecline:
                 response_pk,
             )
 
-        assert (responses.rows[response_pk].stage, notifier.sent) == (
-            ListingResponseStage.NOT_CHOSEN,
-            [],
+        assert (
+            (responses.rows[response_pk].stage, notifier.sent)
+            == (ListingResponseStage.NOT_CHOSEN, [])
         )
 
     def test_response_to_another_listing_is_not_found(self):
@@ -268,18 +264,16 @@ class TestAddToParty:
             {100: (AUTHOR_PK, "Zew Cthulhu")},
             {(100, AUTHOR_PK), (100, STRANGER_PK)},
             ListingResponseStage.INVITED,
-            [
-                (
-                    "party_invited",
-                    ListingPartyInviteNotification(
-                        recipient_user_id=STRANGER_PK,
-                        listing_id=listing.pk,
-                        listing_title="Zew Cthulhu",
-                        party_name="Zew Cthulhu",
-                        author_name="",
-                    ),
-                )
-            ],
+            [(
+                "party_invited",
+                ListingPartyInviteNotification(
+                    recipient_user_id=STRANGER_PK,
+                    listing_id=listing.pk,
+                    listing_title="Zew Cthulhu",
+                    party_name="Zew Cthulhu",
+                    author_name="",
+                ),
+            )],
         )
 
     def test_someone_already_in_the_party_is_not_invited_again(self):
@@ -300,9 +294,9 @@ class TestAddToParty:
             party_id=party_pk,
         )
 
-        assert (responses.rows[response_pk].stage, notifier.sent) == (
-            ListingResponseStage.INVITED,
-            [],
+        assert (
+            (responses.rows[response_pk].stage, notifier.sent)
+            == (ListingResponseStage.INVITED, [])
         )
 
     def test_a_pending_invite_still_hears_about_the_listing(self):
@@ -322,18 +316,16 @@ class TestAddToParty:
             party_id=party_pk,
         )
 
-        assert notifier.sent == [
-            (
-                "party_invited",
-                ListingPartyInviteNotification(
-                    recipient_user_id=STRANGER_PK,
-                    listing_id=listing.pk,
-                    listing_title="Zew Cthulhu",
-                    party_name="Wtorki",
-                    author_name="",
-                ),
-            )
-        ]
+        assert notifier.sent == [(
+            "party_invited",
+            ListingPartyInviteNotification(
+                recipient_user_id=STRANGER_PK,
+                listing_id=listing.pk,
+                listing_title="Zew Cthulhu",
+                party_name="Wtorki",
+                author_name="",
+            ),
+        )]
 
     def test_a_party_the_author_does_not_lead_is_not_found(self):
         listings, responses, notifier = FakeListings(), FakeResponses(), FakeNotifier()

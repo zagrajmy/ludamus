@@ -215,9 +215,9 @@ class TestWebhook:
             sales, payments, checkout_event(CheckoutStage.COMPLETED, paid=False)
         )
 
-        assert (failed, late_completion) == (
-            WebhookOutcome.FAILED,
-            WebhookOutcome.STALE,
+        assert (
+            (failed, late_completion)
+            == (WebhookOutcome.FAILED, WebhookOutcome.STALE)
         )
         assert status_of(book, order) is OrderStatus.FAILED
         assert mailer.sent == []
@@ -332,9 +332,10 @@ class TestWebhook:
         assert outcome is WebhookOutcome.PARTLY_REFUNDED
         assert book.orders[order.pk] == paid
         owned = sales.owned_tickets(sphere_id=SPHERE_ID, holder_id=BUYER_ID)
-        assert [ticket.code for ticket in owned] == [
-            ticket.code for ticket in paid.tickets
-        ]
+        assert (
+            [ticket.code for ticket in owned]
+            == [ticket.code for ticket in paid.tickets]
+        )
 
 
 class TestOrderMail:

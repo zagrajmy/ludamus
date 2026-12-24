@@ -129,11 +129,10 @@ class TestLandingStatsRepository:
             ("kapitularz.example.com", "bachanalia.example.com", "o2f.example.com")
         )
 
-        assert [c.name for c in conventions] == [
-            kapitularz.name,
-            bachanalia.name,
-            o2f.name,
-        ]
+        assert (
+            [c.name for c in conventions]
+            == [kapitularz.name, bachanalia.name, o2f.name]
+        )
 
     def test_newest_published_slug_is_the_latest_start_a_visitor_can_open(
         self, sphere, non_root_sphere

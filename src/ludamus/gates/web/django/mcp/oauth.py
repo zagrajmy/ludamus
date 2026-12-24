@@ -124,36 +124,32 @@ def _scope_for_resource(request: RootRequest, resource: str) -> ToolScope | None
 @require_GET
 def protected_resource_metadata(request: RootRequest, scope: ToolScope) -> JsonResponse:
     """RFC 9728: tells a client which authorization server guards the endpoint."""
-    return JsonResponse(
-        {
-            "resource": request.build_absolute_uri(
-                request.path.removeprefix(RESOURCE_METADATA_PREFIX)
-            ),
-            "authorization_servers": [issuer(request)],
-            "bearer_methods_supported": ["header"],
-            "resource_name": f"Zagrajmy MCP ({scope})",
-        }
-    )
+    return JsonResponse({
+        "resource": request.build_absolute_uri(
+            request.path.removeprefix(RESOURCE_METADATA_PREFIX)
+        ),
+        "authorization_servers": [issuer(request)],
+        "bearer_methods_supported": ["header"],
+        "resource_name": f"Zagrajmy MCP ({scope})",
+    })
 
 
 @require_GET
 def authorization_server_metadata(request: RootRequest) -> JsonResponse:
     """RFC 8414, advertising CIMD instead of dynamic client registration."""
-    return JsonResponse(
-        {
-            "issuer": issuer(request),
-            "authorization_endpoint": request.build_absolute_uri(
-                reverse("mcp:oauth-authorize")
-            ),
-            "token_endpoint": request.build_absolute_uri(reverse("mcp:oauth-token")),
-            "response_types_supported": ["code"],
-            "grant_types_supported": ["authorization_code"],
-            "code_challenge_methods_supported": ["S256"],
-            "token_endpoint_auth_methods_supported": ["none"],
-            "client_id_metadata_document_supported": True,
-            "authorization_response_iss_parameter_supported": True,
-        }
-    )
+    return JsonResponse({
+        "issuer": issuer(request),
+        "authorization_endpoint": request.build_absolute_uri(
+            reverse("mcp:oauth-authorize")
+        ),
+        "token_endpoint": request.build_absolute_uri(reverse("mcp:oauth-token")),
+        "response_types_supported": ["code"],
+        "grant_types_supported": ["authorization_code"],
+        "code_challenge_methods_supported": ["S256"],
+        "token_endpoint_auth_methods_supported": ["none"],
+        "client_id_metadata_document_supported": True,
+        "authorization_response_iss_parameter_supported": True,
+    })
 
 
 class McpConsentForm(forms.Form):
@@ -421,13 +417,11 @@ class McpTokenView(View):
                 "The authorization code is invalid or was issued for another request.",
             )
         logger.info("MCP OAuth token issued: user=%s", grant.user_id)
-        response = JsonResponse(
-            {
-                "access_token": _mint(grant),
-                "token_type": "Bearer",
-                "expires_in": TOKEN_MAX_AGE_DAYS * 24 * 60 * 60,
-            }
-        )
+        response = JsonResponse({
+            "access_token": _mint(grant),
+            "token_type": "Bearer",
+            "expires_in": TOKEN_MAX_AGE_DAYS * 24 * 60 * 60,
+        })
         response["Cache-Control"] = "no-store"
         return response
 

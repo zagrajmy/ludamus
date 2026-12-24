@@ -220,13 +220,11 @@ class TestFacilitatorCreatePageView:
             context_data={
                 **panel_context(event, active_nav="facilitators"),
                 "form": ANY,
-                "field_descriptors": [
-                    {
-                        "field": _field_dto(field),
-                        "name_prefix": "personal",
-                        "answer": FieldAnswer(),
-                    }
-                ],
+                "field_descriptors": [{
+                    "field": _field_dto(field),
+                    "name_prefix": "personal",
+                    "answer": FieldAnswer(),
+                }],
             },
         )
 

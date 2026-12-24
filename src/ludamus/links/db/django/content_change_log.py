@@ -29,13 +29,11 @@ def _canonical_changes(changes: list[ContentFieldChange]) -> list[ContentFieldCh
 
 
 def _to_dto(log: ContentChangeLog) -> ContentChangeLogDTO:
-    return ContentChangeLogDTO.model_validate(
-        {
-            **base_log_fields(log),
-            "changes": _canonical_changes(log.changes),
-            "creation_time": log.creation_time,
-        }
-    )
+    return ContentChangeLogDTO.model_validate({
+        **base_log_fields(log),
+        "changes": _canonical_changes(log.changes),
+        "creation_time": log.creation_time,
+    })
 
 
 class ContentChangeLogRepository(ContentChangeLogRepositoryProtocol):

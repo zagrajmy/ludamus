@@ -155,11 +155,10 @@ class TestCreate:
             event=_callers_copy(), start_time=_at(1, 12), end_time=_at(1, 14)
         )
 
-        assert [slot.start_time for slot in time_slots.slots()] == [
-            _at(1, 10),
-            _at(1, 14),
-            _at(1, 12),
-        ]
+        assert (
+            [slot.start_time for slot in time_slots.slots()]
+            == [_at(1, 10), _at(1, 14), _at(1, 12)]
+        )
 
     def test_create_ignores_slots_of_other_events(self, service, time_slots):
         time_slots.add(_OTHER_EVENT_ID, _at(1, 10), _at(1, 12))

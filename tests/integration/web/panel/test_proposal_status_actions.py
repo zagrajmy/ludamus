@@ -268,9 +268,10 @@ class TestAcceptanceNotification:
         with django_capture_on_commit_callbacks(execute=True):
             panel_client.post(_url(event, proposal_id=session.pk, action=ACCEPT))
 
-        assert [message.subject for message in mail.outbox] == [
-            "Accepted: Dungeon Night"
-        ]
+        assert (
+            [message.subject for message in mail.outbox]
+            == ["Accepted: Dungeon Night"]
+        )
 
     def test_accepting_again_after_a_rejection_tells_no_one_twice(
         self, panel_client, event
@@ -307,17 +308,15 @@ class TestAcceptanceNotification:
         )
         assert [
             (message.to, message.subject, message.body) for message in mail.outbox
-        ] == [
+        ] == [(
+            ["guest@example.com"],
+            "Zaakceptowano: Dungeon Night",
             (
-                ["guest@example.com"],
-                "Zaakceptowano: Dungeon Night",
-                (
-                    f"Twoje zgłoszenie na {event.name} zostało zaakceptowane. Pojawi "
-                    "się w programie, gdy organizatorzy nadadzą mu termin i miejsce."
-                    f"\n\n{event_url}"
-                ),
-            )
-        ]
+                f"Twoje zgłoszenie na {event.name} zostało zaakceptowane. Pojawi "
+                "się w programie, gdy organizatorzy nadadzą mu termin i miejsce."
+                f"\n\n{event_url}"
+            ),
+        )]
         assert not Notification.objects.exists()
 
     def test_a_refused_mail_is_logged_as_not_sent(
@@ -335,12 +334,10 @@ class TestAcceptanceNotification:
             (record.levelname, record.getMessage())
             for record in caplog.records
             if record.name == "ludamus.links.db.django.notifications"
-        ] == [
-            (
-                "WARNING",
-                f"Acceptance of session {session.pk} not mailed to its proposer",
-            )
-        ]
+        ] == [(
+            "WARNING",
+            f"Acceptance of session {session.pk} not mailed to its proposer",
+        )]
         session.refresh_from_db()
         assert session.acceptance_mailed_at is None
 

@@ -36,16 +36,14 @@ def test_post_waitlists_at_open_window_capacity(
     session = agenda_item.session
     session.participants_limit = 100
     session.save()
-    SessionParticipation.objects.bulk_create(
-        [
-            SessionParticipation(
-                session=session,
-                user=anonymous_user_factory(),
-                status=SessionParticipationStatus.CONFIRMED,
-            )
-            for _ in range(20)
-        ]
-    )
+    SessionParticipation.objects.bulk_create([
+        SessionParticipation(
+            session=session,
+            user=anonymous_user_factory(),
+            status=SessionParticipationStatus.CONFIRMED,
+        )
+        for _ in range(20)
+    ])
     user = anonymous_user_factory()
     django_session = client.session
     django_session["anonymous_enrollment_active"] = True
@@ -65,15 +63,13 @@ def test_post_waitlists_at_open_window_capacity(
     assert_response(
         response,
         HTTPStatus.FOUND,
-        messages=[
+        messages=[(
+            messages.SUCCESS,
             (
-                messages.SUCCESS,
-                (
-                    "Session is full. You have been added to the waiting list for: "
-                    f"{session.title}"
-                ),
-            )
-        ],
+                "Session is full. You have been added to the waiting list for: "
+                f"{session.title}"
+            ),
+        )],
         url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
     )
     assert (

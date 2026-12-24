@@ -308,28 +308,24 @@ def service_fixture(world, out):
 
 
 def _email(**overrides):
-    return InboundEmail(
-        **{
-            "message_id": "<a@example.com>",
-            "from_address": "ola@example.com",
-            "from_name": "Ola W.",
-            "subject": "Zgłoszenie",
-            "body": "Proszę o pomoc.",
-            "attachments": [],
-            **overrides,
-        }
-    )
+    return InboundEmail(**{
+        "message_id": "<a@example.com>",
+        "from_address": "ola@example.com",
+        "from_name": "Ola W.",
+        "subject": "Zgłoszenie",
+        "body": "Proszę o pomoc.",
+        "attachments": [],
+        **overrides,
+    })
 
 
 def _decision(**overrides):
-    return StaffDecision(
-        **{
-            "decision": ModerationDecision.CONTENT_REMOVED,
-            "ground": ModerationGround.TERMS_UNLAWFUL_CONTENT,
-            "decision_text": "Prośba o telefon do dziecka.",
-            **overrides,
-        }
-    )
+    return StaffDecision(**{
+        "decision": ModerationDecision.CONTENT_REMOVED,
+        "ground": ModerationGround.TERMS_UNLAWFUL_CONTENT,
+        "decision_text": "Prośba o telefon do dziecka.",
+        **overrides,
+    })
 
 
 def _messages(out):
@@ -380,10 +376,10 @@ class TestInbox:
             CaseStatus.WAITING: 0,
             CaseStatus.CLOSED: 0,
         }
-        assert [member.name for member in service.staff(actor_id=RADEK)] == [
-            "Piotr",
-            "Radek",
-        ]
+        assert (
+            [member.name for member in service.staff(actor_id=RADEK)]
+            == ["Piotr", "Radek"]
+        )
 
     def test_brings_every_thread_in_step_with_staff_once(self, service, world, out):
         service.receive_email(_email())
@@ -424,10 +420,9 @@ class TestInboundEmail:
 
         case = world.cases[receipt.case_id]
         assert receipt.outcome == StaffEmailOutcome.OPENED
-        assert (case.title, case.people, case.thread_id) == (
-            "Naruszenie w opisie",
-            [OLA],
-            100,
+        assert (
+            (case.title, case.people, case.thread_id)
+            == ("Naruszenie w opisie", [OLA], 100)
         )
         assert _messages(out) == [
             CaseOpenedPost(kind=CaseKind.EMAIL, title="Naruszenie w opisie"),
@@ -446,9 +441,9 @@ class TestInboundEmail:
             )
         )
 
-        assert (receipt.outcome, receipt.case_id) == (
-            StaffEmailOutcome.ATTACHED,
-            case_id,
+        assert (
+            (receipt.outcome, receipt.case_id)
+            == (StaffEmailOutcome.ATTACHED, case_id)
         )
         assert world.cases[case_id].status == CaseStatus.OPEN
         assert _messages(out)[-1] == EmailInPost(
@@ -466,9 +461,9 @@ class TestInboundEmail:
 
         again = service.receive_email(_email())
 
-        assert (again.outcome, again.case_id) == (
-            StaffEmailOutcome.DUPLICATE,
-            first.case_id,
+        assert (
+            (again.outcome, again.case_id)
+            == (StaffEmailOutcome.DUPLICATE, first.case_id)
         )
         assert (len(world.emails), len(out.posts)) == (1, 2)
 
@@ -491,17 +486,15 @@ class TestReply:
     ):
         service.reply(actor_id=PIOTR, case_id=case_id, body=" Dziękujemy. ")
 
-        assert out.replies == [
-            {
-                "to": "ola@example.com",
-                "subject": f"[Z-{case_id}] Odpowiedź",
-                "body": "Dziękujemy.",
-                "nonce": world.emails[-1]["message_id"],
-            }
-        ]
-        assert (world.emails[-1]["direction"], world.emails[-1]["sent_by_id"]) == (
-            CaseEmailDirection.OUT,
-            PIOTR,
+        assert out.replies == [{
+            "to": "ola@example.com",
+            "subject": f"[Z-{case_id}] Odpowiedź",
+            "body": "Dziękujemy.",
+            "nonce": world.emails[-1]["message_id"],
+        }]
+        assert (
+            (world.emails[-1]["direction"], world.emails[-1]["sent_by_id"])
+            == (CaseEmailDirection.OUT, PIOTR)
         )
         assert world.cases[case_id].status == CaseStatus.WAITING
         assert _messages(out)[-1] == EmailOutPost(
@@ -534,9 +527,9 @@ class TestReply:
 
         service.reply(actor_id=PIOTR, case_id=case_id, body="Hej")
 
-        assert (out.replies[-1]["subject"], world.emails[-1]["subject"]) == (
-            f"[Z-{case_id}] Odpowiedź",
-            f"[Z-{case_id}] Odpowiedź",
+        assert (
+            (out.replies[-1]["subject"], world.emails[-1]["subject"])
+            == (f"[Z-{case_id}] Odpowiedź", f"[Z-{case_id}] Odpowiedź")
         )
 
     @pytest.mark.parametrize("body", ("   ", "x" * (STAFF_REPLY_MAX_LENGTH + 1)))
@@ -626,10 +619,9 @@ class TestDecide:
 
         assert out.removed == [([8], UTC)]
         ((report_ids, verdict),) = out.reports_decided
-        assert (report_ids, verdict.status, verdict.ground) == (
-            [8],
-            ACTIONED,
-            ModerationGround.TERMS_UNLAWFUL_CONTENT,
+        assert (
+            (report_ids, verdict.status, verdict.ground)
+            == ([8], ACTIONED, ModerationGround.TERMS_UNLAWFUL_CONTENT)
         )
         case = world.cases[case_id]
         assert (case.status, case.decided_by_name) == (CaseStatus.CLOSED, "Radek")
@@ -649,9 +641,9 @@ class TestDecide:
             )
 
         assert raised.value.code == StaffCaseErrorCode.CHAT_UNAVAILABLE
-        assert (out.reports_decided, world.cases[case_id].status) == (
-            [],
-            CaseStatus.OPEN,
+        assert (
+            (out.reports_decided, world.cases[case_id].status)
+            == ([], CaseStatus.OPEN)
         )
 
     def test_a_warning_leaves_the_message_and_still_decides(self, service, world, out):
@@ -682,10 +674,9 @@ class TestDecide:
         )
 
         ((notice_ids, verdict, affected),) = out.notices_decided
-        assert (notice_ids, verdict.suspended_until, affected) == (
-            [7],
-            date(2026, 12, 1),
-            AUTHOR,
+        assert (
+            (notice_ids, verdict.suspended_until, affected)
+            == ([7], date(2026, 12, 1), AUTHOR)
         )
 
     @pytest.mark.parametrize(

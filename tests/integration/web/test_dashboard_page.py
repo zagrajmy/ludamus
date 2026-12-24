@@ -682,12 +682,10 @@ class TestOfferClaimAction:
             response,
             HTTPStatus.FOUND,
             url=DASHBOARD_URL,
-            messages=[
-                (
-                    messages.SUCCESS,
-                    "Spot claimed — you are now confirmed for this session.",
-                )
-            ],
+            messages=[(
+                messages.SUCCESS,
+                "Spot claimed — you are now confirmed for this session.",
+            )],
         )
         offer.refresh_from_db()
         assert offer.status == SessionParticipationStatus.CONFIRMED
@@ -729,15 +727,13 @@ class TestOfferClaimAction:
             response,
             HTTPStatus.FOUND,
             url=DASHBOARD_URL,
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "This spot overlaps a session you already have a seat in, "
-                        "so it was released."
-                    ),
-                )
-            ],
+                    "This spot overlaps a session you already have a seat in, "
+                    "so it was released."
+                ),
+            )],
         )
         assert not SessionParticipation.objects.filter(pk=offer.pk).exists()
 

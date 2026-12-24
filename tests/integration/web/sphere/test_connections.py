@@ -524,15 +524,13 @@ class TestConnectionDeletePageView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "This connection is used by an event integration and "
-                        "cannot be deleted."
-                    ),
-                )
-            ],
+                    "This connection is used by an event integration and "
+                    "cannot be deleted."
+                ),
+            )],
             url="/multiverse/panel/connections/",
         )
         assert Connection.objects.filter(pk=connection.pk).exists()

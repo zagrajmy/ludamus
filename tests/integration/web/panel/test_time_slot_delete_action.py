@@ -70,12 +70,10 @@ class TestTimeSlotDeleteActionView:
         assert_response(
             response,
             HTTPStatus.FOUND,
-            messages=[
-                (
-                    messages.ERROR,
-                    "Cannot delete an availability window used in proposals.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Cannot delete an availability window used in proposals.",
+            )],
             url=f"/panel/event/{event.slug}/settings/availability/",
         )
         assert TimeSlot.objects.filter(pk=time_slot.pk).exists()

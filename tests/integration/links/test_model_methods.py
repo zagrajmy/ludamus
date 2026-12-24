@@ -113,9 +113,10 @@ class TestDomainEnrollmentConfig:
         domain = faker.domain_name()
         slots = faker.random_int(min=1, max=100)
 
-        assert str(
-            DomainEnrollmentConfig(domain=domain, allowed_slots_per_user=slots)
-        ) == (f"@{domain}: {slots} people enrollment limit per account")
+        assert (
+            str(DomainEnrollmentConfig(domain=domain, allowed_slots_per_user=slots))
+            == f"@{domain}: {slots} people enrollment limit per account"
+        )
 
     def test_clean(self):
         DomainEnrollmentConfig(

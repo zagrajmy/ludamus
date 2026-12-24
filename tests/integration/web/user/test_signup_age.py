@@ -253,12 +253,10 @@ class TestSignupAgeGate:
             response,
             HTTPStatus.FOUND,
             url=GATE_URL,
-            messages=[
-                (
-                    messages.ERROR,
-                    "This age confirmation has expired. Choose your age range again.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "This age confirmation has expired. Choose your age range again.",
+            )],
         )
         assert not User.objects.exists()
         _answer(client, "13_15")
@@ -300,20 +298,14 @@ class TestSignupAgeGate:
 
         response = _answer(client, "maybe")
 
+        expected_error = (
+            "Select a valid choice. maybe is not one of the available choices."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
             template_name="user/signup_age.html",
-            context_data={
-                "form": FormErrorsMatcher(
-                    age_band=[
-                        (
-                            "Select a valid choice. "
-                            "maybe is not one of the available choices."
-                        )
-                    ]
-                )
-            },
+            context_data={"form": FormErrorsMatcher(age_band=[expected_error])},
         )
         assert not User.objects.exists()
         assert "pending_signup" in client.session
@@ -338,12 +330,10 @@ class TestSignupAgeGate:
             response,
             HTTPStatus.FOUND,
             url=GATE_URL,
-            messages=[
-                (
-                    messages.ERROR,
-                    "This age confirmation has expired. Choose your age range again.",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "This age confirmation has expired. Choose your age range again.",
+            )],
         )
         assert not User.objects.exists()
 
@@ -420,19 +410,15 @@ class TestProfileAgeRange:
     def test_invalid_choice_changes_nothing(self, authenticated_client, active_user):
         response = _update(authenticated_client, "maybe")
 
+        expected_error = (
+            "Select a valid choice. maybe is not one of the available choices."
+        )
         assert_response(
             response,
             HTTPStatus.OK,
             template_name="user/user/age_range.html",
             context_data={
-                "form": FormErrorsMatcher(
-                    age_band=[
-                        (
-                            "Select a valid choice. "
-                            "maybe is not one of the available choices."
-                        )
-                    ]
-                ),
+                "form": FormErrorsMatcher(age_band=[expected_error]),
                 "profile_active_tab": "privacy",
                 "confirm_disable": False,
             },
@@ -481,16 +467,14 @@ class TestProfileAgeRange:
             response,
             HTTPStatus.FOUND,
             url=reverse("user:profile-privacy"),
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Age range saved. Your bookings are unchanged. Sphere "
-                        "announcement subscriptions were cleared; subscribe again "
-                        "from your dashboard."
-                    ),
-                )
-            ],
+                    "Age range saved. Your bookings are unchanged. Sphere "
+                    "announcement subscriptions were cleared; subscribe again "
+                    "from your dashboard."
+                ),
+            )],
         )
         active_user.refresh_from_db()
         assert active_user.age_band == "16_plus"
@@ -532,15 +516,13 @@ class TestProfileAgeRange:
             response,
             HTTPStatus.FOUND,
             url=reverse("user:profile-privacy"),
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Age range saved. Your bookings are unchanged. Sphere "
-                        "announcement subscriptions were cleared."
-                    ),
-                )
-            ],
+                    "Age range saved. Your bookings are unchanged. Sphere "
+                    "announcement subscriptions were cleared."
+                ),
+            )],
         )
         active_user.refresh_from_db()
         assert active_user.privacy_revision == revision
@@ -604,15 +586,13 @@ class TestProfileAgeRange:
             response,
             HTTPStatus.FOUND,
             url=reverse("user:profile-privacy"),
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Age range saved. Your bookings are unchanged. Sphere "
-                        "announcement subscriptions were cleared."
-                    ),
-                )
-            ],
+                    "Age range saved. Your bookings are unchanged. Sphere "
+                    "announcement subscriptions were cleared."
+                ),
+            )],
         )
         active_user.refresh_from_db()
         assert active_user.age_band == "13_15"

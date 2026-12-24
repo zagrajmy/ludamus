@@ -17,9 +17,7 @@ import pytest
 from django.contrib import messages
 from django.urls import reverse
 
-from ludamus.gates.web.django.event.panel.views.google_docs_import import (
-    SESSION_COLUMNS,
-)
+from ludamus.gates.web.django.event.panel.views import google_docs_import
 from ludamus.gates.web.django.panel import import_tab_urls
 from ludamus.links.db.django.models import (
     Facilitator,
@@ -268,57 +266,53 @@ class TestEventImportProposalView:
             session_cls.return_value.get.return_value = MagicMock(
                 ok=True,
                 json=lambda: {
-                    "items": [
-                        {
-                            "title": "Wiek",
-                            "questionItem": {
-                                "question": {
-                                    "choiceQuestion": {
-                                        "type": "RADIO",
-                                        "options": [
-                                            {"value": "do 16"},
-                                            {"value": "18+"},
-                                            {"isOther": True},
-                                        ],
-                                    }
+                    "items": [{
+                        "title": "Wiek",
+                        "questionItem": {
+                            "question": {
+                                "choiceQuestion": {
+                                    "type": "RADIO",
+                                    "options": [
+                                        {"value": "do 16"},
+                                        {"value": "18+"},
+                                        {"isOther": True},
+                                    ],
                                 }
-                            },
-                        }
-                    ]
+                            }
+                        },
+                    }]
                 },
             )
             response = panel_client.get(_review_url(event, integration))
 
         assert response.status_code == HTTPStatus.OK
-        assert response.context_data["rows"] == [
-            {
-                "index": 0,
-                "question": "Wiek",
-                "selected": "session-field",
-                "confirmed": False,
-                "field_name": "Wiek",
-                "field_slug": "wiek",
-                "field_type": "select",
-                "is_multiple": False,
-                "allow_custom": True,
-                "options": "do 16\n18+",
-                "option_times": [
-                    {"option": "do 16", "times": [{"day": "", "part": ""}]},
-                    {"option": "18+", "times": [{"day": "", "part": ""}]},
-                ],
-                "option_entities": [
-                    {"option": "do 16", "name": "do 16", "slug": "do-16"},
-                    {"option": "18+", "name": "18+", "slug": "18"},
-                ],
-                "option_durations": [
-                    {"option": "do 16", "hours": "", "minutes": ""},
-                    {"option": "18+", "hours": "", "minutes": ""},
-                ],
-                "overrides": [{"raw": "", "replacement": ""}],
-                "catchall_name": "",
-                "catchall_slug": "",
-            }
-        ]
+        assert response.context_data["rows"] == [{
+            "index": 0,
+            "question": "Wiek",
+            "selected": "session-field",
+            "confirmed": False,
+            "field_name": "Wiek",
+            "field_slug": "wiek",
+            "field_type": "select",
+            "is_multiple": False,
+            "allow_custom": True,
+            "options": "do 16\n18+",
+            "option_times": [
+                {"option": "do 16", "times": [{"day": "", "part": ""}]},
+                {"option": "18+", "times": [{"day": "", "part": ""}]},
+            ],
+            "option_entities": [
+                {"option": "do 16", "name": "do 16", "slug": "do-16"},
+                {"option": "18+", "name": "18+", "slug": "18"},
+            ],
+            "option_durations": [
+                {"option": "do 16", "hours": "", "minutes": ""},
+                {"option": "18+", "hours": "", "minutes": ""},
+            ],
+            "overrides": [{"raw": "", "replacement": ""}],
+            "catchall_name": "",
+            "catchall_slug": "",
+        }]
         # The source options reach the rendered setup textarea (not just context).
         assert "do 16\n18+" in response.content.decode()
 
@@ -328,22 +322,20 @@ class TestEventImportProposalView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "When": {
-                        "to": "session.availability",
-                        "values": {
-                            "Fri": {
-                                "to": "availability",
-                                "day": "2025-09-19",
-                                "part": "evening",
-                            }
-                        },
-                    }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "When": {
+                    "to": "session.availability",
+                    "values": {
+                        "Fri": {
+                            "to": "availability",
+                            "day": "2025-09-19",
+                            "part": "evening",
+                        }
+                    },
                 }
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -353,19 +345,17 @@ class TestEventImportProposalView:
             session_cls.return_value.get.return_value = MagicMock(
                 ok=True,
                 json=lambda: {
-                    "items": [
-                        {
-                            "title": "When",
-                            "questionItem": {
-                                "question": {
-                                    "choiceQuestion": {
-                                        "type": "CHECKBOX",
-                                        "options": [{"value": "Fri"}, {"value": "Sat"}],
-                                    }
+                    "items": [{
+                        "title": "When",
+                        "questionItem": {
+                            "question": {
+                                "choiceQuestion": {
+                                    "type": "CHECKBOX",
+                                    "options": [{"value": "Fri"}, {"value": "Sat"}],
                                 }
-                            },
-                        }
-                    ]
+                            }
+                        },
+                    }]
                 },
             )
             response = panel_client.get(_review_url(event, integration))
@@ -384,17 +374,15 @@ class TestEventImportProposalView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Suggested": {
-                        "to": "track",
-                        "values": {"RPG": {"name": "RPG sessions", "slug": "rpg"}},
-                        "catchall": {"name": "Other", "slug": "other"},
-                    }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Suggested": {
+                    "to": "track",
+                    "values": {"RPG": {"name": "RPG sessions", "slug": "rpg"}},
+                    "catchall": {"name": "Other", "slug": "other"},
                 }
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -404,22 +392,17 @@ class TestEventImportProposalView:
             session_cls.return_value.get.return_value = MagicMock(
                 ok=True,
                 json=lambda: {
-                    "items": [
-                        {
-                            "title": "Suggested",
-                            "questionItem": {
-                                "question": {
-                                    "choiceQuestion": {
-                                        "type": "RADIO",
-                                        "options": [
-                                            {"value": "RPG"},
-                                            {"value": "LARP"},
-                                        ],
-                                    }
+                    "items": [{
+                        "title": "Suggested",
+                        "questionItem": {
+                            "question": {
+                                "choiceQuestion": {
+                                    "type": "RADIO",
+                                    "options": [{"value": "RPG"}, {"value": "LARP"}],
                                 }
-                            },
-                        }
-                    ]
+                            }
+                        },
+                    }]
                 },
             )
             response = panel_client.get(_review_url(event, integration))
@@ -442,12 +425,10 @@ class TestEventImportProposalView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.questions_snapshot_json = json.dumps(
-            [
-                {"title": "Cached", "field_type": "text"},
-                {"title": "Also cached", "field_type": "text"},
-            ]
-        )
+        integration.questions_snapshot_json = json.dumps([
+            {"title": "Cached", "field_type": "text"},
+            {"title": "Also cached", "field_type": "text"},
+        ])
         integration.save(update_fields=["questions_snapshot_json"])
 
         with patch("ludamus.links.google_auth.AuthorizedSession") as session_cls:
@@ -456,10 +437,10 @@ class TestEventImportProposalView:
         assert response.status_code == HTTPStatus.OK
         # Google Forms API is not called — the snapshot served the view.
         assert not session_cls.return_value.get.called
-        assert [r["question"] for r in response.context_data["summary_rows"]] == [
-            "Cached",
-            "Also cached",
-        ]
+        assert (
+            [r["question"] for r in response.context_data["summary_rows"]]
+            == ["Cached", "Also cached"]
+        )
 
     def test_get_summary_reflects_confirmed_ignored_and_unconfirmed(
         self, panel_client, event, connection_with_secret
@@ -467,27 +448,25 @@ class TestEventImportProposalView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title", "confirmed": True},
-                    "Skip": {"ignore": True},
-                    "Suggested": {
-                        "to": "track",
-                        "values": {"RPG": {"name": "RPG", "slug": "rpg"}},
-                    },
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title", "confirmed": True},
+                "Skip": {"ignore": True},
+                "Suggested": {
+                    "to": "track",
+                    "values": {"RPG": {"name": "RPG", "slug": "rpg"}},
                 },
-                "definitions": {
-                    "session_fields": {
-                        "system": {
-                            "name": "System",
-                            "type": "select",
-                            "options": ["D&D", "Warhammer"],
-                        }
+            },
+            "definitions": {
+                "session_fields": {
+                    "system": {
+                        "name": "System",
+                        "type": "select",
+                        "options": ["D&D", "Warhammer"],
                     }
-                },
-            }
-        )
+                }
+            },
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -813,7 +792,7 @@ class TestEventImportProposalView:
                 "active_integration": integration_dto(integration),
                 "active_tab": "review",
                 "tab_urls": import_tab_urls(event.slug, integration.pk),
-                "session_columns": SESSION_COLUMNS,
+                "session_columns": google_docs_import.SESSION_COLUMNS,
                 "max_duration_hours": MAX_DURATION_HOURS,
                 "max_duration_minutes": MAX_DURATION_MINUTES,
                 "rows": [],
@@ -1054,17 +1033,15 @@ class TestEventImportRowSaveView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Already": {"to": "session.title", "confirmed": True},
-                    "Other": {"ignore": True},
-                },
-                "definitions": {
-                    "session_fields": {"existing": {"name": "Existing", "type": "text"}}
-                },
-            }
-        )
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Already": {"to": "session.title", "confirmed": True},
+                "Other": {"ignore": True},
+            },
+            "definitions": {
+                "session_fields": {"existing": {"name": "Existing", "type": "text"}}
+            },
+        })
         integration.save(update_fields=["settings_json"])
 
         response = panel_client.post(
@@ -1113,13 +1090,11 @@ class TestEventImportRowSaveView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.questions_snapshot_json = json.dumps(
-            [
-                {"title": "Title", "field_type": "text"},
-                {"title": "System", "field_type": "text"},
-                {"title": "Notes", "field_type": "text"},
-            ]
-        )
+        integration.questions_snapshot_json = json.dumps([
+            {"title": "Title", "field_type": "text"},
+            {"title": "System", "field_type": "text"},
+            {"title": "Notes", "field_type": "text"},
+        ])
         integration.save(update_fields=["questions_snapshot_json"])
 
         response = panel_client.post(
@@ -1140,12 +1115,10 @@ class TestEventImportRowSaveView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.questions_snapshot_json = json.dumps(
-            [
-                {"title": "Title", "field_type": "text"},
-                {"title": "Last", "field_type": "text"},
-            ]
-        )
+        integration.questions_snapshot_json = json.dumps([
+            {"title": "Title", "field_type": "text"},
+            {"title": "Last", "field_type": "text"},
+        ])
         integration.save(update_fields=["questions_snapshot_json"])
 
         response = panel_client.post(
@@ -1173,13 +1146,11 @@ class TestEventImportRowSaveView:
 
         response = panel_client.post(
             _row_save_url(event, integration),
-            data=urlencode(
-                {
-                    "index": index,
-                    f"question_{index}": "Title",
-                    "target_0": "session.title",
-                }
-            ),
+            data=urlencode({
+                "index": index,
+                f"question_{index}": "Title",
+                "target_0": "session.title",
+            }),
             content_type="application/x-www-form-urlencoded",
         )
 
@@ -1217,17 +1188,15 @@ class TestEventImportRefetchView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title", "confirmed": True},
-                    "Gone": {"to": "session.description", "confirmed": True},
-                },
-                "definitions": {
-                    "session_fields": {"existing": {"name": "Existing", "type": "text"}}
-                },
-            }
-        )
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title", "confirmed": True},
+                "Gone": {"to": "session.description", "confirmed": True},
+            },
+            "definitions": {
+                "session_fields": {"existing": {"name": "Existing", "type": "text"}}
+            },
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -1288,17 +1257,15 @@ class TestEventImportMissingFieldsView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title", "confirmed": True},
-                    "Gone": {"to": "session.description", "confirmed": True},
-                },
-                "definitions": {
-                    "session_fields": {"existing": {"name": "Existing", "type": "text"}}
-                },
-            }
-        )
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title", "confirmed": True},
+                "Gone": {"to": "session.description", "confirmed": True},
+            },
+            "definitions": {
+                "session_fields": {"existing": {"name": "Existing", "type": "text"}}
+            },
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -1359,12 +1326,10 @@ class TestEventImportMissingFieldsView:
             response,
             HTTPStatus.FOUND,
             url=_run_page_url(event, integration),
-            messages=[
-                (
-                    messages.INFO,
-                    "No new fields to import; every form question is already mapped.",
-                )
-            ],
+            messages=[(
+                messages.INFO,
+                "No new fields to import; every form question is already mapped.",
+            )],
         )
 
 
@@ -1415,19 +1380,17 @@ class TestEventImportRunActionView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title", "ignore": False},
-                    "Nick": {"to": "facilitator.display_name", "ignore": False},
-                    "Block": {
-                        "to": "track",
-                        "values": {"RPG": {"name": "RPG", "slug": "rpg"}},
-                        "ignore": False,
-                    },
-                }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title", "ignore": False},
+                "Nick": {"to": "facilitator.display_name", "ignore": False},
+                "Block": {
+                    "to": "track",
+                    "values": {"RPG": {"name": "RPG", "slug": "rpg"}},
+                    "ignore": False,
+                },
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
         too_long = "x" * 300  # Session.title is CharField(max_length=255)
 
@@ -1465,17 +1428,15 @@ class TestEventImportRunActionView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title", "ignore": False},
-                    "RPG system": {"to": "field.system", "ignore": False},
-                },
-                "definitions": {
-                    "session_fields": {"system": {"name": "System", "type": "text"}}
-                },
-            }
-        )
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title", "ignore": False},
+                "RPG system": {"to": "field.system", "ignore": False},
+            },
+            "definitions": {
+                "session_fields": {"system": {"name": "System", "type": "text"}}
+            },
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -1506,26 +1467,24 @@ class TestEventImportRunActionView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title", "ignore": False},
-                    "System": {"to": "field.system", "ignore": False},
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title", "ignore": False},
+                "System": {"to": "field.system", "ignore": False},
+            },
+            "definitions": {
+                "personal_fields": {},
+                "session_fields": {
+                    "system": {
+                        "name": "System",
+                        "type": "select",
+                        "multiple": True,
+                        "allow_custom": True,
+                        "options": ["D&D", "Warhammer"],
+                    }
                 },
-                "definitions": {
-                    "personal_fields": {},
-                    "session_fields": {
-                        "system": {
-                            "name": "System",
-                            "type": "select",
-                            "multiple": True,
-                            "allow_custom": True,
-                            "options": ["D&D", "Warhammer"],
-                        }
-                    },
-                },
-            }
-        )
+            },
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -1559,26 +1518,24 @@ class TestEventImportRunActionView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title", "ignore": False},
-                    "Phone": {"to": "personal.telefon", "ignore": False},
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title", "ignore": False},
+                "Phone": {"to": "personal.telefon", "ignore": False},
+            },
+            "definitions": {
+                "personal_fields": {
+                    "telefon": {
+                        "name": "Telefon",
+                        "type": "text",
+                        "multiple": False,
+                        "allow_custom": False,
+                        "options": [],
+                    }
                 },
-                "definitions": {
-                    "personal_fields": {
-                        "telefon": {
-                            "name": "Telefon",
-                            "type": "text",
-                            "multiple": False,
-                            "allow_custom": False,
-                            "options": [],
-                        }
-                    },
-                    "session_fields": {},
-                },
-            }
-        )
+                "session_fields": {},
+            },
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -1603,27 +1560,25 @@ class TestEventImportRunActionView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title", "ignore": False},
-                    "Nick": {"to": "facilitator.display_name", "ignore": False},
-                    "Phone": {"to": "personal.telefon", "ignore": False},
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title", "ignore": False},
+                "Nick": {"to": "facilitator.display_name", "ignore": False},
+                "Phone": {"to": "personal.telefon", "ignore": False},
+            },
+            "definitions": {
+                "personal_fields": {
+                    "telefon": {
+                        "name": "Telefon",
+                        "type": "text",
+                        "multiple": False,
+                        "allow_custom": False,
+                        "options": [],
+                    }
                 },
-                "definitions": {
-                    "personal_fields": {
-                        "telefon": {
-                            "name": "Telefon",
-                            "type": "text",
-                            "multiple": False,
-                            "allow_custom": False,
-                            "options": [],
-                        }
-                    },
-                    "session_fields": {},
-                },
-            }
-        )
+                "session_fields": {},
+            },
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -1653,23 +1608,21 @@ class TestEventImportRunActionView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title", "ignore": False},
-                    "When": {
-                        "to": "session.availability",
-                        "values": {
-                            "Fri": {
-                                "to": "availability",
-                                "day": "2025-09-19",
-                                "part": "evening",
-                            }
-                        },
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title", "ignore": False},
+                "When": {
+                    "to": "session.availability",
+                    "values": {
+                        "Fri": {
+                            "to": "availability",
+                            "day": "2025-09-19",
+                            "part": "evening",
+                        }
                     },
-                }
+                },
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -1692,18 +1645,16 @@ class TestEventImportRunActionView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title", "ignore": False},
-                    "Suggested": {
-                        "to": "track",
-                        "values": {"RPG": {"name": "RPG sessions", "slug": "rpg"}},
-                        "catchall": {"name": "Other", "slug": "other"},
-                    },
-                }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title", "ignore": False},
+                "Suggested": {
+                    "to": "track",
+                    "values": {"RPG": {"name": "RPG sessions", "slug": "rpg"}},
+                    "catchall": {"name": "Other", "slug": "other"},
+                },
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -1731,18 +1682,16 @@ class TestEventImportRunActionView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title", "ignore": False},
-                    "Kind": {
-                        "to": "category",
-                        "values": {"RPG": {"name": "RPG session", "slug": "rpg"}},
-                        "catchall": {"name": "Other", "slug": "other"},
-                    },
-                }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title", "ignore": False},
+                "Kind": {
+                    "to": "category",
+                    "values": {"RPG": {"name": "RPG session", "slug": "rpg"}},
+                    "catchall": {"name": "Other", "slug": "other"},
+                },
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -1798,15 +1747,13 @@ class TestEventImportTestRowActionView:
             response,
             HTTPStatus.FOUND,
             url=_run_page_url(event, integration),
-            messages=[
+            messages=[(
+                messages.SUCCESS,
                 (
-                    messages.SUCCESS,
-                    (
-                        "Test import created one proposal from a random row. Review "
-                        "it, then delete it before running the full import."
-                    ),
-                )
-            ],
+                    "Test import created one proposal from a random row. Review "
+                    "it, then delete it before running the full import."
+                ),
+            )],
         )
         sessions = Session.objects.filter(event=event)
         assert sessions.count() == 1
@@ -2046,35 +1993,31 @@ class TestEventImportRunPageView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.questions_snapshot_json = json.dumps(
-            [
-                {
-                    "title": "Title",
-                    "options": [],
-                    "field_type": "text",
-                    "is_multiple": False,
-                    "allow_custom": False,
-                },
-                {
-                    "title": "System",
-                    "options": [],
-                    "field_type": "text",
-                    "is_multiple": False,
-                    "allow_custom": False,
-                },
-            ]
-        )
-        header_row = 3
-        integration.settings_json = json.dumps(
+        integration.questions_snapshot_json = json.dumps([
             {
-                "header_row": header_row,
-                "unique_key_columns": ["Email Address"],
-                "questions": {
-                    "Title": {"to": "session.title", "confirmed": True},
-                    "System": {"to": "field.system"},
-                },
-            }
-        )
+                "title": "Title",
+                "options": [],
+                "field_type": "text",
+                "is_multiple": False,
+                "allow_custom": False,
+            },
+            {
+                "title": "System",
+                "options": [],
+                "field_type": "text",
+                "is_multiple": False,
+                "allow_custom": False,
+            },
+        ])
+        header_row = 3
+        integration.settings_json = json.dumps({
+            "header_row": header_row,
+            "unique_key_columns": ["Email Address"],
+            "questions": {
+                "Title": {"to": "session.title", "confirmed": True},
+                "System": {"to": "field.system"},
+            },
+        })
         integration.save(update_fields=("questions_snapshot_json", "settings_json"))
 
         response = panel_client.get(_run_page_url(event, integration))
@@ -2106,26 +2049,20 @@ class TestEventImportRunPageView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.questions_snapshot_json = json.dumps(
-            [
-                {
-                    "title": "Tytuł",
-                    "options": [],
-                    "field_type": "text",
-                    "is_multiple": False,
-                    "allow_custom": False,
-                }
-            ]
-        )
+        integration.questions_snapshot_json = json.dumps([{
+            "title": "Tytuł",
+            "options": [],
+            "field_type": "text",
+            "is_multiple": False,
+            "allow_custom": False,
+        }])
         headers = ["Sygnatura czasowa", "Adres e-mail", "Tytuł"]
-        integration.settings_json = json.dumps(
-            {
-                "header_row": 1,
-                "unique_key_columns": ["Sygnatura czasowa"],
-                "sheet_headers": headers,
-                "questions": {"Tytuł": {"to": "session.title", "confirmed": True}},
-            }
-        )
+        integration.settings_json = json.dumps({
+            "header_row": 1,
+            "unique_key_columns": ["Sygnatura czasowa"],
+            "sheet_headers": headers,
+            "questions": {"Tytuł": {"to": "session.title", "confirmed": True}},
+        })
         integration.save(update_fields=("questions_snapshot_json", "settings_json"))
 
         response = panel_client.get(_run_page_url(event, integration))
@@ -2276,14 +2213,12 @@ class TestEventImportLogPageView:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title"},
-                    "Cap": {"to": "session.participants_limit"},
-                }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title"},
+                "Cap": {"to": "session.participants_limit"},
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         # First run yields one skipped entry.
@@ -2430,9 +2365,10 @@ class TestEventImportLogFilters:
         assert response.context_data["log_show_errors"] is False
         assert response.context_data["log_successes_open"] is True
         assert response.context_data["log_errors"] == []
-        assert [e.title for e in response.context_data["log_successes"]] == [
-            "Dragons of Despair"
-        ]
+        assert (
+            [e.title for e in response.context_data["log_successes"]]
+            == ["Dragons of Despair"]
+        )
         # The success <details> renders with the open attribute.
         body = response.content.decode()
         assert "open" in _successes_details_tag(body)
@@ -2449,9 +2385,10 @@ class TestEventImportLogFilters:
 
         assert response.status_code == HTTPStatus.OK
         assert response.context_data["log_search"] == "dragon"
-        assert [e.title for e in response.context_data["log_successes"]] == [
-            "Dragons of Despair"
-        ]
+        assert (
+            [e.title for e in response.context_data["log_successes"]]
+            == ["Dragons of Despair"]
+        )
         assert response.context_data["log_errors"] == []
 
     def test_status_pill_urls_url_encode_the_search_term(
@@ -2566,14 +2503,12 @@ class TestEventImportLogReimport:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title"},
-                    "Email": {"to": "session.contact_email"},
-                }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title"},
+                "Email": {"to": "session.contact_email"},
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         # Initial run imports a contact email.
@@ -2665,20 +2600,18 @@ class TestEventImportApplyFieldLayoutView:
             title="Talk",
             session=session,
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Genre": {"to": "field.genre"},
-                    "Audience": {"to": "field.audience"},
-                },
-                "definitions": {
-                    "session_fields": {
-                        "genre": {"name": "Genre", "type": "text"},
-                        "audience": {"name": "Audience", "type": "text"},
-                    }
-                },
-            }
-        )
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Genre": {"to": "field.genre"},
+                "Audience": {"to": "field.audience"},
+            },
+            "definitions": {
+                "session_fields": {
+                    "genre": {"name": "Genre", "type": "text"},
+                    "audience": {"name": "Audience", "type": "text"},
+                }
+            },
+        })
         integration.save(update_fields=["settings_json"])
 
         response = panel_client.post(_apply_field_layout_url(event, integration))
@@ -2728,14 +2661,12 @@ class TestEventImportApplyFieldLayoutView:
             title="Talk",
             session=session,
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title"},
-                    "Email": {"to": "session.contact_email"},
-                }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title"},
+                "Email": {"to": "session.contact_email"},
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         response = panel_client.post(_apply_field_layout_url(event, integration))
@@ -2876,18 +2807,14 @@ class TestEventImportApplyFieldLayoutView:
             title="Talk",
             session=session,
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Kind": {
-                        "to": "category",
-                        "values": {
-                            "RPG": EntityRef(name="RPG", slug="rpg").model_dump()
-                        },
-                    }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Kind": {
+                    "to": "category",
+                    "values": {"RPG": EntityRef(name="RPG", slug="rpg").model_dump()},
                 }
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         panel_client.post(_apply_field_layout_url(event, integration))
@@ -2921,16 +2848,14 @@ class TestEventImportApplyFieldLayoutView:
             session=session,
         )
         day_spec = AvailabilitySpec(day=date(2026, 6, 19), part=DayPart.AFTERNOON)
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Slots": {
-                        "to": "session.availability",
-                        "values": {"Saturday": day_spec.model_dump(mode="json")},
-                    }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Slots": {
+                    "to": "session.availability",
+                    "values": {"Saturday": day_spec.model_dump(mode="json")},
                 }
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         panel_client.post(_apply_field_layout_url(event, integration))
@@ -2963,18 +2888,16 @@ class TestEventImportApplyFieldLayoutView:
             title="Talk",
             session=session,
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Track": {
-                        "to": "track",
-                        "values": {
-                            "Indie": EntityRef(name="Indie", slug="indie").model_dump()
-                        },
-                    }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Track": {
+                    "to": "track",
+                    "values": {
+                        "Indie": EntityRef(name="Indie", slug="indie").model_dump()
+                    },
                 }
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         panel_client.post(_apply_field_layout_url(event, integration))
@@ -3005,43 +2928,41 @@ class TestImportSummaryLabels:
         _cache_snapshot(
             integration, ["Dur", "Slots", "Fac", "Weird", "SF", "PF", "CB", "Ghost"]
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Dur": {
-                        "to": "session.duration",
-                        "values": {"30 min": {"to": "duration", "iso": "PT30M"}},
-                    },
-                    "Slots": {
-                        "to": "session.availability",
-                        "values": {
-                            "Fri": {
-                                "to": "availability",
-                                "day": "2025-09-19",
-                                "part": "evening",
-                            }
-                        },
-                    },
-                    "Fac": {"to": "facilitator.bio"},
-                    "Weird": {"to": "custom.x"},
-                    "SF": {"to": "field.system"},
-                    "PF": {"to": "personal.phone"},
-                    "CB": {"to": "field.flag"},
-                    "Ghost": {"to": "personal.ghost"},
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Dur": {
+                    "to": "session.duration",
+                    "values": {"30 min": {"to": "duration", "iso": "PT30M"}},
                 },
-                "definitions": {
-                    "personal_fields": {"phone": {"name": "Phone", "type": "text"}},
-                    "session_fields": {
-                        "system": {
-                            "name": "System",
-                            "type": "select",
-                            "options": ["a", "b"],
-                        },
-                        "flag": {"name": "", "type": "checkbox"},
+                "Slots": {
+                    "to": "session.availability",
+                    "values": {
+                        "Fri": {
+                            "to": "availability",
+                            "day": "2025-09-19",
+                            "part": "evening",
+                        }
                     },
                 },
-            }
-        )
+                "Fac": {"to": "facilitator.bio"},
+                "Weird": {"to": "custom.x"},
+                "SF": {"to": "field.system"},
+                "PF": {"to": "personal.phone"},
+                "CB": {"to": "field.flag"},
+                "Ghost": {"to": "personal.ghost"},
+            },
+            "definitions": {
+                "personal_fields": {"phone": {"name": "Phone", "type": "text"}},
+                "session_fields": {
+                    "system": {
+                        "name": "System",
+                        "type": "select",
+                        "options": ["a", "b"],
+                    },
+                    "flag": {"name": "", "type": "checkbox"},
+                },
+            },
+        })
         integration.save(update_fields=["settings_json"])
 
         response = panel_client.get(_tab_url(event, integration))
@@ -3116,28 +3037,26 @@ class TestImportReviewRowBranches:
             event, connection_with_secret, display_name="Puller"
         )
         _cache_snapshot(integration, ["PF", "PFnodef", "SF", "Ign"])
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "PF": {"to": "personal.phone"},
-                    "PFnodef": {"to": "personal.ghost"},
-                    "SF": {"to": "field.system"},
-                    "Ign": {"ignore": True},
+        integration.settings_json = json.dumps({
+            "questions": {
+                "PF": {"to": "personal.phone"},
+                "PFnodef": {"to": "personal.ghost"},
+                "SF": {"to": "field.system"},
+                "Ign": {"ignore": True},
+            },
+            "definitions": {
+                "personal_fields": {"phone": {"name": "Phone", "type": "text"}},
+                "session_fields": {
+                    "system": {
+                        "name": "System",
+                        "type": "select",
+                        "multiple": True,
+                        "allow_custom": True,
+                        "options": ["a", "b"],
+                    }
                 },
-                "definitions": {
-                    "personal_fields": {"phone": {"name": "Phone", "type": "text"}},
-                    "session_fields": {
-                        "system": {
-                            "name": "System",
-                            "type": "select",
-                            "multiple": True,
-                            "allow_custom": True,
-                            "options": ["a", "b"],
-                        }
-                    },
-                },
-            }
-        )
+            },
+        })
         integration.save(update_fields=["settings_json"])
 
         response = panel_client.get(_review_url(event, integration))
@@ -3145,23 +3064,23 @@ class TestImportReviewRowBranches:
         assert response.status_code == HTTPStatus.OK
         rows = response.context_data["rows"]
         # Personal field with a saved definition: setup + name come from it.
-        assert (rows[0]["selected"], rows[0]["field_slug"]) == (
-            "personal-field",
-            "phone",
+        assert (
+            (rows[0]["selected"], rows[0]["field_slug"])
+            == ("personal-field", "phone")
         )
         assert rows[0]["field_name"] == "Phone"
         assert (rows[0]["field_type"], rows[0]["is_multiple"]) == ("text", False)
         # Personal field without a definition: mirror the source question, slug
         # falls back to the target slug for the name.
-        assert (rows[1]["selected"], rows[1]["field_slug"]) == (
-            "personal-field",
-            "ghost",
+        assert (
+            (rows[1]["selected"], rows[1]["field_slug"])
+            == ("personal-field", "ghost")
         )
         assert rows[1]["field_name"] == "ghost"
         # Session field with a definition: type/multiple/options come from it.
-        assert (rows[2]["selected"], rows[2]["field_slug"]) == (
-            "session-field",
-            "system",
+        assert (
+            (rows[2]["selected"], rows[2]["field_slug"])
+            == ("session-field", "system")
         )
         assert rows[2]["field_name"] == "System"
         assert (rows[2]["field_type"], rows[2]["is_multiple"]) == ("select", True)
@@ -3294,12 +3213,10 @@ class TestImportRowSavePostHelpers:
             response,
             HTTPStatus.FOUND,
             url=f"{_review_url(event, integration)}?edit=0",
-            messages=[
-                (
-                    messages.ERROR,
-                    "Enter a length as whole hours (0-23) and minutes (0-59).",
-                )
-            ],
+            messages=[(
+                messages.ERROR,
+                "Enter a length as whole hours (0-23) and minutes (0-59).",
+            )],
         )
         integration.refresh_from_db()
         assert integration.settings_json == before
@@ -3412,12 +3329,10 @@ class TestImportActionResultMessages:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {"Title": {"to": "session.title"}},
-                "unique_key_columns": ["Title"],
-            }
-        )
+        integration.settings_json = json.dumps({
+            "questions": {"Title": {"to": "session.title"}},
+            "unique_key_columns": ["Title"],
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -3456,15 +3371,13 @@ class TestImportActionResultMessages:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title"},
-                    "Email": {"to": "session.contact_email"},
-                },
-                "unique_key_columns": ["Email"],
-            }
-        )
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title"},
+                "Email": {"to": "session.contact_email"},
+            },
+            "unique_key_columns": ["Email"],
+        })
         integration.save(update_fields=["settings_json"])
         legacy = Session.objects.create(
             event=event,
@@ -3503,14 +3416,12 @@ class TestImportActionResultMessages:
         integration = make_integration(
             event, connection_with_secret, display_name="Puller"
         )
-        integration.settings_json = json.dumps(
-            {
-                "questions": {
-                    "Title": {"to": "session.title"},
-                    "Cap": {"to": "session.participants_limit"},
-                }
+        integration.settings_json = json.dumps({
+            "questions": {
+                "Title": {"to": "session.title"},
+                "Cap": {"to": "session.participants_limit"},
             }
-        )
+        })
         integration.save(update_fields=["settings_json"])
 
         with (
@@ -3526,15 +3437,13 @@ class TestImportActionResultMessages:
             response,
             HTTPStatus.FOUND,
             url=_run_page_url(event, integration),
-            messages=[
+            messages=[(
+                messages.WARNING,
                 (
-                    messages.WARNING,
-                    (
-                        "Test row was skipped because one of its mapped answers "
-                        "is invalid or has no mapping."
-                    ),
-                )
-            ],
+                    "Test row was skipped because one of its mapped answers "
+                    "is invalid or has no mapping."
+                ),
+            )],
         )
         assert not Session.objects.filter(event=event).exists()
 
@@ -3659,16 +3568,14 @@ _LOCALIZED_ROWS = [
 class TestImportDistinctSessionsSameName:
     @staticmethod
     def _settings(unique_key_columns: list[str]) -> str:
-        return json.dumps(
-            {
-                "questions": {
-                    "Tytuł punktu programu": {"to": "session.title"},
-                    "Adres e-mail": {"to": "session.contact_email"},
-                },
-                "unique_key_columns": unique_key_columns,
-                "header_row": 1,
-            }
-        )
+        return json.dumps({
+            "questions": {
+                "Tytuł punktu programu": {"to": "session.title"},
+                "Adres e-mail": {"to": "session.contact_email"},
+            },
+            "unique_key_columns": unique_key_columns,
+            "header_row": 1,
+        })
 
     def _run(self, client, event, integration, url=None):
         with (
@@ -3699,16 +3606,14 @@ class TestImportDistinctSessionsSameName:
             response,
             HTTPStatus.FOUND,
             url=_run_page_url(event, integration),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "Import aborted: key columns not found in the "
-                        "sheet: Timestamp, Email Address. Fix the key-column "
-                        "selection on the run tab, then try again."
-                    ),
-                )
-            ],
+                    "Import aborted: key columns not found in the "
+                    "sheet: Timestamp, Email Address. Fix the key-column "
+                    "selection on the run tab, then try again."
+                ),
+            )],
         )
         assert not Session.objects.filter(event=event).exists()
 
@@ -3731,16 +3636,14 @@ class TestImportDistinctSessionsSameName:
             response,
             HTTPStatus.FOUND,
             url=_run_page_url(event, integration),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "Import aborted: key columns not found in the "
-                        "sheet: Timestamp, Email Address. Fix the key-column "
-                        "selection on the run tab, then try again."
-                    ),
-                )
-            ],
+                    "Import aborted: key columns not found in the "
+                    "sheet: Timestamp, Email Address. Fix the key-column "
+                    "selection on the run tab, then try again."
+                ),
+            )],
         )
         assert not Session.objects.filter(event=event).exists()
 
@@ -3763,16 +3666,14 @@ class TestImportDistinctSessionsSameName:
             response,
             HTTPStatus.FOUND,
             url=_run_page_url(event, integration),
-            messages=[
+            messages=[(
+                messages.ERROR,
                 (
-                    messages.ERROR,
-                    (
-                        "Import aborted: key columns not found in the sheet: "
-                        "Adres e-mail (prowadzący). Fix the key-column "
-                        "selection on the run tab, then try again."
-                    ),
-                )
-            ],
+                    "Import aborted: key columns not found in the sheet: "
+                    "Adres e-mail (prowadzący). Fix the key-column "
+                    "selection on the run tab, then try again."
+                ),
+            )],
         )
         assert not Session.objects.filter(event=event).exists()
 
