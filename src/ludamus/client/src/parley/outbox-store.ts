@@ -12,8 +12,9 @@ export type Queued = {
 
 const PREFIX = "parley.outbox.";
 
-// Each queue as this tab last saw it. NOTE: with storage off or full, a
-// queue lives as long as the page.
+// The queues storage would not take, off or full: each lives as long as the
+// page. NOTE: never a copy of what storage holds, which another tab may have
+// changed since; saving over it from a copy would lose that tab's message.
 const unsaved = new Map<string, Queued[]>();
 
 const SHAPE = { body: "string", createdAt: "number", nonce: "string", refusal: "string" };
@@ -51,18 +52,18 @@ export function subscribe(listener: () => void): () => void {
 }
 
 // Another tab's change, whether or not its room is open here.
-globalThis.addEventListener("storage", ({ key, newValue }) => {
+globalThis.addEventListener("storage", ({ key }) => {
   if (key?.startsWith(PREFIX) !== true) return;
-  unsaved.set(key, parsed(newValue));
+  // NOTE: what another tab stored, or forgot, wins over a queue kept here.
+  unsaved.delete(key);
   changed();
 });
 
 export const outboxKey = (userId: string, roomId: string): string => `${PREFIX}${userId}.${roomId}`;
 
-// This tab's copy once it has one, kept current by other tabs' changes.
 export function load(key: string): Queued[] {
-  const known = unsaved.get(key);
-  if (known !== undefined) return known;
+  const kept = unsaved.get(key);
+  if (kept !== undefined) return kept;
   try {
     return parsed(localStorage.getItem(key));
   } catch {
@@ -71,12 +72,13 @@ export function load(key: string): Queued[] {
 }
 
 export function save(key: string, queue: Queued[]): void {
-  unsaved.set(key, queue);
   try {
     if (queue.length === 0) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(queue));
+    unsaved.delete(key);
   } catch {
     // NOTE: the copy in memory still sends.
+    unsaved.set(key, queue);
   }
   changed();
 }

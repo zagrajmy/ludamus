@@ -102,6 +102,63 @@ test("A message refused while its conversation is closed says so in the list", a
   await expect(row).not.toContainText(copy.notSent);
 });
 
+test("A message another tab queued meanwhile is kept and sent", async ({ page }) => {
+  await routeBootstrap(page, [twoRooms]);
+  const worker = await FakeWorker.install(page);
+  let id = 200;
+  worker.on("sendMessage", ({ body, nonce }) => ({
+    ok: true,
+    value: message({ authorId: "1", body: String(body), id: ++id, nonce: String(nonce) }),
+  }));
+  await page.goto("/");
+  await queueOffline(page, worker, "From this tab");
+  // A write from the page itself raises no storage event here, so this tab
+  // has not heard of it, as when another tab has only just written.
+  await page.evaluate(() => {
+    const [key] = Object.keys(localStorage).filter((each) => each.startsWith("parley.outbox."));
+    const queue = JSON.parse(localStorage.getItem(key!)!) as object[];
+    queue.push({
+      body: "From another tab",
+      createdAt: Date.now(),
+      mentions: [],
+      nonce: "other-tab",
+      refusal: null,
+    });
+    localStorage.setItem(key!, JSON.stringify(queue));
+  });
+
+  worker.reachable();
+  await expect
+    .poll(() => worker.called("sendMessage").map(({ input }) => input.body), { timeout: 15_000 })
+    .toContain("From another tab");
+  await expect.poll(() => queuedKeys(page)).toEqual([]);
+});
+
+test("A message the room took without answering shows once when sent again", async ({ page }) => {
+  await routeBootstrap(page, [twoRooms]);
+  const worker = await FakeWorker.install(page);
+  let taken: ReturnType<typeof message> | null = null;
+  worker.on("sendMessage", ({ body, nonce }) => {
+    if (taken !== null) return { ok: true, value: taken };
+    taken = message({ authorId: "1", body: String(body), id: 200, nonce: String(nonce) });
+    worker.push("message.created", taken, /parley-event-agent/u);
+    return "silent";
+  });
+  await page.goto("/");
+  const panel = await openRoom(page, "Zagrajmy", copy.emptyEvent);
+  const composer = panel.getByLabel("Message", { exact: true });
+  await composer.fill("Only once");
+  await composer.press("Enter");
+  await expect(panel.getByText("Only once")).toBeVisible();
+  await panel.getByRole("button", { name: copy.backLabel }).click();
+  await expect.poll(() => queuedKeys(page), { timeout: 15_000 }).toEqual([]);
+
+  // The room does not answer with its history, so what was kept is shown.
+  worker.on("loadBefore", () => "silent");
+  await panel.getByRole("button", { name: /Zagrajmy/u }).click();
+  await expect(panel.getByText("Only once")).toHaveCount(1);
+});
+
 test("Signed out in another tab, the chat stops and forgets what was unsent", async ({ page }) => {
   const served = await routeBootstrap(page, [{}, 401, {}]);
   const worker = await FakeWorker.install(page);

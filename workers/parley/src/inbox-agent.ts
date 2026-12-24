@@ -124,6 +124,7 @@ export class ParleyInboxAgent extends Agent<Env> {
           ${input.authorName}, ${snippet(input.body)}, ${now})
         ON CONFLICT(room_id, message_id) DO NOTHING`;
     }
+    const caughtUp = this.caughtUpWith(input.roomId);
     void this.sql`INSERT INTO room_activity (room_id, latest_message_id, updated_at)
       VALUES (${input.roomId}, ${input.latestMessageId}, ${now})
       ON CONFLICT(room_id) DO UPDATE SET
@@ -139,8 +140,9 @@ export class ParleyInboxAgent extends Agent<Env> {
       type: "room.activity",
       v: 1,
     });
-    // One's own message is read by definition.
-    if (input.authorId === this.name) this.read(input.roomId, input.latestMessageId);
+    // One's own message is read by definition, but says nothing of those before
+    // it: the chat also sends what waited for a room that is not open.
+    if (input.authorId === this.name && caughtUp) this.read(input.roomId, input.latestMessageId);
     if (mentioned && this.env.PARLEY_MENTIONS_SECRET) {
       await this.schedule(new Date(now + MAIL_AFTER_MS), "mailMentions", undefined, {
         idempotent: true,
@@ -217,6 +219,11 @@ export class ParleyInboxAgent extends Agent<Env> {
       SELECT room_id, json_group_array(DISTINCT author_id) AS authors
       FROM unread_mentions GROUP BY room_id`;
     return new Map(rows.map((row) => [row.room_id, JSON.parse(row.authors) as string[]]));
+  }
+
+  private caughtUpWith(roomId: string): boolean {
+    const [room] = this.sql<ActivityRow>`SELECT * FROM room_activity WHERE room_id = ${roomId}`;
+    return room === undefined || room.latest_message_id <= (room.last_read_message_id ?? 0);
   }
 
   private read(roomId: string, messageId: number): void {

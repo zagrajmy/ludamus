@@ -290,4 +290,34 @@ describe("a mention", () => {
     });
     for (const socket of [author, mentioned, bystander]) socket.socket.close();
   }, 20_000);
+
+  it("stays unread when the person mentioned writes without having read it", async () => {
+    const id = conversationId();
+    await sync(id, [
+      { state: "active", user: "47", writable: true },
+      { state: "active", user: "48", writable: true },
+    ]);
+    const author = await open(`parley-conversation-agent/${id}`, await direct("47"));
+    // Their chat sends what waited offline without opening the conversation.
+    const mentioned = await open(`parley-conversation-agent/${id}`, await direct("48"));
+    const inbox = await open("parley-inbox-agent/48", await direct("48"));
+    const room = `conversation:${id}`;
+
+    await mention(author, "<@48> are you coming?", ["48"]);
+    await say(mentioned, "Written before that");
+    await settle(300);
+    expect((await inbox.call<Activity>("getActivity")).value[room]).toMatchObject({
+      mentionedBy: ["47"],
+      unread: true,
+    });
+
+    await inbox.call("markRead", { messageId: 2, roomId: room });
+    await say(mentioned, "On my way");
+    await settle(300);
+    expect((await inbox.call<Activity>("getActivity")).value[room]).toMatchObject({
+      mentionedBy: [],
+      unread: false,
+    });
+    for (const socket of [author, mentioned, inbox]) socket.socket.close();
+  }, 20_000);
 });

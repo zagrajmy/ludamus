@@ -33,10 +33,12 @@ export function Courier({
     offline,
     onMuted: ignore,
     onRefused: ignore,
-    // Reopened, the room shows it at once.
+    // Reopened, the room shows it at once. NOTE: it may be there already, if
+    // the room took it before and only the answer was lost.
     onSent: (message) => {
       const known = cache.recall(room.id);
-      if (known !== undefined) cache.remember(room.id, [...known, message]);
+      if (known === undefined || known.some(({ id }) => id === message.id)) return;
+      cache.remember(room.id, [...known, message]);
     },
     roomId: room.id,
     socket: agent,
