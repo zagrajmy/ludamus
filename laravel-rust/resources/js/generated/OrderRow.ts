@@ -2,13 +2,4 @@
 import type { LedgerStatus } from "./LedgerStatus";
 import type { OrderLine } from "./OrderLine";
 
-export type OrderRow = {
-  id: number;
-  buyerName: string;
-  email: string;
-  created: string;
-  createdIso: string;
-  lines: Array<OrderLine>;
-  total: string;
-  status: LedgerStatus;
-};
+export type OrderRow = { id: number, buyerName: string, email: string, created: string, createdIso: string, lines: Array<OrderLine>, total: string, status: LedgerStatus, };

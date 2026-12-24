@@ -2,13 +2,4 @@
 import type { CapturedEmail } from "./CapturedEmail";
 import type { InboxDay } from "./InboxDay";
 
-export type Inbox = {
-  total: number;
-  newestId: string;
-  query: string;
-  matchCount: number;
-  days: Array<InboxDay>;
-  truncated: boolean;
-  selected: CapturedEmail | null;
-  requested: string;
-};
+export type Inbox = { total: number, newestId: string, query: string, matchCount: number, days: Array<InboxDay>, truncated: boolean, selected: CapturedEmail | null, requested: string, };

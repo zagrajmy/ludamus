@@ -3,4 +3,4 @@
 /**
  * Django's `GuildMarkDTO` on a card, kept only when the guild has a mark to draw.
  */
-export type CardGuild = { name: string; logoUrl: string };
+export type CardGuild = { name: string, logoUrl: string, };

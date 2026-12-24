@@ -4,13 +4,4 @@ import type { Span } from "./Span";
 /**
  * The tear-off calendar leaf on feed and event cards.
  */
-export type DateLeaf = {
-  band: string;
-  bandIsLong: boolean;
-  datetime: string;
-  day: string;
-  hour: string;
-  span: Span;
-  label: string;
-  weekday: string;
-};
+export type DateLeaf = { band: string, bandIsLong: boolean, datetime: string, day: string, hour: string, span: Span, label: string, weekday: string, };

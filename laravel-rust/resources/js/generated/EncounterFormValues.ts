@@ -3,16 +3,4 @@
 /**
  * The create form's values, as typed.
  */
-export type EncounterFormValues = {
-  title: string;
-  description: string;
-  game: string;
-  startTime: string;
-  endTime: string;
-  place: string;
-  maxParticipants: string;
-  isPublic: boolean;
-  invitees: string;
-  headerImageUrl: string;
-  headerImageName: string;
-};
+export type EncounterFormValues = { title: string, description: string, game: string, startTime: string, endTime: string, place: string, maxParticipants: string, isPublic: boolean, invitees: string, headerImageUrl: string, headerImageName: string, };

@@ -3,4 +3,4 @@
 /**
  * Why the toggle was refused.
  */
-export type MarkRefusal = { error: "auth" | "not-found" };
+export type MarkRefusal = { error: "auth" | "not-found", };

@@ -3,9 +3,4 @@
 /**
  * The token a page has just minted, shown once with the command that connects a client.
  */
-export type McpAccess = {
-  token: string | null;
-  serverName: string;
-  endpointUrl: string;
-  tokenMaxAgeDays: number;
-};
+export type McpAccess = { token: string | null, serverName: string, endpointUrl: string, tokenMaxAgeDays: number, };

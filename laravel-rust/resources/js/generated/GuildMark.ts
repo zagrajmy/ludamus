@@ -3,4 +3,4 @@
 /**
  * A guild as a facilitator row shows it: the name and the uploaded mark.
  */
-export type GuildMark = { id: number; name: string; logo: string };
+export type GuildMark = { id: number, name: string, logo: string, };

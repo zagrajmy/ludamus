@@ -5,8 +5,4 @@ import type { ListingResponseStage } from "./ListingResponseStage";
 /**
  * The viewer's own response, as the listing's page shows it.
  */
-export type OwnResponse = {
-  stage: ListingResponseStage;
-  declineMessage: string;
-  authorContact: ListingPartyContact | null;
-};
+export type OwnResponse = { stage: ListingResponseStage, declineMessage: string, authorContact: ListingPartyContact | null, };

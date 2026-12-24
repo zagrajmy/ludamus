@@ -4,10 +4,4 @@ import type { ModeratedRoomKind } from "./ModeratedRoomKind";
 /**
  * One room of Django's `ParleyModeratedEventDTO`.
  */
-export type ModeratedRoom = {
-  kind: ModeratedRoomKind;
-  pk: number;
-  id: string;
-  title: string;
-  canWrite: boolean;
-};
+export type ModeratedRoom = { kind: ModeratedRoomKind, pk: number, id: string, title: string, canWrite: boolean, };

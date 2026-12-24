@@ -3,9 +3,4 @@
 /**
  * Django's `SessionShadowbanWarningDTO`: someone on the session the viewer shadowbanned.
  */
-export type ShadowbanWarning = {
-  since: string;
-  name: string;
-  url: string | null;
-  flagged: boolean;
-};
+export type ShadowbanWarning = { since: string, name: string, url: string | null, flagged: boolean, };

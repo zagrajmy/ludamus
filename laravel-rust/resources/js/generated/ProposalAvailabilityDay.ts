@@ -4,4 +4,4 @@ import type { ProposalAvailabilityPart } from "./ProposalAvailabilityPart";
 /**
  * One programme day of the picker and the times it offers.
  */
-export type ProposalAvailabilityDay = { label: string; parts: Array<ProposalAvailabilityPart> };
+export type ProposalAvailabilityDay = { label: string, parts: Array<ProposalAvailabilityPart>, };

@@ -3,4 +3,4 @@
 /**
  * The confirmation page's props: who the tickets move to.
  */
-export type ClaimPage = { eventName: string; eventSlug: string; account: string };
+export type ClaimPage = { eventName: string, eventSlug: string, account: string, };

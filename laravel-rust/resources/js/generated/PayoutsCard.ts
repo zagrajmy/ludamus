@@ -4,4 +4,4 @@ import type { PayoutStatus } from "./PayoutStatus";
 /**
  * Django's `PayoutPageDTO`: where ticket money lands.
  */
-export type PayoutsCard = { status: PayoutStatus; payoutsEnabled: boolean };
+export type PayoutsCard = { status: PayoutStatus, payoutsEnabled: boolean, };

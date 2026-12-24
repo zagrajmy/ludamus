@@ -3,9 +3,4 @@
 /**
  * What the page shows: who would answer a page on this host for this person, and why.
  */
-export type RolloutChoice = {
-  host: string;
-  backend: "rust" | "django";
-  reason: "force" | "cookie" | "flag" | "default" | "route";
-  choosable: boolean;
-};
+export type RolloutChoice = { host: string, backend: "rust" | "django", reason: "force" | "cookie" | "flag" | "default" | "route", choosable: boolean, };

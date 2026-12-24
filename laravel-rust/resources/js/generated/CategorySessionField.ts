@@ -4,9 +4,4 @@ import type { SessionFieldRequirement } from "./SessionFieldRequirement";
 /**
  * A session field on the picker: chosen ones first, in the category's order.
  */
-export type CategorySessionField = {
-  id: number;
-  name: string;
-  canBeRequired: boolean;
-  requirement: SessionFieldRequirement;
-};
+export type CategorySessionField = { id: number, name: string, canBeRequired: boolean, requirement: SessionFieldRequirement, };

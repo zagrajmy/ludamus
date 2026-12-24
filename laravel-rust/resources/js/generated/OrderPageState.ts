@@ -3,10 +3,4 @@
 /**
  * Django's `OrderPageState`.
  */
-export type OrderPageState =
-  | "paid"
-  | "confirming"
-  | "confirmation_late"
-  | "awaiting_transfer"
-  | "refunded"
-  | "not_completed";
+export type OrderPageState = "paid" | "confirming" | "confirmation_late" | "awaiting_transfer" | "refunded" | "not_completed";

@@ -3,14 +3,8 @@
 /**
  * One row of Django's `notifications/index.html`: the bell's entry and when it was sent.
  */
-export type HistoryNotification = {
-  id: number;
-  title: string;
-  body: string;
-  isRead: boolean;
-  hasUrl: boolean;
-  /**
-   * Django's `creation_time|date:"DATETIME_FORMAT"`.
-   */
-  sent: string;
-};
+export type HistoryNotification = { id: number, title: string, body: string, isRead: boolean, hasUrl: boolean,
+/**
+ * Django's `creation_time|date:"DATETIME_FORMAT"`.
+ */
+sent: string, };

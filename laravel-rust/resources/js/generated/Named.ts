@@ -3,4 +3,4 @@
 /**
  * A row's id and the name a select or list shows for it.
  */
-export type Named = { id: number; name: string };
+export type Named = { id: number, name: string, };

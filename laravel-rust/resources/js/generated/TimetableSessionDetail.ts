@@ -2,15 +2,4 @@
 import type { TimetablePlacement } from "./TimetablePlacement";
 import type { TimetableWindow } from "./TimetableWindow";
 
-export type TimetableSessionDetail = {
-  id: number;
-  title: string;
-  description: string;
-  facilitators: Array<string>;
-  minutes: number;
-  participantsLimit: number;
-  minAge: number;
-  placement: TimetablePlacement | null;
-  availability: Array<TimetableWindow>;
-  offered: Array<string>;
-};
+export type TimetableSessionDetail = { id: number, title: string, description: string, facilitators: Array<string>, minutes: number, participantsLimit: number, minAge: number, placement: TimetablePlacement | null, availability: Array<TimetableWindow>, offered: Array<string>, };

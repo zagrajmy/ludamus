@@ -4,4 +4,4 @@ import type { BoardTagFacet } from "./BoardTagFacet";
 /**
  * Django's `BoardCategoryFacetDTO`.
  */
-export type BoardCategoryFacet = { slug: string; name: string; tags: Array<BoardTagFacet> };
+export type BoardCategoryFacet = { slug: string, name: string, tags: Array<BoardTagFacet>, };

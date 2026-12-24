@@ -3,13 +3,4 @@
 /**
  * `EventImportRunPageView`'s context.
  */
-export type ImportRunState = {
-  headerRow: number;
-  uniqueKeyColumns: Array<string>;
-  facilitatorKeyColumns: Array<string>;
-  availableColumns: Array<string>;
-  fieldsImported: boolean;
-  fieldsCount: number;
-  mappingTotal: number;
-  mappingConfirmed: number;
-};
+export type ImportRunState = { headerRow: number, uniqueKeyColumns: Array<string>, facilitatorKeyColumns: Array<string>, availableColumns: Array<string>, fieldsImported: boolean, fieldsCount: number, mappingTotal: number, mappingConfirmed: number, };

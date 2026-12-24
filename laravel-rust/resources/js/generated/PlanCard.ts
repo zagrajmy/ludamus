@@ -3,11 +3,4 @@
 /**
  * Django's `PlanPageDTO`: what the sphere's deal gives it.
  */
-export type PlanCard = {
-  feePercent: string;
-  technicalPartner: boolean;
-  hasDeal: boolean;
-  yearlyPrice: string | null;
-  paidUntil: string | null;
-  hasBillingHistory: boolean;
-};
+export type PlanCard = { feePercent: string, technicalPartner: boolean, hasDeal: boolean, yearlyPrice: string | null, paidUntil: string | null, hasBillingHistory: boolean, };

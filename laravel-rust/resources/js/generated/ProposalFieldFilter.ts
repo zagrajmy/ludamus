@@ -4,9 +4,4 @@ import type { Choice } from "./Choice";
 /**
  * A select session field the list filters on, its options and the chosen one.
  */
-export type ProposalFieldFilter = {
-  id: number;
-  name: string;
-  options: Array<Choice>;
-  value: string;
-};
+export type ProposalFieldFilter = { id: number, name: string, options: Array<Choice>, value: string, };

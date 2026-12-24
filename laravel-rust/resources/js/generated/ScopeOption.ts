@@ -3,4 +3,4 @@
 /**
  * One node a print can be scoped to, labelled by its path from the root.
  */
-export type ScopeOption = { id: number; name: string };
+export type ScopeOption = { id: number, name: string, };

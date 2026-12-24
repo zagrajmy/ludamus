@@ -6,13 +6,4 @@ import type { RosterSeat } from "./RosterSeat";
 /**
  * The session modal's footer state for the viewer, read with the roster.
  */
-export type EnrollFooterState = {
-  status: "confirmed" | "waiting" | "offered" | null;
-  available: boolean;
-  full: boolean;
-  ended: boolean;
-  viewerId: number;
-  viewer: RosterSeat;
-  hosting: EnrollHosting | null;
-  action: EnrollFooterAction;
-};
+export type EnrollFooterState = { status: "confirmed" | "waiting" | "offered" | null, available: boolean, full: boolean, ended: boolean, viewerId: number, viewer: RosterSeat, hosting: EnrollHosting | null, action: EnrollFooterAction, };

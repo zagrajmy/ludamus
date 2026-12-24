@@ -3,14 +3,4 @@
 /**
  * The window form's fields, as stored or as typed.
  */
-export type EnrollmentWindowForm = {
-  id: number | null;
-  startTime: string;
-  endTime: string;
-  percentageSlots: string;
-  maxWaitlistSessions: string;
-  limitToEndTime: boolean;
-  restrictToConfiguredUsers: boolean;
-  allowAnonymousEnrollment: boolean;
-  bannerText: string;
-};
+export type EnrollmentWindowForm = { id: number | null, startTime: string, endTime: string, percentageSlots: string, maxWaitlistSessions: string, limitToEndTime: boolean, restrictToConfiguredUsers: boolean, allowAnonymousEnrollment: boolean, bannerText: string, };

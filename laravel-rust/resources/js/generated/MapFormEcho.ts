@@ -3,10 +3,4 @@
 /**
  * What a refused post typed and why it was refused, for the dialog the address reopens.
  */
-export type MapFormEcho = {
-  name: string;
-  nameError: string | null;
-  imageError: string | null;
-  spaceIds: Array<number>;
-  spacesError: string | null;
-};
+export type MapFormEcho = { name: string, nameError: string | null, imageError: string | null, spaceIds: Array<number>, spacesError: string | null, };

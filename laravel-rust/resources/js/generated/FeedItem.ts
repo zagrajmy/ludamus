@@ -2,29 +2,4 @@
 import type { Attendance } from "./Attendance";
 import type { DateLeaf } from "./DateLeaf";
 
-export type FeedItem =
-  | {
-      type: "event";
-      slug: string;
-      name: string;
-      descriptionText: string;
-      coverUrl: string;
-      leaf: DateLeaf;
-      sessionCount: number;
-      isLinkOnly: boolean;
-      isUnpublished: boolean;
-      isProposalActive: boolean;
-    }
-  | {
-      type: "encounter";
-      shareCode: string;
-      title: string;
-      coverUrl: string;
-      leaf: DateLeaf;
-      game: string | null;
-      place: string | null;
-      organizerName: string | null;
-      isMine: boolean;
-      isPublic: boolean;
-      attendance: Attendance;
-    };
+export type FeedItem = { "type": "event", slug: string, name: string, descriptionText: string, coverUrl: string, leaf: DateLeaf, sessionCount: number, isLinkOnly: boolean, isUnpublished: boolean, isProposalActive: boolean, } | { "type": "encounter", shareCode: string, title: string, coverUrl: string, leaf: DateLeaf, game: string | null, place: string | null, organizerName: string | null, isMine: boolean, isPublic: boolean, attendance: Attendance, };

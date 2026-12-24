@@ -4,19 +4,4 @@ import type { FieldAnswer } from "./FieldAnswer";
 import type { RosterSeat } from "./RosterSeat";
 import type { RosterSeats } from "./RosterSeats";
 
-export type Roster = {
-  sessionId: number;
-  descriptionHtml: string;
-  fields: Array<FieldAnswer>;
-  confirmed: Array<RosterSeat>;
-  waiting: Array<RosterSeat>;
-  hostDiscord: string | null;
-  seats: RosterSeats;
-  reportUrl: string;
-  loginUrl: string;
-  footer: EnrollFooterState | null;
-  anonymousSeat: boolean;
-  opensLabel: string | null;
-  mapId: number | null;
-  editUrl: string | null;
-};
+export type Roster = { sessionId: number, descriptionHtml: string, fields: Array<FieldAnswer>, confirmed: Array<RosterSeat>, waiting: Array<RosterSeat>, hostDiscord: string | null, seats: RosterSeats, reportUrl: string, loginUrl: string, footer: EnrollFooterState | null, anonymousSeat: boolean, opensLabel: string | null, mapId: number | null, editUrl: string | null, };

@@ -3,4 +3,4 @@
 /**
  * Where the edit form posts, and the encounter's delete action beside it.
  */
-export type EncounterEditing = { action: string; deleteAction: string };
+export type EncounterEditing = { action: string, deleteAction: string, };

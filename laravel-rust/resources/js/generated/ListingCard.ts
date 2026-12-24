@@ -2,16 +2,4 @@
 import type { ListingSeeking } from "./ListingSeeking";
 import type { ListingStatus } from "./ListingStatus";
 
-export type ListingCard = {
-  id: number;
-  seeking: ListingSeeking;
-  status: ListingStatus;
-  partyFormed: boolean;
-  title: string;
-  what: string;
-  when: string;
-  medium: string;
-  place: string;
-  authorName: string;
-  tags: Array<string>;
-};
+export type ListingCard = { id: number, seeking: ListingSeeking, status: ListingStatus, partyFormed: boolean, title: string, what: string, when: string, medium: string, place: string, authorName: string, tags: Array<string>, };

@@ -5,12 +5,4 @@ import type { DeletionStep } from "./DeletionStep";
 /**
  * The card's state for the viewer (Django's `EventDeletionBallotDTO`).
  */
-export type DeletionBallot = {
-  managerCount: number;
-  approvalsNeeded: number;
-  approvals: Array<DeletionApproval>;
-  nextStep: DeletionStep;
-  missingAfterViewer: number;
-  approveUrl: string;
-  withdrawUrl: string;
-};
+export type DeletionBallot = { managerCount: number, approvalsNeeded: number, approvals: Array<DeletionApproval>, nextStep: DeletionStep, missingAfterViewer: number, approveUrl: string, withdrawUrl: string, };

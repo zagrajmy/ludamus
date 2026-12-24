@@ -5,16 +5,4 @@ import type { Named } from "./Named";
 /**
  * The consent page's props: an error, or the vetted client and what it asks for.
  */
-export type McpConsent = {
-  clientError: string | null;
-  clientName: string;
-  clientHost: string;
-  scope: McpScope | null;
-  mayGrant: boolean;
-  wantsEvent: boolean;
-  events: Array<Named>;
-  canApprove: boolean;
-  pending: string;
-  tokenMaxAgeDays: number;
-  eventError: string | null;
-};
+export type McpConsent = { clientError: string | null, clientName: string, clientHost: string, scope: McpScope | null, mayGrant: boolean, wantsEvent: boolean, events: Array<Named>, canApprove: boolean, pending: string, tokenMaxAgeDays: number, eventError: string | null, };

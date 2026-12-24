@@ -3,4 +3,4 @@
 /**
  * Django's `OptionTime`, `OptionTimes`, `OptionEntity`, `OptionDuration` and `OverrideRow`.
  */
-export type ImportOptionTime = { day: string; part: string };
+export type ImportOptionTime = { day: string, part: string, };

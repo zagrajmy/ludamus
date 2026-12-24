@@ -3,4 +3,4 @@
 /**
  * A sheet's place in the run of sheets one room or day takes.
  */
-export type SheetNumber = { index: number; count: number };
+export type SheetNumber = { index: number, count: number, };

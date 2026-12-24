@@ -4,8 +4,4 @@ import type { DoorCardsDocument } from "./DoorCardsDocument";
 import type { SessionListDocument } from "./SessionListDocument";
 import type { TimetableDocument } from "./TimetableDocument";
 
-export type PrintDocument =
-  | ({ kind: "timetable" } & TimetableDocument)
-  | ({ kind: "doorCards" } & DoorCardsDocument)
-  | ({ kind: "areaSchedule" } & AreaScheduleDocument)
-  | ({ kind: "sessionList" } & SessionListDocument);
+export type PrintDocument = { "kind": "timetable" } & TimetableDocument | { "kind": "doorCards" } & DoorCardsDocument | { "kind": "areaSchedule" } & AreaScheduleDocument | { "kind": "sessionList" } & SessionListDocument;

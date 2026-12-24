@@ -3,10 +3,8 @@
 /**
  * One row of Django's "Personal Information" card.
  */
-export type FacilitatorPersonalItem = {
-  name: string;
-  /**
-   * Empty where the card shows a dash: no answer, or a box left unticked.
-   */
-  value: string;
-};
+export type FacilitatorPersonalItem = { name: string,
+/**
+ * Empty where the card shows a dash: no answer, or a box left unticked.
+ */
+value: string, };

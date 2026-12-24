@@ -3,6 +3,4 @@
 /**
  * How much of the calendar a leaf covers: one day, or several (an event past the day rollover).
  */
-export type Span =
-  | { kind: "day"; today: boolean; sunday: boolean }
-  | { kind: "range"; ongoing: boolean };
+export type Span = { "kind": "day", today: boolean, sunday: boolean, } | { "kind": "range", ongoing: boolean, };

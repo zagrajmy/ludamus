@@ -3,4 +3,4 @@
 /**
  * A listing the party came from, as the party's page links it.
  */
-export type PartyListing = { id: number; title: string };
+export type PartyListing = { id: number, title: string, };

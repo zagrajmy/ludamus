@@ -4,10 +4,4 @@
  * What the Verify dialog says: the address being proven, the one still active meanwhile,
  * and whether a link went out already.
  */
-export type Verification = {
-  email: string;
-  current: string | null;
-  sent: boolean;
-  sender: string;
-  gmailUrl: string | null;
-};
+export type Verification = { email: string, current: string | null, sent: boolean, sender: string, gmailUrl: string | null, };

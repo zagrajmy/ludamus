@@ -3,4 +3,4 @@
 /**
  * A category that is scheduled on a track, drawn as the cell Konwencik will show.
  */
-export type KonwencikPreview = { categoryIndex: number; trackIndex: number; category: string };
+export type KonwencikPreview = { categoryIndex: number, trackIndex: number, category: string, };

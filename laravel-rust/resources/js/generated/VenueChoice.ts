@@ -3,4 +3,4 @@
 /**
  * One row of the attach dialog's checklist: the event's whole venue tree.
  */
-export type VenueChoice = { id: number; name: string; children: Array<VenueChoice> };
+export type VenueChoice = { id: number, name: string, children: Array<VenueChoice>, };

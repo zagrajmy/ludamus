@@ -3,4 +3,4 @@
 /**
  * The signup form's errors, by field.
  */
-export type SignupErrors = { name: string | null; age_band: string | null };
+export type SignupErrors = { name: string | null, age_band: string | null, };

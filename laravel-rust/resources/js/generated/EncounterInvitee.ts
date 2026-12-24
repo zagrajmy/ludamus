@@ -4,4 +4,4 @@ import type { InviteeStatus } from "./InviteeStatus";
 /**
  * One invited address, shown to the organizer only.
  */
-export type EncounterInvitee = { email: string; status: InviteeStatus };
+export type EncounterInvitee = { email: string, status: InviteeStatus, };

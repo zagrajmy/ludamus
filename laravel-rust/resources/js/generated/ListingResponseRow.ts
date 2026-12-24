@@ -2,14 +2,4 @@
 import type { ListingPartyContact } from "./ListingPartyContact";
 import type { ListingResponseStage } from "./ListingResponseStage";
 
-export type ListingResponseRow = {
-  id: number;
-  userName: string;
-  message: string;
-  stage: ListingResponseStage;
-  declineMessage: string;
-  created: string;
-  createdIso: string;
-  partyName: string;
-  contact: ListingPartyContact | null;
-};
+export type ListingResponseRow = { id: number, userName: string, message: string, stage: ListingResponseStage, declineMessage: string, created: string, createdIso: string, partyName: string, contact: ListingPartyContact | null, };

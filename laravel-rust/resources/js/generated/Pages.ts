@@ -3,10 +3,4 @@
 /**
  * Django's `components/_pagination.html` context: where this page sits in the history.
  */
-export type Pages = {
-  number: number;
-  count: number;
-  total: number;
-  perPage: number;
-  sizes: Array<number>;
-};
+export type Pages = { number: number, count: number, total: number, perPage: number, sizes: Array<number>, };

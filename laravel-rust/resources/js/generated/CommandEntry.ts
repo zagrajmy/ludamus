@@ -3,4 +3,4 @@
 /**
  * One link the menu finds by its label, with its date beside it.
  */
-export type CommandEntry = { label: string; href: string; when: string };
+export type CommandEntry = { label: string, href: string, when: string, };

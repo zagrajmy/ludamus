@@ -3,4 +3,4 @@
 /**
  * What every sheet's header carries.
  */
-export type PrintHeader = { eventName: string; logo: string | null; dates: string; qrSvg: string };
+export type PrintHeader = { eventName: string, logo: string | null, dates: string, qrSvg: string, };

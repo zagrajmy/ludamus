@@ -2,10 +2,4 @@
 import type { CategoryPromotionMode } from "./CategoryPromotionMode";
 import type { CategorySessionField } from "./CategorySessionField";
 
-export type CategoryConfig = {
-  promotionMode: CategoryPromotionMode;
-  offerClaimWindowMinutes: number;
-  durations: Array<string>;
-  sessionFields: Array<CategorySessionField>;
-  proposalCount: number;
-};
+export type CategoryConfig = { promotionMode: CategoryPromotionMode, offerClaimWindowMinutes: number, durations: Array<string>, sessionFields: Array<CategorySessionField>, proposalCount: number, };

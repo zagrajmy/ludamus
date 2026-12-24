@@ -3,10 +3,4 @@
 /**
  * Django's `CapacityHoursDTO`, rounded to a tenth as Django rounds it.
  */
-export type TimetableCapacity = {
-  roomCount: number;
-  total: number;
-  scheduled: number;
-  toFill: number;
-  filledPct: number;
-};
+export type TimetableCapacity = { roomCount: number, total: number, scheduled: number, toFill: number, filledPct: number, };

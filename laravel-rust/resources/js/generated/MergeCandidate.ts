@@ -3,4 +3,4 @@
 /**
  * A facilitator as the basket and the search results list it.
  */
-export type MergeCandidate = { slug: string; displayName: string; linked: boolean };
+export type MergeCandidate = { slug: string, displayName: string, linked: boolean, };

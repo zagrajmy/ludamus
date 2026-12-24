@@ -4,13 +4,4 @@
  * Django's session card on the enrollment page: the same facts the event page's dialog
  * shows, so a person decides here with what they saw there.
  */
-export type EnrollCard = {
-  coverUrl: string | null;
-  when: string | null;
-  host: string;
-  hostAvatar: string | null;
-  hasPresenter: boolean;
-  space: string;
-  descriptionHtml: string;
-  minAge: number;
-};
+export type EnrollCard = { coverUrl: string | null, when: string | null, host: string, hostAvatar: string | null, hasPresenter: boolean, space: string, descriptionHtml: string, minAge: number, };

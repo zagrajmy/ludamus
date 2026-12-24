@@ -5,11 +5,4 @@ import type { MergePick } from "./MergePick";
 /**
  * The confirm screen: the target and every question the selection disagrees on.
  */
-export type MergeConfirm = {
-  targets: Array<MergePick>;
-  names: Array<MergePick>;
-  unanimousName: string | null;
-  accreditations: Array<MergePick>;
-  unanimousAccreditation: string | null;
-  fields: Array<MergeFieldPick>;
-};
+export type MergeConfirm = { targets: Array<MergePick>, names: Array<MergePick>, unanimousName: string | null, accreditations: Array<MergePick>, unanimousAccreditation: string | null, fields: Array<MergeFieldPick>, };

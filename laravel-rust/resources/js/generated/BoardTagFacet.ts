@@ -3,11 +3,4 @@
 /**
  * Django's `BoardTagFacetDTO`.
  */
-export type BoardTagFacet = {
-  id: number;
-  name: string;
-  count: number;
-  selected: boolean;
-  expanded: boolean;
-  children: Array<BoardTagFacet>;
-};
+export type BoardTagFacet = { id: number, name: string, count: number, selected: boolean, expanded: boolean, children: Array<BoardTagFacet>, };

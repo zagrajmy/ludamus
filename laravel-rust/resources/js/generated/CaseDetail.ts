@@ -8,29 +8,8 @@ import type { CaseVerdict } from "./CaseVerdict";
 import type { Choice } from "./Choice";
 import type { DecisionEcho } from "./DecisionEcho";
 
-export type CaseDetail = {
-  id: number;
-  reference: string;
-  status: CaseStatus;
-  kind: CaseKind;
-  title: string;
-  childSafety: boolean;
-  created: string;
-  /**
-   * The `datetime` of `created`.
-   */
-  createdAt: string;
-  replyTo: string | null;
-  assigneeId: number | null;
-  staff: Array<Choice>;
-  emails: Array<CaseEmailRow>;
-  notices: Array<CaseNotice>;
-  chatReports: Array<CaseChatReport>;
-  verdict: CaseVerdict | null;
-  decidable: boolean;
-  decisions: Array<Choice>;
-  grounds: Array<Choice>;
-  form: DecisionEcho;
-  statement: string;
-  replyError: string | null;
-};
+export type CaseDetail = { id: number, reference: string, status: CaseStatus, kind: CaseKind, title: string, childSafety: boolean, created: string,
+/**
+ * The `datetime` of `created`.
+ */
+createdAt: string, replyTo: string | null, assigneeId: number | null, staff: Array<Choice>, emails: Array<CaseEmailRow>, notices: Array<CaseNotice>, chatReports: Array<CaseChatReport>, verdict: CaseVerdict | null, decidable: boolean, decisions: Array<Choice>, grounds: Array<Choice>, form: DecisionEcho, statement: string, replyError: string | null, };

@@ -3,12 +3,4 @@
 /**
  * Django's `DashboardRole`: why a row is on the dashboard.
  */
-export type DashboardRole =
-  | "signed_up"
-  | "waitlisted"
-  | "offered"
-  | "organizing"
-  | "running"
-  | "open"
-  | "bookmarked"
-  | "attended";
+export type DashboardRole = "signed_up" | "waitlisted" | "offered" | "organizing" | "running" | "open" | "bookmarked" | "attended";

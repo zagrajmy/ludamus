@@ -4,4 +4,4 @@ import type { ModeratedRoom } from "./ModeratedRoom";
 /**
  * The room a moderation page opens, with where its public page is.
  */
-export type OpenedRoom = { room: ModeratedRoom; eventTitle: string; publicUrl: string };
+export type OpenedRoom = { room: ModeratedRoom, eventTitle: string, publicUrl: string, };

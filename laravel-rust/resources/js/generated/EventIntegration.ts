@@ -3,12 +3,4 @@
 /**
  * Django's `EventIntegrationDTO`, as the list and the form show it.
  */
-export type EventIntegration = {
-  id: number;
-  kind: string;
-  implementation: string;
-  connectionId: number;
-  connectionDisplayName: string;
-  displayName: string;
-  configJson: string;
-};
+export type EventIntegration = { id: number, kind: string, implementation: string, connectionId: number, connectionDisplayName: string, displayName: string, configJson: string, };

@@ -2,8 +2,4 @@
 import type { ConfirmationSession } from "./ConfirmationSession";
 import type { ConfirmationStatus } from "./ConfirmationStatus";
 
-export type ConfirmationStatusGroup = {
-  status: ConfirmationStatus;
-  isScheduled: boolean;
-  sessions: Array<ConfirmationSession>;
-};
+export type ConfirmationStatusGroup = { status: ConfirmationStatus, isScheduled: boolean, sessions: Array<ConfirmationSession>, };

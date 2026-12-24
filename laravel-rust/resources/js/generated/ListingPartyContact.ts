@@ -4,4 +4,4 @@ import type { ListingContact } from "./ListingContact";
 /**
  * Django's `ListingPartyContactDTO`: one person's address on the channel they picked.
  */
-export type ListingPartyContact = { contact: ListingContact; address: string };
+export type ListingPartyContact = { contact: ListingContact, address: string, };

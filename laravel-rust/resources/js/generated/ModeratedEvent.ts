@@ -4,4 +4,4 @@ import type { ModeratedRoom } from "./ModeratedRoom";
 /**
  * Django's `ParleyModeratedEventDTO`: an event's rooms the moderator is not in.
  */
-export type ModeratedEvent = { title: string; slug: string; rooms: Array<ModeratedRoom> };
+export type ModeratedEvent = { title: string, slug: string, rooms: Array<ModeratedRoom>, };

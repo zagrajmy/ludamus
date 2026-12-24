@@ -3,13 +3,4 @@
 /**
  * The ticket type form's fields as typed, or as stored for an edit.
  */
-export type TicketTypeForm = {
-  id: number | null;
-  name: string;
-  description: string;
-  price: string;
-  quantity: string;
-  salesStart: string;
-  salesEnd: string;
-  sold: number;
-};
+export type TicketTypeForm = { id: number | null, name: string, description: string, price: string, quantity: string, salesStart: string, salesEnd: string, sold: number, };

@@ -3,11 +3,4 @@
 /**
  * Django's `KonwencikLastRun`, as the page says it.
  */
-export type KonwencikLastRun = {
-  time: string;
-  ok: boolean;
-  rowsWritten: number;
-  errorHint: string;
-  tooLong: number;
-  internalTracks: number;
-};
+export type KonwencikLastRun = { time: string, ok: boolean, rowsWritten: number, errorHint: string, tooLong: number, internalTracks: number, };

@@ -4,11 +4,4 @@ import type { TeamRole } from "./TeamRole";
 /**
  * What a join link offers, and to whom.
  */
-export type JoinPage = {
-  sphereName: string;
-  offeredRole: TeamRole | null;
-  invitedBy: string;
-  memberRole: TeamRole | null;
-  joiningAs: string | null;
-  loginUrl: string;
-};
+export type JoinPage = { sphereName: string, offeredRole: TeamRole | null, invitedBy: string, memberRole: TeamRole | null, joiningAs: string | null, loginUrl: string, };

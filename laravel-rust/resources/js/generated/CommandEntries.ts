@@ -5,8 +5,4 @@ import type { CreateOption } from "./CreateOption";
 /**
  * Django's `command-menu-entries.html`: the create options, then the two search-only groups.
  */
-export type CommandEntries = {
-  create: Array<CreateOption>;
-  events: Array<CommandEntry>;
-  encounters: Array<CommandEntry>;
-};
+export type CommandEntries = { create: Array<CreateOption>, events: Array<CommandEntry>, encounters: Array<CommandEntry>, };

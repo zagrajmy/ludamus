@@ -4,4 +4,4 @@
  * Django's `_check_result.html`: whether the check passed, the hint, and the signature the
  * form sends back to save.
  */
-export type CheckAnswer = { passed: boolean; hint: string; signature: string };
+export type CheckAnswer = { passed: boolean, hint: string, signature: string, };

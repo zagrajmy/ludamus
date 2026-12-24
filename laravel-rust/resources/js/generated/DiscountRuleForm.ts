@@ -3,10 +3,4 @@
 /**
  * The rule form, as stored or as typed.
  */
-export type DiscountRuleForm = {
-  id: number | null;
-  method: string;
-  quantity: string;
-  percent: string;
-  order: string;
-};
+export type DiscountRuleForm = { id: number | null, method: string, quantity: string, percent: string, order: string, };

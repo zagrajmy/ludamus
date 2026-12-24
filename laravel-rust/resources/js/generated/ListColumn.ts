@@ -3,12 +3,9 @@
 /**
  * One column: its key, the header it shows, and whether its cells hold a person's data.
  */
-export type ListColumn = {
-  key: string;
-  label: string;
-  /**
-   * Session replay records a cell unless it is personal: a private field, or the
-   * organizer handling a facilitator.
-   */
-  personal: boolean;
-};
+export type ListColumn = { key: string, label: string,
+/**
+ * Session replay records a cell unless it is personal: a private field, or the
+ * organizer handling a facilitator.
+ */
+personal: boolean, };

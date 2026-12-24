@@ -4,4 +4,4 @@ import type { ListingPartyContact } from "./ListingPartyContact";
 /**
  * One party member's address, as the board shared it with the viewer.
  */
-export type MemberContact = { userId: number; contact: ListingPartyContact };
+export type MemberContact = { userId: number, contact: ListingPartyContact, };

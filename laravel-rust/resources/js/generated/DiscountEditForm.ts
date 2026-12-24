@@ -3,10 +3,4 @@
 /**
  * The discount form, as stored or as typed.
  */
-export type DiscountEditForm = {
-  id: number;
-  facilitator: string;
-  kind: string;
-  value: string;
-  note: string;
-};
+export type DiscountEditForm = { id: number, facilitator: string, kind: string, value: string, note: string, };
