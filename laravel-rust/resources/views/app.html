@@ -26,6 +26,15 @@
             }
           });
         } catch (error) {}
+        {%- if page.props.shell.signedOut %}
+        // Django's parley-signed-out.ts: with no one signed in, no unsent chat message
+        // (parley/outbox-store.ts) stays for whoever uses this browser next.
+        try {
+          Object.keys(localStorage).forEach(function (key) {
+            if (key.indexOf("parley.outbox.") === 0) localStorage.removeItem(key);
+          });
+        } catch (error) {}
+        {%- endif %}
         // NOTE: the scripts start only once the page has loaded (assets.rs), and a browser
         // that reports the load may send the next key before they run. A Ctrl+K or Cmd+K
         // until then is kept here and handed over by command-menu.ts.

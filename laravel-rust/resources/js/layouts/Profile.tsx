@@ -162,7 +162,7 @@ export function ProfileLayout({
   children: ReactNode;
 }) {
   return (
-    <Shell shell={shell} header={null}>
+    <Shell shell={shell}>
       <div className="max-w-5xl mx-auto w-full min-w-0 flex flex-col lg:flex-row lg:items-start gap-6">
         <Sidebar sidebar={sidebar} />
         <div className="flex-1 min-w-0">

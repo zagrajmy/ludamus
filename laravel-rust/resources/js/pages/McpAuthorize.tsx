@@ -22,7 +22,7 @@ export default function McpAuthorize({
   const { t } = translator(shell.locale);
   if (consent.clientError !== null) {
     return (
-      <Shell shell={shell} header={null}>
+      <Shell shell={shell}>
         <div className="w-full max-w-xl mx-auto px-4 py-10">
           <h1 className="text-3xl font-bold mb-3 text-foreground">
             {t("This client can't connect")}
@@ -59,7 +59,7 @@ export default function McpAuthorize({
     );
   }
   return (
-    <Shell shell={shell} header={null}>
+    <Shell shell={shell}>
       <div className="w-full max-w-xl mx-auto px-4 py-10">
         <h1 className="text-3xl font-bold mb-3 text-foreground">
           {t("Connect %(name)s?", { name })}

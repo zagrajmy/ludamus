@@ -31,7 +31,7 @@ export default function SignupAge({
     ["under_13", t("Under 13")],
   ];
   return (
-    <Shell shell={shell} header={null}>
+    <Shell shell={shell}>
       <div className="max-w-md mx-auto">
         <h1 className="text-2xl font-bold text-foreground">{t("Create your account")}</h1>
         <p className="text-sm text-foreground-secondary mt-3">

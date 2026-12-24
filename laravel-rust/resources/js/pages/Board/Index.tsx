@@ -210,7 +210,7 @@ export default function Index({
     }
   };
   return (
-    <Shell shell={shell} header={null}>
+    <Shell shell={shell}>
       <div className="max-w-5xl w-full mx-auto">
         <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
           <div>
