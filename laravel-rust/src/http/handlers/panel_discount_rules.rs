@@ -11,7 +11,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::discount_sync::{Rule, rules};
-use crate::http::forms::{MAX_STORED_INTEGER, above_maximum, below_minimum};
+use crate::http::forms::{MAX_STORED_INTEGER, below_minimum, too_large};
 use crate::http::panel::{Choice, Panel, panel};
 
 /// Django's `DISCOUNT_METHOD_LABELS`.
@@ -177,7 +177,7 @@ fn whole(
     if value < min {
         errors.add(name, below_minimum(panel.context.locale, min));
     } else if value > max {
-        errors.add(name, above_maximum(panel.context.locale, max));
+        errors.add(name, too_large(panel.context.locale, max));
     }
     value
 }

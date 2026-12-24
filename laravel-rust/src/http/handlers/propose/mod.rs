@@ -175,7 +175,7 @@ fn checked_seats(category: Option<&Category>, input: &Input) -> (Option<i64>, Op
             } else if max_limit > 0 && seats > max_limit {
                 Some(format!("Ensure this value is less than or equal to {max_limit}."))
             } else if seats > 2_147_483_647 {
-                Some("Ensure this value is less than or equal to 2147483647.".to_owned())
+                Some("Enter a smaller number.".to_owned())
             } else {
                 None
             };
