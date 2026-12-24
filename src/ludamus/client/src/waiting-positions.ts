@@ -1,9 +1,9 @@
-const rosterPanes = (root: ParentNode): Iterable<HTMLElement> => {
+const rosterPanes = (root: ParentNode) => {
   if (root instanceof HTMLElement && root.matches("[data-roster]")) return [root];
-  return root.querySelectorAll("[data-roster]");
+  return root.querySelectorAll<HTMLElement>("[data-roster]");
 };
 
-const numberPane = (pane: HTMLElement): void => {
+const numberPane = (pane: HTMLElement) => {
   let position = 1;
   for (const badge of pane.querySelectorAll<HTMLElement>(
     "[data-waiting-list-row] [data-waiting-position]",
@@ -15,8 +15,6 @@ const numberPane = (pane: HTMLElement): void => {
   }
 };
 
-// Waiting-list rows carry an empty position badge; the number is their order
-// within the roster that lists them. `root` may be a roster node or a parent.
-export const numberWaitingPositions = (root: ParentNode): void => {
+export const numberWaitingPositions = (root: ParentNode) => {
   for (const pane of rosterPanes(root)) numberPane(pane);
 };

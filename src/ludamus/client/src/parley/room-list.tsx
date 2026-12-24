@@ -10,24 +10,22 @@ import { Icon } from "./icons";
 
 const SECTION = "px-2 pt-3 pb-1 text-xs font-semibold text-foreground-muted";
 
-// Up and down step through the rooms, Home and End jump to either end.
-function moveAmongRows(event: KeyboardEvent<HTMLElement>): void {
-  const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-room-row]")];
-  const at = rows.indexOf(document.activeElement as HTMLElement);
-  const steps: Record<string, number> = {
-    ArrowDown: at + 1,
-    ArrowUp: at - 1,
-    End: rows.length - 1,
-    Home: 0,
-  };
-  const next = rows[steps[event.key] ?? -1];
+function moveAmongRows(event: KeyboardEvent<HTMLElement>) {
+  const list = event.currentTarget.closest("nav")!;
+  const rows = [...list.querySelectorAll<HTMLElement>("[data-room-row]")];
+  const at = rows.indexOf(event.currentTarget);
+  const steps = new Map([
+    ["ArrowDown", at + 1],
+    ["ArrowUp", at - 1],
+    ["End", rows.length - 1],
+    ["Home", 0],
+  ]);
+  const next = rows[steps.get(event.key) ?? -1];
   if (next === undefined) return;
   event.preventDefault();
   next.focus();
 }
 
-// One tab stop for a whole list, on the row last focused while it lasts;
-// the first row takes focus as the list opens.
 function useRowFocus(ids: string[]) {
   const first = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -38,6 +36,7 @@ function useRowFocus(ids: string[]) {
   return (id: string) => ({
     "data-room-row": true,
     onFocus: () => setLastFocused(id),
+    onKeyDown: moveAmongRows,
     ref:
       id === ids[0]
         ? (node: HTMLElement | null) => {
@@ -61,19 +60,14 @@ function UnreadDot({ label }: { label: string }) {
 
 type Sorted = { order: number; room: Room; seen: RoomActivity | undefined };
 
-// A room's last activity is its latest message, or its creation while it has
-// none, so a new empty chat ranks among the ones just written in.
-const lastActivity = ({ room, seen }: Sorted): number =>
+const lastActivity = ({ room, seen }: Sorted) =>
   seen !== undefined && seen.at > 0 ? seen.at : room.createdAt;
 
-// The most recently active first; ties keep the order they came in.
-const byActivity = (rooms: Room[], activity: Record<string, RoomActivity>): Sorted[] =>
+const byActivity = (rooms: Room[], activity: Record<string, RoomActivity>) =>
   rooms
     .map((room, order) => ({ order, room, seen: activity[room.id] }))
     .toSorted((a, b) => lastActivity(b) - lastActivity(a) || a.order - b.order);
 
-// What a room's row says under its name: what most needs this person, else
-// what kind of room it is.
 function Standing({
   copy,
   mentioned,
@@ -111,7 +105,6 @@ function RoomRow({
 }) {
   const { copy } = bootstrap;
   const unread = seen?.unread === true;
-  // A mention from someone this person blocked stays as hidden as its message.
   const mentioned = seen?.mentionedBy.some((id) => !blocked.has(id)) === true;
   const { conversation } = room;
   const face =
@@ -171,22 +164,16 @@ export function RoomList({
   close: () => void;
   compose: (() => void) | null;
   current: string | null;
-  // The room of the page being looked at, kept on top.
   here: Room | undefined;
-  // The rooms this person only moderates here, read on the page the row
-  // links to.
   moderation: { rooms: Room[]; url: string } | null;
-  // Why the chat did not open where a link pointed.
   notice: string | null;
   open: (room: Room) => void;
-  // Ids of the rooms that turned down a message still kept here.
   refused: Set<string>;
   rooms: Room[];
   showBlocked: (() => void) | null;
 }) {
   const { copy } = bootstrap;
   const sorted = byActivity(rooms, activity);
-  // Someone asking to talk waits on top until answered.
   const pinned = sorted.filter(({ room }) => room.id === here?.id);
   const requests = sorted.filter(({ room }) => room.conversation?.state === "request");
   const others = sorted.filter(
@@ -210,8 +197,6 @@ export function RoomList({
   );
   const moderationUnread =
     moderation?.rooms.some(({ id }) => activity[id]?.unread === true) === true;
-  // At its top, the list leaves a downward pull to the swipe and still scrolls
-  // when pushed up.
   const [atTop, setAtTop] = useState(true);
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-parley-swipe>
@@ -227,7 +212,6 @@ export function RoomList({
         aria-label={copy.roomsLabel}
         className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-[5px] pt-[5px] pb-[max(5px,env(safe-area-inset-bottom))] ${atTop ? "touch-pan-x touch-pan-down float:touch-auto" : ""}`}
         data-parley-swipe-scroll
-        onKeyDown={moveAmongRows}
         onScroll={(event) => setAtTop(event.currentTarget.scrollTop <= 0)}
       >
         {notice !== null && (

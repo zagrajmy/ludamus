@@ -16,7 +16,7 @@ if (preview) {
     ...document.querySelectorAll<HTMLInputElement>("[data-konwencik-track-row] input[type='text']"),
   ];
 
-  const iconClass = (icon: string): string => {
+  const iconClass = (icon: string) => {
     const name = icon.startsWith("fa.")
       ? icon.slice(3).replaceAll(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
       : "";
@@ -26,7 +26,7 @@ if (preview) {
     return style ? `fa-${style} fa-${name}` : "";
   };
 
-  const update = (): void => {
+  const update = () => {
     for (const field of preview.querySelectorAll<HTMLElement>("[data-icon-field]")) {
       const icon = field.querySelector<HTMLInputElement>("input")?.value.trim() ?? "";
       const glyph = field.querySelector<HTMLElement>("[data-icon-field-glyph]");

@@ -1,6 +1,6 @@
 import { pushFlash } from "./flash";
 
-const wireLogoBuilder = (): void => {
+const wireLogoBuilder = () => {
   const builder = document.querySelector<HTMLElement>("[data-logo-builder]");
   const lockup = builder?.querySelector<SVGElement>(".logo-lockup");
   const coral = builder?.querySelector<HTMLInputElement>("#lb-coral");
@@ -11,7 +11,7 @@ const wireLogoBuilder = (): void => {
   sync();
 };
 
-const wire = (): void => {
+const wire = () => {
   wireLogoBuilder();
 
   const demo = document.querySelector<HTMLElement>("[data-flash-demo]");

@@ -1,9 +1,3 @@
-/**
- * Where things sit on a cover. Texts and images are blocks placed by x and y
- * from 0 to 1 across the room the margins leave, so a block never leaves the
- * margins whatever its size. The crop band is the part every card keeps.
- */
-
 /** A rectangle in a canvas's pixels. */
 export interface Box {
   height: number;
@@ -17,19 +11,17 @@ export interface Point {
   y: number;
 }
 
-/** The edge margin, as a fraction of the cover's width. */
 const MARGIN = 0.045;
 
-export const clampUnit = (value: number): number => Math.min(1, Math.max(0, value));
+export const clampUnit = (value: number) => Math.min(1, Math.max(0, value));
 
-export const marginOf = (canvas: HTMLCanvasElement): number => canvas.width * MARGIN;
+export const marginOf = (canvas: HTMLCanvasElement) => canvas.width * MARGIN;
 
-/** The free room along one axis once the margins and the block are taken out. */
-const freeRoom = (room: number, size: number, margin: number): number =>
+const freeRoom = (room: number, size: number, margin: number) =>
   Math.max(0, room - 2 * margin - size);
 
 /** The top-left corner of a `width` × `height` block placed at `at`. */
-export const cornerFor = (canvas: HTMLCanvasElement, size: Box, at: Point): Point => {
+export const cornerFor = (canvas: HTMLCanvasElement, size: Box, at: Point) => {
   const margin = marginOf(canvas);
   return {
     x: margin + clampUnit(at.x) * freeRoom(canvas.width, size.width, margin),
@@ -38,9 +30,9 @@ export const cornerFor = (canvas: HTMLCanvasElement, size: Box, at: Point): Poin
 };
 
 /** Where a block would land if its top-left corner went to `corner`, as x and y. */
-export const placeFor = (canvas: HTMLCanvasElement, box: Box, corner: Point): Point => {
+export const placeFor = (canvas: HTMLCanvasElement, box: Box, corner: Point) => {
   const margin = marginOf(canvas);
-  const along = (start: number, room: number, size: number): number => {
+  const along = (start: number, room: number, size: number) => {
     const free = freeRoom(room, size, margin);
     return free === 0 ? 0.5 : clampUnit((start - margin) / free);
   };
@@ -51,22 +43,18 @@ export const placeFor = (canvas: HTMLCanvasElement, box: Box, corner: Point): Po
 };
 
 /** The x and y that centre a block of `box`'s size on a point, as near as the margins allow. */
-export const placeCentred = (canvas: HTMLCanvasElement, box: Box, point: Point): Point =>
+export const placeCentred = (canvas: HTMLCanvasElement, box: Box, point: Point) =>
   placeFor(canvas, box, { x: point.x - box.width / 2, y: point.y - box.height / 2 });
 
 /** Whether a point falls inside a box. */
-export const contains = (box: Box, point: Point): boolean =>
+export const contains = (box: Box, point: Point) =>
   point.x >= box.x &&
   point.x <= box.x + box.width &&
   point.y >= box.y &&
   point.y <= box.y + box.height;
 
 /** Preview only: a ring around the block being edited, legible on any pattern. */
-export const drawSelection = (
-  ctx: CanvasRenderingContext2D,
-  box: Box,
-  pixelRatio: number,
-): void => {
+export const drawSelection = (ctx: CanvasRenderingContext2D, box: Box, pixelRatio: number) => {
   const gap = 4 * pixelRatio;
   ctx.save();
   ctx.lineWidth = 1.5 * pixelRatio;
@@ -90,11 +78,7 @@ export const drawSelection = (
  * it (components/file-dropzone.html): `top` is its upper edge as a share of
  * the height, and the band is centred, so its lower edge is at `1 - top`.
  */
-export const drawCropGuide = (
-  ctx: CanvasRenderingContext2D,
-  pixelRatio: number,
-  top: number,
-): void => {
+export const drawCropGuide = (ctx: CanvasRenderingContext2D, pixelRatio: number, top: number) => {
   const { height, width } = ctx.canvas;
   ctx.save();
   ctx.setLineDash([5 * pixelRatio, 4 * pixelRatio]);
@@ -107,11 +91,7 @@ export const drawCropGuide = (
 };
 
 /** Whether any drawn block reaches past the band, so some card cuts it. */
-export const leavesCropBand = (
-  boxes: readonly (Box | null)[],
-  height: number,
-  top: number,
-): boolean =>
+export const leavesCropBand = (boxes: readonly (Box | null)[], height: number, top: number) =>
   boxes.some(
     (box) => box !== null && (box.y < height * top || box.y + box.height > height * (1 - top)),
   );

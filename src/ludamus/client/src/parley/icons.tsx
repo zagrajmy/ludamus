@@ -1,7 +1,5 @@
 import type { ReactNode, SVGProps } from "react";
 
-// Heroicons 20/solid ("mini"), the set the templates' {% icon %} tag draws
-// from, so Parley's glyphs match the rest of the app.
 const paths = {
   Back: (
     <path
@@ -131,9 +129,6 @@ const paths = {
 
 export type IconName = keyof typeof paths;
 
-// Glyphs that fill their whole box are drawn a step smaller, so they sit
-// level with the lighter ones beside them, the close cross above all.
-// Compose is centred on its square, not on the pencil poking out of it.
 const VIEW_BOX: Partial<Record<IconName, string>> = { Compose: "-2.5 -2 25 25" };
 
 export function Icon({ name, ...props }: SVGProps<SVGSVGElement> & { name: IconName }) {

@@ -1,24 +1,22 @@
-// Config rides on the nearest [data-bookmark-url-template] ancestor — the
-// compact schedule root or the session modal: data-csrf,
-// data-bookmark-url-template (a reverse()d URL with a `0` id placeholder) and
-// data-login-url.
+import { closestTarget } from "./dom";
+import { isNumber, isRecord, type Json, type JsonRecord } from "./json";
+
+type BookmarkState = JsonRecord & { bookmarked: boolean; count: number };
+
+const isBookmarkState = (data: Json): data is BookmarkState =>
+  isRecord(data) && (data.bookmarked === true || data.bookmarked === false) && isNumber(data.count);
 
 const BOOKMARKED_COLOR = ["text-coral-600", "dark:text-coral-400"];
 
-// The template renders `.../session/0/bookmark/`; swap the placeholder segment
-// for the real id rather than string-concatenating a path.
-const bookmarkUrl = (template: string, sessionId: string): string =>
+const bookmarkUrl = (template: string, sessionId: string) =>
   template.replace(/0\/bookmark\/?$/, `${sessionId}/bookmark/`);
 
-const bookmarkButtons = (sessionId: string): HTMLElement[] =>
+const bookmarkButtons = (sessionId: string) =>
   [...document.querySelectorAll<HTMLElement>("[data-bookmark-toggle]")].filter(
     (button) => button.dataset.sessionId === sessionId,
   );
 
-// Renders one authoritative state; the caller owns which count to show — the
-// optimistic ±1 guess, the server's fresh total, or the exact pre-flip number
-// on revert.
-const paint = (button: HTMLElement, bookmarked: boolean, count: number): void => {
+const paint = (button: HTMLElement, bookmarked: boolean, count: number) => {
   const countEl = button.querySelector<HTMLElement>("[data-bookmark-count]");
   if (countEl) {
     countEl.textContent = String(count);
@@ -33,17 +31,14 @@ const paint = (button: HTMLElement, bookmarked: boolean, count: number): void =>
   if (card) card.dataset.bookmarked = String(bookmarked);
 };
 
-const paintSession = (sessionId: string, bookmarked: boolean, count: number): void => {
+const paintSession = (sessionId: string, bookmarked: boolean, count: number) => {
   for (const button of bookmarkButtons(sessionId)) paint(button, bookmarked, count);
   document.dispatchEvent(new CustomEvent("session:bookmark-changed"));
 };
 
-// NOTE: the in-flight guard is state, not an affordance. Disabling the button
-// would fade it to the :disabled opacity right after the optimistic paint —
-// a blink that reads as lag — and would drop keyboard focus mid-toggle.
 const inFlight = new Set<string>();
 
-const toggleBookmark = async (button: HTMLElement): Promise<void> => {
+const toggleBookmark = async (button: HTMLElement) => {
   const root = button.closest<HTMLElement>("[data-bookmark-url-template]");
   const { sessionId } = button.dataset;
   const template = root?.dataset.bookmarkUrlTemplate;
@@ -58,11 +53,8 @@ const toggleBookmark = async (button: HTMLElement): Promise<void> => {
     const response = await fetch(bookmarkUrl(template, sessionId), {
       headers: { "X-CSRFToken": root.dataset.csrf ?? "" },
       method: "POST",
-      // A stalled request must not hold the in-flight guard forever.
       signal: AbortSignal.timeout(8000),
     });
-    // Only a signed-in page renders the toggle, so a 401 means the session
-    // ended after it loaded: sign in again and come back to this page.
     if (response.status === 401) {
       paintSession(sessionId, previous, previousCount);
       const next = encodeURIComponent(globalThis.location.pathname + globalThis.location.search);
@@ -70,17 +62,11 @@ const toggleBookmark = async (button: HTMLElement): Promise<void> => {
       return;
     }
     if (!response.ok) throw new Error(`Bookmark toggle failed: ${response.status}`);
-    const data: unknown = await response.json();
-    if (
-      typeof data !== "object" ||
-      data === null ||
-      typeof (data as Record<string, unknown>).bookmarked !== "boolean" ||
-      typeof (data as Record<string, unknown>).count !== "number"
-    ) {
+    const data: Json = await response.json();
+    if (!isBookmarkState(data)) {
       throw new TypeError("Bookmark toggle: unexpected response");
     }
-    const { bookmarked, count } = data as { bookmarked: boolean; count: number };
-    paintSession(sessionId, bookmarked, count);
+    paintSession(sessionId, data.bookmarked, data.count);
   } catch (error) {
     paintSession(sessionId, previous, previousCount);
     console.error(error);
@@ -90,6 +76,6 @@ const toggleBookmark = async (button: HTMLElement): Promise<void> => {
 };
 
 document.addEventListener("click", (event) => {
-  const button = (event.target as Element | null)?.closest<HTMLElement>("[data-bookmark-toggle]");
+  const button = closestTarget(event, "[data-bookmark-toggle]");
   if (button) void toggleBookmark(button);
 });

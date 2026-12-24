@@ -1,34 +1,19 @@
-// Accessible disclosure menus: click/keyboard operable with a live
-// aria-expanded, Esc to close, and click-outside to dismiss. Menus opting into
-// data-menu-hover also open on hover-capable devices; their markup bridges the
-// trigger-to-panel gap with a safe pointer corridor.
-
 import { FOCUSABLE } from "./sheet-dialog";
+import { eventDetail, targetsInside } from "./dom";
 
 const HOVER_QUERY = globalThis.matchMedia("(hover: hover)");
 
 export type MenuHandle = { close: () => void; destroy: () => void };
-// A root missing its button, panel or surface maps to null: it is never wired.
 const wired = new WeakMap<HTMLElement, MenuHandle | null>();
 
-// NOTE: a pinned panel no longer follows the page, so a resize or a scroll
-// outside it closes it. One pair of listeners serves every menu and holds only
-// the open pinned ones, so a menu that htmx swaps out leaves nothing behind.
 const openPinned = new Set<(event: Event) => void>();
-const closePinned = (event: Event): void => {
+const closePinned = (event: Event) => {
   for (const closeMenu of openPinned) closeMenu(event);
 };
 document.addEventListener("scroll", closePinned, { capture: true, passive: true });
 window.addEventListener("resize", closePinned, { passive: true });
 
-// NOTE: a panel sits `absolute` under its trigger, so a rounded card that hides
-// its overflow cuts off whatever reaches past its edge: on a phone, a list's
-// last "⋯" menu loses its bottom items. Such a panel moves to the top layer as a
-// popover, pinned at the spot it already occupies, so neither the card's
-// clipping nor a stacking context around it can cover it. It lifts above the
-// trigger when it would run past the bottom of the screen. The inline styles
-// undo the browser's default popover border, padding and background.
-const clippedBy = (panel: HTMLElement): boolean => {
+const clippedBy = (panel: HTMLElement) => {
   const box = panel.getBoundingClientRect();
   for (let node = panel.parentElement; node; node = node.parentElement) {
     const { overflowX, overflowY } = getComputedStyle(node);
@@ -46,12 +31,12 @@ const clippedBy = (panel: HTMLElement): boolean => {
   return false;
 };
 
-const pin = (panel: HTMLElement, button: HTMLElement): void => {
+const pin = (panel: HTMLElement, button: HTMLElement) => {
   const box = panel.getBoundingClientRect();
   const trigger = button.getBoundingClientRect();
   const top = box.bottom > window.innerHeight ? Math.max(0, trigger.top - box.height) : box.top;
   const { padding } = getComputedStyle(panel);
-  const pinned: Record<string, string> = {
+  const pinned = {
     background: "transparent",
     border: "0",
     color: "inherit",
@@ -73,9 +58,9 @@ const pin = (panel: HTMLElement, button: HTMLElement): void => {
   }
 };
 
-const isPinned = (panel: HTMLElement): boolean => panel.dataset.menuPinned !== undefined;
+const isPinned = (panel: HTMLElement) => panel.dataset.menuPinned !== undefined;
 
-const unpin = (panel: HTMLElement): void => {
+const unpin = (panel: HTMLElement) => {
   if (panel.hasAttribute("popover")) {
     if (panel.matches(":popover-open")) panel.hidePopover();
     panel.removeAttribute("popover");
@@ -86,31 +71,28 @@ const unpin = (panel: HTMLElement): void => {
   delete panel.dataset.menuPinned;
 };
 
-const wireMenu = (root: HTMLElement): MenuHandle | null => {
+const wireMenu = (root: HTMLElement) => {
   const button = root.querySelector<HTMLElement>("[data-menu-button]");
   const panel = root.querySelector<HTMLElement>("[data-menu-panel]");
   const surface = panel?.querySelector<HTMLElement>("[data-menu-surface]");
   if (!button || !panel || !surface) return null;
   const listening = new AbortController();
   const { signal } = listening;
-  const isOpen = (): boolean => button.getAttribute("aria-expanded") === "true";
+  const isOpen = () => button.getAttribute("aria-expanded") === "true";
 
-  const closeIfPinned = (event: Event): void => {
+  const closeIfPinned = (event: Event) => {
     if (!isOpen() || !isPinned(panel)) return;
-    // NOTE: a long panel scrolls its own items; only the page moving detaches it.
     if (event.target instanceof Node && panel.contains(event.target)) return;
-    // NOTE: a manual popover hands focus back to nobody when it hides, so an
-    // item that had it would leave keyboard users at the top of the page.
     if (panel.contains(document.activeElement)) button.focus({ preventScroll: true });
     close();
   };
 
-  const release = (): void => {
+  const release = () => {
     unpin(panel);
     openPinned.delete(closeIfPinned);
   };
 
-  const setOpen = (open: boolean, animate = false): void => {
+  const setOpen = (open: boolean, animate = false) => {
     button.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) {
       panel.hidden = false;
@@ -149,7 +131,7 @@ const wireMenu = (root: HTMLElement): MenuHandle | null => {
     }
   };
 
-  const close = (animate = false): void => setOpen(false, animate);
+  const close = (animate = false) => setOpen(false, animate);
 
   setOpen(false);
 
@@ -168,8 +150,6 @@ const wireMenu = (root: HTMLElement): MenuHandle | null => {
       const open = !isOpen();
       setOpen(open, event.detail > 0);
       if (open) {
-        // NOTE: a pinned panel no longer moves with the page, so scrolling to the
-        // focused item would leave it hanging away from its trigger.
         panel.querySelector<HTMLElement>(FOCUSABLE)?.focus({ preventScroll: isPinned(panel) });
       }
     },
@@ -211,7 +191,7 @@ const wireMenu = (root: HTMLElement): MenuHandle | null => {
   document.addEventListener(
     "click",
     (event: MouseEvent) => {
-      if (isOpen() && !root.contains(event.target as Node)) {
+      if (isOpen() && !targetsInside(event, root)) {
         close(event.detail > 0);
       }
     },
@@ -221,7 +201,7 @@ const wireMenu = (root: HTMLElement): MenuHandle | null => {
   document.addEventListener(
     "focusin",
     (event: FocusEvent) => {
-      if (isOpen() && !root.contains(event.target as Node)) {
+      if (isOpen() && !targetsInside(event, root)) {
         close();
       }
     },
@@ -231,14 +211,12 @@ const wireMenu = (root: HTMLElement): MenuHandle | null => {
   return handle;
 };
 
-// Wires one menu, once; a second call returns the same handle. `destroy` removes
-// its listeners, for a page that renders and removes menus itself.
-export const initMenu = (root: HTMLElement): MenuHandle | null => {
+export const initMenu = (root: HTMLElement) => {
   if (!wired.has(root)) wired.set(root, wireMenu(root));
   return wired.get(root) ?? null;
 };
 
-const wire = (scope: ParentNode = document): void => {
+const wire = (scope: ParentNode = document) => {
   if (scope instanceof HTMLElement && scope.matches("[data-menu]")) initMenu(scope);
   for (const root of scope.querySelectorAll<HTMLElement>("[data-menu]")) {
     initMenu(root);
@@ -252,6 +230,6 @@ if (document.readyState === "loading") {
 }
 
 document.addEventListener("htmx:load", (evt) => {
-  const el = (evt as CustomEvent).detail?.elt;
+  const el = eventDetail(evt)?.elt;
   if (el instanceof Element) wire(el);
 });

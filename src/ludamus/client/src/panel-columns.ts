@@ -1,18 +1,11 @@
-// Column picker for the facilitators/proposals lists. A row's checkbox decides
-// whether that column shows; the row's position decides where. The form posts
-// the checked keys in DOM order, so reordering is just moving the <li> — there
-// is no order state to keep in sync, and the page still works (minus
-// reordering) without this file.
-
 for (const list of document.querySelectorAll<HTMLElement>("[data-column-list]")) {
-  const rows = (): HTMLElement[] =>
+  const rows = () =>
     [...list.children].filter(
       (el): el is HTMLElement =>
         el instanceof HTMLElement && Object.hasOwn(el.dataset, "columnRow"),
     );
 
-  // The first row can't move up and the last can't move down.
-  const updateEnds = (): void => {
+  const updateEnds = () => {
     const items = rows();
     for (const [index, row] of items.entries()) {
       const up = row.querySelector<HTMLButtonElement>('[data-move="up"]');
@@ -36,7 +29,6 @@ for (const list of document.querySelectorAll<HTMLElement>("[data-column-list]"))
     else sibling.after(row);
 
     updateEnds();
-    // The row moved with the button, taking focus out of the document.
     button.focus();
   });
 

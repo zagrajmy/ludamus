@@ -6,9 +6,7 @@ import { useRoomSocket } from "./use-room";
 
 const ignore = () => null;
 
-// Sends what waits for a room that is not open, over a socket of its own.
-// Shown for as long as something waits, and never beside the open room,
-// which sends for itself. A refusal stays in the queue, for the list to say.
+/** Sends what waits for a room that is not open; the open room sends for itself. */
 export function Courier({
   bootstrap,
   cache,
@@ -33,8 +31,6 @@ export function Courier({
     offline,
     onMuted: ignore,
     onRefused: ignore,
-    // Reopened, the room shows it at once. NOTE: it may be there already, if
-    // the room took it before and only the answer was lost.
     onSent: (message) => {
       const known = cache.recall(room.id);
       if (known === undefined || known.some(({ id }) => id === message.id)) return;

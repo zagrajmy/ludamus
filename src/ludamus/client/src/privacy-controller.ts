@@ -1,4 +1,6 @@
-const readPrivacyRevision = (): string | undefined =>
+import { isRecord, type Json } from "./json";
+
+const readPrivacyRevision = () =>
   document.cookie
     .split(";")
     .map((part) => part.trim())
@@ -28,7 +30,7 @@ export class PrivacyController {
     this.options = options;
   }
 
-  private eligible(): boolean {
+  private eligible() {
     return (
       !this.revoked &&
       this.options.revision !== null &&
@@ -36,31 +38,24 @@ export class PrivacyController {
     );
   }
 
-  private readChoice(revision: string | null = this.options.revision): Choice | null {
+  private readChoice(revision: string | null = this.options.revision) {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored === "declined") return "declined";
     if (!stored) return null;
     try {
-      const record: unknown = JSON.parse(stored);
-      if (typeof record !== "object" || record === null || !("choice" in record)) return null;
+      const record: Json = JSON.parse(stored);
+      if (!isRecord(record)) return null;
       if (record.choice === "declined") return "declined";
-      if (
-        record.choice === "accepted" &&
-        "revision" in record &&
-        typeof record.revision === "string" &&
-        record.revision === revision
-      ) {
-        return "accepted";
-      }
+      if (record.choice === "accepted" && record.revision === revision) return "accepted";
     } catch {
       return null;
     }
     return null;
   }
 
-  canCapture = (): boolean => this.eligible() && this.readChoice() === "accepted";
+  canCapture = () => this.eligible() && this.readChoice() === "accepted";
 
-  choose(choice: Choice): void {
+  choose(choice: Choice) {
     if (this.eligible()) {
       localStorage.setItem(
         STORAGE_KEY,
@@ -71,7 +66,7 @@ export class PrivacyController {
     this.reconcile();
   }
 
-  private reconcile = (): void => {
+  private reconcile = () => {
     if (this.revoked) return;
     const state = this.eligible() ? this.readChoice() : "ineligible";
     const newerAcceptance =
@@ -89,7 +84,7 @@ export class PrivacyController {
     }
     if (state === "ineligible") {
       this.revoked = true;
-      void this.options.clear().catch((error: unknown) => {
+      void this.options.clear().catch((error) => {
         console.error("Optional analytics storage could not be cleared", error);
       });
     }
@@ -106,13 +101,13 @@ export class PrivacyController {
         this.captureState = "running";
         this.reconcile();
       })
-      .catch((error: unknown) => {
+      .catch((error) => {
         this.captureState = "failed";
         console.error("Optional analytics could not start", error);
       });
   };
 
-  init(): void {
+  init() {
     this.reconcile();
     if (this.options.revision === null) return;
     globalThis.addEventListener("storage", (event) => {

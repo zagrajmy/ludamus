@@ -1,22 +1,13 @@
-// Live updates for the captured-email inbox (/dev/emails/). Whoever opens it is
-// waiting for mail they just triggered in another tab, so while the tab is
-// visible it re-fetches itself and folds in whatever arrived.
-//
-// With no `m` in the URL the reader follows the newest email, so the whole
-// inbox is swapped and the new mail opens. Once someone has picked an email,
-// only the list changes; the message they're reading stays put. New rows flash
-// once and are announced to screen readers.
-
 const POLL_MS = 3000;
 const FRESH_MS = 2500;
 
-const announce = (count: number): void => {
+const announce = (count: number) => {
   const region = document.querySelector<HTMLElement>("[data-inbox-announce]");
   if (!region || count === 0) return;
   region.textContent = (count === 1 ? region.dataset.one : region.dataset.many) ?? "";
 };
 
-const itemIds = (root: ParentNode): Set<string> =>
+const itemIds = (root: ParentNode) =>
   new Set(
     Array.from(
       root.querySelectorAll<HTMLElement>("[data-inbox-item]"),
@@ -24,7 +15,7 @@ const itemIds = (root: ParentNode): Set<string> =>
     ),
   );
 
-const markFresh = (root: ParentNode, before: Set<string>): number => {
+const markFresh = (root: ParentNode, before: Set<string>) => {
   const fresh = Array.from(
     root.querySelectorAll<HTMLElement>("[data-inbox-item]"),
     (item) => item,
@@ -36,7 +27,7 @@ const markFresh = (root: ParentNode, before: Set<string>): number => {
   return fresh.length;
 };
 
-const swap = (current: HTMLElement, next: HTMLElement, followsNewest: boolean): void => {
+const swap = (current: HTMLElement, next: HTMLElement, followsNewest: boolean) => {
   const before = itemIds(current);
   const focusedId =
     document.activeElement?.closest<HTMLElement>("[data-inbox-item]")?.dataset.inboxItem;
@@ -61,7 +52,7 @@ const swap = (current: HTMLElement, next: HTMLElement, followsNewest: boolean): 
 
 let inFlight = false;
 
-const check = async (): Promise<void> => {
+const check = async () => {
   const current = document.querySelector<HTMLElement>("[data-inbox]");
   if (!current || document.hidden || inFlight) return;
   inFlight = true;
@@ -75,8 +66,6 @@ const check = async (): Promise<void> => {
     const next = page.querySelector<HTMLElement>("[data-inbox]");
     if (!next || next.dataset.inboxNewest === current.dataset.inboxNewest) return;
 
-    // The first email changes the whole page (search appears, the empty state
-    // goes); a reload is the honest way to get there.
     if (!current.dataset.inboxNewest) {
       globalThis.location.reload();
       return;
@@ -89,8 +78,6 @@ const check = async (): Promise<void> => {
     const followsNewest = !new URL(globalThis.location.href).searchParams.has("m");
     swap(current, next, followsNewest);
   } catch (error) {
-    // A dropped poll (server restarting, laptop asleep) is retried on the next
-    // tick; leave a trace instead of interrupting the reader.
     console.warn("Inbox refresh failed:", error);
   } finally {
     inFlight = false;

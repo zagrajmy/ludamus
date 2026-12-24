@@ -1,13 +1,7 @@
-/**
- * The cover designer's design: what a cover is made of while it is edited,
- * the calm one it opens on, and the settings a new text or image starts with.
- */
 import type { Point } from "./geometry";
-import type { CoverImage } from "./image";
 import type { Layer } from "./layers";
-import { customPalette, type Palette, PALETTES, type PatternId, PATTERNS, RAMPS } from "./palettes";
+import { customPalette, PALETTES, type PatternId, PATTERNS, RAMPS } from "./palettes";
 import type { CoverPhoto } from "./photo";
-import type { PatternSettings } from "./render";
 import type { CoverText } from "./text";
 
 export interface Design {
@@ -26,7 +20,8 @@ export interface Design {
 
 export type Tool = "select" | "text";
 
-/** Texts and images together: more than this and a cover stops reading as a cover. */
+export const isTool = (value: string): value is Tool => value === "select" || value === "text";
+
 const MAX_LAYERS = 6;
 
 export const STARTER: Design = {
@@ -66,37 +61,31 @@ export const ANCHORS: Record<string, Point> = Object.fromEntries(
   ),
 );
 
-/** Where "Add text" and "Add image" put each new layer in turn, so a run of them doesn't pile up. */
 const SPOTS: Point[] = ["middle-left", "top-left", "bottom-left", "top-right", "bottom-right"].map(
   (anchor) => ANCHORS[anchor]!,
 );
 
-export const nextSpot = (design: Design): Point => SPOTS[design.layers.length % SPOTS.length]!;
+export const nextSpot = (design: Design) => SPOTS[design.layers.length % SPOTS.length]!;
 
-export const isFull = (design: Design): boolean => design.layers.length >= MAX_LAYERS;
+export const isFull = (design: Design) => design.layers.length >= MAX_LAYERS;
 
-export const anchorOf = (layer: Layer | undefined): string =>
+export const anchorOf = (layer: Layer | undefined) =>
   Object.entries(ANCHORS).find(([, at]) => at.x === layer?.x && at.y === layer.y)?.[0] ?? "";
 
-export const textOf = (layer: Layer | undefined): CoverText | undefined =>
-  layer?.kind === "text" ? layer : undefined;
+export const textOf = (layer: Layer | undefined) => (layer?.kind === "text" ? layer : undefined);
 
-export const imageOf = (layer: Layer | undefined): CoverImage | undefined =>
-  layer?.kind === "image" ? layer : undefined;
+export const imageOf = (layer: Layer | undefined) => (layer?.kind === "image" ? layer : undefined);
 
 /** The photo when it is the background, else null. */
-export const backgroundPhoto = (design: Design): CoverPhoto | null =>
+export const backgroundPhoto = (design: Design) =>
   design.backdrop === "photo" ? design.photo : null;
 
-export const paletteOf = (design: Design): Palette =>
+export const paletteOf = (design: Design) =>
   design.palette === "custom"
     ? customPalette(design.custom.ground, design.custom.accent)
-    : (PALETTES[design.palette] ?? PALETTES.hall!);
+    : (PALETTES.get(design.palette) ?? PALETTES.get("hall")!);
 
-export const settingsOf = (
-  design: Design,
-  pattern: PatternId = design.pattern,
-): PatternSettings => ({
+export const settingsOf = (design: Design, pattern: PatternId = design.pattern) => ({
   amount: design.amount,
   angle: design.angle,
   density: design.density,
@@ -105,16 +94,19 @@ export const settingsOf = (
   seed: design.seed,
 });
 
-const between = (low: number, high: number): number => low + Math.random() * (high - low);
-export const newSeed = (): number => Math.floor(between(1, 10_000));
-const pick = <T>(items: readonly T[]): T => items[Math.floor(Math.random() * items.length)]!;
+const between = (low: number, high: number) => low + Math.random() * (high - low);
+export const newSeed = () => Math.floor(between(1, 10_000));
+const pick = <T>(items: readonly T[]) => items[Math.floor(Math.random() * items.length)]!;
 
-export const rerolled = (): Partial<Design> => ({
-  amount: Number(between(0.2, 0.6).toFixed(2)),
-  angle: Math.random() < 0.6 ? 0 : Math.round(between(-30, 30)),
-  backdrop: "pattern",
-  density: Number(between(3.2, 6.8).toFixed(1)),
-  palette: pick(Object.keys(PALETTES)),
-  pattern: pick(PATTERNS).id,
-  seed: newSeed(),
-});
+export const rerolled = () => {
+  const change: Partial<Design> = {
+    amount: Number(between(0.2, 0.6).toFixed(2)),
+    angle: Math.random() < 0.6 ? 0 : Math.round(between(-30, 30)),
+    backdrop: "pattern",
+    density: Number(between(3.2, 6.8).toFixed(1)),
+    palette: pick([...PALETTES.keys()]),
+    pattern: pick(PATTERNS).id,
+    seed: newSeed(),
+  };
+  return change;
+};

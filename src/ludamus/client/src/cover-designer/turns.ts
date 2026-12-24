@@ -6,13 +6,13 @@
 export class Turns {
   private count = 0;
 
-  take(): () => boolean {
+  take() {
     const mine = ++this.count;
     return () => mine === this.count;
   }
 
   /** Overtakes all work in flight without starting any. */
-  skip(): void {
+  skip() {
     this.count += 1;
   }
 }

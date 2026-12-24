@@ -1,11 +1,9 @@
-import { useEffect, useRef } from "react";
+import { type KeyboardEvent, useEffect, useRef } from "react";
 
 import type { Bootstrap } from "./protocol";
 
 type Pending = { accept: string; question: string; run: () => void };
 
-// Asks before a destructive action in place of the composer, so the thread
-// stays in view and the chat keeps its own look.
 export function ConfirmSheet({
   cancel,
   copy,
@@ -19,17 +17,16 @@ export function ConfirmSheet({
   useEffect(() => {
     cancelButton.current?.focus();
   }, []);
+  const escape = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    cancel();
+  };
   return (
     <div
       aria-describedby="parley-confirm-question"
       aria-label={pending.accept}
       className="border-t border-border px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        // NOTE: preventDefault keeps the panel's own Escape (close chat) out of it.
-        event.preventDefault();
-        cancel();
-      }}
       role="alertdialog"
     >
       <p className="text-sm text-foreground" id="parley-confirm-question">
@@ -39,12 +36,18 @@ export function ConfirmSheet({
         <button
           className="btn btn-secondary text-sm"
           onClick={cancel}
+          onKeyDown={escape}
           ref={cancelButton}
           type="button"
         >
           {copy.cancelLabel}
         </button>
-        <button className="btn btn-danger text-sm" onClick={pending.run} type="button">
+        <button
+          className="btn btn-danger text-sm"
+          onClick={pending.run}
+          onKeyDown={escape}
+          type="button"
+        >
           {pending.accept}
         </button>
       </div>

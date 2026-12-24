@@ -1,4 +1,4 @@
-const revealActiveTab = (nav: HTMLElement): void => {
+const revealActiveTab = (nav: HTMLElement) => {
   if (nav.scrollWidth <= nav.clientWidth) return;
   const active = nav.querySelector<HTMLElement>('[aria-selected="true"]');
   if (!active) return;
