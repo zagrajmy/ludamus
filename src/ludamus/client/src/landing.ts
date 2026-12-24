@@ -1,5 +1,7 @@
-const org = document.getElementById("aud-org") as HTMLInputElement | null;
-const gracz = document.getElementById("aud-gracz") as HTMLInputElement | null;
+import { inputById } from "./dom";
+
+const org = inputById("aud-org");
+const gracz = inputById("aud-gracz");
 
 const landing = document.querySelector(".landing");
 if (landing) {
@@ -25,11 +27,8 @@ if (org && gracz) {
 const steps = [...document.querySelectorAll<HTMLInputElement>('input[name="landing-krok"]')];
 const scena = document.querySelector(".sc");
 
-// 1-6 jump straight to an act. Bound to the section, not to `.sc`: the radios
-// are `.sc`'s siblings, so a keypress on one never reaches it. Scoped there
-// rather than to the document so digits stay typeable everywhere else.
 document.getElementById("scena")?.addEventListener("keydown", (event) => {
-  const { key } = event as KeyboardEvent;
+  const { key } = event;
   const step = steps[Number(key) - 1];
   if (!step || !/^[1-9]$/.test(key)) return;
   event.preventDefault();

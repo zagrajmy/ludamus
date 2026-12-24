@@ -1,12 +1,6 @@
-// [data-bottom-sheet]: drag, dismiss and dialog semantics for the sheet the
-// {% bottom_sheet %} tag renders. Below `lg` the element is a modal sheet;
-// from `lg` up it is a card and all of this stays idle.
-//
-// NOTE: no `inert` on the page behind the sheet. #confirm-dialog and the flash
-// region live there, and a modal inside an inert subtree stays inert.
-
 import { requestConfirm } from "./confirm";
 import { holdFocus, setModal } from "./sheet-dialog";
+import { attempt } from "./attempt";
 
 const SHEET_WIDTH = globalThis.matchMedia("(width < 64rem)");
 const TYPING_FIELD = 'input:not([type="radio"], [type="checkbox"], [type="hidden"]), textarea';
@@ -29,50 +23,42 @@ interface Sheet {
 }
 
 const root = document.documentElement;
-// Set by components/bottom-sheet-head.html, which reads the same key before
-// first paint.
 const snapKey = root.dataset.bottomSheetSnapKey;
 
-// The still flag from bottom-sheet-head.html only has to outlast the first
-// paint, which the inner frame comes after; from then on the sheet animates.
 globalThis.requestAnimationFrame(() =>
   globalThis.requestAnimationFrame(() => delete root.dataset.bottomSheetStill),
 );
 
-const rememberSnap = (snap: Snap): void => {
+const rememberSnap = (snap: Snap) => {
   root.dataset.bottomSheetSnap = snap;
   if (!snapKey) return;
-  try {
-    globalThis.sessionStorage.setItem(snapKey, snap);
-  } catch {
-    // Blocked storage only costs the height surviving a reload.
-  }
+  attempt(() => globalThis.sessionStorage.setItem(snapKey, snap));
 };
 
-const part = <T extends HTMLElement>(scope: ParentNode | null, selector: string): T => {
+const part = <T extends HTMLElement>(scope: ParentNode | null, selector: string) => {
   const found = scope?.querySelector<T>(selector);
   if (!found) throw new Error(`bottom sheet is missing ${selector}`);
   return found;
 };
 
-const isModal = (sheet: Sheet): boolean =>
+const isModal = (sheet: Sheet) =>
   SHEET_WIDTH.matches && (sheet.el.dataset.open !== undefined || sheet.el.matches(":target"));
 
-const currentSnap = (sheet: Sheet): Snap =>
+const currentSnap = (sheet: Sheet) =>
   (root.dataset.bottomSheetSnap ?? sheet.el.dataset.height) === "full" ? "full" : "half";
 
-const syncHandleLabel = (sheet: Sheet): void => {
+const syncHandleLabel = (sheet: Sheet) => {
   const { labelGrow, labelShrink } = sheet.handle.dataset;
   const label = currentSnap(sheet) === "full" ? labelShrink : labelGrow;
   if (label) sheet.handle.setAttribute("aria-label", label);
 };
 
-const setSnap = (sheet: Sheet, snap: Snap): void => {
+const setSnap = (sheet: Sheet, snap: Snap) => {
   rememberSnap(snap);
   syncHandleLabel(sheet);
 };
 
-const syncModal = (sheet: Sheet): void => {
+const syncModal = (sheet: Sheet) => {
   const modal = isModal(sheet);
   sheet.el.toggleAttribute("data-closing", false);
   sheet.backdrop.hidden = !modal;
@@ -81,10 +67,10 @@ const syncModal = (sheet: Sheet): void => {
   sheet.wasModal = modal;
 };
 
-const cameFrom = (target: URL): boolean =>
+const cameFrom = (target: URL) =>
   document.referrer === target.href && target.pathname !== globalThis.location.pathname;
 
-const leave = (sheet: Sheet): void => {
+const leave = (sheet: Sheet) => {
   const target = new URL(sheet.closeLink.href);
   const back = sheet.openedInThisDocument || cameFrom(target);
   sheet.openedInThisDocument = false;
@@ -92,12 +78,12 @@ const leave = (sheet: Sheet): void => {
   else globalThis.location.replace(target);
 };
 
-const close = (sheet: Sheet): void => {
+const close = (sheet: Sheet) => {
   sheet.el.toggleAttribute("data-closing", true);
   globalThis.setTimeout(() => leave(sheet), CLOSE_MS);
 };
 
-const dismiss = (sheet: Sheet): void => {
+const dismiss = (sheet: Sheet) => {
   sheet.el.style.removeProperty("height");
   if (!sheet.dirty) {
     close(sheet);
@@ -110,7 +96,7 @@ const dismiss = (sheet: Sheet): void => {
   });
 };
 
-const wireDismiss = (sheet: Sheet): void => {
+const wireDismiss = (sheet: Sheet) => {
   sheet.closeLink.addEventListener("click", (event) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();
@@ -120,8 +106,7 @@ const wireDismiss = (sheet: Sheet): void => {
   holdFocus(sheet.el, () => dismiss(sheet));
 };
 
-const wireForm = (sheet: Sheet): void => {
-  // Half a screen minus the keyboard leaves no room to see what is being typed.
+const wireForm = (sheet: Sheet) => {
   sheet.el.addEventListener("focusin", ({ target }) => {
     if (isModal(sheet) && target instanceof Element && target.matches(TYPING_FIELD)) {
       setSnap(sheet, "full");
@@ -142,17 +127,17 @@ const wireForm = (sheet: Sheet): void => {
   });
 };
 
-const shrinkOrDismiss = (sheet: Sheet, delta: number): void => {
+const shrinkOrDismiss = (sheet: Sheet, delta: number) => {
   if (currentSnap(sheet) === "full" && delta < DRAG_TO_HALF_LIMIT_PX) setSnap(sheet, "half");
   else dismiss(sheet);
 };
 
-const snapAfterDrag = (sheet: Sheet, delta: number): void => {
+const snapAfterDrag = (sheet: Sheet, delta: number) => {
   if (delta < -DRAG_THRESHOLD_PX) setSnap(sheet, "full");
   else if (delta > DRAG_THRESHOLD_PX) shrinkOrDismiss(sheet, delta);
 };
 
-const wireDrag = (sheet: Sheet): void => {
+const wireDrag = (sheet: Sheet) => {
   const { el, handle } = sheet;
   let startY: number | null = null;
   let startHeight = 0;
@@ -173,7 +158,7 @@ const wireDrag = (sheet: Sheet): void => {
     if (dragged) el.style.height = `${startHeight - delta}px`;
   });
 
-  const endDrag = (event: PointerEvent): void => {
+  const endDrag = (event: PointerEvent) => {
     if (startY === null) return;
     const delta = event.clientY - startY;
     startY = null;
@@ -185,15 +170,14 @@ const wireDrag = (sheet: Sheet): void => {
   handle.addEventListener("pointerup", endDrag);
   handle.addEventListener("pointercancel", endDrag);
 
-  // A drag ends in a click too; only a tap or Enter toggles.
   handle.addEventListener("click", () => {
     if (!dragged) setSnap(sheet, currentSnap(sheet) === "full" ? "half" : "full");
     dragged = false;
   });
 };
 
-const wireViewport = (sheet: Sheet): void => {
-  const fitKeyboard = (): void => {
+const wireViewport = (sheet: Sheet) => {
+  const fitKeyboard = () => {
     const viewport = globalThis.visualViewport;
     if (!viewport) return;
     const keyboard = Math.max(0, globalThis.innerHeight - viewport.height - viewport.offsetTop);
@@ -206,12 +190,11 @@ const wireViewport = (sheet: Sheet): void => {
     if (sheet.el.matches(":target")) sheet.openedInThisDocument = true;
     syncModal(sheet);
   });
-  // Back-forward cache restores a sheet that left mid-close.
   globalThis.addEventListener("pageshow", () => syncModal(sheet));
   SHEET_WIDTH.addEventListener("change", () => syncModal(sheet));
 };
 
-const init = (el: HTMLElement): void => {
+const init = (el: HTMLElement) => {
   const sheet: Sheet = {
     backdrop: part(el.parentElement, "[data-bottom-sheet-backdrop]"),
     closeLink: part<HTMLAnchorElement>(el, "[data-bottom-sheet-close]"),
@@ -227,8 +210,6 @@ const init = (el: HTMLElement): void => {
   wireDrag(sheet);
   wireViewport(sheet);
 
-  // A form sent back with errors opens at full height, whatever height the
-  // user left the sheet at before posting it.
   const invalid = el.querySelector('[aria-invalid="true"]');
   if (invalid) rememberSnap("full");
   syncHandleLabel(sheet);

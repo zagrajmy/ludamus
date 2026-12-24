@@ -1,11 +1,4 @@
-// Bulk action toolbar (proposals statuses, facilitator triage): select-all,
-// live count, and disabling the action buttons while nothing is selected.
-// Queries are document-scoped so row checkboxes may live outside the form and
-// join it via the `form` attribute (needed where table rows hold their own
-// inline forms). Listeners are delegated to the document so they survive HTMX
-// swaps of the results region. The feature degrades without JS — the
-// checkboxes and buttons still submit; the server rejects an empty batch.
-const update = (): void => {
+const update = () => {
   const form = document.getElementById("bulk-status-form");
   if (!(form instanceof HTMLFormElement)) return;
   const boxes = document.querySelectorAll<HTMLInputElement>(".bulk-row-checkbox");

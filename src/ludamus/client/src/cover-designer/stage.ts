@@ -1,9 +1,4 @@
-/**
- * Pointer gestures on the cover preview. With the Text tool on, a click places
- * a new text; otherwise a press picks the text or image under it (or none) and
- * a drag moves it. Points are in the canvas's own pixels.
- */
-import { type Point } from "./geometry";
+import type { Point } from "./geometry";
 
 export interface StageGestures {
   /** Moves the picked layer by how far the pointer has gone since the press. */
@@ -17,8 +12,7 @@ export interface StageGestures {
   placing: () => boolean;
 }
 
-/** Where a pointer event lands on `canvas`, in the canvas's own pixels. */
-const canvasPoint = (canvas: HTMLCanvasElement, event: MouseEvent): Point => {
+const canvasPoint = (canvas: HTMLCanvasElement, event: MouseEvent) => {
   const box = canvas.getBoundingClientRect();
   return {
     x: (event.clientX - box.left) * (canvas.width / box.width),
@@ -26,12 +20,10 @@ const canvasPoint = (canvas: HTMLCanvasElement, event: MouseEvent): Point => {
   };
 };
 
-export const wireStage = (canvas: HTMLCanvasElement, gestures: StageGestures): void => {
-  /** Where the drag began, and the one pointer that drives it; a second finger is ignored. */
+export const wireStage = (canvas: HTMLCanvasElement, gestures: StageGestures) => {
   let pressed: { from: Point; pointer: number } | null = null;
 
-  /** A press starts no drag while one runs, off the main button, or with the Text tool on. */
-  const ignored = (event: PointerEvent): boolean =>
+  const ignored = (event: PointerEvent) =>
     pressed !== null || event.button !== 0 || gestures.placing();
 
   canvas.addEventListener("pointerdown", (event) => {
@@ -42,8 +34,6 @@ export const wireStage = (canvas: HTMLCanvasElement, gestures: StageGestures): v
     canvas.setPointerCapture(event.pointerId);
   });
 
-  // Placing waits for the click: the press would move focus after a pointerdown
-  // handler, away from the text field the new text opens.
   canvas.addEventListener("click", (event) => {
     if (gestures.placing()) gestures.place(canvasPoint(canvas, event));
   });
@@ -56,7 +46,7 @@ export const wireStage = (canvas: HTMLCanvasElement, gestures: StageGestures): v
     }
   });
 
-  const release = (event: PointerEvent): void => {
+  const release = (event: PointerEvent) => {
     if (event.pointerId === pressed?.pointer) pressed = null;
   };
   canvas.addEventListener("pointerup", release);

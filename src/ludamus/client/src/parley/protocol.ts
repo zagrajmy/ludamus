@@ -170,53 +170,39 @@ export type Copy = Record<
 
 export type Person = { avatarUrl: string; id: string; name: string };
 
-// A direct, group, party, encounter or staff case conversation as its member
-// sees it; members lists the
-// people in it now, its member among them.
 export type ConversationInfo = {
+  kind: "direct" | "encounter" | "group" | "party" | "staff";
   canWrite: boolean;
-  // Epoch milliseconds, like RoomActivity's `at`.
   createdAt: number;
   id: string;
   isAdmin: boolean;
-  kind: "direct" | "encounter" | "group" | "party" | "staff";
   members: Person[];
-  // The name its members gave it; empty when they gave none.
   name: string;
   state: "active" | "request";
-  // What it is called: its name, or else who is in it.
   title: string;
 };
 
 export type Room = {
+  kind: "conversation" | "event" | "organizers" | "session";
   canModerate: boolean;
   canWrite: boolean;
   conversation?: ConversationInfo;
-  // When it came to be, in epoch milliseconds; 0 when nothing records it.
   createdAt: number;
   id: string;
-  kind: "conversation" | "event" | "organizers" | "session";
-  // Here only because this person moderates its sphere: they are not in it.
   moderating: boolean;
-  // The sphere a sphere's room belongs to; a conversation has none.
   sphere?: number;
   title: string;
 };
 export type Bootstrap = {
-  // Why direct messages stay shut, when age is the reason.
   ageGate: "unconfirmed" | "under_16" | null;
   agentHost: string;
-  // Where someone confirms their age band, which direct messages need.
   ageUrl: string;
-  // People this person has blocked; their messages stay out of sight.
   blocked: Person[];
   canMessage: boolean;
   capabilityToken: string;
   conversations: ConversationInfo[];
   copy: Copy;
   csrfToken: string;
-  // Where this sphere's rooms this person only moderates are read; null
-  // when there are none.
   moderationUrl: string | null;
   rooms: Room[];
   user: { avatarUrl: string; id: string; name: string };
@@ -230,11 +216,8 @@ export type Message = {
   createdAt: number;
   deletedAt: number | null;
   id: number;
-  // Whom the body's "<@id>" tokens mention; older messages have none.
   mentions?: string[];
   nonce: string;
-  // Each reaction's people, in the order they reacted, and the names they
-  // reacted under; a Worker older than reactions sends neither.
   reactions?: Reactions;
   reactors?: Reactors;
 };
@@ -244,30 +227,35 @@ export type Reactors = Record<string, string>;
 
 export type ReactionChange = { messageId: number; reactions: Reactions; reactors: Reactors };
 
-// mentionedBy: whose mentions of this person they have yet to read; a
-// sphere's rooms keep no member list to mention from, so theirs is empty.
 export type RoomActivity = { at: number; mentionedBy: string[]; unread: boolean };
 
-export type Result<T> = { code: string; ok: false } | { ok: true; value: T };
+export type Result<T> = { ok: false; code: string } | { ok: true; value: T };
 
 const CALL_TIMEOUT = 10_000;
-// "timeout" covers every call that got no answer: a socket that dropped
-// mid-call as much as one that stayed silent.
 const UNANSWERED = { code: "timeout", ok: false } as const;
 
-// A call's answer, or a failed result once the socket drops or goes quiet,
-// so no caller waits for good or has a rejection to catch.
-export function answerOf<T>(call: Promise<Result<T>>): Promise<Result<T>> {
+export function answerOf<T>(call: Promise<Result<T>>) {
   return Promise.race([
     call.catch(() => UNANSWERED),
     new Promise<Result<T>>((resolve) => setTimeout(() => resolve(UNANSWERED), CALL_TIMEOUT)),
   ]);
 }
-export type Event = { payload: unknown; type: string; v: 1 };
+export type RoomEvent =
+  | { type: "mentions.changed"; payload: { mentionedBy: string[]; roomId: string }; v: 1 }
+  | { type: "message.created"; payload: Message; v: 1 }
+  | { type: "message.deleted"; payload: { id: number }; v: 1 }
+  | { type: "presence.changed"; payload: { count: number }; v: 1 }
+  | { type: "reaction.changed"; payload: ReactionChange; v: 1 }
+  | {
+      type: "restriction.changed";
+      payload: { mutedUntil: number | null; userId: string };
+      v: 1;
+    }
+  | { type: "room.activity"; payload: { at: number; mentionedBy: string[]; roomId: string }; v: 1 }
+  | { type: "typing.changed"; payload: { expiresAt: number; userId: string }; v: 1 }
+  | { type: "unread.changed"; payload: { roomId: string; unread: boolean }; v: 1 };
 
-// Local hosts, *.localhost included (RFC 6761 keeps them on loopback), talk
-// plain http/ws; everything else gets TLS.
-export function agentUrl(host: string): URL {
+export function agentUrl(host: string) {
   if (host.includes("://")) return new URL(host);
   const { hostname } = new URL(`http://${host}`);
   const local =

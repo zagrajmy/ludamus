@@ -1,11 +1,5 @@
-/**
- * Everything placed on a cover, texts and images, in the order they stack:
- * later ones sit on top. One function draws them for the preview and the saved
- * image alike.
- */
-import { type Box } from "./geometry";
 import { type CoverImage, drawImageBlock } from "./image";
-import { type Palette } from "./palettes";
+import type { Palette } from "./palettes";
 import { type CoverPhoto, drawPhoto } from "./photo";
 import { type CoverText, drawTextBlock } from "./text";
 
@@ -21,7 +15,7 @@ export const drawLayers = (
   layers: readonly Layer[],
   palette: Palette,
   photo: CoverPhoto | null,
-): (Box | null)[] => {
+) => {
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   if (photo) drawPhoto(ctx, photo);
   return layers.map((layer) =>
@@ -32,5 +26,5 @@ export const drawLayers = (
 };
 
 /** What the list calls a layer: an image by its file's name, a text by its words. */
-export const layerName = (layer: Layer): string =>
+export const layerName = (layer: Layer) =>
   layer.kind === "image" ? layer.name : layer.value.trim();

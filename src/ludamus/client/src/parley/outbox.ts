@@ -9,15 +9,9 @@ type Socket = {
   removeEventListener(type: "open", listener: () => void): void;
 };
 
-// Answers that say "not yet" rather than "no": the socket went quiet, or the
-// room's limit of 5 messages in 10 s is reached.
 const LATER = new Set(["rate_limited", "timeout"]);
 const RETRY_MS = 3000;
 
-// Messages wait here, in this browser, for the room to take them: written
-// offline, they go out in order once the socket is open. The queue is kept
-// in storage under the person and the room, so a reload or another tab
-// carries on with it.
 export function useOutbox({
   held,
   offline,
@@ -28,7 +22,6 @@ export function useOutbox({
   socket,
   userId,
 }: {
-  // This person may not write here: what waits is refused at once.
   held: boolean;
   offline: boolean;
   onMuted: () => void;
@@ -55,7 +48,6 @@ export function useOutbox({
     [key],
   );
 
-  // Another tab's changes to the same queue.
   useEffect(() => {
     const changed = (event: StorageEvent) => {
       if (event.key === key) setQueue(load(key));
@@ -64,8 +56,6 @@ export function useOutbox({
     return () => globalThis.removeEventListener("storage", changed);
   }, [key]);
 
-  // NOTE: the socket's own open, not `offline`, which is false before the
-  // first connection as well.
   useEffect(() => {
     const opened = () => setWake((count) => count + 1);
     socket.addEventListener("open", opened);
@@ -79,8 +69,6 @@ export function useOutbox({
     },
     [change],
   );
-  // NOTE: one refused for a mute is kept as well: it must not go out on its
-  // own the moment the mute ends.
   const refused = useCallback(
     (nonce: string, code: string) => {
       console.warn("parley: message refused", { code, room: roomId });
@@ -93,13 +81,10 @@ export function useOutbox({
     [change, roomId],
   );
 
-  // One send at a time, oldest first. A send cut short by a change here has
-  // its answer ignored; the next try reuses the nonce.
   const nextNonce = queue.find(({ refusal }) => refusal === null)?.nonce;
   useEffect(() => {
     const item = latest.current.queue.find(({ nonce }) => nonce === nextNonce);
     if (item === undefined) return;
-    // NOTE: the room would refuse it too; saying so here needs no socket.
     if (held) {
       refused(item.nonce, "forbidden");
       return;

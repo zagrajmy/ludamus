@@ -7,7 +7,6 @@ import { type ConversationsApi, refusal } from "./conversations";
 import { PanelHeader } from "./header";
 import { Icon } from "./icons";
 
-// Django searches from two letters on; a pause in typing sends the query.
 const SEARCH_FROM = 2;
 const SEARCH_DELAY = 250;
 
@@ -20,50 +19,58 @@ type Search =
 const ROW =
   "flex w-full items-center gap-3 rounded-xl p-2 text-left hover:bg-bg-tertiary focus-visible:outline-2 focus-visible:outline-border-focus disabled:opacity-60";
 
-export function PeoplePicker({
-  api,
-  autoFocus,
-  busy,
-  copy,
-  exclude,
-  label,
-  onPick,
-}: {
-  api: ConversationsApi;
-  autoFocus: boolean;
-  busy: boolean;
-  copy: Bootstrap["copy"];
-  exclude: Set<string>;
-  label: string;
-  onPick: (person: Person) => void;
-}) {
-  const id = useId();
-  const field = useRef<HTMLInputElement>(null);
-  const [query, setQuery] = useState("");
-  const [search, setSearch] = useState<Search>({ kind: "idle" });
+const IDLE: Search = { kind: "idle" };
+const SEARCHING: Search = { kind: "searching" };
+
+function usePeopleSearch(api: ConversationsApi, query: string) {
+  const wanted = query.trim();
+  const searchable = [...wanted].length >= SEARCH_FROM;
+  const [answered, setAnswered] = useState({ search: IDLE, wanted: "" });
   useEffect(() => {
-    if (autoFocus) field.current?.focus();
-  }, [autoFocus]);
-  useEffect(() => {
-    const wanted = query.trim();
-    if ([...wanted].length < SEARCH_FROM) {
-      setSearch({ kind: "idle" });
-      return;
-    }
-    setSearch({ kind: "searching" });
+    if (!searchable) return;
     let active = true;
     const timer = setTimeout(() => {
       void api.search(wanted).then((answer) => {
-        if (active)
-          setSearch(answer.ok ? { kind: "found", people: answer.value } : { kind: "failed" });
+        if (!active) return;
+        const search: Search = answer.ok
+          ? { kind: "found", people: answer.value }
+          : { kind: "failed" };
+        setAnswered({ search, wanted });
       });
     }, SEARCH_DELAY);
     return () => {
       active = false;
       clearTimeout(timer);
     };
-  }, [api, query]);
+  }, [api, searchable, wanted]);
+  if (!searchable) return IDLE;
+  return answered.wanted === wanted ? answered.search : SEARCHING;
+}
 
+export function PeoplePicker({
+  api,
+  busy,
+  copy,
+  exclude,
+  focusOnOpen,
+  label,
+  onPick,
+}: {
+  api: ConversationsApi;
+  busy: boolean;
+  copy: Bootstrap["copy"];
+  exclude: Set<string>;
+  focusOnOpen: boolean;
+  label: string;
+  onPick: (person: Person) => void;
+}) {
+  const id = useId();
+  const field = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState("");
+  const search = usePeopleSearch(api, query);
+  useEffect(() => {
+    if (focusOnOpen) field.current?.focus();
+  }, [focusOnOpen]);
   const people =
     search.kind === "found" ? search.people.filter(({ id: person }) => !exclude.has(person)) : [];
   const status = {
@@ -87,8 +94,6 @@ export function PeoplePicker({
           className="block h-10 w-full rounded-full bg-bg-tertiary ps-9 pe-4 text-[0.9375rem] text-foreground placeholder:text-foreground-muted focus:outline-2 focus:outline-border-focus"
           id={id}
           onChange={(event) => setQuery(event.target.value)}
-          // NOTE: inside the group form, Enter would otherwise submit it
-          // mid-search; Escape clears a query before it closes the chat.
           onKeyDown={(event) => {
             if (event.key === "Enter") event.preventDefault();
             if (event.key === "Escape" && query !== "") {
@@ -172,10 +177,10 @@ export function NewMessage({
         </button>
         <PeoplePicker
           api={api}
-          autoFocus
           busy={busy}
           copy={copy}
           exclude={new Set()}
+          focusOnOpen
           label={copy.searchPeople}
           onPick={(person) => void start(person)}
         />
@@ -184,7 +189,6 @@ export function NewMessage({
             {error}
           </p>
         )}
-        {/* Blocked people never turn up in the search; this is where they are. */}
         {blocked > 0 && (
           <button
             className={`${ROW} mt-3 border-t border-border pt-3`}
@@ -232,7 +236,6 @@ export function BlockedPeople({
     setBusy(false);
     if (problem !== null) return setError(problem);
     setNotice(copy.unblocked.replace("%(name)s", person.name));
-    // Its row is gone, and its button with it.
     backButton.current?.focus();
   };
   return (
@@ -363,10 +366,10 @@ export function NewGroup({
           )}
           <PeoplePicker
             api={api}
-            autoFocus
             busy={busy}
             copy={copy}
             exclude={new Set(chosen.map(({ id }) => id))}
+            focusOnOpen
             label={copy.groupPeople}
             onPick={(person) => {
               setChosen((current) => [...current, person]);
