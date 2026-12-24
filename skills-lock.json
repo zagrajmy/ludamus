@@ -1,41 +1,48 @@
 {
-  "version": 1,
   "skills": {
     "break-ui": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
+      "computedHash": "accfc40025b4cc57475bebdcef52153a1598beec2794d6f11dec5cbbd79481c9",
       "skillPath": "skills/break-ui/SKILL.md",
-      "computedHash": "60ada67662925f4df5e3c6ff41cac3ab241b66f8898100a5ffcd7ba7196cb868"
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "design-taste-frontend": {
-      "source": "Leonxlnx/taste-skill",
-      "sourceType": "github",
+      "computedHash": "44f5bbbf437a1d5d08f2540a3db55c2e930395cbdc029276819e942dc158217b",
       "skillPath": "skills/taste-skill/SKILL.md",
-      "computedHash": "6d838b246d0e35d0b53f4f23f98ba7a1dd561937e64f7d0c7553b0928e376c3e"
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
     },
     "improve": {
-      "source": "shadcn/improve",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/improve/SKILL.md",
-      "computedHash": "39a9358732dcff385e9e4d3e60b4547856f834e54a58b35e455aa9bd49928c13"
+      "source": "shadcn/improve",
+      "sourceType": "github"
     },
     "logging-best-practices": {
-      "source": "boristane/agent-skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/logging-best-practices/SKILL.md",
-      "computedHash": "b4810947c33b5356bf385c84cfe387afa9c54af652baaedb7d642a083cceaa4c"
+      "source": "boristane/agent-skills",
+      "sourceType": "github"
     },
     "minimalist-ui": {
-      "source": "Leonxlnx/taste-skill",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/minimalist-skill/SKILL.md",
-      "computedHash": "08873a3131d3be27bef9bf3304b310b16b44ca6e3561aebe532797be3443f6bd"
+      "source": "Leonxlnx/taste-skill",
+      "sourceType": "github"
     },
     "show-me": {
-      "source": "humanlayer/skills",
-      "sourceType": "github",
+      "computedHash": "933196bbcb56bcc4ce89ca773ad3e532eb16a204428d1eb81ad79c5fa1898b24",
       "skillPath": "plugins/show-me/skills/show-me/SKILL.md",
-      "computedHash": "de32a72f802801f08a84641b467f2c6306d35a58ce5e59ea607ac3a993a18c91"
+      "source": "humanlayer/skills",
+      "sourceType": "github"
+    },
+    "ui-sdk": {
+      "commit": "c6507be6c850ecf69147101ec01d8b8aeff181c6",
+      "computedHash": "68067a014d29174e27b80de46e3525dae8c5c9930a33d70b1a6aa9b6ddd50abd",
+      "skillPath": "packages/core/skills/ui-sdk/SKILL.md",
+      "source": "vercel-labs/ui",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

@@ -30,6 +30,9 @@ are permanent.
 - **Version pins:** PyPI wrapper revisions differ from upstream versions
   (e.g. shellcheck-py 0.11.0.1). Keep `prefix:` pins for shellcheck and
   hadolint so both the wrappers and GitHub release backends resolve.
+- **hk alias refused:** if mise rejects the hk pin's `workflow` option on the
+  cargo backend, every `mise run` aborts before the task body;
+  `MISE_TASK_RUN_AUTO_INSTALL=false mise run <task>` skips the install step.
 
 ## Browser tests
 

@@ -1,0 +1,577 @@
+<dialog id="cover-designer-__ID__"
+            class="modal w-[calc(100%-2rem)] max-w-5xl overflow-hidden p-0 sm:h-[min(44rem,calc(100dvh-2rem))] max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-full max-sm:rounded-none max-sm:border-0"
+            aria-labelledby="cover-designer-__ID__-title"
+            data-cover-designer="__ID__"
+            data-guide-top="0.36"
+            data-designs-url="__DESIGNS_URL__" data-design-field="cover_design" data-design-images-field="cover_design_assets"
+            data-message-started="Started from the design of {name}."
+            data-message-history-failed="Earlier designs could not be loaded."
+            data-message-unsupported="This browser cannot draw the patterns. Use your own image as the background, open the page in a recent Chrome, Edge or Safari, or upload a picture instead."
+            data-message-lost="Drawing stopped. Close this window and open it again."
+            data-message-saving="Saving the image…"
+            data-message-save-failed="The image could not be saved. Try again, or upload a picture instead."
+            data-label-empty="Empty text"
+            data-label-remove="Remove “{name}”"
+            data-text-placeholder="Your text"
+            data-message-not-image="{name} is not an image."
+            data-message-unreadable="{name} could not be read as an image."
+            data-hint-place="Click the preview where the text should go."
+            data-hint-drag="Drag a text or image to move it."
+            data-hint-guide="The dashed box is the part every card and banner keeps."
+            data-ramp-warm="Warm"
+            data-ramp-coral="Coral"
+            data-ramp-teal="Teal"
+            data-size-large="Large"
+            data-size-medium="Medium"
+            data-size-small="Small">
+        <div class="flex items-center justify-between gap-3 border-b border-border py-1.5 pl-5 pr-2">
+            <h2 id="cover-designer-__ID__-title"
+                class="text-lg font-semibold text-foreground">Design a cover</h2>
+            <button type="button" class="icon-btn icon-btn-clear size-11 shrink-0 justify-center" data-modal-close="cover-designer-__ID__" aria-label="Close"><svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" width="24" height="24" class="shrink-0 w-5 h-5">
+  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+</svg></button>
+        </div>
+        <div class="grid min-h-0 flex-1 overflow-y-auto sm:grid-cols-[minmax(0,1fr)_19rem] sm:overflow-hidden">
+            <div class="grid content-start gap-3 bg-bg-tertiary p-4 sm:overflow-y-auto sm:p-5 max-sm:sticky max-sm:top-0 max-sm:z-10 max-sm:border-b max-sm:border-border">
+                <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <fieldset class="inline-flex items-center gap-0.5 rounded-lg p-0.5 bg-bg-tertiary" role="radiogroup" aria-label="Tool">
+                        <label class="relative" title="Select and move texts (V)"><input type="radio" name="__ID__-tool" value="select" id="__ID__-tool-select" class="sr-only peer" checked><span class="flex items-center justify-center h-8 rounded-md cursor-pointer text-foreground-muted transition-colors peer-hover:text-foreground peer-checked:bg-bg-secondary peer-checked:text-foreground peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary gap-1.5 px-2.5 text-sm font-medium"><svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" width="24" height="24" class="shrink-0 w-4 h-4">
+  <path stroke-linecap="round" stroke-linejoin="round" d="M15.042 21.672 13.684 16.6m0 0-2.51 2.225.569-9.47 5.227 7.917-3.286-.672ZM12 2.25V4.5m5.834.166-1.591 1.591M20.25 10.5H18M7.757 14.743l-1.59 1.59M6 10.5H3.75m4.007-4.243-1.59-1.59" />
+</svg><span>
+                            Select
+                        </span></span></label>
+                        <label class="relative" title="Text tool: click the preview to add text (T)"><input type="radio" name="__ID__-tool" value="text" id="__ID__-tool-text" class="sr-only peer"><span class="flex items-center justify-center h-8 rounded-md cursor-pointer text-foreground-muted transition-colors peer-hover:text-foreground peer-checked:bg-bg-secondary peer-checked:text-foreground peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary gap-1.5 px-2.5 text-sm font-medium"><svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" width="24" height="24" class="shrink-0 w-4 h-4">
+  <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 8.25h9m-9 3H12m-9.75 1.51c0 1.6 1.123 2.994 2.707 3.227 1.129.166 2.27.293 3.423.379.35.026.67.21.865.501L12 21l2.755-4.133a1.14 1.14 0 0 1 .865-.501 48.172 48.172 0 0 0 3.423-.379c1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z" />
+</svg><span>
+                            Text
+                        </span></span></label>
+                    </fieldset>
+    <label class="inline-flex items-center cursor-pointer select-none">
+<input type="checkbox"
+       class="w-4 h-4 rounded border border-border accent-primary shrink-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2 cover-designer-guide"
+       checked
+       >
+        <span class="ml-2 text-sm text-foreground">Crop guide</span>
+    </label>
+                </div>
+                <div data-cover-designer-drop="preview"
+                     class="relative aspect-video overflow-hidden rounded-xl bg-bg-secondary shadow-sm ring-1 ring-black/5 transition-shadow data-[dropping=true]:ring-2 data-[dropping=true]:ring-primary">
+                    <canvas data-cover-designer-stage
+                            aria-hidden="true"
+                            class="absolute inset-0 size-full"></canvas>
+                    <canvas data-cover-designer-words
+                            role="img"
+                            aria-label="Cover preview"
+                            data-tool="select"
+                            class="absolute inset-0 size-full touch-none select-none data-[hover=true]:cursor-move data-[tool=text]:cursor-crosshair"></canvas>
+                </div>
+                <p data-cover-designer-hint
+                   role="status"
+                   class="min-h-4 text-xs text-foreground-muted text-pretty"></p>
+                <p data-cover-designer-error
+                   role="alert"
+                   hidden
+                   class="flex items-start gap-2 text-sm text-foreground text-pretty">
+                    <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" width="20" height="20" class="shrink-0 mt-px size-5 text-warning">
+  <path fill-rule="evenodd" d="M8.485 2.495c.673-1.167 2.357-1.167 3.03 0l6.28 10.875c.673 1.167-.17 2.625-1.516 2.625H3.72c-1.347 0-2.189-1.458-1.515-2.625L8.485 2.495ZM10 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 10 5Zm0 9a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z" clip-rule="evenodd" />
+</svg>
+                    <span data-cover-designer-error-text></span>
+                </p>
+            </div>
+            <div class="grid content-start gap-5 p-4 sm:overflow-y-auto sm:border-l sm:border-border sm:p-5">
+                    <section data-cover-designer-history
+                             hidden
+                             class="grid min-w-0 gap-2"
+                             aria-labelledby="cover-designer-__ID__-history">
+                        <h3 id="cover-designer-__ID__-history"
+                            class="text-sm font-semibold text-foreground">
+                            Start from an earlier design
+                        </h3>
+                        <ul data-cover-designer-history-list
+                            aria-labelledby="cover-designer-__ID__-history"
+                            class="grid grid-cols-2 gap-2">
+                        </ul>
+                        <template data-cover-designer-history-item>
+                            <li>
+                                <button type="button"
+                                        data-cover-designer-action="use-design"
+                                        class="grid w-full cursor-pointer gap-1 rounded-lg p-1 text-left transition-colors duration-150 hover:bg-bg-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                                    <img alt=""
+                                         loading="lazy"
+                                         class="aspect-video w-full rounded-md bg-bg-tertiary object-cover ring-1 ring-border">
+                                    <span data-cover-designer-history-name
+                                          class="truncate text-xs font-medium text-foreground"></span>
+                                    <span data-cover-designer-history-date
+                                          class="text-xs text-foreground-muted"></span>
+                                </button>
+                            </li>
+                        </template>
+                    </section>
+                <fieldset class="grid min-w-0 gap-2">
+                    <legend class="mb-2 text-sm font-semibold text-foreground">Background</legend>
+                    <div class="grid grid-cols-3 gap-2">
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-pattern"
+                                       value="dice"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span class="relative aspect-[4/3] overflow-hidden rounded-lg bg-bg-tertiary ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+                                    <canvas data-cover-designer-thumb="dice"
+                                            aria-hidden="true"
+                                            class="absolute inset-0 size-full"></canvas>
+                                </span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Dice</span>
+                            </label>
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-pattern"
+                                       value="hexes"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span class="relative aspect-[4/3] overflow-hidden rounded-lg bg-bg-tertiary ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+                                    <canvas data-cover-designer-thumb="hexes"
+                                            aria-hidden="true"
+                                            class="absolute inset-0 size-full"></canvas>
+                                </span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Hex map</span>
+                            </label>
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-pattern"
+                                       value="trail"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span class="relative aspect-[4/3] overflow-hidden rounded-lg bg-bg-tertiary ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+                                    <canvas data-cover-designer-thumb="trail"
+                                            aria-hidden="true"
+                                            class="absolute inset-0 size-full"></canvas>
+                                </span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Trail map</span>
+                            </label>
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-pattern"
+                                       value="paths"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span class="relative aspect-[4/3] overflow-hidden rounded-lg bg-bg-tertiary ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+                                    <canvas data-cover-designer-thumb="paths"
+                                            aria-hidden="true"
+                                            class="absolute inset-0 size-full"></canvas>
+                                </span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Paths</span>
+                            </label>
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-pattern"
+                                       value="cards"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span class="relative aspect-[4/3] overflow-hidden rounded-lg bg-bg-tertiary ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">
+                                    <canvas data-cover-designer-thumb="cards"
+                                            aria-hidden="true"
+                                            class="absolute inset-0 size-full"></canvas>
+                                </span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Cards</span>
+                            </label>
+                        <label data-cover-designer-drop="photo"
+                               class="group relative grid cursor-pointer gap-1">
+                            <input type="radio"
+                                   name="__ID__-pattern"
+                                   value="photo"
+                                   class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                            <span class="relative grid aspect-[4/3] place-items-center overflow-hidden rounded-lg border border-dashed border-foreground-muted/50 bg-bg-tertiary text-foreground-muted transition-shadow peer-checked:border-transparent peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary group-data-[dropping=true]:ring-2 group-data-[dropping=true]:ring-primary">
+                                <svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" width="24" height="24" class="shrink-0 size-5">
+  <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
+</svg>
+                                <canvas data-cover-designer-photo-thumb
+                                        hidden
+                                        aria-hidden="true"
+                                        class="absolute inset-0 size-full"></canvas>
+                            </span>
+                            <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Your image</span>
+                        </label>
+                    </div>
+                    <input type="file"
+                           accept="image/*"
+                           hidden
+                           tabindex="-1"
+                           data-cover-designer-photo-input>
+                </fieldset>
+                <fieldset class="grid min-w-0 gap-2">
+                    <legend class="mb-2 text-sm font-semibold text-foreground">Colors</legend>
+                    <div class="grid grid-cols-4 gap-2">
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-palette"
+                                       value="hall"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span data-cover-designer-chips="hall"
+                                      class="grid h-8 grid-cols-[2fr_1fr_1fr] overflow-hidden rounded-lg ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Hall</span>
+                            </label>
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-palette"
+                                       value="coral"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span data-cover-designer-chips="coral"
+                                      class="grid h-8 grid-cols-[2fr_1fr_1fr] overflow-hidden rounded-lg ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Coral</span>
+                            </label>
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-palette"
+                                       value="sea"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span data-cover-designer-chips="sea"
+                                      class="grid h-8 grid-cols-[2fr_1fr_1fr] overflow-hidden rounded-lg ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Sea</span>
+                            </label>
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-palette"
+                                       value="night"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span data-cover-designer-chips="night"
+                                      class="grid h-8 grid-cols-[2fr_1fr_1fr] overflow-hidden rounded-lg ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Night</span>
+                            </label>
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-palette"
+                                       value="mint"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span data-cover-designer-chips="mint"
+                                      class="grid h-8 grid-cols-[2fr_1fr_1fr] overflow-hidden rounded-lg ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Mint</span>
+                            </label>
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-palette"
+                                       value="peach"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span data-cover-designer-chips="peach"
+                                      class="grid h-8 grid-cols-[2fr_1fr_1fr] overflow-hidden rounded-lg ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Peach</span>
+                            </label>
+                            <label class="relative grid cursor-pointer gap-1">
+                                <input type="radio"
+                                       name="__ID__-palette"
+                                       value="paper"
+                                       class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                                <span data-cover-designer-chips="paper"
+                                      class="grid h-8 grid-cols-[2fr_1fr_1fr] overflow-hidden rounded-lg ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary"></span>
+                                <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Paper</span>
+                            </label>
+                        <label class="relative grid cursor-pointer gap-1">
+                            <input type="radio"
+                                   name="__ID__-palette"
+                                   value="custom"
+                                   class="peer absolute inset-0 z-10 cursor-pointer opacity-0">
+                            <span class="grid h-8 place-items-center rounded-lg bg-bg-tertiary text-xs text-foreground-muted ring-1 ring-border peer-checked:ring-2 peer-checked:ring-primary peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary">Pick</span>
+                            <span class="text-center text-xs text-foreground-muted peer-checked:font-semibold peer-checked:text-foreground">Custom</span>
+                        </label>
+                    </div>
+                    <div data-cover-designer-custom
+                         hidden
+                         class="grid gap-3 rounded-lg bg-bg-tertiary p-3">
+                        <div role="radiogroup" aria-labelledby="cover-designer-__ID__-ground">
+                            <p id="cover-designer-__ID__-ground"
+                               class="mb-1.5 text-xs font-semibold text-foreground">Background</p>
+                            <div data-cover-designer-ramp="ground" class="grid grid-cols-11 gap-1"></div>
+                        </div>
+                        <div role="radiogroup" aria-labelledby="cover-designer-__ID__-accent">
+                            <p id="cover-designer-__ID__-accent"
+                               class="mb-1.5 text-xs font-semibold text-foreground">Accent</p>
+                            <div data-cover-designer-ramp="accent" class="grid grid-cols-11 gap-1"></div>
+                        </div>
+                        <template data-cover-designer-ramp-swatch>
+                            <label class="relative cursor-pointer ring-1 ring-inset ring-black/15 has-checked:outline-2 has-checked:outline-offset-2 has-checked:outline-foreground has-focus-visible:ring-[3px] has-focus-visible:ring-primary aspect-square rounded" title=""><input type="radio" name="" value="" aria-label="" class="absolute inset-0 cursor-pointer opacity-0"></label>
+                        </template>
+                    </div>
+                </fieldset>
+                <fieldset class="grid min-w-0 gap-3">
+                    <legend class="mb-2 text-sm font-semibold text-foreground">Layout</legend>
+                    <div data-cover-designer-photo-settings hidden class="grid gap-2">
+                        <div class="flex items-center gap-2">
+                            <span data-cover-designer-photo-name
+                                  class="min-w-0 flex-1 truncate text-sm text-foreground"></span>
+                            <button type="button" class="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl" data-cover-designer-action="replace-photo"><span class="btn-label">Replace image</span></button>
+                        </div>
+                        <p class="text-xs text-foreground-muted text-pretty">
+                            Drag the preview to choose which part of the image fills the cover.
+                        </p>
+                    </div>
+                    <div data-cover-designer-pattern-settings class="grid gap-3">
+                        <div class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
+                            <label for="cover-designer-__ID__-density"
+                                   class="text-sm text-foreground">Size</label>
+                            <output data-cover-designer-out="density"
+                                    for="cover-designer-__ID__-density"
+                                    class="text-xs tabular-nums text-foreground-muted"></output>
+<input type="range"
+       name="__ID__-density"
+       data-range
+        id="cover-designer-__ID__-density" min="2.5" max="9" step="0.1"
+       class="h-5 cursor-pointer appearance-none bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--color-primary)_var(--fill,50%),var(--color-border)_var(--fill,50%))] [&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-bg-secondary [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-border [&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-primary [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-bg-secondary [&::-moz-range-thumb]:bg-primary [&::-moz-range-thumb]:shadow-sm col-span-2 w-full">
+                        </div>
+                        <div data-cover-designer-amount
+                             class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
+                            <label for="cover-designer-__ID__-amount"
+                                   class="text-sm text-foreground">Accent</label>
+                            <output data-cover-designer-out="amount"
+                                    for="cover-designer-__ID__-amount"
+                                    class="text-xs tabular-nums text-foreground-muted"></output>
+<input type="range"
+       name="__ID__-amount"
+       data-range
+        id="cover-designer-__ID__-amount" min="0" max="1" step="0.01"
+       class="h-5 cursor-pointer appearance-none bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--color-primary)_var(--fill,50%),var(--color-border)_var(--fill,50%))] [&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-bg-secondary [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-border [&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-primary [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-bg-secondary [&::-moz-range-thumb]:bg-primary [&::-moz-range-thumb]:shadow-sm col-span-2 w-full">
+                        </div>
+                        <div class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
+                            <label for="cover-designer-__ID__-angle"
+                                   class="text-sm text-foreground">Angle</label>
+                            <output data-cover-designer-out="angle"
+                                    for="cover-designer-__ID__-angle"
+                                    class="text-xs tabular-nums text-foreground-muted"></output>
+<input type="range"
+       name="__ID__-angle"
+       data-range
+        id="cover-designer-__ID__-angle" min="-45" max="45" step="1"
+       class="h-5 cursor-pointer appearance-none bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--color-primary)_var(--fill,50%),var(--color-border)_var(--fill,50%))] [&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-bg-secondary [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-border [&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-primary [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-bg-secondary [&::-moz-range-thumb]:bg-primary [&::-moz-range-thumb]:shadow-sm col-span-2 w-full">
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="flex-1 text-sm text-foreground-muted">Layout <b data-cover-designer-out="seed"
+                                                                                                           class="font-semibold tabular-nums text-foreground"></b></span>
+                            <button type="button" class="btn btn-secondary px-4 py-2 text-sm" data-cover-designer-action="new-layout"><span class="btn-label">New layout</span></button>
+                        </div>
+                    </div>
+                </fieldset>
+                <section class="grid min-w-0 gap-3"
+                         aria-labelledby="cover-designer-__ID__-layers">
+                    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                        <h3 id="cover-designer-__ID__-layers"
+                            class="text-sm font-semibold text-foreground">On the cover</h3>
+                        <div class="flex gap-2">
+                            <button type="button" class="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl" data-cover-designer-action="add-text"><svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" width="24" height="24" class="shrink-0 w-3.5 h-3.5">
+  <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+</svg><span class="btn-label">Add text</span></button>
+                            <button type="button" class="btn btn-secondary px-3 py-1.5 text-xs gap-1.5 rounded-xl" data-cover-designer-action="add-image"><svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" width="24" height="24" class="shrink-0 w-3.5 h-3.5">
+  <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
+</svg><span class="btn-label">Add image</span></button>
+                        </div>
+                    </div>
+                    <input type="file"
+                           accept="image/*"
+                           multiple
+                           hidden
+                           tabindex="-1"
+                           data-cover-designer-image-input>
+                    <p data-cover-designer-layers-empty
+                       class="text-sm text-foreground-muted text-pretty">
+                        Nothing on the cover yet. Add text or an image here, pick the Text tool and click the preview, or drop a logo onto the preview.
+                    </p>
+                    <ul data-cover-designer-layers
+                        aria-labelledby="cover-designer-__ID__-layers"
+                        class="grid gap-0.5 empty:hidden">
+                    </ul>
+                    <p data-cover-designer-layers-full
+                       hidden
+                       class="text-xs text-foreground-muted">A cover holds up to 6 texts and images.</p>
+                    <div data-cover-designer-layer
+                         hidden
+                         class="grid gap-3 rounded-xl border border-border p-3">
+                        <div data-cover-designer-for="text" class="grid gap-3">
+                            <div class="grid gap-1">
+                                <label for="cover-designer-__ID__-words"
+                                       class="text-sm text-foreground">Text</label>
+<input type="text"
+       class="w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground placeholder:text-foreground-muted disabled:opacity-50 disabled:cursor-not-allowed"
+       name="__ID__-words"
+       id="cover-designer-__ID__-words"
+       placeholder="Your text"
+       maxlength="80"
+       >
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-4">
+                            <div role="radiogroup"
+                                 aria-label="Position"
+                                 class="grid w-max grid-cols-3 gap-0.5 rounded-lg bg-bg-tertiary p-1">
+                                    <label title="Top left"
+                                           class="relative grid size-5 cursor-pointer place-items-center rounded after:size-1.5 after:rounded-full after:bg-foreground-muted/60 after:content-[''] hover:after:bg-foreground has-checked:bg-bg-secondary has-checked:shadow-sm has-checked:after:size-2 has-checked:after:bg-primary has-focus-visible:outline-2 has-focus-visible:outline-primary">
+                                        <input type="radio"
+                                               name="__ID__-anchor"
+                                               value="top-left"
+                                               aria-label="Top left"
+                                               class="absolute inset-0 z-10 cursor-pointer opacity-0">
+                                    </label>
+                                    <label title="Top center"
+                                           class="relative grid size-5 cursor-pointer place-items-center rounded after:size-1.5 after:rounded-full after:bg-foreground-muted/60 after:content-[''] hover:after:bg-foreground has-checked:bg-bg-secondary has-checked:shadow-sm has-checked:after:size-2 has-checked:after:bg-primary has-focus-visible:outline-2 has-focus-visible:outline-primary">
+                                        <input type="radio"
+                                               name="__ID__-anchor"
+                                               value="top-center"
+                                               aria-label="Top center"
+                                               class="absolute inset-0 z-10 cursor-pointer opacity-0">
+                                    </label>
+                                    <label title="Top right"
+                                           class="relative grid size-5 cursor-pointer place-items-center rounded after:size-1.5 after:rounded-full after:bg-foreground-muted/60 after:content-[''] hover:after:bg-foreground has-checked:bg-bg-secondary has-checked:shadow-sm has-checked:after:size-2 has-checked:after:bg-primary has-focus-visible:outline-2 has-focus-visible:outline-primary">
+                                        <input type="radio"
+                                               name="__ID__-anchor"
+                                               value="top-right"
+                                               aria-label="Top right"
+                                               class="absolute inset-0 z-10 cursor-pointer opacity-0">
+                                    </label>
+                                    <label title="Middle left"
+                                           class="relative grid size-5 cursor-pointer place-items-center rounded after:size-1.5 after:rounded-full after:bg-foreground-muted/60 after:content-[''] hover:after:bg-foreground has-checked:bg-bg-secondary has-checked:shadow-sm has-checked:after:size-2 has-checked:after:bg-primary has-focus-visible:outline-2 has-focus-visible:outline-primary">
+                                        <input type="radio"
+                                               name="__ID__-anchor"
+                                               value="middle-left"
+                                               aria-label="Middle left"
+                                               class="absolute inset-0 z-10 cursor-pointer opacity-0">
+                                    </label>
+                                    <label title="Center"
+                                           class="relative grid size-5 cursor-pointer place-items-center rounded after:size-1.5 after:rounded-full after:bg-foreground-muted/60 after:content-[''] hover:after:bg-foreground has-checked:bg-bg-secondary has-checked:shadow-sm has-checked:after:size-2 has-checked:after:bg-primary has-focus-visible:outline-2 has-focus-visible:outline-primary">
+                                        <input type="radio"
+                                               name="__ID__-anchor"
+                                               value="middle-center"
+                                               aria-label="Center"
+                                               class="absolute inset-0 z-10 cursor-pointer opacity-0">
+                                    </label>
+                                    <label title="Middle right"
+                                           class="relative grid size-5 cursor-pointer place-items-center rounded after:size-1.5 after:rounded-full after:bg-foreground-muted/60 after:content-[''] hover:after:bg-foreground has-checked:bg-bg-secondary has-checked:shadow-sm has-checked:after:size-2 has-checked:after:bg-primary has-focus-visible:outline-2 has-focus-visible:outline-primary">
+                                        <input type="radio"
+                                               name="__ID__-anchor"
+                                               value="middle-right"
+                                               aria-label="Middle right"
+                                               class="absolute inset-0 z-10 cursor-pointer opacity-0">
+                                    </label>
+                                    <label title="Bottom left"
+                                           class="relative grid size-5 cursor-pointer place-items-center rounded after:size-1.5 after:rounded-full after:bg-foreground-muted/60 after:content-[''] hover:after:bg-foreground has-checked:bg-bg-secondary has-checked:shadow-sm has-checked:after:size-2 has-checked:after:bg-primary has-focus-visible:outline-2 has-focus-visible:outline-primary">
+                                        <input type="radio"
+                                               name="__ID__-anchor"
+                                               value="bottom-left"
+                                               aria-label="Bottom left"
+                                               class="absolute inset-0 z-10 cursor-pointer opacity-0">
+                                    </label>
+                                    <label title="Bottom center"
+                                           class="relative grid size-5 cursor-pointer place-items-center rounded after:size-1.5 after:rounded-full after:bg-foreground-muted/60 after:content-[''] hover:after:bg-foreground has-checked:bg-bg-secondary has-checked:shadow-sm has-checked:after:size-2 has-checked:after:bg-primary has-focus-visible:outline-2 has-focus-visible:outline-primary">
+                                        <input type="radio"
+                                               name="__ID__-anchor"
+                                               value="bottom-center"
+                                               aria-label="Bottom center"
+                                               class="absolute inset-0 z-10 cursor-pointer opacity-0">
+                                    </label>
+                                    <label title="Bottom right"
+                                           class="relative grid size-5 cursor-pointer place-items-center rounded after:size-1.5 after:rounded-full after:bg-foreground-muted/60 after:content-[''] hover:after:bg-foreground has-checked:bg-bg-secondary has-checked:shadow-sm has-checked:after:size-2 has-checked:after:bg-primary has-focus-visible:outline-2 has-focus-visible:outline-primary">
+                                        <input type="radio"
+                                               name="__ID__-anchor"
+                                               value="bottom-right"
+                                               aria-label="Bottom right"
+                                               class="absolute inset-0 z-10 cursor-pointer opacity-0">
+                                    </label>
+                            </div>
+                            <div data-cover-designer-for="text">
+                                <fieldset class="inline-flex items-center gap-0.5 rounded-lg p-0.5 bg-bg-tertiary" role="radiogroup" aria-label="Alignment">
+                                    <label class="relative" title="Align left"><input type="radio" name="__ID__-align" value="left" id="__ID__-align-left" class="sr-only peer"><span class="flex items-center justify-center h-8 rounded-md cursor-pointer text-foreground-muted transition-colors peer-hover:text-foreground peer-checked:bg-bg-secondary peer-checked:text-foreground peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary w-8"><span class="sr-only">
+                                        Align left
+                                    </span><svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" width="24" height="24" class="shrink-0 w-4 h-4">
+  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25H12" />
+</svg></span></label>
+                                    <label class="relative" title="Align center"><input type="radio" name="__ID__-align" value="center" id="__ID__-align-center" class="sr-only peer"><span class="flex items-center justify-center h-8 rounded-md cursor-pointer text-foreground-muted transition-colors peer-hover:text-foreground peer-checked:bg-bg-secondary peer-checked:text-foreground peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary w-8"><span class="sr-only">
+                                        Align center
+                                    </span><svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" width="24" height="24" class="shrink-0 w-4 h-4">
+  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
+</svg></span></label>
+                                    <label class="relative" title="Align right"><input type="radio" name="__ID__-align" value="right" id="__ID__-align-right" class="sr-only peer"><span class="flex items-center justify-center h-8 rounded-md cursor-pointer text-foreground-muted transition-colors peer-hover:text-foreground peer-checked:bg-bg-secondary peer-checked:text-foreground peer-checked:shadow-sm peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary w-8"><span class="sr-only">
+                                        Align right
+                                    </span><svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" width="24" height="24" class="shrink-0 w-4 h-4">
+  <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5M12 17.25h8.25" />
+</svg></span></label>
+                                </fieldset>
+                            </div>
+                        </div>
+                        <div data-cover-designer-for="text" class="grid gap-3">
+                            <div class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
+                                <label for="cover-designer-__ID__-text-size"
+                                       class="text-sm text-foreground">Text size</label>
+                                <output data-cover-designer-out="text-size"
+                                        for="cover-designer-__ID__-text-size"
+                                        class="text-xs tabular-nums text-foreground-muted"></output>
+<input type="range"
+       name="__ID__-text-size"
+       data-range
+        id="cover-designer-__ID__-text-size" min="0.6" max="2.4" step="0.05"
+       class="h-5 cursor-pointer appearance-none bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--color-primary)_var(--fill,50%),var(--color-border)_var(--fill,50%))] [&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-bg-secondary [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-border [&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-primary [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-bg-secondary [&::-moz-range-thumb]:bg-primary [&::-moz-range-thumb]:shadow-sm col-span-2 w-full">
+                            </div>
+                            <div role="radiogroup"
+                                 aria-labelledby="cover-designer-__ID__-color"
+                                 class="grid gap-1.5">
+                                <p id="cover-designer-__ID__-color" class="text-sm text-foreground">
+                                    Text color
+                                </p>
+                                <div class="flex items-center gap-2">
+                                    <label class="relative inline-flex h-8 cursor-pointer select-none items-center rounded-lg bg-bg-tertiary px-3 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-border has-checked:bg-primary-light has-checked:text-primary has-focus-visible:ring-2 has-focus-visible:ring-primary/50 has-focus-visible:ring-offset-2"><input type="radio" name="__ID__-color" value="auto" class="absolute inset-0 cursor-pointer opacity-0">Auto</label>
+                                    <label class="relative cursor-pointer ring-1 ring-inset ring-black/15 has-checked:outline-2 has-checked:outline-offset-2 has-checked:outline-foreground has-focus-visible:ring-[3px] has-focus-visible:ring-primary size-8 shrink-0 rounded-full" title="Dark" data-cover-designer-text-swatch="ink"><input type="radio" name="__ID__-color" value="ink" aria-label="Dark" class="absolute inset-0 cursor-pointer opacity-0"></label>
+                                    <label class="relative cursor-pointer ring-1 ring-inset ring-black/15 has-checked:outline-2 has-checked:outline-offset-2 has-checked:outline-foreground has-focus-visible:ring-[3px] has-focus-visible:ring-primary size-8 shrink-0 rounded-full" title="Light" data-cover-designer-text-swatch="light"><input type="radio" name="__ID__-color" value="light" aria-label="Light" class="absolute inset-0 cursor-pointer opacity-0"></label>
+                                    <label class="relative cursor-pointer ring-1 ring-inset ring-black/15 has-checked:outline-2 has-checked:outline-offset-2 has-checked:outline-foreground has-focus-visible:ring-[3px] has-focus-visible:ring-primary size-8 shrink-0 rounded-full" title="Accent" data-cover-designer-text-swatch="accent"><input type="radio" name="__ID__-color" value="accent" aria-label="Accent" class="absolute inset-0 cursor-pointer opacity-0"></label>
+                                </div>
+                            </div>
+    <label class="inline-flex items-center cursor-pointer select-none">
+<input type="checkbox"
+       class="w-4 h-4 rounded border border-border accent-primary shrink-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2"
+       name="__ID__-plate"
+       checked
+       >
+        <span class="ml-2 text-sm text-foreground">Background behind text</span>
+    </label>
+                        </div>
+                        <div data-cover-designer-for="image" class="grid gap-3">
+                            <div class="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-0.5">
+                                <label for="cover-designer-__ID__-image-size"
+                                       class="text-sm text-foreground">Image size</label>
+                                <output data-cover-designer-out="image-size"
+                                        for="cover-designer-__ID__-image-size"
+                                        class="text-xs tabular-nums text-foreground-muted"></output>
+<input type="range"
+       name="__ID__-image-size"
+       data-range
+        id="cover-designer-__ID__-image-size" min="0.4" max="3" step="0.05"
+       class="h-5 cursor-pointer appearance-none bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50 [&::-webkit-slider-runnable-track]:h-1.5 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-[linear-gradient(to_right,var(--color-primary)_var(--fill,50%),var(--color-border)_var(--fill,50%))] [&::-webkit-slider-thumb]:-mt-[5px] [&::-webkit-slider-thumb]:size-4 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-bg-secondary [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow-sm [&::-moz-range-track]:h-1.5 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-border [&::-moz-range-progress]:h-1.5 [&::-moz-range-progress]:rounded-full [&::-moz-range-progress]:bg-primary [&::-moz-range-thumb]:size-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-bg-secondary [&::-moz-range-thumb]:bg-primary [&::-moz-range-thumb]:shadow-sm col-span-2 w-full">
+                            </div>
+    <label class="inline-flex items-center cursor-pointer select-none">
+<input type="checkbox"
+       class="w-4 h-4 rounded border border-border accent-primary shrink-0 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:ring-offset-2"
+       name="__ID__-image-plate"
+       >
+        <span class="ml-2 text-sm text-foreground">Background behind image</span>
+    </label>
+                        </div>
+                    </div>
+                    <p data-cover-designer-crop-note
+                       hidden
+                       class="text-xs text-foreground-muted text-pretty">
+                        Cards crop the top and bottom, so part of what is on the cover will be cut in places.
+                    </p>
+                    <template data-cover-designer-layer-row>
+                        <li class="flex items-center gap-1">
+                            <button type="button"
+                                    data-cover-designer-action="select-layer"
+                                    class="min-w-0 flex-1 cursor-pointer truncate rounded-lg px-3 py-1.5 text-left text-sm text-foreground transition-colors duration-150 hover:bg-bg-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary aria-[current=true]:bg-primary-light aria-[current=true]:font-medium aria-[current=true]:text-primary data-empty:italic data-empty:text-foreground-muted">
+                            </button>
+                            <button type="button" class="inline-flex items-center justify-center shrink-0 rounded-lg cursor-pointer text-foreground-muted bg-transparent border border-transparent transition-[color,background-color,opacity] duration-150 hover:text-foreground hover:bg-bg-tertiary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 disabled:cursor-not-allowed p-1.5" aria-label="Remove" data-cover-designer-action="remove-layer"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" width="20" height="20" class="shrink-0 w-4 h-4">
+  <path fill-rule="evenodd" d="M8.75 1A2.75 2.75 0 0 0 6 3.75v.443c-.795.077-1.584.176-2.365.298a.75.75 0 1 0 .23 1.482l.149-.022.841 10.518A2.75 2.75 0 0 0 7.596 19h4.807a2.75 2.75 0 0 0 2.742-2.53l.841-10.52.149.023a.75.75 0 0 0 .23-1.482A41.03 41.03 0 0 0 14 4.193V3.75A2.75 2.75 0 0 0 11.25 1h-2.5ZM10 4c.84 0 1.673.025 2.5.075V3.75c0-.69-.56-1.25-1.25-1.25h-2.5c-.69 0-1.25.56-1.25 1.25v.325C8.327 4.025 9.16 4 10 4ZM8.58 7.72a.75.75 0 0 0-1.5.06l.3 7.5a.75.75 0 1 0 1.5-.06l-.3-7.5Zm4.34.06a.75.75 0 1 0-1.5-.06l-.3 7.5a.75.75 0 1 0 1.5.06l.3-7.5Z" clip-rule="evenodd" />
+</svg></button>
+                        </li>
+                    </template>
+                </section>
+            </div>
+        </div>
+        <div class="modal-footer flex flex-wrap items-center gap-2 border-t border-border px-5 pt-3">
+            <button type="button" class="btn btn-secondary px-4 py-2 text-sm" data-cover-designer-action="reroll"><svg fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" width="24" height="24" class="shrink-0 w-4 h-4">
+  <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182m0-4.991v4.99" />
+</svg><span class="btn-label">Reroll</span></button>
+            <p data-cover-designer-status
+               role="status"
+               class="min-w-0 flex-1 text-xs text-foreground-muted"></p>
+            <button type="button" class="btn btn-secondary px-4 py-2 text-sm" data-modal-close="cover-designer-__ID__"><span class="btn-label">Cancel</span></button>
+            <button type="button" class="btn btn-primary px-4 py-2 text-sm" data-cover-designer-action="use"><span class="btn-label">Use cover</span></button>
+        </div>
+    </dialog>

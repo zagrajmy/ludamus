@@ -1,0 +1,3 @@
+# Files that still write raw <button>, <input>, <select>, <textarea> or <dialog>.
+# scripts/tessera-lint.mjs reads this. The list only shrinks: migrate a file to
+# resources/js/tessera/ and delete its line. Never add one.

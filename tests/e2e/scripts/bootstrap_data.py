@@ -7,7 +7,7 @@ import io
 import json
 import os
 import sys
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from importlib import import_module
 from pathlib import Path
 from urllib.parse import urlparse
@@ -34,7 +34,7 @@ from django.utils.crypto import get_random_string
 from django.utils.timezone import get_current_timezone
 from PIL import Image
 
-from ludamus.pacts.availability import DayPart, programme_date
+from ludamus.pacts.availability import DayPart, offered_parts_by_day, programme_date
 from ludamus.links.db.django.models import (
     CoverDesign,
     AgendaItem,
@@ -43,16 +43,27 @@ from ludamus.links.db.django.models import (
     Encounter,
     EnrollmentConfig,
     Event,
+    EventMap,
+    EventMapPage,
+    EventPanelSettings,
     ExternalTool,
     EventIntegration,
     EventProposalSettings,
     Facilitator,
+    Guild,
+    GuildMembership,
+    ImportLogEntry,
+    ModerationCase,
     Notification,
+    Party,
+    PartyMembership,
+    ParleyReport,
     PayoutAccount,
     PersonalDataField,
     PersonalDataFieldOption,
     PersonalDataFieldValue,
     ProposalCategory,
+    ScheduleChangeLog,
     Session,
     SessionBookmark,
     SessionField,
@@ -60,9 +71,11 @@ from ludamus.links.db.django.models import (
     SessionFieldRequirement,
     SessionFieldValue,
     SessionParticipation,
+    Shadowban,
     Space,
     Sphere,
     SessionAvailability,
+    Listing,
     Tag,
     TagCategory,
     Ticket,
@@ -74,6 +87,7 @@ from ludamus.links.db.django.models import (
     User,
     tag_search_key,
 )
+from ludamus.pacts.listing import ListingContact, ListingSeeking, ListingStatus
 from ludamus.pacts.integrations import IntegrationImplementationId, IntegrationKind
 from ludamus.pacts.sessions import PROGRAMME_DAYS, SessionStatus
 from ludamus.pacts.user import AgeBand, UserType
@@ -343,6 +357,23 @@ def _create_avatar_upload_scenario() -> None:
     )
 
 
+def _create_avatar_drop_scenario() -> None:
+    """Seed a user of its own for avatar-drop.auth.spec, which sets their photo."""
+    dropper = User.objects.create_user(
+        username="e2e-avatar-drop",
+        email="e2e-avatar-drop@test.local",
+        password="e2e-avatar-drop-123",
+        name="Juno Drift",
+        slug="e2e-avatar-drop",
+        age_band=AgeBand.SIXTEEN_PLUS,
+    )
+    _write_storage_state(
+        dropper,
+        domain=_cookie_domain(),
+        path=REPO_ROOT / "tests" / "e2e" / ".auth-state-avatar-drop.json",
+    )
+
+
 def _create_party_companion_scenario() -> None:
     """Seed a party leader with one companion, for party-companion.auth.spec.
 
@@ -367,6 +398,34 @@ def _create_party_companion_scenario() -> None:
         leader,
         domain=_cookie_domain(),
         path=REPO_ROOT / "tests" / "e2e" / ".auth-state-party-host.json",
+    )
+
+
+def _create_party_guest_companion_scenario() -> None:
+    """Seed a member with a claimable companion, for party-guest-companion.auth.spec.
+
+    The spec joins a party Oona Brisk founds for the run and brings this
+    companion along, so the guest manages someone in a party they do not lead.
+    """
+    guest = User.objects.create_user(
+        username="e2e-party-guest",
+        email="e2e-party-guest@test.local",
+        password="e2e-party-guest-123",
+        name="Wren Hollis",
+        slug="e2e-party-guest",
+    )
+    User.objects.create_user(
+        username="connected|e2e-party-guest-companion",
+        slug="e2e-party-guest-companion",
+        name="Fennel Hollis",
+        user_type=UserType.CONNECTED,
+        manager=guest,
+        claim_token="e2e-party-guest-companion-claim",
+    )
+    _write_storage_state(
+        guest,
+        domain=_cookie_domain(),
+        path=REPO_ROOT / "tests" / "e2e" / ".auth-state-party-guest.json",
     )
 
 
@@ -642,6 +701,85 @@ def _create_notifications_scenario() -> None:
         body="Bring your badge. Coffee is by the entrance.",
         url="",
     )
+
+
+def _create_notification_history_scenario() -> None:
+    """Seed a user with one unread and one read notification at known times.
+
+    Its own account, so the history spec's "Mark all read" touches no other
+    spec's bell.
+    """
+    user = User.objects.create_user(
+        username="e2e-notification-history",
+        email="e2e-notification-history@test.local",
+        password="e2e-notification-history-123",
+        name="E2E Notification History",
+        slug="e2e-notification-history",
+    )
+    _write_storage_state(
+        user,
+        domain=_cookie_domain(),
+        path=REPO_ROOT / "tests" / "e2e" / ".auth-state-notification-history.json",
+    )
+    unread = Notification.objects.create(
+        recipient=user,
+        kind=NotificationKind.WAITLIST_PROMOTED.value,
+        title="Harbour Night: your table moved to room 4",
+        body="",
+        url="",
+    )
+    read = Notification.objects.create(
+        recipient=user,
+        kind=NotificationKind.WAITLIST_PROMOTED.value,
+        title="Harbour Night: thanks for coming",
+        body="",
+        url="/events/",
+    )
+    sent = datetime(2026, 3, 14, 18, 30, tzinfo=UTC)
+    Notification.objects.filter(pk=unread.pk).update(
+        creation_time=sent + timedelta(days=1)
+    )
+    Notification.objects.filter(pk=read.pk).update(creation_time=sent, read_at=sent)
+
+
+def _create_staff_waiting_cases_scenario(sphere: Sphere) -> None:
+    """Seed the Waiting tab: one chat-report case and a page's worth more.
+
+    Waiting, so the specs that file and close open cases see none of these.
+    The chat report's author has an unconfirmed age and a fixed join date.
+    """
+    reporter = User.objects.create_user(
+        username="e2e-chat-reporter",
+        email="e2e-chat-reporter@test.local",
+        password="e2e-chat-reporter-123",
+        name="Ilse Marsh",
+        slug="e2e-chat-reporter",
+    )
+    author = User.objects.create_user(
+        username="e2e-chat-author",
+        email="e2e-chat-author@test.local",
+        password="e2e-chat-author-123",
+        name="Rook Tallow",
+        slug="e2e-chat-author",
+    )
+    User.objects.filter(pk=author.pk).update(
+        date_joined=datetime(2025, 1, 10, 12, 0, tzinfo=UTC)
+    )
+    case = ModerationCase.objects.create(status="waiting")
+    ParleyReport.objects.create(
+        sphere=sphere,
+        reporter=reporter,
+        room_id="sphere-e2e-lobby",
+        message_id=4242,
+        reason="Keeps asking players for their home address.",
+        reported_user=author,
+        author_name="Rook Tallow",
+        body="Where do you live? Send me your address.",
+        written_at=datetime(2026, 3, 14, 18, 30, tzinfo=UTC),
+        case=case,
+    )
+    for _ in range(11):
+        ModerationCase.objects.create(status="waiting")
 
 
 def _create_mention_mail_scenario() -> None:
@@ -976,6 +1114,648 @@ def _create_past_enrollment_scenario(sphere: Sphere, *, tester: User) -> None:
         hour=3,
     )
     _seat(never_promoted, tester, SessionParticipationStatus.WAITING)
+
+
+# Who sits where, as the session dialog's roster lists them: the viewer's own
+# row, Discord handles, and the order of the waiting list. No window is open,
+# so nothing here moves. Driven by session-roster-details.auth.spec.ts.
+def _create_roster_details_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Roster Details Convention",
+        slug="roster-details",
+        description="Seats and a waiting list to read.",
+        start_offset=timedelta(days=23),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    venue = _create_venue(event, name="Roster Venue", slug="roster-venue")
+    area = _create_area(venue, name="Roster Area", slug="roster-area")
+    space = _create_space(area, name="Roster Room", slug="roster-room", capacity=5)
+    viewer = _flow_user_state("e2e-roster-viewer", name="Vera Viewer")
+    host = _flow_user("e2e-roster-host", name="Hugo Host")
+    host.discord_username = "hugo_host"
+    host.save(update_fields=["discord_username"])
+    friend = _flow_user("e2e-roster-friend", name="Freya Friend")
+    friend.discord_username = "freya_friend"
+    friend.save(update_fields=["discord_username"])
+    first = _flow_user("e2e-roster-first", name="Finn First")
+
+    seated = _scheduled_session(
+        event,
+        space,
+        title="Roster Seats Demo",
+        slug="roster-seats-demo",
+        presenter=host.name,
+        description="A session with two seats taken.",
+        seats=5,
+        hour=0,
+    )
+    seated.presenter = host
+    seated.save(update_fields=["presenter"])
+    _seat(seated, friend, SessionParticipationStatus.CONFIRMED)
+    _seat(seated, viewer, SessionParticipationStatus.CONFIRMED)
+
+    queued = _scheduled_session(
+        event,
+        space,
+        title="Roster Queue Demo",
+        slug="roster-queue-demo",
+        presenter=host.name,
+        description="A full session with two people waiting.",
+        seats=1,
+        hour=3,
+    )
+    _seat(queued, friend, SessionParticipationStatus.CONFIRMED)
+    _seat(queued, first, SessionParticipationStatus.WAITING)
+    _seat(queued, viewer, SessionParticipationStatus.WAITING)
+
+
+# A viewer who shadowbanned someone meets that person again: as the host of
+# one session and in a seat of another. The viewer's pages flag the person's
+# avatar and the enrollment page warns before the viewer signs up. Driven by
+# shadowban-flags.auth.spec.ts.
+def _create_shadowban_flags_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Flag Lab Convention",
+        slug="flag-lab",
+        description="Sessions that hold someone the viewer shadowbanned.",
+        start_offset=timedelta(days=24),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+        enrollment_banner="Enrollment is open",
+    )
+    venue = _create_venue(event, name="Flag Venue", slug="flag-venue")
+    area = _create_area(venue, name="Flag Area", slug="flag-area")
+    space = _create_space(area, name="Flag Room", slug="flag-room", capacity=5)
+    viewer = _flow_user_state("e2e-flag-viewer", name="Wanda Wary")
+    flagged = _flow_user("e2e-flag-target", name="Sly Shade")
+    Shadowban.objects.create(owner=viewer, target=flagged)
+
+    hosted = _scheduled_session(
+        event,
+        space,
+        title="Flagged Host Demo",
+        slug="flagged-host-demo",
+        presenter=flagged.name,
+        description="A session run by someone the viewer shadowbanned.",
+        seats=5,
+        hour=0,
+    )
+    hosted.presenter = flagged
+    hosted.save(update_fields=["presenter"])
+
+    seated = _scheduled_session(
+        event,
+        space,
+        title="Flagged Seat Demo",
+        slug="flagged-seat-demo",
+        presenter="Flag GM",
+        description="A session someone the viewer shadowbanned signed up for.",
+        seats=5,
+        hour=3,
+    )
+    _seat(seated, flagged, SessionParticipationStatus.CONFIRMED)
+
+
+# A guild's mark rides on the cards of the people in it: on the presenter's
+# avatar when the session has a presenter with an account, else on the first
+# co-facilitator who has one. Driven by event-guild-marks.spec.ts.
+def _create_guild_marks_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Crest Lab Convention",
+        slug="crest-lab",
+        description="Sessions run by people of one guild.",
+        start_offset=timedelta(days=28),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    venue = _create_venue(event, name="Crest Venue", slug="crest-venue")
+    area = _create_area(venue, name="Crest Area", slug="crest-area")
+    space = _create_space(area, name="Crest Room", slug="crest-room", capacity=5)
+    guild = Guild.objects.create(sphere=sphere, name="Iron Quill", slug="iron-quill")
+    guild.logo.save("iron-quill.png", _cover_png())
+    member = _flow_user("e2e-crest-member", name="Greta Guildhand")
+    GuildMembership.objects.create(sphere=sphere, guild=guild, member=member)
+
+    hosted = _scheduled_session(
+        event,
+        space,
+        title="Guild Host Demo",
+        slug="guild-host-demo",
+        presenter=member.name,
+        description="A session whose presenter is in a guild.",
+        seats=5,
+        hour=0,
+    )
+    hosted.presenter = member
+    hosted.save(update_fields=["presenter"])
+
+    crewed = _scheduled_session(
+        event,
+        space,
+        title="Guild Crew Demo",
+        slug="guild-crew-demo",
+        presenter="Cass Crew",
+        description="A session whose co-facilitator names a guild.",
+        seats=5,
+        hour=3,
+    )
+    crew = Facilitator.objects.create(
+        event=event, slug="cass-crew", display_name="Cass Crew", guild=guild
+    )
+    crewed.facilitators.add(crew)
+
+    _scheduled_session(
+        event,
+        space,
+        title="No Guild Demo",
+        slug="no-guild-demo",
+        presenter="Solo Sam",
+        description="A session nobody of a guild runs.",
+        seats=5,
+        hour=6,
+    )
+
+
+# A venue drawn on a plan: the session dialog links a room to the plan of the
+# nearest thing above it that has one. Driven by session-dialog-map-link.spec.ts.
+def _create_map_link_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Plan Lab Convention",
+        slug="plan-lab",
+        description="A venue with a floor plan.",
+        start_offset=timedelta(days=29),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    venue = _create_venue(event, name="Plan Venue", slug="plan-venue")
+    area = _create_area(venue, name="Plan Area", slug="plan-area")
+    space = _create_space(area, name="Plan Room", slug="plan-room", capacity=5)
+    plan = EventMap.objects.create(event=event, name="Ground floor")
+    plan.spaces.add(venue)
+    page = EventMapPage(event_map=plan, order=0)
+    page.image.save("ground-floor.png", _cover_png())
+    _scheduled_session(
+        event,
+        space,
+        title="Mapped Room Demo",
+        slug="mapped-room-demo",
+        presenter="Plan GM",
+        description="A session in a room whose venue is on a plan.",
+        seats=5,
+        hour=0,
+    )
+
+
+# A proposal that answers the event's own questions: the organizer reads the
+# answers on the card in the review queue and in full before accepting. One
+# question is not public, so only the review page shows it. Driven by
+# proposal-answers.auth.spec.ts.
+def _create_proposal_answers_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Answers Lab Convention",
+        slug="answers-lab",
+        description="A proposal with answers to read.",
+        start_offset=timedelta(days=21),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+        proposals_open=True,
+    )
+    category = ProposalCategory.objects.create(
+        event=event,
+        name="Tabletop",
+        slug="tabletop",
+        min_participants_limit=1,
+        max_participants_limit=8,
+        durations=["PT2H"],
+    )
+    venue = _create_venue(event, name="Answers Hall", slug="answers-hall")
+    area = _create_area(venue, name="Answers Floor", slug="answers-floor")
+    _create_space(area, name="Answers Room", slug="answers-room", capacity=8)
+    system = SessionField.objects.create(
+        event=event,
+        name="Game system",
+        question="Which system do you run?",
+        slug="game-system",
+        field_type="select",
+        is_multiple=True,
+        is_public=True,
+        order=0,
+    )
+    for order, value in enumerate(("Blades in the Dark", "Mothership", "Wanderhome")):
+        SessionFieldOption.objects.create(
+            field=system, value=value, label=value, order=order
+        )
+    needs = SessionField.objects.create(
+        event=event,
+        name="Table needs",
+        question="What does your table need?",
+        slug="table-needs",
+        field_type="text",
+        order=1,
+    )
+    session = Session.objects.create(
+        event=event,
+        category=category,
+        facilitator_name="Answers GM",
+        title="Answered Proposal Demo",
+        slug="answered-proposal-demo",
+        description="A proposal whose answers the organizer reads.",
+        duration="PT2H",
+        participants_limit=4,
+        min_age=16,
+        status=SessionStatus.PENDING,
+    )
+    SessionFieldValue.objects.create(
+        session=session, field=system, value=["Blades in the Dark", "Wanderhome"]
+    )
+    SessionFieldValue.objects.create(
+        session=session, field=needs, value="A projector and a whiteboard"
+    )
+
+
+# A roster to sort, page, filter and read personal data on. Twelve facilitators
+# so a page of ten leaves two; the columns put "Shirt size" first, so the row's
+# link sits in a personal-data cell. Driven by panel-facilitators-list.spec.ts.
+# The same event holds twelve pending proposals whose list shows "Game system"
+# first and no Category column. Driven by panel-proposals-list.spec.ts and
+# panel-page-details.spec.ts.
+_ROSTER_LAB_PROPOSALS = (
+    # (title, presenter, game system), newest first on the list
+    ("Amber Road", "Mona Vale", "Mothership"),
+    ("Brass Lantern", "Nico Hart", "Wanderhome"),
+    ("Cinder Vault", "Orla Finch", ""),
+    ("Dusk Ferry", "Pax Rowan", "Mothership"),
+    ("Ember Lantern", "Quin Adler", ""),
+    ("Frost Gate", "Rhea Stone", "Wanderhome"),
+    ("Glass Orchard", "Sol Marrow", ""),
+    ("Hollow Crown", "Tess Birch", "Mothership"),
+    ("Iron Tide", "Ugo Lark", ""),
+    ("Jade Compass", "Vera Moss", ""),
+    ("Kestrel Run", "Wim Dale", "Wanderhome"),
+    ("Lantern Moth", "Xan Reed", ""),
+)
+_ROSTER_LAB = (
+    # (name, first time, shirt size, dietary notes)
+    ("Ada Quill", True, "M", "No peanuts please, and nothing with sesame in it"),
+    ("Basil Thorn", False, "L", ""),
+    ("Cleo Marsh", True, "S", "Vegetarian"),
+    ("Dov Larkin", None, "L", ""),
+    ("Esme Pike", True, "", ""),
+    ("Finn Oakes", None, "M", ""),
+    ("Greta Vane", False, "S", ""),
+    ("Hugo Brand", None, "", ""),
+    ("Ines Calder", True, "L", ""),
+    ("Jory Wren", None, "", ""),
+    ("Kit Sorrel", False, "M", ""),
+    ("Lux Tarn", None, "", ""),
+)
+
+
+def _create_answer_lab_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Answer Lab Convention",
+        slug="answer-lab",
+        description="A facilitator whose answer holds several choices.",
+        start_offset=timedelta(days=26),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    languages = PersonalDataField.objects.create(
+        event=event,
+        name="Languages",
+        question="Which languages do you run games in?",
+        slug="languages",
+        field_type="select",
+        is_multiple=True,
+        order=0,
+    )
+    for order, language in enumerate(("Polish", "English", "German")):
+        PersonalDataFieldOption.objects.create(
+            field=languages, value=language, label=language, order=order
+        )
+    facilitator = Facilitator.objects.create(
+        event=event, slug="nora-vex", display_name="Nora Vex"
+    )
+    PersonalDataFieldValue.objects.create(
+        facilitator=facilitator,
+        event=event,
+        field=languages,
+        value=["Polish", "English"],
+    )
+
+
+def _create_roster_lab_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Roster Lab Convention",
+        slug="roster-lab",
+        description="A facilitator roster to sort, page and filter.",
+        start_offset=timedelta(days=24),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    shirt = PersonalDataField.objects.create(
+        event=event,
+        name="Shirt size",
+        question="Which shirt size do you wear?",
+        slug="shirt-size",
+        field_type="select",
+        order=0,
+    )
+    for order, size in enumerate(("S", "M", "L")):
+        PersonalDataFieldOption.objects.create(
+            field=shirt, value=size, label=size, order=order
+        )
+    first_time = PersonalDataField.objects.create(
+        event=event,
+        name="First time",
+        question="Is this your first time with us?",
+        slug="first-time",
+        field_type="checkbox",
+        order=1,
+    )
+    notes = PersonalDataField.objects.create(
+        event=event,
+        name="Dietary notes",
+        question="Anything the kitchen should know?",
+        slug="dietary-notes",
+        field_type="text",
+        order=2,
+    )
+    for name, is_first, size, diet in _ROSTER_LAB:
+        facilitator = Facilitator.objects.create(
+            event=event, slug=name.lower().replace(" ", "-"), display_name=name
+        )
+        answers = ((first_time, is_first), (shirt, size or None), (notes, diet or None))
+        for field, value in answers:
+            if value is not None:
+                PersonalDataFieldValue.objects.create(
+                    facilitator=facilitator, event=event, field=field, value=value
+                )
+    for number in range(1, 12):
+        Facilitator.objects.create(
+            event=event,
+            slug=f"binned-{number:02}",
+            display_name=f"Binned {number:02}",
+            deleted_at=timezone.now() - timedelta(hours=number),
+        )
+    category = ProposalCategory.objects.create(
+        event=event,
+        name="Roster Games",
+        slug="roster-games",
+        min_participants_limit=1,
+        max_participants_limit=8,
+        durations=["PT2H"],
+    )
+    system = SessionField.objects.create(
+        event=event,
+        name="Game system",
+        question="Which system do you run?",
+        slug="game-system",
+        field_type="select",
+        order=0,
+    )
+    for order, value in enumerate(("Mothership", "Wanderhome")):
+        SessionFieldOption.objects.create(
+            field=system, value=value, label=value, order=order
+        )
+    Track.objects.create(event=event, name="Roster Track", slug="roster-track")
+    created = timezone.now() - timedelta(days=2)
+    for position, (title, presenter, game) in enumerate(_ROSTER_LAB_PROPOSALS):
+        session = Session.objects.create(
+            event=event,
+            category=category,
+            facilitator_name=presenter,
+            title=title,
+            slug=title.lower().replace(" ", "-"),
+            description="A proposal on a list to sort and page.",
+            duration="PT2H",
+            participants_limit=4,
+            status=SessionStatus.PENDING,
+        )
+        # The list's default order is newest first; `creation_time` is set on
+        # insert, so it is spread afterwards to make that order known.
+        Session.objects.filter(pk=session.pk).update(
+            creation_time=created - timedelta(minutes=position)
+        )
+        if game:
+            SessionFieldValue.objects.create(session=session, field=system, value=game)
+    EventPanelSettings.objects.create(
+        event=event,
+        facilitator_columns=[
+            f"field_{shirt.pk}",
+            "name",
+            f"field_{first_time.pk}",
+            f"field_{notes.pk}",
+            "sessions",
+            "organizer",
+        ],
+        proposal_columns=[f"field_{system.pk}", "title", "host", "status", "created"],
+    )
+
+
+# One scheduled proposal that fills every optional card of the panel's proposal
+# detail page: cover, tracks, offered times, import provenance and the log of
+# schedule changes. Driven by panel-proposal-cards.spec.ts.
+def _create_proposal_cards_scenario(sphere: Sphere, *, tester: User) -> None:
+    event = _create_event(
+        sphere,
+        name="Proposal Cards Convention",
+        slug="proposal-cards",
+        description="One proposal with every detail card filled.",
+        start_offset=timedelta(days=26),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    venue = _create_venue(event, name="Cards Venue", slug="cards-venue")
+    area = _create_area(venue, name="Cards Floor", slug="cards-floor")
+    annex = _create_space(area, name="Cards Annex", slug="cards-annex", capacity=6)
+    room = _create_space(area, name="Cards Room", slug="cards-room", capacity=6)
+    session = _scheduled_session(
+        event,
+        room,
+        title="Glass Harbor Showcase",
+        slug="glass-harbor-showcase",
+        presenter="Cards GM",
+        description="A scheduled proposal with every detail card filled.",
+        seats=6,
+        hour=1,
+    )
+    session.category = ProposalCategory.objects.create(
+        event=event,
+        name="Card Games",
+        slug="card-games",
+        min_participants_limit=1,
+        max_participants_limit=8,
+        durations=["PT2H"],
+    )
+    session.save(update_fields=["category"])
+    session.cover_image.save("glass-harbor-showcase.png", _cover_png(), save=True)
+    session.tracks.add(
+        Track.objects.create(event=event, name="Cards Track", slug="cards-track")
+    )
+    # The first part the event's hours reach, so the edit form offers it too.
+    day, parts = offered_parts_by_day(
+        start=event.start_time, end=event.end_time, tz=get_current_timezone()
+    )[0]
+    SessionAvailability.objects.create(session=session, day=day, part=parts[0].value)
+    first = ScheduleChangeLog.objects.create(
+        event=event, session=session, action="assign", new_space=annex
+    )
+    ScheduleChangeLog.objects.filter(pk=first.pk).update(
+        creation_time=timezone.now() - timedelta(hours=2)
+    )
+    ScheduleChangeLog.objects.create(
+        event=event,
+        session=session,
+        user=tester,
+        action="assign",
+        old_space=annex,
+        new_space=room,
+    )
+    intake = EventIntegration.objects.create(
+        event=event,
+        kind=IntegrationKind.IMPORT.value,
+        implementation=IntegrationImplementationId.GOOGLE_PROPOSAL_PULLER.value,
+        connection=Connection.objects.create(
+            sphere=event.sphere, display_name="Cards Forms"
+        ),
+        display_name="Cards intake form",
+        # NOTE: the panel's import form never saves a puller without both ids.
+        config_json=json.dumps({"sheet_id": "cards-sheet", "form_id": "cards-form"}),
+    )
+    ImportLogEntry.objects.create(
+        integration=intake,
+        row_index=0,
+        status="success",
+        title=session.title,
+        display_name="Cards GM",
+        session=session,
+    )
+    # A second, pending proposal for panel-proposal-edit-extras.spec.ts, which
+    # saves its offered times and its facilitator's personal data.
+    workshop = Session.objects.create(
+        event=event,
+        category=session.category,
+        facilitator_name="Workshop GM",
+        title="Glass Harbor Workshop",
+        slug="glass-harbor-workshop",
+        description="A proposal whose edit form is saved by a spec.",
+        duration="PT2H",
+        participants_limit=4,
+        status=SessionStatus.PENDING,
+    )
+    SessionAvailability.objects.create(session=workshop, day=day, part=parts[0].value)
+    host = Facilitator.objects.create(
+        event=event, slug="workshop-gm", display_name="Workshop GM"
+    )
+    workshop.facilitators.add(host)
+    pronouns = PersonalDataField.objects.create(
+        event=event,
+        name="Pronouns",
+        question="Which pronouns do you use?",
+        slug="pronouns",
+        field_type="text",
+        order=0,
+    )
+    PersonalDataFieldValue.objects.create(
+        facilitator=host, event=event, field=pronouns, value="they/them"
+    )
+
+
+# A pending proposal whose category asks a question with several answers and
+# a written-in one, driven by panel-write-in-chips.spec.ts, which never saves.
+def _create_chip_lab_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Chip Lab Convention",
+        slug="chip-lab",
+        description="One proposal with a written-in answer.",
+        start_offset=timedelta(days=28),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    category = ProposalCategory.objects.create(
+        event=event,
+        name="Chip Games",
+        slug="chip-games",
+        min_participants_limit=1,
+        max_participants_limit=8,
+        durations=["PT2H"],
+    )
+    needs = SessionField.objects.create(
+        event=event,
+        name="Table needs",
+        question="What do you need at the table?",
+        slug="table-needs",
+        field_type="select",
+        is_multiple=True,
+        allow_custom=True,
+        order=0,
+    )
+    for order, value in enumerate(("Dice", "Maps")):
+        SessionFieldOption.objects.create(
+            field=needs, value=value, label=value, order=order
+        )
+    SessionFieldRequirement.objects.create(
+        category=category, field=needs, is_required=False
+    )
+    trial = Session.objects.create(
+        event=event,
+        category=category,
+        facilitator_name="Chip GM",
+        title="Lantern Dice Trial",
+        slug="lantern-dice-trial",
+        description="A proposal with a written-in answer.",
+        duration="PT2H",
+        participants_limit=4,
+        status=SessionStatus.PENDING,
+    )
+    SessionFieldValue.objects.create(
+        session=trial, field=needs, value=["Dice", "own cards"]
+    )
+
+
+# A window that has not opened yet: the session dialog draws the way in where
+# it will appear, shut, beside the opening date. Driven by
+# session-dialog-opens-later.spec.ts.
+def _create_upcoming_enrollment_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Opens Soon Convention",
+        slug="opens-soon",
+        description="Enrollment opens in a few days.",
+        start_offset=timedelta(days=25),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    now = timezone.now()
+    EnrollmentConfig.objects.create(
+        event=event,
+        start_time=now + timedelta(days=3),
+        end_time=now + timedelta(days=20),
+        percentage_slots=100,
+    )
+    venue = _create_venue(event, name="Soon Venue", slug="soon-venue")
+    area = _create_area(venue, name="Soon Area", slug="soon-area")
+    space = _create_space(area, name="Soon Room", slug="soon-room", capacity=5)
+    _scheduled_session(
+        event,
+        space,
+        title="Doors Not Open Demo",
+        slug="doors-not-open-demo",
+        presenter="Soon GM",
+        description="A session whose enrollment window has not opened.",
+        seats=5,
+        hour=0,
+    )
 
 
 # A session whose stored host label is a raw email — public UI must show the
@@ -1440,6 +2220,27 @@ def _create_email_verification_profiles() -> None:
             domain=_cookie_domain(),
             path=REPO_ROOT / "tests" / "e2e" / f".auth-state-email-{state}.json",
         )
+
+
+def _create_email_change_profile() -> None:
+    """Seed the account email-change-links.auth.spec.ts moves between addresses.
+
+    Its own account with a verified address, so the cancel notice goes out and
+    no other spec reads the address it ends on.
+    """
+    user = User.objects.create_user(
+        username="email-change",
+        email="email-change@test.local",
+        email_verified=True,
+        password="e2e-email-123",
+        name="Email change",
+        slug="email-change",
+    )
+    _write_storage_state(
+        user,
+        domain=_cookie_domain(),
+        path=REPO_ROOT / "tests" / "e2e" / ".auth-state-email-change.json",
+    )
 
 
 def _create_profile_editor_scenario(sphere: Sphere) -> None:
@@ -2015,6 +2816,104 @@ def _create_anonymous_signup_event(sphere: Sphere) -> None:
     )
 
 
+# A party whose two members hold seats at one session together, and a session
+# only its leader sits at. Driven by party-sessions-together.auth.spec.ts.
+def _create_party_history_scenario(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="History Hall Convention",
+        slug="history-hall",
+        description="Where the Lantern Crew sat together.",
+        start_offset=timedelta(days=27),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    venue = _create_venue(event, name="History Venue", slug="history-venue")
+    area = _create_area(venue, name="History Floor", slug="history-floor")
+    space = _create_space(area, name="History Room", slug="history-room", capacity=6)
+    leader = _flow_user_state("e2e-history-leader", name="Rowan Tally")
+    member = _flow_user("e2e-history-member", name="Linden Tally")
+    party = Party.objects.create(name="Lantern Crew", leader=leader)
+    for user in (leader, member):
+        PartyMembership.objects.create(party=party, member=user)
+    shared = _scheduled_session(
+        event,
+        space,
+        title="Shared Lantern Tale",
+        slug="shared-lantern-tale",
+        presenter="History GM",
+        description="The party sat here together.",
+        seats=4,
+        hour=0,
+    )
+    for user in (leader, member):
+        SessionParticipation.objects.create(
+            session=shared,
+            user=user,
+            party=party,
+            status=SessionParticipationStatus.CONFIRMED.value,
+        )
+    solo = _scheduled_session(
+        event,
+        space,
+        title="Solo Lantern Tale",
+        slug="solo-lantern-tale",
+        presenter="History GM",
+        description="Only the leader sat here.",
+        seats=4,
+        hour=3,
+    )
+    _seat(solo, leader, SessionParticipationStatus.CONFIRMED)
+
+
+# The enroll page's tally of seats and waiting places, driven by
+# enroll-tally.auth.spec.ts, which never saves. One stool for two people, and a
+# window that takes guests without an account.
+def _create_tally_night_event(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Tally Night",
+        slug="tally-night",
+        description="Count who gets a seat.",
+        start_offset=timedelta(days=29),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+        enrollment_banner="Enrollment is open",
+        allow_anonymous=True,
+    )
+    venue = _create_venue(event, name="Tally Hall", slug="tally-hall")
+    area = _create_area(venue, name="Tally Floor", slug="tally-floor")
+    space = _create_space(area, name="Tally Table", slug="tally-table", capacity=4)
+    host = _flow_user_state("e2e-tally-host", name="Corin Abacus")
+    User.objects.create_user(
+        username="connected|e2e-tally-companion",
+        slug="e2e-tally-companion",
+        name="Pim Abacus",
+        user_type=UserType.CONNECTED,
+        manager=host,
+    )
+    _scheduled_session(
+        event,
+        space,
+        title="One Stool Story",
+        slug="one-stool-story",
+        presenter="Tally GM",
+        description="One stool for the two of you.",
+        seats=1,
+        hour=0,
+    )
+    _scheduled_session(
+        event,
+        space,
+        title="Long Bench Story",
+        slug="long-bench-story",
+        presenter="Tally GM",
+        description="Room for guests.",
+        seats=6,
+        hour=3,
+    )
+
+
 # A member signs a companion up with them. One session seats both; the other
 # has one chair left. Driven by party-enrollment.auth.spec.ts.
 def _create_party_seats_event(sphere: Sphere) -> None:
@@ -2486,40 +3385,6 @@ def _create_reuse_proposal_scenario(sphere: Sphere) -> None:
         )
 
 
-def _create_answer_lab_scenario(sphere: Sphere) -> None:
-    event = _create_event(
-        sphere,
-        name="Answer Lab Convention",
-        slug="answer-lab",
-        description="A facilitator whose answer holds several choices.",
-        start_offset=timedelta(days=26),
-        duration_hours=8,
-        publication_offset=timedelta(days=1),
-    )
-    languages = PersonalDataField.objects.create(
-        event=event,
-        name="Languages",
-        question="Which languages do you run games in?",
-        slug="languages",
-        field_type="select",
-        is_multiple=True,
-        order=0,
-    )
-    for order, language in enumerate(("Polish", "English", "German")):
-        PersonalDataFieldOption.objects.create(
-            field=languages, value=language, label=language, order=order
-        )
-    facilitator = Facilitator.objects.create(
-        event=event, slug="nora-vex", display_name="Nora Vex"
-    )
-    PersonalDataFieldValue.objects.create(
-        facilitator=facilitator,
-        event=event,
-        field=languages,
-        value=["Polish", "English"],
-    )
-
-
 def _create_discord_proposal_scenario(sphere: Sphere) -> None:
     """Seed an event asking proposers for their Discord handle, for discord-proposal.
 
@@ -2669,12 +3534,16 @@ def main() -> None:
     # A dedicated user with content + destination notifications, for the
     # notification overlay + list e2e.
     _create_notifications_scenario()
+    _create_notification_history_scenario()
+    _create_staff_waiting_cases_scenario(sphere)
     _create_mention_mail_scenario()
     _create_unlisted_and_team_scenario(sphere)
     _create_event_deletion_scenario()
 
     _create_party_companion_scenario()
+    _create_party_guest_companion_scenario()
     _create_avatar_upload_scenario()
+    _create_avatar_drop_scenario()
 
     # Seats held after the enrollment window shut, for the late-resignation e2e.
     _create_closed_enrollment_scenario(sphere, tester=tester)
@@ -2688,6 +3557,16 @@ def main() -> None:
 
     # A half-seating window the reader is not in, for the seat-count e2e.
     _create_early_access_scenario(sphere)
+    _create_upcoming_enrollment_scenario(sphere)
+    _create_roster_details_scenario(sphere)
+    _create_shadowban_flags_scenario(sphere)
+    _create_guild_marks_scenario(sphere)
+    _create_map_link_scenario(sphere)
+    _create_proposal_answers_scenario(sphere)
+    _create_roster_lab_scenario(sphere)
+    _create_answer_lab_scenario(sphere)
+    _create_proposal_cards_scenario(sphere, tester=tester)
+    _create_chip_lab_scenario(sphere)
 
     # A session description full of hostile markup, for the sanitiser e2e.
     _create_markdown_sanitising_scenario(sphere)
@@ -2939,6 +3818,7 @@ def main() -> None:
     )
     _create_profile_editor_scenario(sphere)
     _create_email_verification_profiles()
+    _create_email_change_profile()
     _create_party_refusals_scenario()
     _create_merge_event(
         sphere,
@@ -2952,7 +3832,6 @@ def main() -> None:
     _create_anon_proposals_event(sphere)
     _create_slot_availability_event(sphere, tester=tester)
     _create_discord_proposal_scenario(sphere)
-    _create_answer_lab_scenario(sphere)
     _create_reuse_proposal_scenario(sphere)
     _create_accept_lab_event(sphere)
     _create_meetup_without_rooms_event(sphere)
@@ -2963,6 +3842,8 @@ def main() -> None:
     _create_slot_states_event(sphere)
     _create_anonymous_signup_event(sphere)
     _create_party_seats_event(sphere)
+    _create_party_history_scenario(sphere)
+    _create_tally_night_event(sphere)
     _create_capacity_lab_event(sphere)
     _create_review_desk_event(sphere)
     _create_window_lab_event(sphere)
@@ -3014,6 +3895,19 @@ def main() -> None:
         place="Tester's place",
         max_participants=4,
         share_code="ENCQR1",
+    )
+    # An encounter under way, for the countdown's "has started" state. Not
+    # listed and not the tester's, so no feed or dashboard shows it.
+    Encounter.objects.create(
+        sphere=sphere,
+        creator=empty_manager,
+        title="Already Rolling",
+        game="Memoir '44",
+        start_time=timezone.now() - timedelta(hours=1),
+        end_time=timezone.now() + timedelta(hours=2),
+        place="The back room",
+        max_participants=4,
+        share_code="ENCGO1",
     )
 
     for domain, name in zip(
@@ -3112,6 +4006,7 @@ def main() -> None:
 
     _seed_feed_cards_sphere(tester)
     _create_board_tags()
+    _create_board_archive(sphere)
     # Seeded accounts have browsed in English, the language the suite reads,
     # so a notification raised before their first request still reads in it.
     User.objects.update(language="en")
@@ -3128,6 +4023,26 @@ def _create_board_tags() -> None:
     ):
         Tag.objects.create(
             category=category, name=name, slug=slug, search_key=tag_search_key(name)
+        )
+
+
+def _create_board_archive(sphere: Sphere) -> None:
+    # More closed listings than the smallest page holds, driven by
+    # board-pagination.auth.spec.ts. Closed, so the board other specs read
+    # does not show them.
+    author = _flow_user("e2e-board-archivist", name="Archive Keeper")
+    opened = timezone.now() - timedelta(days=30)
+    for number in range(1, 13):
+        Listing.objects.create(
+            sphere=sphere,
+            author=author,
+            seeking=ListingSeeking.PLAYERS,
+            title=f"Archived table {number:02d}",
+            what="A table that already met.",
+            when_text="Last month",
+            contact=ListingContact.EMAIL,
+            status=ListingStatus.CLOSED,
+            opened_at=opened - timedelta(hours=number),
         )
 
 

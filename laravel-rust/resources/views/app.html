@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="{{ page.props.shell.locale | default('pl') }}">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/static/favicon-dev.svg" />
+    <link rel="alternate icon" type="image/x-icon" href="/static/favicon.ico" />
+    <meta name="theme-color" content="#fdfcfb" />
+    <script{{ csp_nonce() }}>
+      (function () {
+        var theme = localStorage.getItem("theme");
+        var dark =
+          theme === "dark" ||
+          (theme !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.classList.add(dark ? "dark" : "light");
+        document.querySelector('meta[name="theme-color"]').content = dark ? "#171717" : "#fdfcfb";
+        // Django's panel/base.html head script: the folded sidebar and collapsed categories
+        // are restored before paint.
+        try {
+          if (localStorage.getItem("panel-sidebar-folded") === "1") {
+            document.documentElement.setAttribute("data-folded", "");
+          }
+          Object.keys(localStorage).forEach(function (key) {
+            if (key.indexOf("panel-cat-") === 0 && localStorage.getItem(key) === "1") {
+              document.documentElement.classList.add("catc-" + key.slice(10));
+            }
+          });
+        } catch (error) {}
+        // NOTE: the scripts start only once the page has loaded (assets.rs), and a browser
+        // that reports the load may send the next key before they run. A Ctrl+K or Cmd+K
+        // until then is kept here and handed over by command-menu.ts.
+        document.addEventListener("keydown", function (event) {
+          var root = document.documentElement;
+          if (root.hasAttribute("data-command-menu-ready")) return;
+          if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+          if (event.key.toLowerCase() !== "k") return;
+          event.preventDefault();
+          root.toggleAttribute("data-command-menu-pressed");
+        });
+        // A session card clicked before then would follow its `?session=` link and reload
+        // the page; the click is kept here and handed over by session-early.ts.
+        document.addEventListener(
+          "click",
+          function (event) {
+            var root = document.documentElement;
+            if (root.hasAttribute("data-session-clicks-ready")) return;
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            var link =
+              event.target instanceof Element &&
+              event.target.closest("a.session-link[aria-controls^='session-']");
+            if (!link) return;
+            event.preventDefault();
+            root.setAttribute("data-session-pressed", link.getAttribute("aria-controls").slice(8));
+          },
+          true,
+        );
+        // A field someone filled in before the scripts start; hydration.ts enters it again.
+        window.preHydrationFields = new Set();
+        document.addEventListener("input", function (event) {
+          if (window.preHydrationFields) window.preHydrationFields.add(event.target);
+        });
+        // The event page's hour rail shows every 2nd, 3rd, ... hour of a day until its markers
+        // fit the screen, and hides a day left without one. It runs here first, so that no
+        // marker goes away under a pointer once the scripts have started (Ledger.tsx).
+        window.fitScheduleRail = function (rail) {
+          var children = Array.from(rail.children);
+          var hours = children.filter(function (child) {
+            return child.hasAttribute("data-schedule-rail-hour");
+          });
+          if (hours.length === 0) return;
+          var showEveryNth = function (step) {
+            var label = null;
+            var index = 0;
+            children.forEach(function (child) {
+              if (!child.hasAttribute("data-schedule-rail-hour")) {
+                label = child;
+                label.hidden = true;
+                index = 0;
+                return;
+              }
+              child.hidden = index % step !== 0;
+              if (!child.hidden && label) label.hidden = false;
+              index += 1;
+            });
+          };
+          var step = 1;
+          showEveryNth(step);
+          // One measurement, not one per step: the overflow in marker heights says how many
+          // markers must go, and the smallest step that hides that many is applied once.
+          var overflow = rail.scrollHeight - rail.clientHeight;
+          var markerHeight = hours[0].getBoundingClientRect().height;
+          if (overflow > 0 && markerHeight > 0) {
+            var perDay = [];
+            children.forEach(function (child) {
+              if (child.hasAttribute("data-schedule-rail-hour")) perDay[perDay.length - 1] += 1;
+              else perDay.push(0);
+            });
+            var hiddenAt = function (nth) {
+              return perDay.reduce(function (hidden, count) {
+                return hidden + count - Math.ceil(count / nth);
+              }, 0);
+            };
+            while (hiddenAt(step) < Math.ceil(overflow / markerHeight) && step < hours.length) step += 1;
+            showEveryNth(step);
+          }
+          while (rail.scrollHeight > rail.clientHeight && step < hours.length) {
+            step += 1;
+            showEveryNth(step);
+          }
+        };
+        document.addEventListener("DOMContentLoaded", function () {
+          document.querySelectorAll(".schedule-rail").forEach(window.fitScheduleRail);
+        });
+        // Nodes another script puts inside the server-rendered page before it hydrates would
+        // make React discard that page and draw it again; hydration.ts sets them aside.
+        document.addEventListener("DOMContentLoaded", function () {
+          var app = document.getElementById("app");
+          if (!app || !window.MutationObserver) return;
+          var added = [];
+          var observer = new MutationObserver(function (records) {
+            records.forEach(function (record) {
+              record.addedNodes.forEach(function (node) {
+                added.push(node);
+              });
+            });
+          });
+          observer.observe(app, { childList: true, subtree: true });
+          window.preHydrationNodes = { observer: observer, added: added };
+        });
+      })();
+    </script>
+    {% set assets = vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") %}
+    {{ vite_react_refresh() }} {{ assets | stylesheets }} {{ inertia_head | unkeyed_title }}
+  </head>
+  <body class="app-shell font-sans antialiased bg-background text-foreground print:bg-white">
+    {{ inertia }}
+    {% if page.props.shell.posthog %}
+    <script id="posthog-config" type="application/json">{{ page.props.shell.posthog | tojson }}</script>
+    {% endif %}
+    {{ assets | deferred_scripts }}
+  </body>
+</html>
