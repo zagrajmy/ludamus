@@ -1333,6 +1333,48 @@ mod chat {
     }
 
     #[laravel::test(app = parley_app)]
+    async fn a_decision_preview_returns_the_current_case_without_the_inbox(app: Application) -> laravel::Result<()> {
+        const PATH: &str = "/staff/cases/60/?decision=warning&ground=terms_disruption&decision_text=Noise";
+        seed().await?;
+        let initial = app.get("/about/").await;
+        let inertia = initial.assert_inertia();
+        db::query!("INSERT INTO moderation_case (id, created_at, status) VALUES (60, '2030-01-01 00:00:00', 'open');")
+            .unprepared()
+            .await?;
+        let preview = || {
+            app.get(PATH)
+                .cookie("sessionid", SESSION_KEY)
+                .header("X-Inertia", "true")
+                .header("X-Inertia-Version", &inertia.page().version)
+                .header("X-Inertia-Partial-Component", "Staff/Cases")
+                .header("X-Inertia-Partial-Data", "detail")
+        };
+        preview().await.assert_status(404);
+        db::query!("UPDATE \"user\" SET is_staff = TRUE WHERE id = 1")
+            .update()
+            .await?;
+        let full = app.get(PATH).cookie("sessionid", SESSION_KEY).await;
+        let page = full.assert_inertia();
+        assert!(page.page().props.contains_key("cases"));
+
+        let response = preview().await;
+        response.assert_ok();
+        let partial = response.json();
+        assert_eq!(partial["props"]["detail"], page.page().props["detail"]);
+        assert!(
+            partial["props"]["detail"]["statement"]
+                .as_str()
+                .is_some_and(|text| text.contains("Noise"))
+        );
+        assert!(partial["props"].get("cases").is_none());
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_conversation WHERE kind = 'staff'").await?,
+            1
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
     async fn a_case_opens_one_thread_for_the_active_staff(app: Application) -> laravel::Result<()> {
         seed().await?;
         db::query!(
