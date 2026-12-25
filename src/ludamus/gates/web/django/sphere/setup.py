@@ -61,6 +61,7 @@ def sphere_setup_page(request: RootRequest) -> HttpResponse:
     provisioning = request.services.sphere_provisioning
     root_domain = settings.ROOT_DOMAIN
     form = SphereSetupForm(request.POST if request.method == "POST" else None)
+    domain: str | None
     try:
         if form.is_valid():
             domain = provisioning.provision(
