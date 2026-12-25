@@ -111,7 +111,8 @@ fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         out.extend_from_slice(name.as_bytes());
         out.extend_from_slice(payload);
 
-        directory.extend_from_slice(&[0; 12]);
+        // No file comment, disk number or file attributes.
+        directory.extend_from_slice(&[0; 10]);
         u32_le(&mut directory, offset);
         directory.extend_from_slice(name.as_bytes());
     }
@@ -173,6 +174,24 @@ mod tests {
             .read_to_string(&mut decoded)
             .expect("a readable DEFLATE stream");
         assert_eq!(decoded, xml);
+
+        // A ZIP reader starts at the central directory and follows its local file offsets.
+        let end = bytes.len().saturating_sub(22);
+        let trailer = &bytes[end..];
+        assert_eq!(&trailer[..4], b"PK\x05\x06");
+        let directory_offset = u32::from_le_bytes(trailer[16..20].try_into().unwrap());
+        let mut directory = &bytes[usize::try_from(directory_offset).unwrap()..end];
+        for name in ["mimetype", "META-INF/manifest.xml", "content.xml"] {
+            assert_eq!(&directory[..4], b"PK\x01\x02");
+            let offset = u32::from_le_bytes(directory[42..46].try_into().unwrap());
+            let file = &bytes[usize::try_from(offset).unwrap()..];
+            assert_eq!(&file[..4], b"PK\x03\x04");
+            assert_eq!(&file[4..30], &directory[6..32]);
+            directory = &directory[46..];
+            assert!(directory.starts_with(name.as_bytes()), "directory entry for {name}");
+            directory = &directory[name.len()..];
+        }
+        assert!(directory.is_empty(), "all directory records accounted for");
     }
 
     #[test]
