@@ -705,7 +705,8 @@ export default function Timetable({
       if (read !== gridRead.current) return;
       if (found !== null) setGrid(found);
       // Older servers return just the grid during a rolling deploy.
-      const clashes = found?.conflicts ?? (await getJson<Conflict[]>(`${base}/parts/conflicts/${search}`));
+      const clashes =
+        found?.conflicts ?? (await getJson<Conflict[]>(`${base}/parts/conflicts/${search}`));
       if (read === gridRead.current && clashes !== null) setConflicts(clashes);
     };
     const pane = () => setOpened(null);
