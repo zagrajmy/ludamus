@@ -17,6 +17,7 @@ paid by bank transfer (`PlanSource.MANUAL`) is left alone.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
@@ -109,7 +110,31 @@ class PlanBillingProtocol(Protocol):
     ) -> StripeWebhookEvent: ...
 
 
+@dataclass(frozen=True)
+class StandardTicketRates:
+    platform_percent: Decimal
+    stripe_percent: Decimal
+    stripe_fixed: int
+
+
+@dataclass(frozen=True)
+class TicketSalesEstimate:
+    """Ticket revenue and estimated fees in grosze."""
+
+    orders: int
+    gross: int
+    platform_fee: int
+    stripe_fee: int
+    net: int
+
+
 class PlanServiceProtocol(Protocol):
+    @staticmethod
+    def standard_ticket_rates() -> StandardTicketRates: ...
+    @staticmethod
+    def estimate_ticket_sales(
+        *, price: int, tickets: int, per_order: int
+    ) -> TicketSalesEstimate: ...
     def page(self, *, sphere_id: int) -> PlanPageDTO: ...
     def billing_portal_url(self, *, sphere_id: int, return_url: str) -> str: ...
     def handle_webhook(self, *, payload: bytes, signature: str) -> WebhookOutcome: ...
