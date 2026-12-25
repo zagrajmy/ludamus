@@ -6,6 +6,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -324,38 +325,41 @@ export function useTreeApi(t: T, base: string) {
     },
     [token],
   );
-  const api: TreeApi = {
-    t,
-    announce: setAnnouncement,
-    save: (parent, order) => {
-      void post(`${base}/do/reorder`, { parent_pk: parent, space_ids: order }).then((saved) => {
-        if (!saved) {
-          setAnnouncement(
-            t.t("Could not save the new order. Reload the page to see the saved one."),
-          );
-        }
-      });
-    },
-    lift: (id) => {
-      void post(`${base}/do/move-to-root`, { space_id: id }).then((moved) => {
-        if (!moved) {
-          setAnnouncement(t.t("Could not move the space to the top level."));
-          return;
-        }
-        router.reload({
-          onFinish: () =>
-            globalThis.requestAnimationFrame(() =>
-              document
-                .querySelector<HTMLElement>(`[data-space-id="${id}"] [data-drag-handle]`)
-                ?.focus(),
-            ),
+  const api = useMemo<TreeApi>(
+    () => ({
+      t,
+      announce: setAnnouncement,
+      save: (parent, order) => {
+        void post(`${base}/do/reorder`, { parent_pk: parent, space_ids: order }).then((saved) => {
+          if (!saved) {
+            setAnnouncement(
+              t.t("Could not save the new order. Reload the page to see the saved one."),
+            );
+          }
         });
-      });
-    },
-    armDropTarget: (armed, over) =>
-      setDropTarget((current) =>
-        current.armed === armed && current.over === over ? current : { armed, over },
-      ),
-  };
+      },
+      lift: (id) => {
+        void post(`${base}/do/move-to-root`, { space_id: id }).then((moved) => {
+          if (!moved) {
+            setAnnouncement(t.t("Could not move the space to the top level."));
+            return;
+          }
+          router.reload({
+            onFinish: () =>
+              globalThis.requestAnimationFrame(() =>
+                document
+                  .querySelector<HTMLElement>(`[data-space-id="${id}"] [data-drag-handle]`)
+                  ?.focus(),
+              ),
+          });
+        });
+      },
+      armDropTarget: (armed, over) =>
+        setDropTarget((current) =>
+          current.armed === armed && current.over === over ? current : { armed, over },
+        ),
+    }),
+    [base, post, t],
+  );
   return { api, announcement, dropTarget };
 }
