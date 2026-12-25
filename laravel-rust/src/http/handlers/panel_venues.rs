@@ -850,11 +850,20 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
         // NOTE: as Django's repository does, an id that is not a child of `parent_pk` in this
         // event is skipped, and the others take their position in the list sent.
         let siblings: HashSet<i64> = children_of(&spaces, input.parent_pk).map(|space| space.id).collect();
-        for (order, id) in (0_i64..).zip(&ids).filter(|(_, id)| siblings.contains(id)) {
+        let positions: Vec<_> = (0_i64..)
+            .zip(ids.iter().copied())
+            .filter(|(_, id)| siblings.contains(id))
+            .collect();
+        // NOTE: Limit the position lookup to a small batch. MAX takes the last occurrence of
+        // a repeated id, and later batches still overwrite earlier ones.
+        for batch in positions.chunks(64) {
             db::query!(
                 tx,
-                r#"UPDATE space SET "order" = {order}, modification_time = {now}
-                   WHERE id = {id} AND event_id = {event_id}"#
+                r#"WITH positions (ordinal, space_id) AS (VALUES {...batch(0, 1)})
+                   UPDATE space
+                   SET "order" = (SELECT MAX(ordinal) FROM positions WHERE space_id = space.id),
+                       modification_time = {now}
+                   WHERE event_id = {event_id} AND id IN (SELECT space_id FROM positions)"#
             )
             .update()
             .await?;

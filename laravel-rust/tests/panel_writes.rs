@@ -1061,10 +1061,47 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn reordering_siblings_keeps_the_last_position_and_skips_unrelated_spaces(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let first = insert_space(events.ours, "first").await?;
+        let second = insert_space(events.ours, "second").await?;
+        let child = insert_space(events.ours, "child").await?;
+        let theirs = insert_space(events.sibling, "theirs").await?;
+        db::query!("UPDATE space SET parent_id = {first} WHERE id = {child}")
+            .update()
+            .await?;
+
+        let mut ids = vec![first, child, second, theirs];
+        ids.extend([first; 100]);
+        app.post("/panel/event/ours/venues/do/reorder")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "space_ids": ids }))
+            .await
+            .assert_status(200);
+        let position = r#"SELECT "order" FROM space WHERE id = $1"#;
+        assert_eq!(
+            count(position, first).await?,
+            103,
+            "the repeated id takes its last position, even across batches"
+        );
+        assert_eq!(
+            count(position, second).await?,
+            2,
+            "skipped ids still count toward the position"
+        );
+        assert_eq!(count(position, child).await?, 0, "another parent's child stays put");
+        assert_eq!(count(position, theirs).await?, 0, "another event's space stays put");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn the_programme_order_takes_only_this_events_scheduled_rooms(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let first = insert_space(events.ours, "first").await?;
         let second = insert_space(events.ours, "second").await?;
+        let spare = insert_space(events.ours, "unused").await?;
         place(insert_accepted_session(events.ours, "early").await?, first).await?;
         place(insert_accepted_session(events.ours, "late").await?, second).await?;
         let theirs = insert_space(events.sibling, "annex").await?;
@@ -1089,6 +1126,8 @@ mod panel {
             .assert_status(200);
         let moved = count("SELECT programme_order FROM space WHERE id = $1", first).await?;
         assert_eq!(moved, 1, "the first room now comes second");
+        let after = count("SELECT programme_order FROM space WHERE id = $1", spare).await?;
+        assert_eq!(after, 2, "unscheduled rooms follow the scheduled rooms");
         Ok(())
     }
 
