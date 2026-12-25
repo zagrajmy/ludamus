@@ -2487,6 +2487,56 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn proposal_cards_keep_the_times_offered_by_each_presenter(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let event = events.ours;
+        let own = insert_presented_session(event, "own", Some(1)).await?;
+        let other = insert_presented_session(event, "other", None).await?;
+        db::query!(
+            "UPDATE event SET publication_time = '2000-01-01', proposal_start_time = '2000-01-01',
+                    proposal_end_time = '2999-01-01' WHERE id = {event}"
+        )
+        .update()
+        .await?;
+        db::query!(
+            "INSERT INTO session_availability (session_id, day, part)
+             VALUES ({own}, '2030-05-02', 'morning'), ({other}, '2030-05-03', 'evening')"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO time_slot (id, start_time, end_time, event_id)
+             VALUES (1, '2030-05-01 08:00:00', '2030-05-01 09:00:00', {event})"
+        )
+        .insert()
+        .await?;
+        db::query!("INSERT INTO session_time_slots (session_id, timeslot_id) VALUES ({own}, 1)")
+            .insert()
+            .await?;
+
+        let review = app.get("/event/ours/").cookie("sessionid", SESSION_KEY).await;
+        let review = review.assert_inertia();
+        let queue = &review.page().props["reviewQueue"]["cards"];
+        assert_eq!(queue[0]["id"], other);
+        assert!(queue[0]["firstOffer"].as_str().is_some_and(|text| !text.is_empty()));
+        assert_eq!(queue[1]["id"], own);
+
+        db::query!("DELETE FROM sphere_managers WHERE user_id = 1")
+            .delete()
+            .await?;
+        let author = app.get("/event/ours/").cookie("sessionid", SESSION_KEY).await;
+        let author = author.assert_inertia();
+        let cards = &author.page().props["ownProposals"]["cards"];
+        assert_eq!(cards.as_array().map(Vec::len), Some(1));
+        assert_eq!(cards[0]["id"], own);
+        assert!(cards[0]["firstOffer"].as_str().is_some_and(|text| text.contains('–')));
+        assert_eq!(cards[0]["moreOffers"].as_array().map(Vec::len), Some(1));
+        assert_eq!(cards[0]["firstOffer"], queue[1]["firstOffer"]);
+        assert_eq!(cards[0]["moreOffers"], queue[1]["moreOffers"]);
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn a_presenter_edits_only_their_own_session_in_the_event_named(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         db::query!("UPDATE event SET allow_facilitator_session_edit = TRUE")

@@ -199,13 +199,14 @@ async fn cards(
     context: &Context,
     event: &QueueEvent<'_>,
     rows: Vec<ProposalRow>,
+    presenter: Option<i64>,
     url: impl Fn(i64) -> Option<String>,
 ) -> laravel::Result<Vec<ProposalCard>> {
     let event_id = event.id;
     let parts: Vec<PartRow> = db::query!(
         "SELECT v.session_id AS session_id, v.day AS day, v.part AS part
            FROM session_availability v JOIN session s ON s.id = v.session_id
-          WHERE s.event_id = {event_id}"
+          WHERE s.event_id = {event_id} AND ({presenter} IS NULL OR s.presenter_id = {presenter})"
     )
     .select_as()
     .await?;
@@ -214,7 +215,7 @@ async fn cards(
            FROM session_time_slots st
            JOIN time_slot t ON t.id = st.timeslot_id
            JOIN session s ON s.id = st.session_id
-          WHERE s.event_id = {event_id}"
+          WHERE s.event_id = {event_id} AND ({presenter} IS NULL OR s.presenter_id = {presenter})"
     )
     .select_as()
     .await?;
@@ -269,7 +270,7 @@ pub(crate) async fn review_queue(context: &Context, event: &QueueEvent<'_>) -> l
     }
     let rows = pending_proposals(event.id, None).await?;
     let slug = event.slug;
-    let cards = cards(context, event, rows, |id| {
+    let cards = cards(context, event, rows, None, |id| {
         Some(format!("/event/{slug}/session/{id}/accept/"))
     })
     .await?;
@@ -300,7 +301,7 @@ pub(crate) async fn own_proposals(context: &Context, event: &QueueEvent<'_>) -> 
     .await?
     .unwrap_or(false);
     let slug = event.slug;
-    let cards = cards(context, event, rows, |id| {
+    let cards = cards(context, event, rows, Some(viewer.id), |id| {
         edit_allowed.then(|| format!("/event/{slug}/session/{id}/edit/"))
     })
     .await?;
