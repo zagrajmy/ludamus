@@ -114,24 +114,30 @@ struct Node {
 }
 
 struct TreeFacts<'a> {
-    spaces: &'a [SpaceRow],
+    children: HashMap<Option<i64>, Vec<&'a SpaceRow>>,
     with_sessions: &'a HashSet<i64>,
     tracks: &'a HashMap<i64, Vec<String>>,
 }
 
 fn build(facts: &TreeFacts<'_>, parent: Option<i64>) -> Vec<Node> {
-    children_of(facts.spaces, parent)
-        .map(|space| Node {
-            id: space.id,
-            name: space.name.clone(),
-            location: space.location.clone(),
-            capacity: space.capacity,
-            tracks: facts.tracks.get(&space.id).cloned().unwrap_or_default(),
-            accepts_children: !facts.with_sessions.contains(&space.id),
-            undeletable: subtree(facts.spaces, space.id)
-                .iter()
-                .any(|id| facts.with_sessions.contains(id)),
-            children: build(facts, Some(space.id)),
+    facts
+        .children
+        .get(&parent)
+        .into_iter()
+        .flatten()
+        .map(|space| {
+            let children = build(facts, Some(space.id));
+            let occupied = facts.with_sessions.contains(&space.id);
+            Node {
+                id: space.id,
+                name: space.name.clone(),
+                location: space.location.clone(),
+                capacity: space.capacity,
+                tracks: facts.tracks.get(&space.id).cloned().unwrap_or_default(),
+                accepts_children: !occupied,
+                undeletable: occupied || children.iter().any(|child| child.undeletable),
+                children,
+            }
         })
         .collect()
 }
@@ -174,9 +180,14 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
     for entry in names {
         tracks.entry(entry.space_id).or_default().push(entry.name);
     }
+    // Preserve event_spaces' sibling order while grouping each parent's children once.
+    let mut children: HashMap<Option<i64>, Vec<&SpaceRow>> = HashMap::new();
+    for space in &spaces {
+        children.entry(space.parent_id).or_default().push(space);
+    }
     let tree = build(
         &TreeFacts {
-            spaces: &spaces,
+            children,
             with_sessions: &with_sessions,
             tracks: &tracks,
         },
