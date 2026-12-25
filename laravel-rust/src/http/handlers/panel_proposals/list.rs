@@ -202,20 +202,26 @@ pub(super) async fn field_filters(
     for field in fields {
         let key = format!("field_{}", field.id);
         let value = query_value(&requested, &key);
-        if !value.is_empty() {
+        if !value.is_empty() && !rows.is_empty() {
             let field_id = field.id;
             // NOTE: Python's `json.dumps` escapes non-ASCII, so the stored text is compared decoded.
-            let answered: Vec<Answered> = db::query!(
+            let mut answered: Vec<Answered> = db::query!(
                 "SELECT session_id, CAST(value AS TEXT) AS value FROM session_field_value WHERE field_id = {field_id}"
             )
             .select_as()
             .await?;
+            // NOTE: (session_id, field_id) is unique. Sorting the answer buffer in place
+            // lets us look up one answer per proposal without changing the list order.
+            answered.sort_unstable_by_key(|answer| answer.session_id);
             let wanted = serde_json::Value::String(value.clone());
             rows.retain(|row| {
-                answered.iter().any(|answer| {
-                    answer.session_id == row.id
-                        && serde_json::from_str::<serde_json::Value>(&answer.value).ok().as_ref() == Some(&wanted)
-                })
+                answered
+                    .binary_search_by_key(&row.id, |answer| answer.session_id)
+                    .ok()
+                    .and_then(|index| answered.get(index))
+                    .and_then(|answer| serde_json::from_str::<serde_json::Value>(&answer.value).ok())
+                    .as_ref()
+                    == Some(&wanted)
             });
         }
         filters.push(FieldFilter {
