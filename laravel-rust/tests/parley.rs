@@ -255,6 +255,45 @@ mod chat {
         Ok(())
     }
 
+    #[laravel::test(app = parley_app)]
+    async fn manager_launcher_requires_a_retained_event_on_the_current_sphere(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE \"user\" SET age_band = 'unknown' WHERE id = 1;
+             UPDATE sphere SET parley_organizers_enabled = FALSE, parley_events_enabled = FALSE;
+             UPDATE sphere_managers SET sphere_id = 2 WHERE user_id = 1;"
+        )
+        .unprepared()
+        .await?;
+        assert_launcher(&app, false).await;
+        db::query!("UPDATE sphere_managers SET sphere_id = 1 WHERE user_id = 1")
+            .update()
+            .await?;
+        assert_launcher(&app, true).await;
+        db::query!("UPDATE sphere SET parley_enabled = FALSE WHERE id = 1")
+            .update()
+            .await?;
+        assert_launcher(&app, false).await;
+        db::query!(
+            "UPDATE sphere SET parley_enabled = TRUE WHERE id = 1;
+             UPDATE event SET deleted_at = '2020-01-01' WHERE id = 10;"
+        )
+        .unprepared()
+        .await?;
+        assert_launcher(&app, false).await;
+        db::query!(
+            "UPDATE event SET deleted_at = NULL, start_time = '2000-01-01', end_time = '2000-01-02' WHERE id = 10"
+        )
+        .update()
+        .await?;
+        assert_launcher(&app, false).await;
+        db::query!("UPDATE \"user\" SET age_band = '16_plus' WHERE id = 1")
+            .update()
+            .await?;
+        assert_launcher(&app, true).await;
+        Ok(())
+    }
+
     #[laravel::test(app = unconfigured_app)]
     async fn with_no_signing_key_a_pass_fails_as_djangos_signer_does(app: Application) -> laravel::Result<()> {
         seed().await?;
