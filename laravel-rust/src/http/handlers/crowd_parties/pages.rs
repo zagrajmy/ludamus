@@ -390,14 +390,15 @@ pub(super) struct SharedSessionRow {
 /// Django's `list_for_party`: the scheduled sessions where the party holds a confirmed seat,
 /// grouped by event, the event of the latest session first.
 pub(super) async fn history(context: &Context, party_id: i64) -> laravel::Result<Vec<PartyHistoryGroup>> {
+    // NOTE: a correlated EXISTS made SQLite walk every scheduled session, even for a new party.
     let rows: Vec<SharedSessionRow> = db::query!(
         "SELECT s.id AS session_id, e.id AS event_id, e.name AS event_name, e.slug AS event_slug
            FROM session s
            JOIN agenda_item a ON a.session_id = s.id
            JOIN event e ON e.id = s.event_id
           WHERE s.deleted_at IS NULL
-            AND EXISTS (SELECT 1 FROM session_participant p
-                         WHERE p.session_id = s.id AND p.party_id = {party_id} AND p.status = 'confirmed')
+            AND s.id IN (SELECT p.session_id FROM session_participant p
+                          WHERE p.party_id = {party_id} AND p.status = 'confirmed')
           ORDER BY a.start_time DESC, s.id DESC"
     )
     .select_as()
