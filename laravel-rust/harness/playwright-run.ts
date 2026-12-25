@@ -7,6 +7,7 @@ import { readEnvFile } from "./env-file.ts";
 import { harnessPaths } from "./paths.ts";
 import { BASE_URL, HarnessError } from "./servers.ts";
 import { withBalancedShard } from "./shard.ts";
+import { refreshSignupSeed } from "./signup-seed.ts";
 
 /** In the order they start: playwright.config.ts says why. */
 export const DEFAULT_PROJECTS = ["chromium-serial", "chromium-auth", "chromium"] as const;
@@ -51,11 +52,21 @@ export const runPlaywright = async (
   // NOTE: the specs sign Stripe webhooks with this secret. Playwright's own
   // .env.e2e loader keeps the quotes around a value, so the servers and the
   // specs would hold different secrets; mise exports the file unquoted.
-  const stripe = readEnvFile(harnessPaths.e2eEnv);
+  const file = readEnvFile(harnessPaths.e2eEnv);
+  const selected = withBalancedShard(args);
+  if (
+    process.env.GITHUB_ACTIONS === "true" &&
+    !selected.includes("--last-failed") &&
+    selected.some((arg) => arg.includes("signup-age"))
+  ) {
+    const secret = file.get("SECRET_KEY");
+    if (!secret) throw new HarnessError("The e2e seed requires SECRET_KEY.");
+    refreshSignupSeed(secret, process.env.E2E_DATABASE_URL);
+  }
   // NOTE: tests/e2e/coverage.ts collects only into a file of this name.
   const coverage = serverEnvironment.E2E_COVERAGE_SITE === undefined ? "disabled" : "e2e";
   const environment: NodeJS.ProcessEnv = {
-    STRIPE_CONNECT_WEBHOOK_SECRET: stripe.get("STRIPE_CONNECT_WEBHOOK_SECRET"),
+    STRIPE_CONNECT_WEBHOOK_SECRET: file.get("STRIPE_CONNECT_WEBHOOK_SECRET"),
     ...process.env,
     ...serverEnvironment,
     COVERAGE_FILE: path.join(resultsDirectory, `.coverage.${coverage}`),
@@ -69,7 +80,7 @@ export const runPlaywright = async (
 
   const child = spawn(
     harnessPaths.playwright,
-    ["test", "--config", HARNESS_CONFIG, ...withDefaultProjects(withBalancedShard(args))],
+    ["test", "--config", HARNESS_CONFIG, ...withDefaultProjects(selected)],
     { cwd: harnessPaths.e2e, env: environment, stdio: "inherit" },
   );
 
