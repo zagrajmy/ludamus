@@ -214,8 +214,8 @@ pub(super) async fn windows(event_id: i64) -> laravel::Result<Vec<Window>> {
 }
 
 /// The sessions the schedule lists, as the Node port's `listScheduledCards` reads them: one
-/// statement for the rows and their seat counts, the rest keyed by event. Seats, bookmarks and
-/// tracks are counted once for the event and joined, not once per session.
+/// statement for the rows and their seat counts, the rest keyed by event. The roster needs
+/// the requested session's seat counts only. Bookmarks and track names are for programme cards.
 pub(super) async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) -> laravel::Result<Vec<SessionRow>> {
     let every_session = only.is_none();
     let only = only.unwrap_or(0);
@@ -248,18 +248,18 @@ pub(super) async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) 
                     SUM(CASE WHEN p.status IN ('confirmed', 'offered') THEN 1 ELSE 0 END) AS enrolled,
                     SUM(CASE WHEN p.status = 'waiting' THEN 1 ELSE 0 END) AS waiting
                FROM session_participant p JOIN session ps ON ps.id = p.session_id
-              WHERE ps.event_id = {event_id}
+              WHERE ps.event_id = {event_id} AND ({every_session} OR ps.id = {only})
               GROUP BY p.session_id) seats ON seats.session_id = s.id
            LEFT JOIN (
              SELECT b.session_id AS session_id, COUNT(*) AS bookmarks
                FROM session_bookmark b JOIN session bs ON bs.id = b.session_id
-              WHERE bs.event_id = {event_id}
+              WHERE {every_session} AND bs.event_id = {event_id}
               GROUP BY b.session_id) saved ON saved.session_id = s.id
            LEFT JOIN (
              SELECT st.session_id AS session_id, string_agg(t.name, {UNIT} ORDER BY t.name, t.id) AS tracks
                 FROM session_tracks st JOIN track t ON t.id = st.track_id
                JOIN session ts ON ts.id = st.session_id
-              WHERE ts.event_id = {event_id}
+              WHERE {every_session} AND ts.event_id = {event_id}
               GROUP BY st.session_id) listed ON listed.session_id = s.id
           WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
             AND ({every_session} OR s.id = {only})
