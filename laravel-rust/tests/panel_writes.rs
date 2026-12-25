@@ -1202,6 +1202,44 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn a_grid_refresh_can_include_the_same_conflicts_as_the_separate_panel(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let empty = insert_track(events.ours, "empty").await?;
+        let foreign = insert_track(events.sibling, "foreign").await?;
+        let room = insert_space(events.ours, "hall").await?;
+        for slug in ["first", "second"] {
+            place(insert_accepted_session(events.ours, slug).await?, room).await?;
+        }
+        let base = "/panel/event/ours/timetable/parts";
+        for (search, count) in [(String::new(), 1), (format!("track={empty}"), 0)] {
+            let grid = app
+                .get(format!("{base}/grid/?{search}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await;
+            grid.assert_ok().assert_json_missing_path("conflicts");
+            let conflicts = app
+                .get(format!("{base}/conflicts/?{search}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await;
+            conflicts.assert_ok().assert_json_count(count);
+            let mut expected = grid.json();
+            expected["conflicts"] = conflicts.json();
+            app.get(format!("{base}/grid/?include_conflicts=1&{search}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_ok()
+                .assert_exact_json(expected);
+        }
+        app.get(format!("{base}/grid/?include_conflicts=1&track={foreign}"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn the_activity_log_reverts_only_this_events_changes(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let theirs = insert_accepted_session(events.sibling, "theirs").await?;
