@@ -1168,6 +1168,10 @@ test.describe("Hide ended filter", () => {
     const laterCount = await rows(page).locator(":scope:not([data-ended])").count();
     expect(laterCount).toBeGreaterThan(0);
 
+    // NOTE: The panel scales in. A check() that keeps finding the box moving
+    // scrolls the page to it, which resizes the panel and slides the box out
+    // from under the click. Reduced motion opens the panel in place.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await page.getByRole("button", { exact: true, name: "Filters" }).click();
     await hideEnded(page).check();
 
