@@ -417,6 +417,38 @@ mod seats {
         Ok(())
     }
 
+    #[laravel::test(app = seats_app)]
+    async fn programme_marks_companion_seats_but_only_the_viewers_bookmarks(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_companions_with_one_pass(1).await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 5, "2998-05-01 11:00:00", "2998-05-01 12:00:00").await?;
+        insert_participant(1, 11, "confirmed").await?;
+        insert_participant(1, 1, "waiting").await?;
+        insert_participant(2, 2, "confirmed").await?;
+        db::query!(
+            "UPDATE event SET publication_time = '2000-01-01 00:00:00' WHERE id = 1;
+             INSERT INTO session_bookmark (creation_time, user_id, session_id)
+             VALUES ('2000-01-01 00:00:00', 1, 1), ('2000-01-01 00:00:00', 11, 2);"
+        )
+        .unprepared()
+        .await?;
+
+        let response = app.get("/event/con/").cookie("sessionid", session_key(1)).await;
+        let page = response.assert_inertia();
+        for mark in ["data-user-enrolled", "data-user-waiting", "data-bookmarked"] {
+            assert_eq!(
+                page.prop(&format!("sessions.0.data.{mark}")),
+                Some(&serde_json::json!("true"))
+            );
+            assert_eq!(
+                page.prop(&format!("sessions.1.data.{mark}")),
+                Some(&serde_json::json!("false"))
+            );
+        }
+        Ok(())
+    }
+
     /// On Postgres a promotion waits before it lands, so the other refill reads the household's
     /// seats while this one's write is still open: only a lock on the pass owner orders them.
     async fn slow_promotions() -> laravel::Result<()> {
