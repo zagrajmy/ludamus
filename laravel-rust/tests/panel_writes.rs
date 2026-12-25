@@ -893,6 +893,39 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn proposal_filters_require_every_selected_answer_in_this_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let genre = insert_public_field(events.ours, "genre", false).await?;
+        let mood = insert_public_field(events.ours, "mood", false).await?;
+        let other = insert_public_field(events.sibling, "genre", false).await?;
+        db::query!("UPDATE session_field SET field_type = 'select' WHERE id IN ({genre}, {mood}, {other})")
+            .update()
+            .await?;
+        let both = insert_accepted_session(events.ours, "both").await?;
+        let wrong = insert_accepted_session(events.ours, "wrong").await?;
+        let missing = insert_accepted_session(events.ours, "missing").await?;
+        db::query!(
+            r#"INSERT INTO session_field_value (session_id, field_id, value, creation_time, modification_time)
+               VALUES ({both}, {genre}, '"ba\u015b\u0144"', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                      ({both}, {mood}, '"fun"', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                      ({wrong}, {genre}, '"baśń"', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                      ({wrong}, {mood}, '"dark"', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                      ({missing}, {mood}, '"fun"', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"#
+        )
+        .insert()
+        .await?;
+        let page = app
+            .get(format!("/panel/event/ours/proposals/?status=accepted&field_{genre}=ba%C5%9B%C5%84&field_{mood}=fun&field_{other}=x"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let props = page.assert_inertia();
+        let proposals = props.prop("proposals").and_then(serde_json::Value::as_array).unwrap();
+        assert_eq!(proposals.len(), 1);
+        assert_eq!(proposals[0]["id"], both);
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn a_new_event_copies_the_setup_of_the_event_it_is_based_on(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let source = events.sibling;
