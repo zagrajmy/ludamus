@@ -20,7 +20,12 @@ const { values } = parseArgs({
 const bin = path.resolve(values.bin);
 const backlog = Number(values.backlog);
 const count = Number(values.count);
-if (!Number.isSafeInteger(backlog) || !Number.isSafeInteger(count) || count < 1 || count > backlog) {
+if (
+  !Number.isSafeInteger(backlog) ||
+  !Number.isSafeInteger(count) ||
+  count < 1 ||
+  count > backlog
+) {
   throw new Error("Expected positive integers with count <= backlog");
 }
 
@@ -44,7 +49,8 @@ try {
   execFileSync(bin, ["migrate", "--force"], { cwd, env });
   const db = new DatabaseSync(database);
   try {
-    const insert = db.prepare(`INSERT INTO rust_job (kind, payload, state, attempts, run_at, created_at)
+    const insert =
+      db.prepare(`INSERT INTO rust_job (kind, payload, state, attempts, run_at, created_at)
       VALUES ('announcement_fanout', ?, 'pending', 0, '2020-01-01 00:00:00.000000', '2020-01-01 00:00:00.000000')`);
     db.exec("BEGIN");
     for (let id = 1; id <= backlog; id++) {
