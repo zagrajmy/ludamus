@@ -58,7 +58,7 @@ mod schema {
         let mut lines = schema_of(database, &OWN_TABLES).await?;
         let index = lines.iter().position(|line| {
             line.starts_with("notification index ")
-                && line.contains("CREATE INDEX rust_notification_recent ON notification ")
+                && line.contains("CREATE INDEX rust_notification_recent")
                 && line.ends_with("(recipient_id, creation_time DESC, id DESC)")
         });
         lines.remove(index.ok_or_else(|| laravel::Error::msg("missing recent notification index"))?);
@@ -80,6 +80,35 @@ mod schema {
             "the baseline differs from Django's schema; missing {missing:#?}, extra {extra:#?}"
         );
         assert!(django.len() > 100, "Django's schema was read: {} lines", django.len());
+        Ok(())
+    }
+
+    #[laravel::test(app = schema_app)]
+    async fn a_built_index_can_be_recorded_after_an_interrupted_migration(_app: Application) -> laravel::Result<()> {
+        crate::support::build_schema().await?;
+        let own = own_database()?;
+        let built = schema_of(&own, &[]).await?;
+
+        // The build committed, but the process died before the bookkeeping transaction.
+        db::query!("DELETE FROM migrations WHERE migration = '2026_12_24_000002_index_recent_notifications'")
+            .delete()
+            .await?;
+        crate::support::build_schema().await?;
+
+        assert_eq!(
+            schema_of(&own, &[]).await?,
+            built,
+            "retry preserves the completed index"
+        );
+        assert_eq!(
+            db::query!(
+                "SELECT COUNT(*) FROM migrations WHERE migration = '2026_12_24_000002_index_recent_notifications'"
+            )
+            .scalar::<i64>()
+            .await?,
+            Some(1),
+            "the retry records the migration exactly once"
+        );
         Ok(())
     }
 

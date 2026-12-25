@@ -95,14 +95,28 @@ lock in `src/write.rs` touches `django_migrations`.
 
 The server adds `rust_notification_recent` to the shared `notification` table
 for the navbar and history page. The baseline and its fixtures stay unchanged.
-Build the index during a quiet period. PostgreSQL blocks writes to this table
-during the build, and SQLite takes its database write lock.
-To undo the addition on either database, put this statement in a new forward
-migration and run it before rolling the application back.
+PostgreSQL builds this index concurrently so writes can continue. SQLite
+still needs its database write lock, so schedule a quiet window there.
+
+If a PostgreSQL build stops, wait for the migration process to exit and run
+the following in the application schema.
 
 ```sql
-DROP INDEX rust_notification_recent;
+SELECT indisready, indisvalid, pg_get_indexdef(indexrelid)
+FROM pg_index
+WHERE indexrelid = to_regclass('rust_notification_recent')
+  AND indrelid = 'notification'::regclass;
 ```
+
+With no row or both flags true, retry `zagrajmy-rust migrate --force`.
+If either flag is false, confirm the index belongs to this migration, run
+`DROP INDEX CONCURRENTLY rust_notification_recent` outside a transaction,
+then retry. An interrupted migration can leave the index in place before
+the migration is recorded. The retry accepts a completed index and refuses
+to record an invalid one.
+
+To undo this addition on either database, put `DROP INDEX rust_notification_recent`
+in a new forward migration before rolling back the application.
 
 What replaces them:
 
