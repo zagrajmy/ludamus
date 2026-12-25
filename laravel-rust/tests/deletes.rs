@@ -589,6 +589,33 @@ mod deletes {
         Ok(())
     }
 
+    #[laravel::test(app = disk_app)]
+    async fn a_room_cleanup_without_files_survives_an_unavailable_media_table(app: Application) -> laravel::Result<()> {
+        let world = Shared::default();
+        seed(&world).await?;
+        let http = faked(&world);
+
+        let deleted = tool(
+            &app,
+            "hard_delete",
+            json!({ "model": "session", "sphere_id": 1, "pk": 101, "confirm": "session 101" }),
+        )
+        .await;
+        assert_eq!(deleted["result"]["isError"], false, "{deleted}");
+        assert_eq!(purge_jobs().await?, 1);
+        db::query!("ALTER TABLE cover_design RENAME TO cover_design_gone")
+            .unprepared()
+            .await?;
+
+        assert_eq!(app::jobs::run_due("test", laravel::now().timestamp()).await?, 1);
+        assert_eq!(purge_jobs().await?, 0);
+        assert!(with(&world, |held| held.revoked.contains("1")));
+        assert!(!with(&world, |held| held.rooms.contains("session:1:101")));
+        assert!(on_disk("sessions/shared.png"), "session 110 still uses the cover");
+        drop(http);
+        Ok(())
+    }
+
     fn assert_only_sphere_two_was_purged(world: &Shared) {
         let (objects, rooms, revoked) = with(world, |held| {
             (held.objects.clone(), held.rooms.clone(), held.revoked.clone())
