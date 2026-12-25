@@ -73,7 +73,8 @@ export class ParleySphereAgent extends PassAgent {
       request: context.request,
     });
     if (capability === null) return;
-    const socketPass = await this.socketPass(forFeed(capability, this.name));
+    const socketPass = await this.socketPass(connection, forFeed(capability, this.name));
+    if (socketPass === null) return;
     if (this.isRevoked(capability)) {
       connection.close(PASS_REVOKED, "Access revoked");
       return;

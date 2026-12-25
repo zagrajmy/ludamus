@@ -1,7 +1,7 @@
 import { getAgentByName } from "agents";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { ParleyInboxAgent } from "../src/inbox-agent";
 import type { Env } from "../src/room-agent";
@@ -12,12 +12,15 @@ import { REVOCATION_AUDIENCE } from "../src/auth";
 import { eventGrant, now, openWithCookie, pass, post } from "./support";
 
 const worker = env as unknown as Env;
-const exchange = async (token: string) => {
-  const response = await exports.default.fetch("http://localhost:8787/auth/exchange", {
+const exchangeResponse = (token: string) =>
+  exports.default.fetch("http://localhost:8787/auth/exchange", {
     body: JSON.stringify({ token }),
     headers: { Origin: "http://localhost:8000" },
     method: "POST",
   });
+
+const exchange = async (token: string) => {
+  const response = await exchangeResponse(token);
   expect(response.status).toBe(204);
   const cookie = response.headers.get("Set-Cookie")!;
   expect(cookie).toContain("; HttpOnly;");
@@ -129,6 +132,42 @@ describe("the chat pass cookie", () => {
     expect(await fresh.call("getActivity")).toMatchObject({ ok: true });
     fresh.socket.close();
   }, 20_000);
+
+  it("never retains a bearer token when scheduling cleanup fails", async () => {
+    const inbox = await getAgentByName<Env, ParleyInboxAgent>(worker.ParleyInboxAgent, "91");
+    await runInDurableObject(inbox, async (instance) => {
+      const agent = instance as unknown as ParleyInboxAgent;
+      const alarm = vi.spyOn(agent, "schedule").mockRejectedValueOnce(new Error("no alarm"));
+      await expect(agent.storeToken("unacknowledged", now() + 600)).rejects.toThrow("no alarm");
+      alarm.mockRestore();
+      expect(agent.sql`SELECT id FROM pass_overflow`).toEqual([]);
+    });
+  });
+
+  it("reuses live handles at capacity and recovers space after missed cleanup", async () => {
+    const inbox = await getAgentByName<Env, ParleyInboxAgent>(worker.ParleyInboxAgent, "92");
+    await runInDurableObject(inbox, async (instance) => {
+      const agent = instance as unknown as ParleyInboxAgent;
+      const exp = now() + 3600;
+      const handle = await agent.storeToken("existing", exp);
+      void agent.sql`INSERT INTO pass_overflow (id, value, expires_at)
+        WITH RECURSIVE slots(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM slots WHERE i < 4095)
+        SELECT CAST(i AS TEXT), 'occupied', ${exp} FROM slots`;
+      expect(await agent.storeToken("existing", exp)).toBe(handle);
+      await expect(agent.storeToken("new", exp)).rejects.toThrow(/capacity/);
+      expect(agent.tokenFor(handle)).toBe("existing");
+      void agent.sql`UPDATE pass_overflow SET expires_at = 0 WHERE id = '1'`;
+      expect(agent.tokenFor(await agent.storeToken("new", exp))).toBe("new");
+      await expect(agent.storeToken("🦊".repeat(33000), exp)).rejects.toThrow(/size/);
+    });
+  });
+
+  it("returns an unavailable response without setting a cookie for an oversized entry", async () => {
+    const token = await pass("93", "70", now(), { name: "x".repeat(132000) });
+    const response = await exchangeResponse(token);
+    expect(response.status).toBe(503);
+    expect(response.headers.has("Set-Cookie")).toBe(false);
+  });
 
   it("refuses a tampered handle and a handle for another inbox", async () => {
     const cookie = await exchange(await largePass("84", "67", now()));

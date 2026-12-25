@@ -23,9 +23,15 @@ a moderator's token does not grow with their sphere's programme.
 ## Large passes
 
 Deploy the Worker before deploying the Rust issuer that sends every room.
-The Worker still accepts existing signed cookies. When rolling back, revert
-the issuer first and keep the new Worker until the last large pass expires
-(12 hours).
+Verify the live Worker accepts both signed cookies and overflow references.
+The deployment job can skip the Worker if its public key is absent.
+
+For rollback, revert the issuer first and keep the compatible Worker running.
+Both the old Rust issuer and Django can still produce oversized live passes.
+A 12-hour wait from the app rollback alone is insufficient. Before downgrading
+the Worker, verify that new cookie and socket references have stopped, allow
+12 hours from the last issuance, and verify that stored references and cleanup
+jobs have drained. If you cannot verify the drain, keep the compatible Worker.
 
 The Worker keeps tokens up to 2,048 bytes directly in the HttpOnly cookie.
 For larger tokens it stores the signed token in the person's existing inbox
@@ -37,6 +43,13 @@ Hibernating sockets keep only the grants their room or feed needs. If those
 still exceed the attachment budget, the agent stores them in its own SQLite
 database and reads them once on wake. Expiry is enforced on access even
 when the scheduled cleanup runs late. Cleanup groups expirations by minute.
+The agent schedules cleanup before storing each new pass and removes expired
+rows on the first overflow access after wake and on new writes.
+
+Each object accepts up to 4,096 distinct overflow entries of at most 128 KiB
+each (512 MiB of payload, excluding metadata). Existing references remain
+usable at capacity. A new overflow exchange returns HTTP 503 if storage is
+unavailable. A socket that cannot store its grants closes without admission.
 
 ## Two configurations, one runtime
 

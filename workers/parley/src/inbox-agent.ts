@@ -79,7 +79,9 @@ export class ParleyInboxAgent extends PassAgent {
       request: context.request,
     });
     if (capability === null) return;
-    connection.setState({ admitted: true, capability: await this.socketPass(forFeed(capability)) });
+    const socketPass = await this.socketPass(connection, forFeed(capability));
+    if (socketPass === null) return;
+    connection.setState({ admitted: true, capability: socketPass });
   }
 
   @callable()

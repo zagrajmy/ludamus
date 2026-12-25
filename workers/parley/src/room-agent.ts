@@ -180,7 +180,8 @@ export abstract class RoomAgent extends PassAgent {
       request: context.request,
     });
     if (capability === null || room === null) return;
-    const socketPass = await this.socketPass(forRoom(capability, room));
+    const socketPass = await this.socketPass(connection, forRoom(capability, room));
+    if (socketPass === null) return;
     // SAFETY: state goes on before the deny-list is asked, so a revocation
     // landing while it answers still finds this socket to close.
     connection.setState({ admitted: false, capability: socketPass });

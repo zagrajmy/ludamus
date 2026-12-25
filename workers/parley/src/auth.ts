@@ -426,7 +426,9 @@ export async function exchangeCapability(request: Request, env: Env): Promise<Re
   if (token === null) return new Response("Invalid request", { status: 400 });
   try {
     const capability = await verifyCapability(token, env);
-    const cookie = await cookieFor(token, capability, env);
+    const cookie = await cookieFor(token, capability, env).catch(() => null);
+    if (cookie === null)
+      return corsResponse(request, env, new Response("Pass storage unavailable", { status: 503 }));
     const maxAge = Math.max(0, capability.exp - Math.floor(Date.now() / 1000));
     return corsResponse(
       request,
