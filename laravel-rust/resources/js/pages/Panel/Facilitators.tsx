@@ -1,5 +1,5 @@
 import { Link, router } from "@inertiajs/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
 import type { Facilitator } from "../../generated/Facilitator";
@@ -49,6 +49,7 @@ type Props = {
   fullPath: string;
 };
 
+const SEARCH_DELAY_MS = 200;
 const DEFAULT_SORT = "name";
 const FIRST_CELL_LENGTH = 50;
 const CELL_LENGTH = 40;
@@ -164,7 +165,20 @@ function listSearch(filters: Props["filters"], fieldFilters: FacilitatorFieldFil
 
 function Filters({ props, base }: { props: Props; base: string }) {
   const { t } = translator(props.shell.locale);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    // Clear and history traversal can leave this form mounted until the next page arrives.
+    const cancel = () => window.clearTimeout(timer.current);
+    const stop = router.on("start", cancel);
+    window.addEventListener("popstate", cancel);
+    return () => {
+      cancel();
+      stop();
+      window.removeEventListener("popstate", cancel);
+    };
+  }, []);
   const apply = (form: HTMLFormElement) => {
+    window.clearTimeout(timer.current);
     const data = Object.fromEntries(
       [...new FormData(form).entries()]
         .filter(([, value]) => value !== "")
@@ -184,7 +198,14 @@ function Filters({ props, base }: { props: Props; base: string }) {
           event.preventDefault();
           apply(event.currentTarget);
         }}
-        onChange={(event) => apply(event.currentTarget)}
+        onChange={({ currentTarget, target }) => {
+          if (target instanceof HTMLInputElement && target.name === "search" && target.value) {
+            window.clearTimeout(timer.current);
+            timer.current = window.setTimeout(() => apply(currentTarget), SEARCH_DELAY_MS);
+          } else {
+            apply(currentTarget);
+          }
+        }}
       >
         {props.filters.sort && props.filters.sort !== DEFAULT_SORT && (
           <HiddenInput name="sort" value={props.filters.sort} />
