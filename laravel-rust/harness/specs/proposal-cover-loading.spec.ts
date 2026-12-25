@@ -5,7 +5,7 @@ test.use({ storageState: managerState });
 
 test("the proposal queue fetches distant covers when scrolled into view", async ({ page }) => {
   await page.goto("/event/autumn-open/");
-  await page.getByRole("link", { name: "Review proposal Pending Neon Proposal" }).click();
+  await page.getByRole("link", { name: "Review proposal Pending Neon Proposal" }).press("Enter");
   const back = page.getByRole("link", { name: "Back to event" });
   await expect(back).toBeVisible();
 
