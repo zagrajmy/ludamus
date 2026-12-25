@@ -417,6 +417,29 @@ mod seats {
         Ok(())
     }
 
+    #[laravel::test(app = seats_app)]
+    async fn enrollment_counts_offers_as_taken_and_waiters_separately_for_each_session(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 2, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 2, "2998-05-02 10:00:00", "2998-05-02 11:00:00").await?;
+        insert_participant(1, 2, "confirmed").await?;
+        insert_participant(1, 3, "offered").await?;
+        insert_participant(1, 4, "waiting").await?;
+
+        for (session, enrolled, waiting) in [(1, 2, 1), (2, 0, 0)] {
+            let response = app
+                .get(format!("/event/con/session/{session}/enrollment/"))
+                .cookie("sessionid", session_key(1))
+                .await;
+            let page = response.assert_inertia();
+            assert_eq!(page.prop("seats.enrolled"), Some(&serde_json::json!(enrolled)));
+            assert_eq!(page.prop("seats.waiting"), Some(&serde_json::json!(waiting)));
+        }
+        Ok(())
+    }
+
     /// On Postgres a promotion waits before it lands, so the other refill reads the household's
     /// seats while this one's write is still open: only a lock on the pass owner orders them.
     async fn slow_promotions() -> laravel::Result<()> {
