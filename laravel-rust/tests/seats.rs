@@ -270,6 +270,48 @@ mod seats {
         Ok(())
     }
 
+    #[laravel::test(app = seats_app)]
+    async fn the_roster_footer_uses_the_viewers_own_seat_and_discord_handle(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE event SET publication_time = '2000-01-01 00:00:00' WHERE id = 1;
+             UPDATE \"user\" SET discord_username = 'host-handle' WHERE id = 1;"
+        )
+        .unprepared()
+        .await?;
+        for (id, status, hosting) in [
+            (1, None, true),
+            (2, Some("confirmed"), false),
+            (3, Some("waiting"), false),
+            (4, Some("offered"), true),
+        ] {
+            insert_session(id, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+            db::query!("UPDATE session SET presenter_id = 1 WHERE id = {id}")
+                .update()
+                .await?;
+            insert_participant(id, 2, "confirmed").await?;
+            if let Some(status) = status {
+                insert_participant(id, 1, status).await?;
+            }
+            let response = app
+                .get(format!("/event/con/?session={id}"))
+                .cookie("sessionid", session_key(1))
+                .await;
+            let page = response.assert_inertia();
+            assert_eq!(
+                page.prop("roster.footer.viewer.discord"),
+                Some(&serde_json::json!("host-handle"))
+            );
+            assert_eq!(page.prop("roster.footer.status"), Some(&serde_json::json!(status)));
+            assert_eq!(
+                page.prop("roster.footer.hosting")
+                    .is_some_and(serde_json::Value::is_object),
+                hosting
+            );
+        }
+        Ok(())
+    }
+
     /// What the event page with session 1's dialog open tells `viewer`: the card's seats taken
     /// and its limit, the names in the dialog's seats, and what its footer offers (`None` when
     /// the dialog has no footer).
