@@ -416,10 +416,11 @@ pub(crate) async fn index(
     let event_id = panel.event.id;
     let found = filtered(&panel, &filters).await?;
     let deleted = deleted_rows(event_id).await?;
-    let total = db::query!("SELECT COUNT(*) FROM session WHERE event_id = {event_id} AND deleted_at IS NULL")
-        .scalar::<i64>()
-        .await?
-        .unwrap_or(0);
+    let has_proposals = !found.rows.is_empty()
+        || db::query!("SELECT id FROM session WHERE event_id = {event_id} AND deleted_at IS NULL LIMIT 1")
+            .scalar::<i64>()
+            .await?
+            .is_some();
 
     let shown = Shown {
         status: if found.status.is_empty() {
@@ -455,7 +456,7 @@ pub(crate) async fn index(
             chrome,
             proposals,
             deleted,
-            hasProposals => total > 0,
+            hasProposals => has_proposals,
             statusFiltered => !found.status.is_empty(),
             filters => shown,
             statuses => status_choices(&panel),

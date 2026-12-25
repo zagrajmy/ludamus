@@ -1756,6 +1756,38 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn proposal_list_distinguishes_an_empty_event_from_an_empty_filter(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_accepted_session(events.sibling, "sibling").await?;
+        let empty = app
+            .get("/panel/event/ours/proposals/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        assert_eq!(
+            empty.assert_inertia().prop("hasProposals"),
+            Some(&serde_json::json!(false))
+        );
+
+        insert_accepted_session(events.ours, "accepted").await?;
+        for (status, expected) in [("pending", 0), ("accepted", 1)] {
+            let page = app
+                .get(format!("/panel/event/ours/proposals/?status={status}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await;
+            let props = page.assert_inertia();
+            assert_eq!(props.prop("hasProposals"), Some(&serde_json::json!(true)));
+            assert_eq!(
+                props
+                    .prop("proposals")
+                    .and_then(serde_json::Value::as_array)
+                    .map(Vec::len),
+                Some(expected)
+            );
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn an_export_column_of_another_event_is_not_read(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let sibling = events.sibling;
