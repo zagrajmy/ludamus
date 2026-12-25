@@ -1,6 +1,5 @@
-// The Rust pages' scripts start only once the page has loaded (src/assets.rs), so on a slow
-// connection people pick and press before anything listens. early-typing.spec.ts in tests/e2e
-// covers typing; Django's pages lose these two, so they are not in the shared suite.
+// People can pick and press while the Rust pages are still hydrating. The shared suite
+// covers early typing. These cases cover presses and selections specific to Rust.
 //   E2E_SPECS_DIR=laravel-rust/harness/specs \
 //     node laravel-rust/harness/e2e.ts --rust early-actions.spec.ts
 import type { Page } from "@playwright/test";
@@ -80,3 +79,42 @@ for (const [how, leave] of [
     await expect(trigger).toHaveAttribute("aria-expanded", "false");
   });
 }
+
+test("the first keyboard press opens a venue menu even before hydration", async ({ page }) => {
+  const release = await openWithoutScripts(page, "/panel/event/frostfire-con/venues/");
+  const trigger = page.getByRole("button", { name: "More actions for North Wing" });
+  await trigger.press("Enter");
+  release();
+
+  const duplicate = page.getByRole("button", { name: "Duplicate", exact: true });
+  await expect(duplicate).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await trigger.press("Enter");
+  await expect(duplicate).toBeFocused();
+});
+
+test("a pending image does not hold up hydration", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/pending.png", async (route) => {
+    await held;
+    await route.abort();
+  });
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const image = new Image();
+      image.src = "/pending.png";
+      document.body.append(image);
+    });
+  });
+  try {
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(page.locator("html[data-app-ready]")).toBeAttached();
+    expect(await page.evaluate(() => document.readyState)).toBe("interactive");
+  } finally {
+    release();
+  }
+});

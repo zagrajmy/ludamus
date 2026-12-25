@@ -69,6 +69,7 @@ function RowMenu({
 }) {
   return (
     <ActionDropdown
+      deferItems
       label={fill(t.t("More actions for %(name)s"), { name: node.name })}
       haspopup
       look={{

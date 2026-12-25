@@ -69,8 +69,7 @@ void createInertiaApp({
     } else {
       createRoot(el).render(app);
     }
-    // NOTE: the page's `load` event comes before this script starts (assets.rs), so whoever
-    // drives the page from outside, such as the e2e suite, waits for this instead.
+    // The load event can fall on either side of hydration. Browser tests wait for this.
     document.documentElement.setAttribute("data-app-ready", "");
     return app;
   },

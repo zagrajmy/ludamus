@@ -7,7 +7,9 @@ import {
   type ReactNode,
   useEffect,
   useRef,
+  useState,
 } from "react";
+import { flushSync } from "react-dom";
 
 import { Icon, type IconData } from "../components/Icon";
 import { arrowTopRightOnSquareMicro } from "../components/icons";
@@ -99,6 +101,7 @@ export function ActionDropdown({
   align = "end",
   look,
   hover = look === undefined,
+  deferItems = false,
   haspopup = false,
   corridor,
   triggerVariant = "plain",
@@ -113,6 +116,8 @@ export function ActionDropdown({
   align?: keyof typeof ALIGN;
   look?: HandMenuLook;
   hover?: boolean;
+  /** For repeated click-only menus, mount the hidden actions on first use. */
+  deferItems?: boolean;
   /** Django's `aria-haspopup="true"`, which some hand-written menus put on the trigger. */
   haspopup?: boolean;
   /** Bridges the gap down to the panel for a menu that opens on hover. */
@@ -123,6 +128,10 @@ export function ActionDropdown({
   children: ReactNode;
 }) {
   const { rootRef, buttonRef, panelRef } = useMenu();
+  const [opened, setOpened] = useState(false);
+  const pending = deferItems && !hover && !opened;
+  // The native menu listener measures the panel and moves focus during this same click.
+  const mountItems = () => flushSync(() => setOpened(true));
   return (
     <div
       ref={rootRef}
@@ -132,6 +141,7 @@ export function ActionDropdown({
     >
       <button
         ref={buttonRef}
+        onClickCapture={pending ? mountItems : undefined}
         type="button"
         data-menu-button=""
         aria-controls={id}
@@ -175,7 +185,7 @@ export function ActionDropdown({
                 )
           }
         >
-          {children}
+          {!pending && children}
         </div>
       </div>
     </div>

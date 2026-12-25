@@ -36,9 +36,7 @@
           });
         } catch (error) {}
         {%- endif %}
-        // NOTE: the scripts start only once the page has loaded (assets.rs), and a browser
-        // that reports the load may send the next key before they run. A Ctrl+K or Cmd+K
-        // until then is kept here and handed over by command-menu.ts.
+        // Keep Ctrl+K or Cmd+K presses until command-menu.ts can handle them.
         document.addEventListener("keydown", function (event) {
           var root = document.documentElement;
           if (root.hasAttribute("data-command-menu-ready")) return;

@@ -4,6 +4,7 @@ import { type FormEvent, useCallback, useLayoutEffect, useRef, useState } from "
 import type { RosterSeat } from "../../generated/RosterSeat";
 import type { Sync } from "../../generated/Sync";
 import type { EnrollFooterState, Roster, Session } from "./schedule";
+import type { EditErrors, SessionEditForm } from "./SessionEditFields";
 
 import { csrfToken } from "../../csrf";
 import { useT } from "../../i18n";
@@ -31,12 +32,6 @@ import {
 } from "../icons";
 import { Bookmark } from "./Bookmark";
 import { Location } from "./Location";
-import {
-  editBody,
-  type EditErrors,
-  SessionEditFields,
-  type SessionEditForm,
-} from "./SessionEditFields";
 
 /** Faces the roster button stacks before the count. */
 const STACKED_FACES = 4;
@@ -466,9 +461,9 @@ export function SessionDialog({
     setLive(fromProps());
   }
   // Django's inline edit form, swapped in for the body and footer while the presenter edits.
-  const [editing, setEditing] = useState<SessionEditForm | null>(null);
+  const [editing, setEditing] = useState<Editor | null>(null);
   const [editFailed, setEditFailed] = useState(false);
-  if (editing !== null && (selected === null || editing.sessionId !== selected.id)) {
+  if (editing !== null && (selected === null || editing.form.sessionId !== selected.id)) {
     setEditing(null);
   }
 
@@ -500,12 +495,15 @@ export function SessionDialog({
     if (editUrl === null) return;
     setEditFailed(false);
     try {
-      const response = await fetch(editUrl, {
-        credentials: "same-origin",
-        headers: { Accept: "application/json", "hx-request": "true" },
-      });
+      const [response, fields] = await Promise.all([
+        fetch(editUrl, {
+          credentials: "same-origin",
+          headers: { Accept: "application/json", "hx-request": "true" },
+        }),
+        import("./SessionEditFields"),
+      ]);
       if (!response.ok) throw new Error(`the editor answered ${response.status}`);
-      setEditing((await response.json()) as SessionEditForm);
+      setEditing({ form: (await response.json()) as SessionEditForm, fields });
     } catch {
       setEditFailed(true);
     }
@@ -526,7 +524,7 @@ export function SessionDialog({
           <h3 id={titleId} hidden>
             {session.title}
           </h3>
-          <EditPane form={editing} dialogId={dialogId} onCancel={() => setEditing(null)} />
+          <EditPane editor={editing} dialogId={dialogId} onCancel={() => setEditing(null)} />
         </>
       ) : cover === null ? (
         <>
@@ -633,14 +631,19 @@ export function SessionDialog({
   );
 }
 
+type Editor = { form: SessionEditForm; fields: typeof import("./SessionEditFields") };
+
 /** Django's `session-edit-form.html` in the dialog: a save answers `204` with the
  * `session-saved` trigger, which the event page turns into a closed dialog and fresh cards. */
 function EditPane({
-  form,
+  editor: {
+    form,
+    fields: { editBody, SessionEditFields },
+  },
   dialogId,
   onCancel,
 }: {
-  form: SessionEditForm;
+  editor: Editor;
   dialogId: string;
   onCancel: () => void;
 }) {

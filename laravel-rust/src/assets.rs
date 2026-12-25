@@ -1,17 +1,13 @@
 //! Splits the tags `vite(..)` renders so that only stylesheets sit in `<head>`.
 //!
 //! On a slow link a module script or modulepreload in `<head>` competes with the stylesheet,
-//! and nothing paints before the stylesheet arrives. The scripts start instead from one inline
-//! loader at the end of `<body>`, and only once the page has loaded: the server-rendered page is
-//! complete without them, and their downloads would otherwise compete with the stylesheet, the
-//! fonts and the cover images that the largest paint waits for.
+//! and nothing paints before the stylesheet arrives. After `DOMContentLoaded`, yield a task so
+//! the browser can paint the server-rendered page before we schedule the module graph.
+//! Waiting for `window.load` would also block hydration on unrelated images and fonts.
 
 use laravel::view::minijinja::{Environment, Value};
 
-const LOADER: &str = r#"(P,S)=>{let started=false;const go=()=>{if(started)return;started=true;for(const h of P){const l=document.createElement("link");l.rel="modulepreload";l.href=h;document.head.append(l)}for(const s of S){import(s)}};if(document.readyState==="complete"){go()}else{addEventListener("load",go,{once:true});setTimeout(go,WAIT)}}"#;
-
-/// How long hydration waits for a slow image or font before starting anyway.
-const LOAD_WAIT_MS: u32 = 3000;
+const LOADER: &str = r#"(P,S)=>{const go=()=>{for(const h of P){const l=document.createElement("link");l.rel="modulepreload";l.href=h;document.head.append(l)}for(const s of S)import(s)};document.addEventListener("DOMContentLoaded",()=>{setTimeout(go,0)},{once:true})}"#;
 
 fn attribute_values<'a>(tags: &'a str, rel: &'a str, name: &'a str) -> impl Iterator<Item = String> + 'a {
     let prefix = format!(r#"{name}=""#);
@@ -61,7 +57,7 @@ pub(crate) fn deferred_scripts(tags: &str) -> Value {
     Value::from_safe_string(format!(
         "<script{}>({})({},{})</script>",
         nonce_attribute(),
-        LOADER.replace("WAIT", &LOAD_WAIT_MS.to_string()),
+        LOADER,
         script_literal(&preloads),
         script_literal(&scripts)
     ))
@@ -116,7 +112,7 @@ mod checks {
     fn loader_preloads_then_imports_every_entry_in_order() {
         let loader = deferred_scripts(TAGS).to_string();
         assert!(loader.starts_with("<script>((P,S)=>"));
-        assert!(loader.contains("setTimeout(go,3000)"));
+        assert!(loader.contains("DOMContentLoaded"));
         assert!(loader.ends_with(
             r#"})(["/build/assets/vendor.js"],["/build/assets/app.js","/build/assets/About.js"])</script>"#
         ));
