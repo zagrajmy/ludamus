@@ -347,6 +347,49 @@ mod board {
         Ok(())
     }
 
+    /// A party invited through another response counts only on that same listing.
+    #[laravel::test(app = board_app)]
+    async fn response_tabs_scope_joined_parties_to_the_requested_listing(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_user(3, "invited").await?;
+        let first = insert_listing("First", (AUTHOR, 1), &[]).await?;
+        let second = insert_listing("Second", (AUTHOR, 1), &[]).await?;
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (7, 'Friday', '2030-01-01', 1, 'friday')"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+             VALUES ('accept_invites', 'active', 2, 7)"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id, user_id, party_id)
+             VALUES ('Hi', 'email', 'waiting', '', '2030-01-02', {first}, 2, NULL),
+                    ('Hi', 'email', 'waiting', '', '2030-01-02', {second}, 2, NULL),
+                    ('Hey', 'email', 'invited', '', '2030-01-02', {second}, 3, 7)"
+        )
+        .insert()
+        .await?;
+
+        for (id, tab, joined) in [(first, "waiting", 0), (second, "joined", 1), (first, "waiting", 0)] {
+            let response = app
+                .get(format!("/board/{id}/responses/?tab={tab}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await;
+            response.assert_ok();
+            let page = response.assert_inertia();
+            assert_eq!(page.prop("counts.joined"), Some(&json!(joined)));
+            assert_eq!(page.prop("counts.waiting"), Some(&json!(1)));
+            assert_eq!(page.prop("responses.0.userName"), Some(&json!("someone")));
+            assert_eq!(page.prop("responses.0.stage"), Some(&json!(tab)));
+        }
+        Ok(())
+    }
+
     /// The files stored under one folder of the test's `MEDIA_ROOT`.
     async fn media_files(folder: &str) -> laravel::Result<Vec<String>> {
         let root = format!("{}/media/{folder}", crate::support::mail_dir().await?);
