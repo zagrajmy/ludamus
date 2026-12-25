@@ -325,7 +325,7 @@ mod rollout {
         }]}}]})
     }
 
-    fn command(dir: &Path, database: &crate::support::Database, port: u16) -> Command {
+    fn command(dir: &Path, database: &crate::support::Database) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_zagrajmy-rust"));
         command
             .current_dir(dir)
@@ -346,15 +346,15 @@ mod rollout {
                 ("SERVER_HOST", "127.0.0.1"),
                 ("SESSION_DRIVER", "file"),
             ])
-            .env("SERVER_PORT", port.to_string())
+            .env("SERVER_PORT", "0")
             .env("DB_CONNECTION", &database.connection)
             .env("DATABASE_URL", &database.url)
             .env("MAIL_FILE_DIR", &database.mail_dir);
         command
     }
 
-    async fn migrate_and_seed(dir: &Path, database: &crate::support::Database, port: u16) -> laravel::Result<()> {
-        let migrated = command(dir, database, port)
+    async fn migrate_and_seed(dir: &Path, database: &crate::support::Database) -> laravel::Result<()> {
+        let migrated = command(dir, database)
             .args(["migrate", "--force"])
             .output()
             .unwrap_or_else(|error| panic!("{error}"));
@@ -379,22 +379,34 @@ mod rollout {
         }
     }
 
-    fn spawn_server(mut command: Command, port: u16) -> Served {
+    /// Let the OS assign the port when the child binds. A port probed before migrations
+    /// can be reused by a stand-in, whose listener would then pass a TCP readiness check.
+    fn spawn_server(mut command: Command) -> (Served, u16) {
         let mut server = command
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::piped())
             .spawn()
             .unwrap_or_else(|error| panic!("{error}"));
-        let started = Instant::now();
-        while TcpStream::connect(("127.0.0.1", port)).is_err() {
-            assert!(
-                server.try_wait().ok().flatten().is_none(),
-                "the server exited before listening"
-            );
-            assert!(started.elapsed() < Duration::from_secs(60), "the server never listened");
-            std::thread::sleep(Duration::from_millis(100));
-        }
-        Served(Some(server))
+        let stderr = server.stderr.take().unwrap_or_else(|| panic!("stderr is piped"));
+        let guard = Served(Some(server));
+        let (ready, listening) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            // Keep draining stderr after Laravel announces its bound address.
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                if let Some(port) = line
+                    .split_once("Server running at `http://127.0.0.1:")
+                    .and_then(|(_, rest)| rest.split_once('`'))
+                    .and_then(|(port, _)| port.parse::<u16>().ok())
+                    && ready.send(port).is_err()
+                {
+                    break;
+                }
+            }
+        });
+        let port = listening
+            .recv_timeout(Duration::from_secs(60))
+            .unwrap_or_else(|error| panic!("waiting for the server's listening address: {error}"));
+        (guard, port)
     }
 
     /// Stops the server as a deploy does, and returns its exit status and standard output.
@@ -726,11 +738,10 @@ mod rollout {
     ) -> laravel::Result<()> {
         let database = database();
         let dir = workdir("rollout");
-        let port = free_port();
-        migrate_and_seed(&dir, &database, port).await?;
+        migrate_and_seed(&dir, &database).await?;
         let (django_port, upstream) = start_django();
         let (posthog_port, flags) = start_posthog(flag_for(&["council.root.test"]));
-        let mut command = command(&dir, &database, port);
+        let mut command = command(&dir, &database);
         command.envs([
             ("DJANGO_UPSTREAM", format!("http://127.0.0.1:{django_port}/")),
             ("DJANGO_UPSTREAM_TIMEOUT_MS", "1500".to_owned()),
@@ -739,7 +750,7 @@ mod rollout {
             ("POSTHOG_FEATURE_FLAGS_KEY", FLAGS_KEY.to_owned()),
             ("POSTHOG_HOST", format!("http://127.0.0.1:{posthog_port}")),
         ]);
-        let server = spawn_server(command, port);
+        let (server, port) = spawn_server(command);
         wait_for("the first poll of the flag", || {
             flags.polls.lock().is_ok_and(|polls| !polls.is_empty())
         });
@@ -770,15 +781,14 @@ mod rollout {
     ) -> laravel::Result<()> {
         let database = database();
         let dir = workdir("rollout-down");
-        let port = free_port();
-        migrate_and_seed(&dir, &database, port).await?;
-        let mut command = command(&dir, &database, port);
+        migrate_and_seed(&dir, &database).await?;
+        let mut command = command(&dir, &database);
         command.envs([
             ("DJANGO_UPSTREAM", format!("http://127.0.0.1:{}", free_port())),
             ("ROLLOUT_FORCE", "django".to_owned()),
             ("ROLLOUT_SWEEPS", "rust".to_owned()),
         ]);
-        let server = spawn_server(command, port);
+        let (server, port) = spawn_server(command);
 
         let page = get(port, "/brand/", "council.root.test", "");
         let health = get(port, "/healthz/", "council.root.test", "");
@@ -826,15 +836,14 @@ mod rollout {
     ) -> laravel::Result<()> {
         let database = database();
         let dir = workdir("rollout-kept");
-        let port = free_port();
-        migrate_and_seed(&dir, &database, port).await?;
+        migrate_and_seed(&dir, &database).await?;
         let (django_port, upstream) = start_django();
-        let mut command = command(&dir, &database, port);
+        let mut command = command(&dir, &database);
         command.envs([
             ("DJANGO_UPSTREAM", format!("http://127.0.0.1:{django_port}")),
             ("ROLLOUT_FORCE", "django".to_owned()),
         ]);
-        let server = spawn_server(command, port);
+        let (server, port) = spawn_server(command);
 
         let kept = get(port, "/kept/", "guild.root.test", "");
         let read = get(port, "/events/", "guild.root.test", "");
@@ -884,17 +893,16 @@ mod rollout {
     ) -> laravel::Result<()> {
         let database = database();
         let dir = workdir("rollout-busy");
-        let port = free_port();
-        migrate_and_seed(&dir, &database, port).await?;
+        migrate_and_seed(&dir, &database).await?;
         let (django_port, upstream) = start_django();
-        let mut command = command(&dir, &database, port);
+        let mut command = command(&dir, &database);
         command.envs([
             ("DJANGO_UPSTREAM", format!("http://127.0.0.1:{django_port}")),
             ("DJANGO_UPSTREAM_TIMEOUT_MS", "1500".to_owned()),
             ("DJANGO_UPSTREAM_MAX_WAITING", "1".to_owned()),
             ("ROLLOUT_FORCE", "django".to_owned()),
         ]);
-        let server = spawn_server(command, port);
+        let (server, port) = spawn_server(command);
 
         let held = std::thread::spawn(move || get(port, "/slow/", "guild.root.test", ""));
         wait_for("Django to be asked for the slow page", || upstream.asked("/slow/"));
@@ -936,13 +944,12 @@ mod rollout {
     ) -> laravel::Result<()> {
         let database = database();
         let dir = workdir("rollout-alone");
-        let port = free_port();
-        migrate_and_seed(&dir, &database, port).await?;
-        let refused = command(&dir, &database, port)
+        migrate_and_seed(&dir, &database).await?;
+        let refused = command(&dir, &database)
             .env("ROLLOUT_FORCE", "django")
             .output()
             .unwrap_or_else(|error| panic!("{error}"));
-        let server = spawn_server(command(&dir, &database, port), port);
+        let (server, port) = spawn_server(command(&dir, &database));
         let page = get(port, "/brand/", "guild.root.test", "");
         let (status, stdout) = stopped(server);
         drop(std::fs::remove_dir_all(&dir));
