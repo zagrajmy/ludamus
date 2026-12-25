@@ -215,6 +215,36 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn the_space_copy_form_excludes_the_source_only_from_its_targets(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let hall = insert_space(events.ours, "hall").await?;
+        let url = format!("/panel/event/ours/venues/{hall}/do/copy");
+        let page = app.get(url.as_str()).cookie("sessionid", SESSION_KEY).await;
+        let props = page.assert_inertia();
+        assert_eq!(
+            props.prop("targets"),
+            Some(&serde_json::json!([{"value": events.sibling.to_string(), "label": "sibling"}]))
+        );
+        assert_eq!(
+            props.prop("chrome.events"),
+            Some(&serde_json::json!([
+                {"id": events.ours, "slug": "ours", "name": "ours"},
+                {"id": events.sibling, "slug": "sibling", "name": "sibling"}
+            ]))
+        );
+
+        let sibling = events.sibling;
+        db::query!("UPDATE event SET sphere_id = 2 WHERE id = {sibling}")
+            .update()
+            .await?;
+        app.get(url)
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/venues/");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn a_space_of_another_event_is_not_deleted_or_a_copy_target(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let ours = insert_space(events.ours, "hall").await?;

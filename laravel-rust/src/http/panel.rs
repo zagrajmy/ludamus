@@ -285,8 +285,12 @@ impl Panel {
     }
 
     pub(crate) async fn chrome(&self) -> laravel::Result<Chrome> {
+        self.chrome_with_events(self.events().await?).await
+    }
+
+    pub(crate) async fn chrome_with_events(&self, events: Vec<EventOption>) -> laravel::Result<Chrome> {
         Ok(Chrome {
-            events: sphere_events(self.context.sphere.id).await?,
+            events,
             event: Some(self.event.clone()),
             parley_moderates: crate::http::handlers::parley::moderates(&self.context).await?,
             event_status: event_status(&self.context, self.event.id).await?,

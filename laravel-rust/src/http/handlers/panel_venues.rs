@@ -18,7 +18,7 @@ use ts_rs::TS;
 
 use crate::http::context::Locale;
 use crate::http::handlers::panel_venue_programme as programme;
-use crate::http::panel::{Choice, Panel, panel, query_pairs, query_value};
+use crate::http::panel::{Choice, EventOption, Panel, panel, query_pairs, query_value};
 
 const TEXT_MAX_LENGTH: usize = 255;
 const MAX_DEPTH: usize = 7;
@@ -738,16 +738,8 @@ pub(crate) async fn duplicate(
     Ok(Redirect::to(panel.url("venues/")).into_response())
 }
 
-async fn copy_targets(panel: &Panel) -> laravel::Result<Vec<Choice>> {
-    let events = panel.events().await?;
-    Ok(events
-        .into_iter()
-        .filter(|event| event.id != panel.event.id)
-        .map(|event| Choice {
-            value: event.id.to_string(),
-            label: event.name,
-        })
-        .collect())
+fn copy_targets(events: &[EventOption], source_id: i64) -> impl Iterator<Item = &EventOption> {
+    events.iter().filter(move |event| event.id != source_id)
 }
 
 pub(crate) async fn copy_form(
@@ -756,13 +748,19 @@ pub(crate) async fn copy_form(
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let space = space!(panel, space_id);
-    let targets = copy_targets(&panel).await?;
+    let events = panel.events().await?;
+    let targets: Vec<Choice> = copy_targets(&events, panel.event.id)
+        .map(|event| Choice {
+            value: event.id.to_string(),
+            label: event.name.clone(),
+        })
+        .collect();
     if targets.is_empty() {
         inertia::flash("warning", panel.t("No other events available to copy to."))?;
         return Ok(Redirect::to(panel.url("venues/")).into_response());
     }
     panel.set_title("Copy space");
-    let chrome = panel.chrome().await?;
+    let chrome = panel.chrome_with_events(events).await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(
         "Panel/SpaceCopy",
@@ -783,9 +781,9 @@ pub(crate) async fn copy(
     let panel = panel!(request, slug, true);
     let space = space!(panel, space_id);
     let input: CopyInput = request.parse()?;
-    let targets = copy_targets(&panel).await?;
+    let events = panel.events().await?;
     let raw = input.target_event.unwrap_or_default();
-    let Some(target) = targets.iter().find(|choice| choice.value == raw) else {
+    let Some(target) = copy_targets(&events, panel.event.id).find(|event| event.id.to_string() == raw) else {
         let mut errors = InvalidInput::new();
         let message = if raw.is_empty() {
             "Please select a target event."
@@ -814,7 +812,7 @@ pub(crate) async fn copy(
     );
     let message = panel
         .t("Space copied to %(event)s successfully.")
-        .replace("%(event)s", &target.label);
+        .replace("%(event)s", &target.name);
     inertia::flash("success", message)?;
     Ok(Redirect::to(panel.url("venues/")).into_response())
 }
