@@ -406,17 +406,6 @@ mod seats {
         Ok(())
     }
 
-    /// A `status` row for `user_id` in `session_id`.
-    async fn insert_participant(session_id: i64, user_id: i64, status: &str) -> laravel::Result<()> {
-        db::query!(
-            "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
-             VALUES ('2000-01-01 00:00:00', '2000-01-01 00:00:00', {status}, {session_id}, {user_id}, '')"
-        )
-        .insert()
-        .await?;
-        Ok(())
-    }
-
     #[laravel::test(app = seats_app)]
     async fn enrollment_counts_offers_as_taken_and_waiters_separately_for_each_session(
         app: Application,
@@ -437,6 +426,17 @@ mod seats {
             assert_eq!(page.prop("seats.enrolled"), Some(&serde_json::json!(enrolled)));
             assert_eq!(page.prop("seats.waiting"), Some(&serde_json::json!(waiting)));
         }
+        Ok(())
+    }
+
+    /// A `status` row for `user_id` in `session_id`.
+    async fn insert_participant(session_id: i64, user_id: i64, status: &str) -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2000-01-01 00:00:00', '2000-01-01 00:00:00', {status}, {session_id}, {user_id}, '')"
+        )
+        .insert()
+        .await?;
         Ok(())
     }
 
