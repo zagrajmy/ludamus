@@ -274,6 +274,7 @@ export function CoverHeading({
   titleId,
   dialogId,
   titleInset = "ps-4 pb-3",
+  lazyCover = false,
   floor,
 }: {
   url: string;
@@ -281,6 +282,7 @@ export function CoverHeading({
   titleId?: string;
   dialogId?: string;
   titleInset?: string;
+  lazyCover?: boolean;
   floor: string;
 }) {
   return (
@@ -293,6 +295,7 @@ export function CoverHeading({
         alt=""
         width={640}
         height={360}
+        loading={lazyCover ? "lazy" : undefined}
         className="absolute inset-0 size-full rounded-xl bg-neutral-800 object-cover"
         data-morph="cover"
         data-cover-image=""
