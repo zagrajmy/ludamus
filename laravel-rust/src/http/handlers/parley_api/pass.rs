@@ -151,8 +151,8 @@ pub(super) fn fitted(
     let mut low = 1_usize;
     let mut high = away.len();
     while low < high {
-        // A pass just over the limit may only need to lose the first event.
-        let mid = if low == 1 { 1 } else { low.midpoint(high) };
+        // For a small overflow, try dropping 1, 2, 4, ... events before bisecting.
+        let mid = low.midpoint(high).min(low.next_power_of_two());
         if fits(&keep_after(mid))? {
             high = mid;
         } else {
