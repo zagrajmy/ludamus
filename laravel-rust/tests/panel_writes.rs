@@ -1661,6 +1661,50 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn a_track_counts_shared_sessions_once_and_shows_every_hosts_program(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let track = insert_track(events.ours, "lantern").await?;
+        let ash = insert_facilitator(events.ours, "ash").await?;
+        let sky = insert_facilitator(events.ours, "sky").await?;
+        let moss = insert_facilitator(events.ours, "moss").await?;
+        let shared = insert_placed_session(events.ours, ash).await?;
+        let extra = insert_accepted_session(events.ours, "Zulu").await?;
+        let other = insert_accepted_session(events.sibling, "other").await?;
+        place(extra, insert_space(events.ours, "table").await?).await?;
+        db::query!(
+            "INSERT INTO session_facilitators (session_id, facilitator_id)
+             VALUES ({shared}, {sky}), ({shared}, {moss}), ({extra}, {ash}), ({other}, {sky})"
+        )
+        .insert()
+        .await?;
+        db::query!("INSERT INTO session_tracks (session_id, track_id) VALUES ({shared}, {track})")
+            .insert()
+            .await?;
+
+        let response = app
+            .get(format!("/panel/event/ours/timetable/confirmations/?track={track}"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        response.assert_ok();
+        let page = response.assert_inertia();
+        let view = page.prop("view").expect("track view");
+        assert_eq!(view["scheduledCount"], 1);
+        let hosts = &view["facilitators"];
+        assert_eq!(hosts[0]["id"], ash);
+        assert_eq!(hosts[0]["scheduledCount"], 2);
+        let sessions = &hosts[0]["emailGroups"][0]["statusGroups"][0]["sessions"];
+        assert_eq!(sessions[0]["id"], shared);
+        assert_eq!(sessions[1]["id"], extra);
+        assert_eq!(sessions[0]["coFacilitatorNames"], serde_json::json!(["moss", "sky"]));
+        assert_eq!(hosts[2]["id"], sky);
+        assert_eq!(hosts[2]["scheduledCount"], 1);
+        assert_eq!(hosts[2]["unplacedCount"], 0, "the sibling event stays outside the card");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn a_facilitator_of_another_event_is_not_confirmed_claimed_or_released(
         app: Application,
     ) -> laravel::Result<()> {
