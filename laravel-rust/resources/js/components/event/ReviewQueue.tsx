@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import type { ProposalCard } from "../../generated/ProposalCard";
 import type { ReviewQueueProps } from "../../generated/ReviewQueueProps";
 
@@ -114,7 +116,7 @@ export function Proposal({ card, own }: { card: ProposalCard; own: boolean }) {
 
 /** Django's `_proposal_section.html`: the organizer's review queue, or the author's own
  * proposals still waiting. */
-export function ReviewQueue({ queue }: { queue: ReviewQueueProps }) {
+export const ReviewQueue = memo(function ReviewQueue({ queue }: { queue: ReviewQueueProps }) {
   const { t, n } = useT();
   const own = queue.kind === "own";
   const wizard = t("Superuser magic: you see this without being an organizer of this event.");
@@ -160,4 +162,4 @@ export function ReviewQueue({ queue }: { queue: ReviewQueueProps }) {
       </div>
     </section>
   );
-}
+});
