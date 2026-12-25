@@ -675,6 +675,75 @@ mod chat {
         Ok(())
     }
 
+    #[laravel::test(app = parley_app)]
+    async fn bootstrap_distinguishes_watched_rooms_from_event_and_session_membership(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES (31, 'A', 'a', '', '2030-01-01', '2030-01-01', 1, 0, 'accepted', '', '', '', 10, 'a', '', '', TRUE, 'en'),
+                    (32, 'B', 'b', '', '2030-01-01', '2030-01-01', 1, 0, 'proposed', '', '', '', 20, 'b', '', '', TRUE, 'en'),
+                    (33, 'C', 'c', '', '2030-01-01', '2030-01-01', 1, 0, 'accepted', '', '', '', 20, 'c', '', '', TRUE, 'en');
+             INSERT INTO facilitator (id, display_name, slug, event_id, accreditation_type, internal_comment,
+                                      ident, is_collective, user_id)
+             VALUES (55, 'Host', 'host', 20, 'normal', '', '', FALSE, 1);
+             INSERT INTO session_facilitators (session_id, facilitator_id) VALUES (32, 55);
+             INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2030-01-01', '2030-01-01', 'confirmed', 33, 2, '');"
+        )
+        .unprepared()
+        .await?;
+
+        let bootstrap = || app.get("/parley/bootstrap/").cookie("sessionid", SESSION_KEY);
+        let rooms = &bootstrap().await.json()["rooms"];
+        assert_eq!(
+            ids(rooms),
+            ["organizers:1", "event:1:10", "session:1:31", "session:2:32"],
+            "facilitating a proposal opens only its session, and another person's seat opens nothing"
+        );
+        assert_eq!(rooms[2]["moderating"], true);
+        assert_eq!(rooms[3]["moderating"], false);
+
+        db::query!(
+            "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2030-01-01', '2030-01-01', 'waiting', 33, 1, '')"
+        )
+        .insert()
+        .await?;
+        assert_eq!(
+            ids(&bootstrap().await.json()["rooms"]),
+            [
+                "organizers:1",
+                "event:1:10",
+                "event:2:20",
+                "session:1:31",
+                "session:2:32"
+            ],
+            "waiting opens the event but not the session"
+        );
+        db::query!("UPDATE session_participant SET status = 'confirmed' WHERE user_id = 1")
+            .update()
+            .await?;
+        assert!(
+            ids(&bootstrap().await.json()["rooms"])
+                .iter()
+                .any(|id| id == "session:2:33")
+        );
+
+        db::query!("INSERT INTO event_ban (reason, created_at, event_id, user_id) VALUES ('', '2030-01-01', 20, 1)")
+            .insert()
+            .await?;
+        assert_eq!(
+            ids(&bootstrap().await.json()["rooms"]),
+            ["organizers:1", "event:1:10", "session:1:31"],
+            "the ban supersedes both forms of membership"
+        );
+        Ok(())
+    }
+
     /// Django's `_guarded`: a body that does not parse is a 422 `invalid` in JSON once the
     /// caller is signed in, a 401 before; the mention hook answers its own 400 `invalid`.
     #[laravel::test(app = parley_app)]
