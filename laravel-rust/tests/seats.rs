@@ -981,6 +981,42 @@ mod seats {
         Ok(())
     }
 
+    #[laravel::test(app = seats_app)]
+    async fn party_history_lists_each_confirmed_session_once_for_its_party(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_party(1, &[(2, "accept_by_default"), (3, "accept_by_default")]).await?;
+        for id in 1..=3 {
+            insert_session(id, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        }
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (2, 'Rivals', '2000-01-01', 4, 'rival-token');
+             INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, party_id, claim_token)
+             VALUES ('2000-01-01', '2000-01-01', 'confirmed', 1, 2, 1, ''),
+                    ('2000-01-01', '2000-01-01', 'confirmed', 1, 3, 1, ''),
+                    ('2000-01-01', '2000-01-01', 'waiting', 2, 2, 1, ''),
+                    ('2000-01-01', '2000-01-01', 'confirmed', 3, 4, 2, '');"
+        )
+        .unprepared()
+        .await?;
+
+        let page = app
+            .get("/crowd/profile/parties/1/")
+            .cookie("sessionid", session_key(1))
+            .await;
+        page.assert_status(200);
+        let props = page.assert_inertia().page().props.clone();
+        let history = &props["history"];
+        assert_eq!(history.as_array().map(Vec::len), Some(1));
+        assert_eq!(history[0]["cards"].as_array().map(Vec::len), Some(1));
+        assert_eq!(history[0]["cards"][0]["id"], 1);
+        app.get("/crowd/profile/parties/2/")
+            .cookie("sessionid", session_key(1))
+            .await
+            .assert_status(404);
+        Ok(())
+    }
+
     /// Django's `SET_NULL` on `SessionParticipation.party`: a party that seated its members can
     /// still be deleted, and they keep their seats.
     #[laravel::test(app = seats_app)]
