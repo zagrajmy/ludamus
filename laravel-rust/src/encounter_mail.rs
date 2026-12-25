@@ -7,6 +7,8 @@
 //! `ENCOUNTER_REPLY_EMAIL` set, the organizer address is a per-guest signed one there, so a
 //! calendar's answer comes back as a reply the app can trust.
 
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::time::{SignedDuration, Timestamp};
 
@@ -363,13 +365,13 @@ pub(crate) async fn guests(encounter: &Encounter) -> laravel::Result<Vec<Guest>>
 }
 
 /// Django's `address_languages`: fetch account languages in batches within SQLite's bind limit.
-async fn guest_languages(guests: &[Guest]) -> laravel::Result<std::collections::HashMap<String, Locale>> {
+async fn guest_languages(guests: &[Guest]) -> laravel::Result<HashMap<String, Locale>> {
     let addresses: Vec<&str> = guests
         .iter()
         .map(|guest| guest.email.as_str())
         .filter(|email| !email.is_empty())
         .collect();
-    let mut languages = std::collections::HashMap::new();
+    let mut languages = HashMap::new();
     for emails in addresses.chunks(500) {
         // NOTE: SQLite uses the partial email index when its predicate matches exactly.
         let rows: Vec<Language> = db::query!(
