@@ -3390,8 +3390,13 @@ mod panel {
         seed().await?;
         insert_person(3, "waiting", "active", None).await?;
         insert_person(4, "declined", "active", None).await?;
+        insert_person(5, "waiting-pl", "active", None).await?;
+        db::query!("UPDATE \"user\" SET language = 'pl' WHERE id = 5")
+            .update()
+            .await?;
         let own = insert_listing(1).await?;
         insert_response(own, 3).await?;
+        insert_response(own, 5).await?;
         let declined = insert_response(own, 4).await?;
         db::query!("UPDATE listing_response SET status = 'declined' WHERE id = {declined}")
             .update()
@@ -3425,8 +3430,11 @@ mod panel {
             .assert_redirect_to(format!("/board/{own}/"));
         assert_eq!(count(rung, 3).await?, 1, "the waiting responder hears");
         assert_eq!(count(rung, 4).await?, 0, "a declined responder does not");
-        let title = "SELECT COUNT(*) FROM notification WHERE title = 'Table for four has changed' AND $1 = 1";
-        assert_eq!(count(title, 1).await?, 1);
+        let english =
+            "SELECT COUNT(*) FROM notification WHERE title = 'Table for four has changed' AND recipient_id = $1";
+        let polish = "SELECT COUNT(*) FROM notification WHERE title = 'Ogłoszenie zmienione: Table for four' AND recipient_id = $1";
+        assert_eq!(count(english, 3).await?, 1);
+        assert_eq!(count(polish, 5).await?, 1);
         Ok(())
     }
 

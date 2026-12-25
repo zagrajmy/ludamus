@@ -17,7 +17,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use super::board::{self, Contact};
-use crate::http::context::Context;
+use crate::http::context::{Context, Locale};
 use crate::http::handlers::crowd::fields;
 use crate::http::panel::Choice;
 use crate::http::shell::{set_title, shell};
@@ -122,28 +122,33 @@ macro_rules! stage_sql {
     };
 }
 
-/// Django's `waiting_user_ids`: who still waits on the listing, by their response's order.
+/// Django's `waiting_user_ids`: waiting responders and their bell languages, in response order.
 ///
 /// # Errors
 ///
 /// Returns the database's error.
-pub(crate) async fn waiting_user_ids(listing_id: i64) -> laravel::Result<Vec<i64>> {
+pub(super) async fn waiting_responders(listing_id: i64) -> laravel::Result<Vec<(i64, Locale)>> {
     let rows: Vec<WaitingRow> = db::default_connection()?
         .query(concat!(
-            "SELECT user_id FROM (SELECT r.id AS id, r.user_id AS user_id, ",
+            "SELECT staged.user_id, u.language FROM (SELECT r.id AS id, r.user_id AS user_id, ",
             stage_sql!(),
             " AS stage FROM listing_response r JOIN listing l ON l.id = r.listing_id WHERE r.listing_id = $1) AS staged
-             WHERE stage = 'waiting' ORDER BY id"
+             LEFT JOIN \"user\" u ON u.id = staged.user_id
+             WHERE stage = 'waiting' ORDER BY staged.id"
         ))
         .bind(listing_id)
         .select_as()
         .await?;
-    Ok(rows.into_iter().map(|row| row.user_id).collect())
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.user_id, row.language.as_deref().map_or(Locale::Pl, Locale::of)))
+        .collect())
 }
 
 #[derive(db::FromRow)]
 struct WaitingRow {
     user_id: i64,
+    language: Option<String>,
 }
 
 macro_rules! response_select {
