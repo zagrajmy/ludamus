@@ -2181,6 +2181,82 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn safety_lists_only_the_viewers_bans_and_people_they_met(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        app.get("/crowd/profile/safety/")
+            .await
+            .assert_redirect_to("/crowd/login-required/?next=/crowd/profile/safety/");
+        for (id, name) in [
+            (2, "zoe"),
+            (3, "alex"),
+            (4, "pat"),
+            (5, "guest"),
+            (6, "stranger"),
+            (7, "bea"),
+        ] {
+            insert_person(id, name, "active", None).await?;
+        }
+        let hosted = insert_presented_session(events.ours, "zebra", Some(1)).await?;
+        let shared = insert_presented_session(events.ours, "alpha", Some(6)).await?;
+        let another = insert_presented_session(events.foreign, "alpha", None).await?;
+        let waiting = insert_presented_session(events.sibling, "waiting", None).await?;
+        for (session, user, status) in [
+            (hosted, 1, "confirmed"),
+            (hosted, 2, "confirmed"),
+            (hosted, 3, "offered"),
+            (shared, 1, "confirmed"),
+            (shared, 2, "confirmed"),
+            (shared, 5, "waiting"),
+            (shared, 7, "confirmed"),
+            (another, 1, "confirmed"),
+            (another, 2, "confirmed"),
+            (waiting, 1, "waiting"),
+            (waiting, 6, "confirmed"),
+        ] {
+            db::query!(
+                "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+                 VALUES ('2030-01-01', '2030-01-01', {status}, {session}, {user}, '')"
+            )
+            .insert()
+            .await?;
+        }
+        db::query!(
+            "INSERT INTO shadowban (created_at, owner_id, target_id)
+             VALUES ('2030-01-01', 1, 2), ('2030-01-01', 1, 4), ('2030-01-01', 2, 6)"
+        )
+        .insert()
+        .await?;
+
+        let page = app.get("/crowd/profile/safety/").cookie("sessionid", SESSION_KEY).await;
+        let inertia = page.assert_inertia();
+        let candidates = inertia.prop("candidates").and_then(serde_json::Value::as_array);
+        let rows: Vec<_> = candidates
+            .into_iter()
+            .flatten()
+            .map(|person| {
+                let titles: Vec<_> = person["metSessions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|met| &met["title"])
+                    .collect();
+                serde_json::json!([person["slug"], person["isShadowbanned"], titles])
+            })
+            .collect();
+        assert_eq!(
+            serde_json::Value::Array(rows),
+            serde_json::json!([
+                ["pat", true, []],
+                ["zoe", true, ["alpha", "alpha", "zebra"]],
+                ["alex", false, ["zebra"]],
+                ["bea", false, ["alpha"]]
+            ]),
+            "bans first, all hosted players, only confirmed peers, each shared session once even when titles tie"
+        );
+        Ok(())
+    }
+
     /// The Safety page writes only the viewer's own shadowbans and never bans the viewer.
     #[laravel::test(app = panel_app)]
     async fn a_shadowban_change_touches_only_the_viewers_own_bans(app: Application) -> laravel::Result<()> {
