@@ -168,15 +168,19 @@ pub(crate) struct ListingRow {
     pub(crate) header_image_original_name: String,
 }
 
+// NOTE: collect a listing's linked parties once. Checking for them inside the membership
+// predicate can make SQLite reread every response for each respondent.
 macro_rules! listing_select {
     ($where:literal) => {
         concat!(
             "SELECT l.id AS id, l.seeking AS seeking, l.status AS status,
-        EXISTS (SELECT 1 FROM listing_response r
-                  JOIN party_membership m ON m.member_id = r.user_id AND m.status = 'active'
-                 WHERE r.listing_id = l.id
-                   AND (m.party_id = l.party_id
-                        OR m.party_id IN (SELECT p.party_id FROM listing_response p WHERE p.listing_id = l.id)))
+        EXISTS (SELECT 1
+                  FROM (SELECT l.party_id AS party_id
+                        UNION
+                        SELECT p.party_id FROM listing_response p
+                         WHERE p.listing_id = l.id AND p.party_id IS NOT NULL) linked
+                  JOIN party_membership m ON m.party_id = linked.party_id AND m.status = 'active'
+                  JOIN listing_response r ON r.listing_id = l.id AND r.user_id = m.member_id)
           AS party_formed,
         l.title AS title, l.what AS what, l.description AS description, l.seats AS seats, l.medium AS medium,
         l.place AS place, l.starts_at AS starts_at, l.when_text AS when_text, l.contact AS contact,
