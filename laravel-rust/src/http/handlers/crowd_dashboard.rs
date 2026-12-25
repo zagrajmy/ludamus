@@ -151,10 +151,10 @@ impl CardRow {
 async fn agenda(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardRow>> {
     let mut rows: Vec<CardRow> = db::query!(
         "WITH run AS (
-           SELECT s.id FROM session s
-            WHERE s.deleted_at IS NULL AND (s.presenter_id = {user_id} OR s.id IN
-                  (SELECT sf.session_id FROM session_facilitators sf JOIN facilitator f ON f.id = sf.facilitator_id
-                    WHERE f.user_id = {user_id} AND f.deleted_at IS NULL))
+           SELECT id FROM session WHERE presenter_id = {user_id} AND deleted_at IS NULL
+           UNION
+           SELECT sf.session_id FROM session_facilitators sf JOIN facilitator f ON f.id = sf.facilitator_id
+            WHERE f.user_id = {user_id} AND f.deleted_at IS NULL
          ), picked AS (
            SELECT 'running' AS role, 0 AS tier, id AS session_id, NULL AS offer_expires_at FROM run
            UNION ALL
@@ -322,13 +322,15 @@ async fn past_events(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardRow>>
            JOIN django_site site ON site.id = sphere.site_id
           WHERE e.deleted_at IS NULL AND e.end_time < {now} AND e.id IN
                 (SELECT s.event_id FROM session s JOIN agenda_item a ON a.session_id = s.id
-                  WHERE s.deleted_at IS NULL AND (
-                        s.id IN (SELECT session_id FROM session_participant
-                                  WHERE user_id = {user_id} AND status = 'confirmed')
-                        OR s.id IN (SELECT session_id FROM session_bookmark WHERE user_id = {user_id})
-                        OR (s.presenter_id = {user_id} OR s.id IN
-                   (SELECT sf.session_id FROM session_facilitators sf JOIN facilitator f ON f.id = sf.facilitator_id
-                     WHERE f.user_id = {user_id} AND f.deleted_at IS NULL))))
+                  WHERE s.deleted_at IS NULL AND s.id IN (
+                        SELECT session_id FROM session_participant WHERE user_id = {user_id} AND status = 'confirmed'
+                        UNION ALL
+                        SELECT session_id FROM session_bookmark WHERE user_id = {user_id}
+                        UNION ALL
+                        SELECT id FROM session WHERE presenter_id = {user_id}
+                        UNION ALL
+                        SELECT sf.session_id FROM session_facilitators sf JOIN facilitator f ON f.id = sf.facilitator_id
+                         WHERE f.user_id = {user_id} AND f.deleted_at IS NULL))
           ORDER BY e.end_time DESC, e.id DESC
           LIMIT {PAST_EVENTS}"
     )
