@@ -80,13 +80,14 @@ export function DateLeafBadge({ leaf }: { leaf: DateLeaf }) {
 
 export function CoverTint({ url, className }: { url: string; className: string }) {
   return (
-    <div
-      data-cover=""
-      className={`mx-1 mt-1 rounded-xl bg-cover bg-center [--bg-tint:transparent] dark:[--bg-tint:hsl(0_0_15%/.15)] ${className}`}
-      style={{
-        backgroundImage: `linear-gradient(to bottom, var(--bg-tint), var(--bg-tint)), url('${url}')`,
-      }}
-    />
+    <div data-cover="" className={`mx-1 mt-1 ${className}`}>
+      <div
+        className="size-full rounded-xl bg-cover bg-center [--bg-tint:transparent] dark:[--bg-tint:hsl(0_0_15%/.15)]"
+        style={{
+          backgroundImage: `linear-gradient(to bottom, var(--bg-tint), var(--bg-tint)), url('${url}')`,
+        }}
+      />
+    </div>
   );
 }
 
@@ -280,7 +281,11 @@ export function FeedGrid({
   className?: string;
 }) {
   return (
-    <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 ${className}`}>
+    // Keep the first row eager. The later covers reserve their aspect ratio while the browser
+    // can skip painting (and fetching) the background inside each offscreen frame.
+    <div
+      className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 [&>:nth-child(n+4)_[data-cover]]:[content-visibility:auto] ${className}`}
+    >
       {items.map((item) =>
         item.type === "event" ? (
           <EventCard key={`event-${item.slug}`} card={item} showHidden={showHidden} />
