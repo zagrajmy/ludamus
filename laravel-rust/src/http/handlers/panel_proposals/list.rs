@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use laravel::db;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
+use laravel::stream::StreamExt;
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -201,21 +202,6 @@ pub(super) async fn field_filters(
         };
         let field_id = field.field_id;
         let value = query_value(&requested, &format!("field_{field_id}"));
-        if !value.is_empty() {
-            // NOTE: Python's `json.dumps` escapes non-ASCII, so the stored text is compared decoded.
-            let answered: Vec<Answered> = db::query!(
-                "SELECT session_id, CAST(value AS TEXT) AS value FROM session_field_value WHERE field_id = {field_id}"
-            )
-            .select_as()
-            .await?;
-            let wanted = serde_json::Value::String(value.clone());
-            rows.retain(|row| {
-                answered.iter().any(|answer| {
-                    answer.session_id == row.id
-                        && serde_json::from_str::<serde_json::Value>(&answer.value).ok().as_ref() == Some(&wanted)
-                })
-            });
-        }
         filters.push(FieldFilter {
             options: group
                 .iter()
@@ -231,7 +217,49 @@ pub(super) async fn field_filters(
             value,
         });
     }
+    filter_answers(&filters, &mut rows).await?;
     Ok((filters, rows))
+}
+
+#[derive(db::FromRow)]
+struct FilterAnswer {
+    field_id: i64,
+    session_id: i64,
+    value: String,
+}
+
+async fn filter_answers(filters: &[FieldFilter], rows: &mut Vec<ListRow>) -> laravel::Result<()> {
+    let wanted: HashMap<_, _> = filters
+        .iter()
+        .filter(|field| !field.value.is_empty())
+        .map(|field| (field.id, field.value.as_str()))
+        .collect();
+    if wanted.is_empty() || rows.is_empty() {
+        return Ok(());
+    }
+
+    // NOTE: unique_session_field_value_per_session allows at most one match per field.
+    let mut matched: HashMap<_, _> = rows.iter().map(|row| (row.id, 0_usize)).collect();
+    let ids: Vec<_> = wanted.keys().copied().collect();
+    for field_ids in ids.chunks(500) {
+        let mut answers = db::query!(
+            "SELECT field_id, session_id, CAST(value AS TEXT) AS value FROM session_field_value
+             WHERE field_id IN ({...field_ids})"
+        )
+        .cursor_as::<FilterAnswer>();
+        while let Some(answer) = answers.next().await {
+            let answer = answer?;
+            // NOTE: Python's json.dumps escapes non-ASCII, so compare decoded strings.
+            if let Some(count) = matched.get_mut(&answer.session_id)
+                && let Ok(value) = serde_json::from_str::<String>(&answer.value)
+                && wanted.get(&answer.field_id) == Some(&value.as_str())
+            {
+                *count = count.saturating_add(1);
+            }
+        }
+    }
+    rows.retain(|row| matched.get(&row.id) == Some(&wanted.len()));
+    Ok(())
 }
 
 /// The list's status filter: absent means the pending backlog, unknown means every status.
