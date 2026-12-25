@@ -370,6 +370,33 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn proposals_put_the_viewers_managed_track_first_and_select_it(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_person(2, "other", "active", None).await?;
+        let alpha = insert_track(events.ours, "alpha").await?;
+        let zulu = insert_track(events.ours, "zulu").await?;
+        let sibling = insert_track(events.sibling, "sibling").await?;
+        db::query!("INSERT INTO track_managers (track_id, user_id) VALUES ({alpha}, 2), ({zulu}, 1), ({sibling}, 1)")
+            .insert()
+            .await?;
+
+        let response = app
+            .get("/panel/event/ours/proposals/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let page = response.assert_inertia();
+        assert_eq!(
+            page.prop("tracks"),
+            Some(&serde_json::json!([
+                {"id": zulu, "name": "zulu", "managed": true},
+                {"id": alpha, "name": "alpha", "managed": false}
+            ]))
+        );
+        assert_eq!(page.prop("filters.track"), Some(&serde_json::json!(zulu.to_string())));
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn a_track_of_another_event_is_not_changed_or_given_its_spaces(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let sibling = insert_track(events.sibling, "lantern").await?;
