@@ -83,12 +83,10 @@ export const NOT_A_MEMBER = 4404;
 
 export type SocketPass = Capability | (Pick<Capability, "sub" | "exp" | "iat"> & { ref: string });
 
-// Admission waits on the sphere's deny-list; until it answers the socket
-// holds a pass but hears nothing.
-export type ConnectionState = {
-  admitted: boolean;
-  capability: SocketPass;
-};
+// Pending sockets need only enough identity for revocation and membership updates.
+export type ConnectionState =
+  | { admitted: false; capability: Pick<Capability, "sub" | "iat"> }
+  | { admitted: true; capability: SocketPass };
 
 // The quick reactions, shown first and in this order; any other emoji
 // follows in the order it was first given.

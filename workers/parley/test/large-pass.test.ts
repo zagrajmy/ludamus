@@ -37,6 +37,12 @@ function largePass(sub: string, sphere: string, issued: number) {
   return pass(sub, sphere, issued, { events });
 }
 
+function fillRemainingSlots(agent: ParleyInboxAgent | ParleySphereAgent, exp: number) {
+  void agent.sql`INSERT INTO pass_overflow (id, value, expires_at)
+    WITH RECURSIVE slots(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM slots WHERE i < 4095)
+    SELECT CAST(i AS TEXT), 'occupied', ${exp} FROM slots`;
+}
+
 describe("the chat pass cookie", () => {
   it("keeps a small token as-is", async () => {
     const token = await pass("82", "65");
@@ -150,9 +156,7 @@ describe("the chat pass cookie", () => {
       const agent = instance as unknown as ParleyInboxAgent;
       const exp = now() + 3600;
       const handle = await agent.storeToken("existing", exp);
-      void agent.sql`INSERT INTO pass_overflow (id, value, expires_at)
-        WITH RECURSIVE slots(i) AS (VALUES(1) UNION ALL SELECT i + 1 FROM slots WHERE i < 4095)
-        SELECT CAST(i AS TEXT), 'occupied', ${exp} FROM slots`;
+      fillRemainingSlots(agent, exp);
       expect(await agent.storeToken("existing", exp)).toBe(handle);
       await expect(agent.storeToken("new", exp)).rejects.toThrow(/capacity/);
       expect(agent.tokenFor(handle)).toBe("existing");
@@ -167,6 +171,43 @@ describe("the chat pass cookie", () => {
     const response = await exchangeResponse(token);
     expect(response.status).toBe(503);
     expect(response.headers.has("Set-Cookie")).toBe(false);
+  });
+
+  it("denies revoked sockets before storing room or feed grants", async () => {
+    const issued = now() - 10;
+    const feedCookie = await exchange(await largePass("94", "71", issued));
+    const roomCookie = await exchange(await pass("94", "71", issued, { name: "x".repeat(2400) }));
+    await post("/revoke", { revokedBefore: now(), sphere: "71", sub: "94" }, REVOCATION_AUDIENCE);
+    const feed = await openWithCookie("parley-sphere-agent/71", feedCookie);
+    const room = await openWithCookie("parley-session-agent/71:101", roomCookie);
+    await expect(feed.closed).resolves.toBe(4403);
+    await expect(room.closed).resolves.toBe(4403);
+    const sphere = await getAgentByName<Env, ParleySphereAgent>(worker.ParleySphereAgent, "71");
+    const session = await getAgentByName<Env, ParleySessionAgent>(
+      worker.ParleySessionAgent,
+      "71:101",
+    );
+    for (const agent of [sphere, session]) {
+      expect(await agent.listSchedules()).not.toContainEqual(
+        expect.objectContaining({ callback: "purgePasses" }),
+      );
+    }
+  });
+
+  it("signals a server error instead of requesting a fresh pass when the feed is full", async () => {
+    const issued = now();
+    const first = await exchange(await largePass("95", "72", issued));
+    const feed = await openWithCookie("parley-sphere-agent/72", first);
+    expect(await feed.call("getActivity")).toMatchObject({ ok: true });
+    const sphere = await getAgentByName<Env, ParleySphereAgent>(worker.ParleySphereAgent, "72");
+    await runInDurableObject(sphere, (instance) => {
+      const agent = instance as unknown as ParleySphereAgent;
+      fillRemainingSlots(agent, issued + 3600);
+    });
+    const second = await exchange(await largePass("96", "72", issued));
+    const refused = await openWithCookie("parley-sphere-agent/72", second);
+    await expect(refused.closed).resolves.toBe(1011);
+    feed.socket.close();
   });
 
   it("refuses a tampered handle and a handle for another inbox", async () => {

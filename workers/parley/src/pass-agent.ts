@@ -74,7 +74,8 @@ export abstract class PassAgent extends Agent<Env> {
     const { exp, iat, sub } = pass;
     const ref = await this.rememberPass(json, exp).catch(() => null);
     if (!ref) {
-      connection.close(PASS_EXPIRED, "Pass storage unavailable");
+      // Redial with backoff. A fresh pass cannot repair a full store.
+      connection.close(1011, "Pass storage unavailable");
       return null;
     }
     const reference = { exp, iat, ref, sub };

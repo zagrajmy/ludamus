@@ -69,12 +69,13 @@ export class ParleySphereAgent extends PassAgent {
     const capability = await admittedPass({
       connection,
       env: this.workerEnv,
-      reaches: (pass) => inSphere(pass, this.name),
+      reaches: (pass) => inSphere(pass, this.name) && !this.isRevoked(pass),
       request: context.request,
     });
     if (capability === null) return;
     const socketPass = await this.socketPass(connection, forFeed(capability, this.name));
     if (socketPass === null) return;
+    // Revocation can arrive while the overflow grant is being stored.
     if (this.isRevoked(capability)) {
       connection.close(PASS_REVOKED, "Access revoked");
       return;

@@ -22,7 +22,7 @@ function expired(capability: SocketPass): boolean {
 
 export function revokes(
   revocation: Pick<Revocation, "revokedBefore" | "sub">,
-  capability: SocketPass,
+  capability: Pick<Capability, "sub" | "iat">,
 ): boolean {
   return (
     (revocation.sub === "*" || revocation.sub === capability.sub) &&

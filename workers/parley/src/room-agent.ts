@@ -180,16 +180,16 @@ export abstract class RoomAgent extends PassAgent {
       request: context.request,
     });
     if (capability === null || room === null) return;
-    const socketPass = await this.socketPass(connection, forRoom(capability, room));
-    if (socketPass === null) return;
-    // SAFETY: state goes on before the deny-list is asked, so a revocation
-    // landing while it answers still finds this socket to close.
-    connection.setState({ admitted: false, capability: socketPass });
+    // SAFETY: revocation must find the socket during both admission and storage.
+    const { sub, iat } = capability;
+    connection.setState({ admitted: false, capability: { sub, iat } });
     if (!(await this.admits(capability))) {
       connection.close(this.refusal(), "Access revoked");
       return;
     }
     if (connection.readyState !== WebSocket.OPEN) return;
+    const socketPass = await this.socketPass(connection, forRoom(capability, room));
+    if (socketPass === null || connection.readyState !== WebSocket.OPEN) return;
     connection.setState({ admitted: true, capability: socketPass });
     this.emit({ type: "presence.changed", v: 1, payload: { count: this.presentUsers() } });
   }
