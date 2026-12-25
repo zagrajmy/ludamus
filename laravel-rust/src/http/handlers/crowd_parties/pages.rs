@@ -385,13 +385,15 @@ pub(super) struct SharedSessionRow {
     event_id: i64,
     event_name: String,
     event_slug: String,
+    placeholder_covers: bool,
 }
 
 /// Django's `list_for_party`: the scheduled sessions where the party holds a confirmed seat,
 /// grouped by event, the event of the latest session first.
 pub(super) async fn history(context: &Context, party_id: i64) -> laravel::Result<Vec<PartyHistoryGroup>> {
     let rows: Vec<SharedSessionRow> = db::query!(
-        "SELECT s.id AS session_id, e.id AS event_id, e.name AS event_name, e.slug AS event_slug
+        "SELECT s.id AS session_id, e.id AS event_id, e.name AS event_name, e.slug AS event_slug,
+                e.use_session_cover_placeholders AS placeholder_covers
            FROM session s
            JOIN agenda_item a ON a.session_id = s.id
            JOIN event e ON e.id = s.event_id
@@ -414,7 +416,7 @@ pub(super) async fn history(context: &Context, party_id: i64) -> laravel::Result
     }
     let mut history = Vec::with_capacity(groups.len());
     for (event, session_ids) in groups {
-        let cards = closed_cards(context, event.event_id, &session_ids).await?;
+        let cards = closed_cards(context, event.event_id, &session_ids, event.placeholder_covers).await?;
         if !cards.is_empty() {
             history.push(PartyHistoryGroup {
                 event_name: event.event_name,
