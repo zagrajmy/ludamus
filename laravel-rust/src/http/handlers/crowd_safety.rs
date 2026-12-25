@@ -69,28 +69,37 @@ async fn candidates(owner_id: i64) -> laravel::Result<Vec<Candidate>> {
                 u.avatar_source AS avatar_source, u.uploaded_avatar AS uploaded_avatar, u.avatar_url AS avatar_url,
                 EXISTS (SELECT 1 FROM shadowban b WHERE b.owner_id = {owner_id} AND b.target_id = u.id) AS banned
            FROM \"user\" u
-          WHERE u.id <> {owner_id} AND (
-                u.id IN (SELECT p.user_id FROM session_participant p JOIN session s ON s.id = p.session_id
-                          WHERE s.presenter_id = {owner_id})
-             OR u.id IN (SELECT p.user_id FROM session_participant p
-                           JOIN session_participant mine ON mine.session_id = p.session_id
-                          WHERE p.status = 'confirmed' AND mine.user_id = {owner_id} AND mine.status = 'confirmed')
-             OR u.id IN (SELECT b.target_id FROM shadowban b WHERE b.owner_id = {owner_id}))
+          WHERE u.id <> {owner_id} AND u.id IN (
+                SELECT p.user_id FROM session s JOIN session_participant p ON p.session_id = s.id
+                 WHERE s.presenter_id = {owner_id}
+                UNION ALL
+                SELECT p.user_id FROM session_participant mine
+                  JOIN session_participant p ON p.session_id = mine.session_id
+                 WHERE mine.user_id = {owner_id} AND mine.status = 'confirmed' AND p.status = 'confirmed'
+                UNION ALL
+                SELECT b.target_id FROM shadowban b WHERE b.owner_id = {owner_id})
           ORDER BY u.name"
     )
     .select_as()
     .await?;
+    // A presenter can also play. Deduplicate (player, session) before fetching the session details.
     let met: Vec<MetSession> = db::query!(
-        "SELECT DISTINCT p.user_id AS user_id, s.id AS session_id, s.title AS title, e.slug AS event_slug,
+        "WITH met AS (
+             SELECT p.user_id, p.session_id FROM session s JOIN session_participant p ON p.session_id = s.id
+              WHERE s.presenter_id = {owner_id} AND p.user_id <> {owner_id}
+             UNION
+             SELECT p.user_id, p.session_id FROM session_participant mine
+               JOIN session_participant p ON p.session_id = mine.session_id
+              WHERE mine.user_id = {owner_id} AND mine.status = 'confirmed' AND p.status = 'confirmed'
+                AND p.user_id <> {owner_id}
+         )
+         SELECT m.user_id AS user_id, s.id AS session_id, s.title AS title, e.slug AS event_slug,
                 e.name AS event_name, sp.name AS sphere_name, site.domain AS sphere_domain
-           FROM session_participant p
-           JOIN session s ON s.id = p.session_id
+           FROM met m
+           JOIN session s ON s.id = m.session_id
            JOIN event e ON e.id = s.event_id
            JOIN sphere sp ON sp.id = e.sphere_id
-           JOIN django_site site ON site.id = sp.site_id
-          WHERE p.user_id <> {owner_id} AND (s.presenter_id = {owner_id} OR (p.status = 'confirmed' AND EXISTS (
-                SELECT 1 FROM session_participant mine
-                 WHERE mine.session_id = s.id AND mine.user_id = {owner_id} AND mine.status = 'confirmed')))"
+           JOIN django_site site ON site.id = sp.site_id"
     )
     .select_as()
     .await?;

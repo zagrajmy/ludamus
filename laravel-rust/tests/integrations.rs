@@ -1095,6 +1095,26 @@ mod integrations {
             .assert_redirect_to(format!("{IMPORT_BASE}/{id}/log/"));
     }
 
+    async fn assert_only_errors_show_raw_answers(app: &Application, id: i64) {
+        let all = app
+            .get(format!("{IMPORT_BASE}/{id}/log/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let entries = all.assert_inertia();
+        assert!(
+            entries
+                .prop("state.errors.0.responseJson")
+                .and_then(serde_json::Value::as_str)
+                .is_some_and(|answers| answers.contains("many"))
+        );
+        assert_eq!(
+            entries
+                .prop("state.successes.0.responseJson")
+                .and_then(serde_json::Value::as_str),
+            Some("")
+        );
+    }
+
     #[laravel::test(app = integrations_app)]
     async fn a_failed_row_is_logged_retried_and_its_proposal_reimported(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
@@ -1137,6 +1157,7 @@ mod integrations {
             Some(0)
         );
 
+        assert_only_errors_show_raw_answers(&app, id).await;
         retry_and_reimport(&app, id, (failed, good)).await;
         assert_eq!(work().await?, 2);
         assert_eq!(
