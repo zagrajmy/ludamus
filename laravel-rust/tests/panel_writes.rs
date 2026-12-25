@@ -3452,6 +3452,43 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn navbar_counts_unread_beyond_the_newest_ten_notifications(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "other", "active", None).await?;
+        let empty = app.get("/board/mine/").cookie("sessionid", SESSION_KEY).await;
+        assert_eq!(
+            empty.assert_inertia().prop("shell.notifications"),
+            Some(&serde_json::json!({ "items": [], "unread": 0 }))
+        );
+
+        db::query!(
+            "INSERT INTO notification (kind, title, body, url, payload, creation_time, recipient_id)
+             VALUES ('listing_changed', 'Older', '', '', '{{}}', '2030-01-01 00:00:00', 1),
+                    ('listing_changed', 'Other', '', '', '{{}}', '2030-01-03 00:00:00', 2)"
+        )
+        .insert()
+        .await?;
+        for _ in 0..10 {
+            db::query!(
+                "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
+                 VALUES ('listing_changed', 'Newer', '', '', '{{}}', '2030-01-02 00:00:00', '2030-01-02 01:00:00', 1)"
+            )
+            .insert()
+            .await?;
+        }
+
+        let page = app.get("/board/mine/").cookie("sessionid", SESSION_KEY).await;
+        let props = page.assert_inertia();
+        assert_eq!(props.prop("shell.notifications.unread"), Some(&serde_json::json!(1)));
+        let titles: Vec<_> = props
+            .prop("shell.notifications.items")
+            .and_then(serde_json::Value::as_array)
+            .map_or_default(|items| items.iter().filter_map(|item| item["title"].as_str()).collect());
+        assert_eq!(titles, ["Newer"; 10]);
+        Ok(())
+    }
+
     /// Django's `NotificationsMarkReadView`: "Mark all read" reads the viewer's bell only, and
     /// goes back to a page of this site, never elsewhere.
     #[laravel::test(app = panel_app)]
