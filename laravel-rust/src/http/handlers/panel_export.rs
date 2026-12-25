@@ -271,7 +271,11 @@ async fn page(panel: &Panel, list: List, error: Option<String>) -> laravel::Resu
 }
 
 /// The chooser, or the file when the chooser's `columns` came with the request.
-async fn export(panel: &Panel, list: List, rows: Vec<ExportRow>) -> laravel::Result<Response> {
+async fn export(
+    panel: &Panel,
+    list: List,
+    rows: impl Future<Output = laravel::Result<Vec<ExportRow>>>,
+) -> laravel::Result<Response> {
     let pairs = query_pairs(panel.context.query.as_deref());
     if !pairs.iter().any(|(name, _)| name == "columns") {
         return page(panel, list, None).await;
@@ -287,6 +291,7 @@ async fn export(panel: &Panel, list: List, rows: Vec<ExportRow>) -> laravel::Res
     if picked.is_empty() {
         return page(panel, list, Some(panel.t("Pick at least one column to export."))).await;
     }
+    let rows = rows.await?;
     let ids: Vec<i64> = rows.iter().map(|(id, _)| *id).collect();
     let mut computed = Cells::new();
     field_cells(panel, list, &ids, &picked, &mut computed).await?;
@@ -306,7 +311,8 @@ pub(crate) async fn proposals(
     request: Request,
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
-    let rows = proposals::export_rows(&panel, &filters).await?;
+    let (_, track_id) = filters.tracks(&panel).await?;
+    let rows = proposals::export_rows(&panel, &filters, track_id);
     export(&panel, List::Proposals, rows).await
 }
 
@@ -316,7 +322,7 @@ pub(crate) async fn facilitators(
     request: Request,
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
-    let rows = facilitators::export_rows(&panel, &filters, Scope::List).await?;
+    let rows = facilitators::export_rows(&panel, &filters, Scope::List);
     export(&panel, List::Facilitators, rows).await
 }
 

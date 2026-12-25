@@ -280,25 +280,35 @@ pub(super) async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) 
     .await
 }
 
+/// Keep the original room selection and cap before building paths. A grouped join can
+/// otherwise change which rooms survive the limit. Ancestors may lie outside that set.
 pub(super) async fn locations(event_id: i64) -> laravel::Result<Vec<LocationRow>> {
     db::query!(
-        "WITH RECURSIVE chain(leaf_id, id, parent_id, name, ord, depth) AS (
-           SELECT id, id, parent_id, name, \"order\", 0 FROM space WHERE event_id = {event_id}
+        "WITH RECURSIVE leaves AS (
+           SELECT leaf.id AS space_id, leaf.parent_id AS parent_id,
+                  leaf.name AS space_name, COALESCE(parent.name, '') AS parent_name,
+                  leaf.programme_order AS programme_order, leaf.\"order\" AS ord
+             FROM space leaf
+             LEFT JOIN space parent ON parent.id = leaf.parent_id AND parent.event_id = leaf.event_id
+            WHERE leaf.event_id = {event_id}
+            LIMIT 2000
+         ), chain(leaf_id, id, parent_id, name, ord, depth) AS (
+           SELECT space_id, space_id, parent_id, space_name, ord, 0 FROM leaves
            UNION ALL
            SELECT chain.leaf_id, p.id, p.parent_id, p.name, p.\"order\", chain.depth + 1
              FROM chain JOIN space p ON p.id = chain.parent_id
             WHERE p.event_id = {event_id} AND chain.depth < 7
+         ), paths AS (
+           SELECT leaf_id,
+                  string_agg(CAST(ord AS TEXT) || {UNIT} || name || {UNIT} || CAST(id AS TEXT),
+                             {RECORD} ORDER BY depth DESC) AS sort_path
+             FROM chain GROUP BY leaf_id
          )
-         SELECT leaf.id AS space_id, COALESCE(leaf.parent_id, 0) AS parent_id,
-                leaf.name AS space_name, COALESCE(parent.name, '') AS parent_name,
-                leaf.programme_order AS programme_order,
-                (SELECT string_agg(CAST(chain.ord AS TEXT) || {UNIT} || chain.name || {UNIT} || CAST(chain.id AS TEXT),
-                          {RECORD} ORDER BY chain.depth DESC)
-                   FROM chain WHERE chain.leaf_id = leaf.id) AS sort_path
-           FROM space leaf
-           LEFT JOIN space parent ON parent.id = leaf.parent_id AND parent.event_id = leaf.event_id
-          WHERE leaf.event_id = {event_id}
-          LIMIT 2000"
+         SELECT leaves.space_id AS space_id, COALESCE(leaves.parent_id, 0) AS parent_id,
+                leaves.space_name AS space_name, leaves.parent_name AS parent_name,
+                leaves.programme_order AS programme_order, paths.sort_path AS sort_path
+           FROM leaves
+           LEFT JOIN paths ON paths.leaf_id = leaves.space_id"
     )
     .select_as()
     .await
