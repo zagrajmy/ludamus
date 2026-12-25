@@ -235,11 +235,15 @@ async fn picked_tags(sphere_id: i64, listing_id: Option<i64>) -> laravel::Result
     )
     .select_as()
     .await?;
+    Ok(tags_by_listing(rows))
+}
+
+fn tags_by_listing(rows: Vec<PickedTag>) -> BTreeMap<i64, Vec<String>> {
     let mut tags: BTreeMap<i64, Vec<String>> = BTreeMap::new();
     for row in rows {
         tags.entry(row.listing_id).or_default().push(row.name);
     }
-    Ok(tags)
+    tags
 }
 
 #[derive(db::FromRow)]
@@ -497,7 +501,21 @@ pub(crate) async fn mine(request: Request) -> laravel::Result<Response> {
         .bind(author_id)
         .select_as()
         .await?;
-    let mut tags = picked_tags(sphere_id, None).await?;
+    let mut tags = if rows.is_empty() {
+        BTreeMap::new()
+    } else {
+        // Keep both filters in SQL so even a prolific author needs only two bind parameters.
+        let picks: Vec<PickedTag> = db::query!(
+            "SELECT p.listing_id AS listing_id, t.name AS name
+               FROM listing_picked_tags p
+               JOIN tag t ON t.id = p.tag_id
+              WHERE p.listing_id IN (SELECT id FROM listing WHERE sphere_id = {sphere_id} AND author_id = {author_id})
+              ORDER BY t.name, t.id"
+        )
+        .select_as()
+        .await?;
+        tags_by_listing(picks)
+    };
     let listings: Vec<ListingCard> = rows.iter().map(|row| card(&context, row, &mut tags)).collect();
     set_title(&context, &context.locale.t("My listings"), true);
     let shell = shell(&context).await?;
