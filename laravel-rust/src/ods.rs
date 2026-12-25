@@ -1,7 +1,9 @@
 //! Write a table of strings as an `OpenDocument` spreadsheet (Django's `ods.spreadsheet_bytes`).
 //!
-//! The file is a zip whose entries are stored, not deflated: `mimetype` first, as the
-//! format requires, then the manifest and the content.
+//! `OpenDocument` requires the first ZIP entry, `mimetype`, to be uncompressed.
+//! Only the spreadsheet itself (`content.xml`) uses DEFLATE.
+
+use std::io::Write;
 
 const MIMETYPE: &str = "application/vnd.oasis.opendocument.spreadsheet";
 const FALLBACK_SHEET_NAME: &str = "Sheet1";
@@ -75,7 +77,14 @@ fn u32_le(out: &mut Vec<u8>, value: usize) {
     out.extend_from_slice(&u32::try_from(value).unwrap_or(u32::MAX).to_le_bytes());
 }
 
-/// A zip of stored entries, in the order given.
+/// A failed compression can safely fall back to storing the original bytes.
+fn deflate(data: &[u8]) -> Option<Vec<u8>> {
+    let mut encoder = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
+    encoder.write_all(data).ok()?;
+    encoder.finish().ok().filter(|bytes| bytes.len() < data.len())
+}
+
+/// A zip of spreadsheet entries, in the order given.
 fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut out = Vec::new();
     let mut directory = Vec::new();
@@ -84,21 +93,24 @@ fn zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         crc.update(data);
         let checksum = crc.sum().to_le_bytes();
         let offset = out.len();
-        // Local file header: version 2.0, no flags, stored, no timestamp.
-        out.extend_from_slice(&[0x50, 0x4b, 0x03, 0x04, 20, 0, 0, 0, 0, 0, 0, 0, 0x21, 0]);
-        out.extend_from_slice(&checksum);
-        u32_le(&mut out, data.len());
-        u32_le(&mut out, data.len());
-        u16_le(&mut out, name.len());
-        u16_le(&mut out, 0);
-        out.extend_from_slice(name.as_bytes());
-        out.extend_from_slice(data);
+        let compressed = if *name == "content.xml" { deflate(data) } else { None };
+        let payload = compressed.as_deref().unwrap_or(data);
+        let method = if compressed.is_some() { 8 } else { 0 };
 
-        directory.extend_from_slice(&[0x50, 0x4b, 0x01, 0x02, 20, 0, 20, 0, 0, 0, 0, 0, 0, 0, 0x21, 0]);
-        directory.extend_from_slice(&checksum);
-        u32_le(&mut directory, data.len());
-        u32_le(&mut directory, data.len());
-        u16_le(&mut directory, name.len());
+        // Local and central headers share the version, method, sizes and checksum.
+        out.extend_from_slice(b"PK\x03\x04");
+        directory.extend_from_slice(b"PK\x01\x02\x14\x00");
+        for header in [&mut out, &mut directory] {
+            header.extend_from_slice(&[20, 0, 0, 0, method, 0, 0, 0, 0x21, 0]);
+            header.extend_from_slice(&checksum);
+            u32_le(header, payload.len());
+            u32_le(header, data.len());
+            u16_le(header, name.len());
+            u16_le(header, 0);
+        }
+        out.extend_from_slice(name.as_bytes());
+        out.extend_from_slice(payload);
+
         directory.extend_from_slice(&[0; 12]);
         u32_le(&mut directory, offset);
         directory.extend_from_slice(name.as_bytes());
@@ -132,8 +144,35 @@ mod tests {
     #[test]
     fn the_mimetype_entry_comes_first_and_uncompressed() {
         let bytes = spreadsheet_bytes(&[vec!["=1+1".to_owned()]], "Proposals");
+        assert_eq!(&bytes[8..10], &[0, 0]);
         assert_eq!(&bytes[30..38], b"mimetype");
         assert_eq!(&bytes[38..38 + MIMETYPE.len()], MIMETYPE.as_bytes());
+    }
+
+    #[test]
+    fn large_exports_deflate_the_spreadsheet_and_preserve_every_cell() {
+        use std::io::Read;
+
+        let rows: Vec<_> = (0..1000)
+            .map(|i| vec![format!("Żółć {i} & <x>"), "=1+1\nline two".to_owned()])
+            .collect();
+        let xml = content(&rows, "Sheet");
+        let bytes = spreadsheet_bytes(&rows, "Sheet");
+        assert!(bytes.len() < xml.len() / 10, "repeated markup should compress well");
+
+        let local = bytes
+            .windows(41)
+            .position(|header| header.starts_with(b"PK\x03\x04") && header.ends_with(b"content.xml"))
+            .expect("content.xml local header");
+        let entry = &bytes[local..];
+        assert_eq!(&entry[8..10], &[8, 0]);
+        let size = u32::from_le_bytes(entry[18..22].try_into().unwrap());
+        let compressed = &entry[41..][..usize::try_from(size).unwrap()];
+        let mut decoded = String::new();
+        flate2::read::DeflateDecoder::new(compressed)
+            .read_to_string(&mut decoded)
+            .expect("a readable DEFLATE stream");
+        assert_eq!(decoded, xml);
     }
 
     #[test]
