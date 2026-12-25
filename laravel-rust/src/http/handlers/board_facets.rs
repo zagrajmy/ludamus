@@ -222,13 +222,14 @@ impl Facets {
     }
 }
 
-/// The tags picked on the sphere's listings, by listing.
-async fn picked_by_listing(sphere_id: i64) -> laravel::Result<PickedTags> {
+/// Read IDs and labels together, excluding drafts and hidden closed listings.
+async fn picked_by_listing(sphere_id: i64, closed: bool) -> laravel::Result<PickedTags> {
     let rows: Vec<PickedRow> = db::query!(
         "SELECT p.listing_id AS listing_id, p.tag_id AS tag_id, t.name AS name
-           FROM listing_picked_tags p JOIN listing l ON l.id = p.listing_id
-           JOIN tag t ON t.id = p.tag_id
-          WHERE l.sphere_id = {sphere_id}
+           FROM listing_picked_tags p JOIN tag t ON t.id = p.tag_id
+          WHERE p.listing_id IN (SELECT id FROM listing
+                                  WHERE sphere_id = {sphere_id}
+                                    AND (status = 'open' OR ({closed} AND status = 'closed')))
           ORDER BY t.name, t.id"
     )
     .select_as()
@@ -243,8 +244,18 @@ async fn picked_by_listing(sphere_id: i64) -> laravel::Result<PickedTags> {
 
 /// Django's `search_board` after the search words: the listings the picked tags leave, and
 /// every category's facet, categories by name.
-pub(crate) async fn search(sphere_id: i64, listing_ids: &[i64], tag_ids: &[i64]) -> laravel::Result<BoardSearch> {
-    let mut picked = picked_by_listing(sphere_id).await?;
+pub(crate) async fn search(
+    sphere_id: i64,
+    closed: bool,
+    listing_ids: &[i64],
+    tag_ids: &[i64],
+) -> laravel::Result<BoardSearch> {
+    // A selected tag still needs a facet when the other filters leave no listings.
+    let mut picked = if listing_ids.is_empty() {
+        PickedTags::default()
+    } else {
+        picked_by_listing(sphere_id, closed).await?
+    };
     let rows: Vec<(i64, Vec<i64>)> = listing_ids
         .iter()
         .map(|id| (*id, picked.ids.remove(id).unwrap_or_default()))

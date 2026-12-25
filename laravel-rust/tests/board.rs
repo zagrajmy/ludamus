@@ -300,6 +300,60 @@ mod board {
         Ok(())
     }
 
+    #[laravel::test(app = board_app)]
+    async fn a_later_page_has_sorted_card_tags_and_counts_other_pages(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_listing("Last page", (AUTHOR, 1), &[SCIFI, CAMPAIGN]).await?;
+        for number in 1..=10 {
+            insert_listing(&format!("Table {number}"), (SOMEONE_ELSE, 1), &[DND]).await?;
+        }
+        insert_listing("Elsewhere", (AUTHOR, 2), &[UNUSED]).await?;
+
+        let response = app.get("/board/?page_size=10&page=2").await;
+        response.assert_ok();
+        let page = response.assert_inertia();
+        let cards = page.prop("listings").and_then(Value::as_array).expect("board cards");
+        assert_eq!(cards.len(), 1);
+        let card = cards.first().expect("the oldest listing");
+        assert_eq!(card["title"], "Last page");
+        assert_eq!(card["tags"], json!(["Campaign", "Sci-fi"]));
+        let first = board(&app, "page_size=10").await;
+        assert_eq!(page.prop("facets"), Some(&first["facets"]));
+        assert_eq!(first["facets"][0]["tags"][0]["count"], 10);
+
+        let empty = board(&app, &format!("q=missing&tag={UNUSED}")).await;
+        assert_eq!(empty["listings"], json!([]));
+        assert_eq!(
+            empty["facets"],
+            json!([category(
+                "archive",
+                "Archive",
+                &[facet(UNUSED, "Unused", (0, true, false), &[])]
+            )])
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = board_app)]
+    async fn a_tag_on_a_closed_listing_follows_the_closed_filter(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let closed = insert_listing("Closed", (AUTHOR, 1), &[SCIFI]).await?;
+        let draft = insert_listing("Unpublished", (AUTHOR, 1), &[SCIFI]).await?;
+        insert_listing("Open", (AUTHOR, 1), &[DND]).await?;
+        db::query!("UPDATE listing SET status = 'closed' WHERE id = {closed}")
+            .update()
+            .await?;
+        db::query!("UPDATE listing SET status = 'draft' WHERE id = {draft}")
+            .update()
+            .await?;
+
+        let hidden = board(&app, &format!("tag={SCIFI}")).await;
+        assert_eq!(hidden["listings"], json!([]));
+        let shown = board(&app, &format!("closed=1&tag={SCIFI}")).await;
+        assert_eq!(shown["listings"], json!(["Closed"]));
+        Ok(())
+    }
+
     /// Picking a tag keeps the listings that carry it or a tag under it; the picked category
     /// still counts against every listing, so its other tags stay on offer, while another
     /// category counts only against what the pick leaves and drops when that leaves no choice.

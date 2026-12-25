@@ -451,7 +451,7 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         })
         .map(|row| row.id)
         .collect();
-    let found = board_facets::search(sphere_id, &searched, &tag_ids).await?;
+    let found = board_facets::search(sphere_id, closed, &searched, &tag_ids).await?;
     let by_id: BTreeMap<i64, &ListingRow> = rows.iter().map(|row| (row.id, row)).collect();
     let matching: Vec<&ListingRow> = found
         .listing_ids
