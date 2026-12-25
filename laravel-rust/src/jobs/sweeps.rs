@@ -264,25 +264,27 @@ pub(crate) async fn dismiss_waiting_responders(ids: &[i64], at: &Stamp) -> larav
     .update()
     .await?;
     let root = root_origin().await?;
-    for row in waiting {
-        let locale = Locale::of(&row.language);
-        let title = locale.t("%(listing)s has closed").replace("%(listing)s", &row.title);
-        let body = locale.t("You weren't chosen this time. Thanks for responding.");
-        let (listing_id, user_id) = (row.listing_id, row.user_id);
-        let url = format!("{root}/board/{listing_id}/");
-        let payload = serde_json::json!({ "listing_id": listing_id }).to_string();
-        bell::ring(
-            user_id,
-            Bell {
-                kind: "listing_not_chosen",
-                title: &title,
-                body: &body,
-                url: &url,
-                payload: &payload,
-            },
-            at,
-        )
-        .await?;
+    // Seven parameters per bell keep a hundred rows within even SQLite's old 999-variable limit.
+    // The caller's transaction covers the status change and every batch in response order.
+    for batch in waiting.chunks(100) {
+        let notices: Vec<_> = batch
+            .iter()
+            .map(|row| {
+                let locale = Locale::of(&row.language);
+                let title = locale.t("%(listing)s has closed").replace("%(listing)s", &row.title);
+                let listing_id = row.listing_id;
+                db::values! {
+                    kind: "listing_not_chosen",
+                    title: bell::title(&title),
+                    body: locale.t("You weren't chosen this time. Thanks for responding."),
+                    url: format!("{root}/board/{listing_id}/"),
+                    payload: &crate::dialect::JsonText(serde_json::json!({ "listing_id": listing_id }).to_string()),
+                    creation_time: at,
+                    recipient_id: row.user_id,
+                }
+            })
+            .collect();
+        db::table("notification").insert(notices).await?;
     }
     Ok(())
 }
