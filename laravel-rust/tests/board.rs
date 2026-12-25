@@ -203,6 +203,22 @@ mod board {
         json!({ "slug": slug, "name": name, "tags": tags })
     }
 
+    #[laravel::test(app = board_app)]
+    async fn board_cards_list_only_explicit_tags_in_name_order(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_listing("Dragons", (AUTHOR, 1), &[ONE_SHOT, DND]).await?;
+        insert_listing("Plain", (AUTHOR, 1), &[]).await?;
+        insert_listing("Elsewhere", (AUTHOR, 2), &[UNUSED]).await?;
+
+        let response = app.get("/board/").await;
+        let page = response.assert_inertia();
+        let cards = page.prop("listings").and_then(Value::as_array).expect("board listings");
+        assert_eq!(cards.len(), 2);
+        assert_eq!(cards[0]["tags"], json!([]));
+        assert_eq!(cards[1]["tags"], json!(["D&D", "One-shot"]));
+        Ok(())
+    }
+
     /// Django's `_BoardFacets`: each category's tags as a tree by name, a parent counting the
     /// listings under it, and a category that offers no choice (Archive's tag no listing picked)
     /// left out.

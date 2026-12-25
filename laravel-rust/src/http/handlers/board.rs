@@ -452,7 +452,7 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         .collect();
     let total = i64::try_from(matching.len()).unwrap_or(i64::MAX);
     let pages = pages(&pairs, total);
-    let mut tags = picked_tags(sphere_id, None).await?;
+    let mut tags = found.tag_names;
     let listings: Vec<ListingCard> = matching
         .into_iter()
         .skip(usize::try_from(pages.offset()).unwrap_or_default())
