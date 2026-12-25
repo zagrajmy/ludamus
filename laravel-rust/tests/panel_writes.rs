@@ -189,6 +189,31 @@ mod panel {
         Ok(found.unwrap_or_default())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn panel_root_redirects_to_the_newest_live_event_in_this_sphere(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        // The two local events start together. The first created wins the tie.
+        app.get("/panel/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/");
+        db::query!("UPDATE event SET start_time = '2030-05-02 08:00:00' WHERE slug = 'sibling'")
+            .update()
+            .await?;
+        app.get("/panel/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/sibling/");
+        db::query!("UPDATE event SET deleted_at = '2030-05-03 08:00:00' WHERE sphere_id = 1")
+            .update()
+            .await?;
+        app.get("/panel/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/events/new/");
+        Ok(())
+    }
+
     async fn insert_space(event_id: i64, name: &str) -> laravel::Result<i64> {
         let id = db::query!(
             r#"INSERT INTO space (name, slug, creation_time, modification_time, capacity, "order", event_id,
