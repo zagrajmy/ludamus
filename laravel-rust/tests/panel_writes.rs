@@ -1192,6 +1192,41 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn the_occupancy_map_keeps_empty_rooms_and_counts_only_active_placements(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let quiet = insert_space(events.ours, "quiet").await?;
+        let busy = insert_space(events.ours, "busy").await?;
+        insert_space(events.ours, "empty").await?;
+        insert_space(events.sibling, "elsewhere").await?;
+        place(insert_accepted_session(events.ours, "one").await?, quiet).await?;
+        place(insert_accepted_session(events.ours, "two").await?, busy).await?;
+        place(insert_accepted_session(events.ours, "three").await?, busy).await?;
+
+        let response = app
+            .get("/panel/event/ours/timetable/overview/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        response.assert_ok();
+        let page = response.assert_inertia();
+        assert_eq!(
+            page.prop("roomNames"),
+            Some(&serde_json::json!(["busy", "empty", "quiet"]))
+        );
+        let days = page.prop("days").expect("occupancy days");
+        let empty = serde_json::json!(["empty", "empty", "empty"]);
+        assert_eq!(days[0]["rows"][1]["cells"], empty);
+        assert_eq!(
+            days[0]["rows"][2]["cells"],
+            serde_json::json!(["conflict", "empty", "scheduled"])
+        );
+        assert_eq!(days[0]["rows"][3]["cells"], empty, "placements end at this boundary");
+        assert_eq!(days[1]["rows"][2]["cells"], empty);
+        Ok(())
+    }
+
     fn placement(session: i64, space: i64) -> [(&'static str, String); 4] {
         [
             ("session_pk", session.to_string()),
