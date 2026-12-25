@@ -315,6 +315,7 @@ msgstr "Ogłoszenie wznowione."
 
 #: src/ludamus/gates/web/django/create_options.py
 #: src/ludamus/templates/panel/event-create.html
+#: src/ludamus/templates/pricing.html
 msgid "Create event"
 msgstr "Utwórz wydarzenie"
 
@@ -5149,6 +5150,28 @@ msgid ""
 msgstr ""
 "Osoby od komunikacji widzą panel sfery i odhaczają w Erratach zmiany w "
 "programie, które już ogłosiły. Niczego więcej nie zmieniają."
+
+#: src/ludamus/gates/web/django/sphere/setup.py
+msgid "Organization name"
+msgstr "Nazwa organizacji"
+
+#: src/ludamus/gates/web/django/sphere/setup.py
+msgid "Subdomain"
+msgstr "Subdomena"
+
+#: src/ludamus/gates/web/django/sphere/setup.py
+msgid "Use lowercase letters, numbers, and hyphens."
+msgstr "Użyj małych liter bez polskich znaków, cyfr i myślników."
+
+#: src/ludamus/gates/web/django/sphere/setup.py
+msgid "Choose a different subdomain."
+msgstr "Wybierz inną subdomenę."
+
+#: src/ludamus/gates/web/django/sphere/setup.py
+msgid ""
+"You already set up a sphere but no longer manage it. Contact us for help."
+msgstr ""
+"Masz już utworzoną sferę, ale nią nie zarządzasz. Skontaktuj się z nami."
 
 #: src/ludamus/gates/web/django/sphere/team.py
 #, python-format
@@ -16222,6 +16245,27 @@ msgstr "Wycofaj"
 #: src/ludamus/templates/sphere/panel/team.html
 msgid "No open invitations."
 msgstr "Brak aktywnych zaproszeń."
+
+#: src/ludamus/templates/sphere/setup.html
+msgid "Set up your sphere"
+msgstr "Załóż swoją sferę"
+
+#: src/ludamus/templates/sphere/setup.html
+msgid ""
+"Your sphere is your team’s home on Zagrajmy. You’ll create your first event "
+"next."
+msgstr ""
+"Sfera to miejsce Twojego zespołu w Zagrajmy. Zaraz utworzysz w niej pierwsze "
+"wydarzenie."
+
+#: src/ludamus/templates/sphere/setup.html
+#, python-format
+msgid "Your address will end in .%(root_domain)s."
+msgstr "Twój adres będzie kończył się na .%(root_domain)s."
+
+#: src/ludamus/templates/sphere/setup.html
+msgid "Create sphere"
+msgstr "Utwórz sferę"
 
 #: src/ludamus/templates/staff/_statement.html
 msgid "Statement of reasons the person affected gets:"

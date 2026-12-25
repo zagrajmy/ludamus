@@ -131,6 +131,7 @@ from ludamus.mills.sphere import (
     ConnectionsService,
     SitesService,
     SpherePanelService,
+    SphereProvisioningService,
 )
 from ludamus.mills.staff_cases import StaffCaseService
 from ludamus.mills.tags import TagService
@@ -346,6 +347,14 @@ class Services:
             memberships=parley_membership_outbox(),
             decisions=self.moderation_decisions,
             chat=self.parley,
+        )
+
+    @cached_property
+    def sphere_provisioning(self) -> SphereProvisioningService:
+        return SphereProvisioningService(
+            transaction=self._transaction,
+            spheres=self._repos.spheres,
+            team=self._repos.sphere_team,
         )
 
     @cached_property

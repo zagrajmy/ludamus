@@ -5,10 +5,18 @@ Sphere-scoped concerns. First feature: import-connections CRUD. Split per
 1000 lines.
 """
 
+import re
 from typing import TYPE_CHECKING
 
 from ludamus.pacts.encounter import EncountersPolicy
-from ludamus.pacts.sphere import Capability, SphereSettingsOutcome
+from ludamus.pacts.errors import NotFoundError
+from ludamus.pacts.sphere import (
+    Capability,
+    SphereAlreadyProvisionedError,
+    SphereDomainUnavailableError,
+    SphereRole,
+    SphereSettingsOutcome,
+)
 from ludamus.specs.parley import event_chat_on
 from ludamus.specs.permissions import sphere_access
 
@@ -31,12 +39,74 @@ if TYPE_CHECKING:
         SphereDirectoryRepositoryProtocol,
         SphereDTO,
         SphereListItemDTO,
+        SphereProvisioningRepositoryProtocol,
         SphereRepositoryProtocol,
-        SphereRole,
         SphereSettingsPatch,
         SphereUpdateData,
     )
+    from ludamus.pacts.team import SphereTeamRepositoryProtocol
     from ludamus.pacts.user import UserRepositoryProtocol
+
+_SUBDOMAIN = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
+_RESERVED_SUBDOMAINS = frozenset({
+    "admin",
+    "api",
+    "assets",
+    "auth",
+    "cdn",
+    "docs",
+    "mail",
+    "mcp",
+    "parley",
+    "staging",
+    "static",
+    "support",
+    "test",
+    "www",
+})
+_SITE_DOMAIN_LIMIT = 100
+
+
+class SphereProvisioningService:
+    def __init__(
+        self,
+        *,
+        transaction: TransactionProtocol,
+        spheres: SphereProvisioningRepositoryProtocol,
+        team: SphereTeamRepositoryProtocol,
+    ) -> None:
+        self._transaction = transaction
+        self._spheres = spheres
+        self._team = team
+
+    def provisioned_domain(self, *, user_id: int) -> str | None:
+        return self._spheres.provisioned_domain(user_id=user_id)
+
+    def provision(
+        self, *, name: str, subdomain: str, root_domain: str, user_id: int
+    ) -> str:
+        domain = f"{subdomain}.{root_domain}"
+        if (
+            not _SUBDOMAIN.fullmatch(subdomain)
+            or subdomain in _RESERVED_SUBDOMAINS
+            or subdomain.startswith("xn--")
+            or len(domain) > _SITE_DOMAIN_LIMIT
+        ):
+            raise SphereDomainUnavailableError
+
+        try:
+            with self._transaction.atomic():
+                sphere_id = self._spheres.create_for_org(
+                    name=name, domain=domain, user_id=user_id
+                )
+                self._team.add_member(
+                    sphere_id=sphere_id, user_id=user_id, role=SphereRole.MANAGER
+                )
+        except SphereAlreadyProvisionedError as exc:
+            if existing := self.provisioned_domain(user_id=user_id):
+                return existing
+            raise NotFoundError from exc
+        return domain
 
 
 def can_write_programme(

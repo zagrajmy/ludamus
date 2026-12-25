@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% load i18n tessera %}
+{% block title %}
+    {% translate "Set up your sphere" %}
+{% endblock title %}
+{% block header_section %}
+{% endblock header_section %}
+{% block body %}
+    <div class="mx-auto w-full max-w-lg space-y-6 py-6 sm:py-12">
+        <header class="space-y-2">
+            <h1 class="text-3xl font-bold tracking-tight">{% translate "Set up your sphere" %}</h1>
+            <p class="text-foreground-secondary">
+                {% translate "Your sphere is your team’s home on Zagrajmy. You’ll create your first event next." %}
+            </p>
+        </header>
+        <form method="post" class="space-y-5">
+            {% csrf_token %}
+            {% tessera_errors form %}
+            {% tessera_field form.name %}
+            <div class="space-y-1">
+                {% tessera_field form.subdomain %}
+                <p class="text-sm text-foreground-secondary">
+                    {% blocktranslate trimmed %}
+                        Your address will end in .{{ root_domain }}.
+                    {% endblocktranslate %}
+                </p>
+            </div>
+            {% translate "Create sphere" as submit_label %}
+            {% tessera_button submit_label %}
+        </form>
+    </div>
+{% endblock body %}

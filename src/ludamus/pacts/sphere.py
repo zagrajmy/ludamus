@@ -22,6 +22,26 @@ if TYPE_CHECKING:
     from ludamus.pacts.user import UserDTO
 
 
+class SphereDomainUnavailableError(Exception):
+    """The requested host cannot be used for a new sphere."""
+
+
+class SphereAlreadyProvisionedError(Exception):
+    """The account has already provisioned its sphere."""
+
+
+class SphereProvisioningRepositoryProtocol(Protocol):
+    def provisioned_domain(self, *, user_id: int) -> str | None: ...
+    def create_for_org(self, *, name: str, domain: str, user_id: int) -> SphereId: ...
+
+
+class SphereProvisioningServiceProtocol(Protocol):
+    def provisioned_domain(self, *, user_id: int) -> str | None: ...
+    def provision(
+        self, *, name: str, subdomain: str, root_domain: str, user_id: int
+    ) -> str: ...
+
+
 class SphereVisibility(StrEnum):
     PUBLIC = "public"
     UNLISTED = "unlisted"

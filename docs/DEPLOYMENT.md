@@ -207,6 +207,13 @@ Scopes: **L** = local, **D** = docker local, **P** = prod.
 
 - `ALLOWED_HOSTS` — comma-separated, default `localhost` — P
 - `ROOT_DOMAIN` — root domain for the site — P
+- `SELF_SERVE_SPHERES_ENABLED` — allow signed-in organizers to provision one
+  sphere each from Pricing; defaults to `false`. Before enabling it, verify
+  wildcard DNS, TLS and ingress for `*.ROOT_DOMAIN`, allow those hosts in
+  `ALLOWED_HOSTS`, and set `SESSION_COOKIE_DOMAIN` so login is shared. Check the
+  full flow from pricing on the root host to the event editor on a newly
+  created subdomain. Reserve any deployment-specific infrastructure hosts
+  before enabling provisioning.
 - `SESSION_COOKIE_DOMAIN` — cookie domain — P
 
 **Database:**
