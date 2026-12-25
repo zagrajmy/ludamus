@@ -241,15 +241,30 @@ async fn windows_holding_passes(context: &Context, event_id: i64, windows: &[Win
 async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programme> {
     let windows = windows(event_id).await?;
     let mut rows = session_rows(event_id, &context.now_stored(), None).await?;
-    let has_sessions = !rows.is_empty();
-    let mut held = match context.viewer.as_ref().filter(|_| has_sessions) {
+    let passes = windows_holding_passes(context, event_id, &windows);
+    if rows.is_empty() {
+        let mask = Mask::for_viewer(context, event_id).await?;
+        return Ok(Programme {
+            rows,
+            masked: HashSet::new(),
+            access: access(&windows, context.now, &passes.await?),
+            held: Held::default(),
+            compact: false,
+            locations: HashMap::new(),
+            values: Vec::new(),
+            seats: HashMap::new(),
+            flags: mask.flags,
+            guilds: HashMap::new(),
+        });
+    }
+    let mut held = match &context.viewer {
         Some(viewer) => held(event_id, viewer.id).await?,
         None => Held::default(),
     };
     let mask = Mask::for_viewer(context, event_id).await?;
     let compact = rows.len() >= COMPACT_MIN_SESSIONS;
     let mut seats_by_session: HashMap<i64, Vec<SeatRow>> = HashMap::new();
-    if has_sessions && !compact {
+    if !compact {
         for seat in seats(event_id, None).await? {
             seats_by_session.entry(seat.session_id).or_default().push(seat);
         }
@@ -264,31 +279,17 @@ async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programm
         held.waiting.remove(&row.id);
         masked.insert(row.id);
     }
-    let access = access(
-        &windows,
-        context.now,
-        &windows_holding_passes(context, event_id, &windows).await?,
-    );
-    let (locations, values, guilds) = if has_sessions {
-        (
-            location_map(locations(event_id).await?),
-            field_values(event_id, None).await?,
-            guild_marks(context.sphere.id, event_id).await?,
-        )
-    } else {
-        (HashMap::new(), Vec::new(), HashMap::new())
-    };
     Ok(Programme {
         rows,
         masked,
-        access,
+        access: access(&windows, context.now, &passes.await?),
         held,
         compact,
-        locations,
-        values,
+        locations: location_map(locations(event_id).await?),
+        values: field_values(event_id, None).await?,
         seats: seats_by_session,
         flags: mask.flags,
-        guilds,
+        guilds: guild_marks(context.sphere.id, event_id).await?,
     })
 }
 
