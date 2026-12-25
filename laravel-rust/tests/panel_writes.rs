@@ -1782,6 +1782,47 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn export_choosers_preserve_filters_without_reading_the_list_rows(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        // Make a dependency of each list query unavailable in this test's schema.
+        db::query!(
+            "ALTER TABLE session_tracks RENAME TO unavailable_tracks;
+             ALTER TABLE session_facilitators RENAME TO unavailable_facilitators;"
+        )
+        .unprepared()
+        .await?;
+
+        for list in ["proposals", "facilitators"] {
+            for columns in ["", "&columns=unknown"] {
+                let page = app
+                    .get(format!("/panel/event/ours/{list}/export/?search=RPG{columns}"))
+                    .cookie("sessionid", SESSION_KEY)
+                    .await;
+                page.assert_successful().assert_header_missing("content-disposition");
+                let props = page.assert_inertia().page().props.clone();
+                assert_eq!(props["hidden"], serde_json::json!([["search", "RPG"]]));
+                assert_eq!(props["error"].is_string(), !columns.is_empty(), "{list}{columns}");
+            }
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn proposal_exports_reject_another_events_track_even_before_download(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let track = insert_track(events.sibling, "sibling-track").await?;
+        for columns in ["", "&columns=unknown", "&columns=title"] {
+            app.get(format!("/panel/event/ours/proposals/export/?track={track}{columns}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_status(404);
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn session_replay_hides_only_the_columns_that_hold_a_persons_data(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let ours = events.ours;
