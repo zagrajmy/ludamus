@@ -363,6 +363,41 @@ mod board {
         Ok(())
     }
 
+    #[laravel::test(app = board_app)]
+    async fn my_listings_keep_the_authors_own_tags_in_name_order(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let draft = insert_listing("Draft", (AUTHOR, 1), &[ONE_SHOT, DND]).await?;
+        db::query!("UPDATE listing SET status = 'draft', opened_at = NULL WHERE id = {draft}")
+            .update()
+            .await?;
+        insert_listing("Someone else", (SOMEONE_ELSE, 1), &[UNUSED]).await?;
+        insert_listing("Elsewhere", (AUTHOR, 2), &[MORK]).await?;
+        insert_listing("Plain", (AUTHOR, 1), &[]).await?;
+
+        let response = app.get("/board/mine/").cookie("sessionid", SESSION_KEY).await;
+        let page = response.assert_inertia();
+        let listings = page.prop("listings").and_then(Value::as_array).expect("my listings");
+        assert_eq!(listings.len(), 2);
+        assert_eq!(listings[0]["title"], "Plain");
+        assert_eq!(listings[0]["tags"], json!([]));
+        assert_eq!(listings[1]["title"], "Draft");
+        assert_eq!(listings[1]["tags"], json!(["D&D", "One-shot"]));
+        Ok(())
+    }
+
+    #[laravel::test(app = board_app)]
+    async fn my_listings_need_no_tag_lookup_when_empty(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_listing("Someone else", (SOMEONE_ELSE, 1), &[DND]).await?;
+        db::query!("ALTER TABLE listing_picked_tags RENAME TO unavailable_tags")
+            .unprepared()
+            .await?;
+
+        let response = app.get("/board/mine/").cookie("sessionid", SESSION_KEY).await;
+        assert_eq!(response.assert_inertia().prop("listings"), Some(&json!([])));
+        Ok(())
+    }
+
     /// The files stored under one folder of the test's `MEDIA_ROOT`.
     async fn media_files(folder: &str) -> laravel::Result<Vec<String>> {
         let root = format!("{}/media/{folder}", crate::support::mail_dir().await?);
