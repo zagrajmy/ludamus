@@ -1297,13 +1297,14 @@ mod panel {
         let track = insert_track(events.ours, "lantern").await?;
         let ash = insert_facilitator(events.ours, "ash").await?;
         let sky = insert_facilitator(events.ours, "sky").await?;
+        let moss = insert_facilitator(events.ours, "moss").await?;
         let shared = insert_placed_session(events.ours, ash).await?;
         let extra = insert_accepted_session(events.ours, "Zulu").await?;
         let other = insert_accepted_session(events.sibling, "other").await?;
         place(extra, insert_space(events.ours, "table").await?).await?;
         db::query!(
             "INSERT INTO session_facilitators (session_id, facilitator_id)
-             VALUES ({shared}, {sky}), ({extra}, {ash}), ({other}, {sky})"
+             VALUES ({shared}, {sky}), ({shared}, {moss}), ({extra}, {ash}), ({other}, {sky})"
         )
         .insert()
         .await?;
@@ -1325,10 +1326,10 @@ mod panel {
         let sessions = &hosts[0]["emailGroups"][0]["statusGroups"][0]["sessions"];
         assert_eq!(sessions[0]["id"], shared);
         assert_eq!(sessions[1]["id"], extra);
-        assert_eq!(sessions[0]["coFacilitatorNames"], serde_json::json!(["sky"]));
-        assert_eq!(hosts[1]["id"], sky);
-        assert_eq!(hosts[1]["scheduledCount"], 1);
-        assert_eq!(hosts[1]["unplacedCount"], 0, "the sibling event stays outside the card");
+        assert_eq!(sessions[0]["coFacilitatorNames"], serde_json::json!(["moss", "sky"]));
+        assert_eq!(hosts[2]["id"], sky);
+        assert_eq!(hosts[2]["scheduledCount"], 1);
+        assert_eq!(hosts[2]["unplacedCount"], 0, "the sibling event stays outside the card");
         Ok(())
     }
 

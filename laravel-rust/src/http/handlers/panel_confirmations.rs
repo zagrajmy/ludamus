@@ -406,8 +406,10 @@ impl Names {
         .await?;
         let facilitator_rows: Vec<NameRow> = db::query!(
             "SELECT sf.session_id AS session_id, f.id AS id, f.display_name AS name
-               FROM session_facilitators sf JOIN facilitator f ON f.id = sf.facilitator_id
-              WHERE sf.session_id IN ({...ids}) AND f.deleted_at IS NULL
+               FROM (SELECT DISTINCT session_id, facilitator_id FROM session_facilitators
+                      WHERE session_id IN ({...ids})) sf
+               JOIN facilitator f ON f.id = sf.facilitator_id
+              WHERE f.deleted_at IS NULL
               ORDER BY f.display_name"
         )
         .select_as()
