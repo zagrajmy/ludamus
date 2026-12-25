@@ -366,6 +366,8 @@ async fn dashboard(event_id: i64) -> laravel::Result<Dashboard> {
 /// first, by time, the rest by title.
 async fn session_rows(event_id: i64, facilitator_ids: &[i64]) -> laravel::Result<Vec<SessionRow>> {
     let ids = crate::dialect::id_list(facilitator_ids);
+    // NOTE: DISTINCT keeps SQLite from flattening the join and probing the composite
+    // session_facilitators index for every session and selected facilitator pair.
     db::query!(
         "SELECT sf.facilitator_id AS facilitator_id, s.id AS session_id, s.title AS title,
                 s.status AS status, s.contact_email AS contact_email,
@@ -373,12 +375,12 @@ async fn session_rows(event_id: i64, facilitator_ids: &[i64]) -> laravel::Result
                 a.id AS agenda_id, a.start_time AS start_time, a.end_time AS end_time,
                 COALESCE(sp.name, '') AS room_name
            FROM session s
-           JOIN session_facilitators sf ON sf.session_id = s.id
+           JOIN (SELECT DISTINCT session_id, facilitator_id FROM session_facilitators
+                  WHERE facilitator_id IN ({...ids})) sf ON sf.session_id = s.id
            LEFT JOIN proposal_category c ON c.id = s.category_id
            LEFT JOIN agenda_item a ON a.session_id = s.id
            LEFT JOIN space sp ON sp.id = a.space_id
           WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
-            AND sf.facilitator_id IN ({...ids})
           ORDER BY a.start_time IS NULL, a.start_time, s.title, s.id"
     )
     .select_as()
@@ -609,10 +611,14 @@ async fn track_view(panel: &Panel, track: i64) -> laravel::Result<TrackView> {
         .collect();
     confirmed.sort_unstable();
     confirmed.dedup();
+    let mut by_facilitator: HashMap<i64, Vec<&SessionRow>> = HashMap::new();
+    for row in &rows {
+        by_facilitator.entry(row.facilitator_id).or_default().push(row);
+    }
     let mut cards: Vec<Card> = facilitators
         .into_iter()
         .map(|facilitator| {
-            let own: Vec<&SessionRow> = rows.iter().filter(|row| row.facilitator_id == facilitator.id).collect();
+            let own = by_facilitator.remove(&facilitator.id).unwrap_or_default();
             card(panel, facilitator, &own, &names)
         })
         .collect();
