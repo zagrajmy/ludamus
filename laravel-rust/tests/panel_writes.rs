@@ -805,6 +805,39 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn proposal_filters_keep_empty_fields_and_ordered_options(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let genre = insert_public_field(events.ours, "genre", false).await?;
+        let mood = insert_public_field(events.ours, "mood", false).await?;
+        insert_public_field(events.ours, "notes", false).await?;
+        let other = insert_public_field(events.sibling, "genre", false).await?;
+        db::query!("UPDATE session_field SET field_type = 'select' WHERE id IN ({genre}, {mood}, {other})")
+            .update()
+            .await?;
+        db::query!(
+            r#"INSERT INTO session_field_option (label, value, "order", field_id)
+               VALUES ('Adventure', 'a', 1, {genre}), ('Blank', '', 0, {genre}), ('Other', 'x', 0, {other})"#
+        )
+        .insert()
+        .await?;
+
+        let page = app
+            .get(format!("/panel/event/ours/proposals/?field_{genre}=a"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        assert_eq!(
+            page.assert_inertia().prop("sessionFields"),
+            Some(&serde_json::json!([
+                {"id": genre, "name": "genre", "value": "a", "options": [
+                    {"label": "Blank", "value": ""}, {"label": "Adventure", "value": "a"}
+                ]},
+                {"id": mood, "name": "mood", "value": "", "options": []}
+            ]))
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn a_new_event_copies_the_setup_of_the_event_it_is_based_on(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let source = events.sibling;
