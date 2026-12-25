@@ -270,15 +270,49 @@ pub(crate) struct Scene<'a> {
     pub(crate) facilitators: &'a HashMap<i64, Vec<Facilitator>>,
 }
 
-/// Django's `ConflictDetectionService._conflicts`: every subject checked against every
-/// placed item of the event, a clash between two subjects reported once, from the lower
-/// session id.
+/// Keep the scene order within each room and facilitator, including items outside
+/// the selected track. Two sessions with no shared resource need no overlap check.
+#[derive(Default)]
+struct Candidates<'a> {
+    by_space: HashMap<i64, Vec<&'a Item>>,
+    by_facilitator: HashMap<i64, Vec<&'a Item>>,
+    capacities: HashMap<i64, i64>,
+}
+
+impl<'a> Candidates<'a> {
+    fn new(scene: &Scene<'a>) -> Self {
+        let mut index = Self::default();
+        for space in scene.spaces {
+            if let Some(capacity) = space.capacity {
+                index.capacities.insert(space.id, capacity);
+            }
+        }
+        for item in scene.items {
+            if let Some(space_id) = item.space_id {
+                index.by_space.entry(space_id).or_default().push(item);
+            }
+            if let Some(facilitators) = scene.facilitators.get(&item.session_id) {
+                for facilitator in facilitators {
+                    index.by_facilitator.entry(facilitator.id).or_default().push(item);
+                }
+            }
+        }
+        index
+    }
+}
+
+/// Django's `ConflictDetectionService._conflicts`: check subjects against the whole event.
+/// A clash between two subjects is reported once, from the lower session id.
 #[must_use]
 pub(crate) fn clashes(subjects: &[Item], scene: &Scene<'_>) -> Vec<Clash> {
+    if subjects.is_empty() {
+        return Vec::new();
+    }
+    let candidates = Candidates::new(scene);
     let subject_ids: HashSet<i64> = subjects.iter().map(|item| item.session_id).collect();
     subjects
         .iter()
-        .flat_map(|item| detect(item, scene))
+        .flat_map(|item| detect(item, scene, &candidates))
         .filter(|clash| clash.other_id >= clash.subject_id || !subject_ids.contains(&clash.other_id))
         .collect()
 }
@@ -296,23 +330,21 @@ fn clash(kind: ClashKind, item: &Item, other: &Item) -> Clash {
     }
 }
 
-fn detect(item: &Item, scene: &Scene<'_>) -> Vec<Clash> {
+fn detect(item: &Item, scene: &Scene<'_>, candidates: &Candidates<'_>) -> Vec<Clash> {
     let mut found: Vec<Clash> = Vec::new();
     // NOTE: sessions without a space share no room, so they cannot clash over one.
     if let Some(space_id) = item.space_id {
         found.extend(
-            scene
-                .items
-                .iter()
-                .filter(|other| other.space_id == Some(space_id))
+            candidates
+                .by_space
+                .get(&space_id)
+                .into_iter()
+                .flatten()
+                .copied()
                 .filter(|other| other.session_id != item.session_id && item.overlaps(other))
                 .map(|other| clash(ClashKind::SpaceOverlap, item, other)),
         );
-        let capacity = scene
-            .spaces
-            .iter()
-            .find(|space| space.id == space_id)
-            .and_then(|space| space.capacity);
+        let capacity = candidates.capacities.get(&space_id).copied();
         if let Some(capacity) = capacity.filter(|capacity| *capacity < item.participants_limit) {
             found.push(Clash {
                 capacity,
@@ -326,16 +358,13 @@ fn detect(item: &Item, scene: &Scene<'_>) -> Vec<Clash> {
     // NOTE: a collective facilitator (a guild, the organizer crew) is not one person.
     for facilitator in mine.iter().filter(|facilitator| !facilitator.collective) {
         found.extend(
-            scene
-                .items
-                .iter()
+            candidates
+                .by_facilitator
+                .get(&facilitator.id)
+                .into_iter()
+                .flatten()
+                .copied()
                 .filter(|other| other.session_id != item.session_id && item.overlaps(other))
-                .filter(|other| {
-                    scene
-                        .facilitators
-                        .get(&other.session_id)
-                        .is_some_and(|theirs| theirs.iter().any(|them| them.id == facilitator.id))
-                })
                 .map(|other| Clash {
                     facilitator: facilitator.name.clone(),
                     ..clash(ClashKind::FacilitatorOverlap, item, other)
@@ -504,6 +533,51 @@ mod tests {
                 .iter()
                 .any(|clash| clash.kind == ClashKind::SpaceOverlap && clash.other_id == 1),
             "a clash with a session outside the subjects is kept from the subject's side"
+        );
+    }
+
+    #[test]
+    fn a_track_subject_keeps_clashes_in_scene_order_for_each_shared_resource() {
+        let slot = ("2030-05-01T10:00:00Z", "2030-05-01T11:00:00Z");
+        let subject = item(9, Some(10), slot);
+        let items = vec![
+            item(7, Some(10), slot),
+            item(3, None, slot),
+            subject.clone(),
+            item(2, Some(10), slot),
+            item(1, Some(10), ("2030-05-01T11:00:00Z", "2030-05-01T12:00:00Z")),
+        ];
+        let person = |id| Facilitator {
+            id,
+            name: format!("F{id}"),
+            collective: false,
+        };
+        let facilitators = HashMap::from([
+            (9, vec![person(8), person(6)]),
+            (7, vec![person(6)]),
+            (3, vec![person(6), person(8)]),
+            (2, vec![person(8)]),
+            (1, vec![person(8)]),
+        ]);
+        let scene = Scene {
+            items: &items,
+            spaces: &[],
+            facilitators: &facilitators,
+        };
+        let found: Vec<_> = clashes(&[subject], &scene)
+            .into_iter()
+            .map(|clash| (clash.kind, clash.other_id, clash.facilitator))
+            .collect();
+        assert_eq!(
+            found,
+            vec![
+                (ClashKind::SpaceOverlap, 7, String::new()),
+                (ClashKind::SpaceOverlap, 2, String::new()),
+                (ClashKind::FacilitatorOverlap, 3, "F8".to_owned()),
+                (ClashKind::FacilitatorOverlap, 2, "F8".to_owned()),
+                (ClashKind::FacilitatorOverlap, 7, "F6".to_owned()),
+                (ClashKind::FacilitatorOverlap, 3, "F6".to_owned()),
+            ]
         );
     }
 
