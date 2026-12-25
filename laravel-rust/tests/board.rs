@@ -602,4 +602,69 @@ mod board {
         );
         Ok(())
     }
+
+    #[laravel::test(app = board_app)]
+    async fn party_listings_include_both_sources_once_and_only_share_joined_contacts(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        insert_user(3, "waiting").await?;
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (1, 'Crew', '2030-01-01', 1, 'crew'), (2, 'Other', '2030-01-01', 2, 'other');
+             INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+             VALUES ('accept_invites', 'active', 2, 1);"
+        )
+        .unprepared()
+        .await?;
+        let [direct, both, indirect, draft] = four_listings().await?;
+        let other = insert_listing("Elsewhere", (SOMEONE_ELSE, 1), &[]).await?;
+        db::query!(
+            "UPDATE listing SET party_id = CASE WHEN id = {other} THEN 2 ELSE 1 END
+              WHERE id IN ({direct}, {both}, {draft}, {other})"
+        )
+        .update()
+        .await?;
+        db::query!("UPDATE listing SET status = 'draft', opened_at = NULL WHERE id = {draft}")
+            .update()
+            .await?;
+        db::query!("UPDATE listing SET status = 'closed', opened_at = '2030-02-01' WHERE id = {both}")
+            .update()
+            .await?;
+        db::query!("UPDATE listing SET opened_at = '2030-03-01' WHERE id = {indirect}")
+            .update()
+            .await?;
+        db::query!(
+            "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id, user_id, party_id)
+             VALUES ('Yes', 'email', 'invited', '', '2030-02-02', {both}, 2, 1),
+                    ('Yes', 'email', 'invited', '', '2030-03-02', {indirect}, 3, 1)"
+        )
+        .insert()
+        .await?;
+
+        let response = app
+            .get("/crowd/profile/parties/1/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let page = response.assert_inertia();
+        assert_eq!(
+            page.prop("listings"),
+            Some(&json!([
+                {"id": indirect, "title": "Stars"},
+                {"id": both, "title": "Grim"},
+                {"id": direct, "title": "Dragons"}
+            ]))
+        );
+        assert_eq!(
+            page.prop("contacts"),
+            Some(&json!([
+                {"userId": SOMEONE_ELSE, "contact": {"contact": "email", "address": "someone@board.test"}}
+            ]))
+        );
+        app.get("/crowd/profile/parties/2/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        Ok(())
+    }
 }
