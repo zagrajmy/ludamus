@@ -1,8 +1,10 @@
 import {
   type KeyboardEvent,
   type PointerEvent,
+  memo,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -58,15 +60,30 @@ export function Combobox({
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
 
-  const labels = new Map(options.map((option) => [option.value, option.label]));
+  const labels = useMemo(
+    () => new Map(options.map((option) => [option.value, option.label])),
+    [options],
+  );
   const selectedLabel = values
     .map((value) => labels.get(value) ?? "")
     .filter(Boolean)
     .join(", ");
   const needle = normalizeText((query ?? "").trim());
-  const shown = needle
-    ? options.filter((option) => normalizeText(option.label).includes(needle))
-    : options;
+  // Keep each option in its original group when narrowing and widening the
+  // list, so matching rows retain their keys and DOM nodes across searches.
+  const { groups, shown } = useMemo(() => {
+    const groups = [];
+    const shown: Option[] = [];
+    for (let i = 0; i < options.length; i += GROUP_SIZE) {
+      const slice = options.slice(i, i + GROUP_SIZE);
+      const rows = needle
+        ? slice.filter((option) => normalizeText(option.label).includes(needle))
+        : slice;
+      groups.push({ start: shown.length, rows });
+      shown.push(...rows);
+    }
+    return { groups, shown };
+  }, [options, needle]);
 
   const close = () => {
     setOpen(false);
@@ -370,31 +387,17 @@ export function Combobox({
                 }
               }}
             >
-              {shown.map((option, index) => {
-                const chosen = values.includes(option.value);
-                return (
-                  <li
-                    key={option.value}
-                    id={`${id}-option-${index}`}
-                    role="option"
-                    aria-selected={chosen}
-                    aria-setsize={shown.length}
-                    aria-posinset={index + 1}
-                    data-index={index}
-                    data-active={index === active ? "" : undefined}
-                    data-chosen={chosen ? "" : undefined}
-                    className="group flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-foreground data-[active]:bg-bg-tertiary data-[chosen]:font-semibold"
-                  >
-                    <span data-combobox-option-label="" className="grow truncate">
-                      {option.label}
-                    </span>
-                    <Icon
-                      icon={checkMini}
-                      className="size-4 text-primary opacity-0 group-data-[chosen]:opacity-100"
-                    />
-                  </li>
-                );
-              })}
+              {groups.map(({ start, rows }, group) => (
+                <OptionGroup
+                  key={group}
+                  start={start}
+                  id={id}
+                  rows={rows}
+                  size={shown.length}
+                  values={values}
+                  active={active >= start && active < start + rows.length ? active : -1}
+                />
+              ))}
             </ul>
           </div>
           <p
@@ -410,3 +413,51 @@ export function Combobox({
     </div>
   );
 }
+
+// Keep every option in the list for assistive technology. Only the groups losing
+// or gaining the highlight need to render during keyboard or pointer navigation.
+const GROUP_SIZE = 32;
+
+const OptionGroup = memo(function OptionGroup({
+  id,
+  rows,
+  size,
+  values,
+  start,
+  active,
+}: {
+  id: string;
+  rows: Option[];
+  size: number;
+  values: string[];
+  start: number;
+  active: number;
+}) {
+  return rows.map((option, offset) => {
+    const index = start + offset;
+    const chosen = values.includes(option.value);
+    return (
+      <li
+        key={option.value}
+        id={`${id}-option-${index}`}
+        role="option"
+        aria-selected={chosen}
+        aria-setsize={size}
+        aria-posinset={index + 1}
+        data-index={index}
+        data-active={index === active ? "" : undefined}
+        data-chosen={chosen ? "" : undefined}
+        className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-foreground data-[active]:bg-bg-tertiary data-[chosen]:font-semibold"
+      >
+        {/* Reserve the check and gap for unselected rows without an invisible SVG. */}
+        <span
+          data-combobox-option-label=""
+          className={chosen ? "grow truncate" : "me-6 grow truncate"}
+        >
+          {option.label}
+        </span>
+        {chosen && <Icon icon={checkMini} className="size-4 text-primary" />}
+      </li>
+    );
+  });
+});
