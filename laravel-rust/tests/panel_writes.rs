@@ -2690,6 +2690,37 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn calendar_updates_use_the_language_of_each_guest_address(app: Application) -> laravel::Result<()> {
+        let (id, code) = board_night(&app).await?;
+        insert_person(2, "Friend", "active", None).await?;
+        db::query!("UPDATE \"user\" SET email = 'Friend@example.com', language = 'pl' WHERE id = 2")
+            .update()
+            .await?;
+
+        app.post(format!("/encounters/{id}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("title", "Board night"),
+                ("start_time", "2030-06-01T19:00"),
+                ("place", "Club"),
+                ("invitees", "friend@example.com, guest@example.com"),
+            ])
+            .await
+            .assert_redirect_to(format!("/e/{code}/"));
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+        let mails = mailed().await?;
+        assert_eq!(
+            subjects_to(&mails, "friend@example.com"),
+            ["Subject: Zmiana: Board night"]
+        );
+        assert_eq!(
+            subjects_to(&mails, "guest@example.com"),
+            ["Subject: Updated: Board night"]
+        );
+        Ok(())
+    }
+
     /// Django's `_calendar_view`: a change no calendar shows mails nobody.
     #[laravel::test(app = panel_app)]
     async fn an_encounter_edit_no_calendar_shows_mails_nobody(app: Application) -> laravel::Result<()> {
