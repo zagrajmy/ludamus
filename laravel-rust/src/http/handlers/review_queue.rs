@@ -268,12 +268,15 @@ pub(crate) async fn review_queue(context: &Context, event: &QueueEvent<'_>) -> l
         return Ok(None);
     }
     let rows = pending_proposals(event.id, None).await?;
+    if rows.is_empty() {
+        return Ok(None);
+    }
     let slug = event.slug;
     let cards = cards(context, event, rows, |id| {
         Some(format!("/event/{slug}/session/{id}/accept/"))
     })
     .await?;
-    Ok((!cards.is_empty()).then(|| ReviewQueue {
+    Ok(Some(ReviewQueue {
         kind: QueueKind::Review,
         wizard: viewer.is_superuser && viewer.sphere_role.is_none(),
         cards,
