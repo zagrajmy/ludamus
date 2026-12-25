@@ -241,14 +241,15 @@ async fn windows_holding_passes(context: &Context, event_id: i64, windows: &[Win
 async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programme> {
     let windows = windows(event_id).await?;
     let mut rows = session_rows(event_id, &context.now_stored(), None).await?;
-    let mut held = match &context.viewer {
+    let has_sessions = !rows.is_empty();
+    let mut held = match context.viewer.as_ref().filter(|_| has_sessions) {
         Some(viewer) => held(event_id, viewer.id).await?,
         None => Held::default(),
     };
     let mask = Mask::for_viewer(context, event_id).await?;
     let compact = rows.len() >= COMPACT_MIN_SESSIONS;
     let mut seats_by_session: HashMap<i64, Vec<SeatRow>> = HashMap::new();
-    if !compact {
+    if has_sessions && !compact {
         for seat in seats(event_id, None).await? {
             seats_by_session.entry(seat.session_id).or_default().push(seat);
         }
@@ -263,21 +264,31 @@ async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programm
         held.waiting.remove(&row.id);
         masked.insert(row.id);
     }
+    let access = access(
+        &windows,
+        context.now,
+        &windows_holding_passes(context, event_id, &windows).await?,
+    );
+    let (locations, values, guilds) = if has_sessions {
+        (
+            location_map(locations(event_id).await?),
+            field_values(event_id, None).await?,
+            guild_marks(context.sphere.id, event_id).await?,
+        )
+    } else {
+        (HashMap::new(), Vec::new(), HashMap::new())
+    };
     Ok(Programme {
         rows,
         masked,
-        access: access(
-            &windows,
-            context.now,
-            &windows_holding_passes(context, event_id, &windows).await?,
-        ),
+        access,
         held,
         compact,
-        locations: location_map(locations(event_id).await?),
-        values: field_values(event_id, None).await?,
+        locations,
+        values,
         seats: seats_by_session,
         flags: mask.flags,
-        guilds: guild_marks(context.sphere.id, event_id).await?,
+        guilds,
     })
 }
 
