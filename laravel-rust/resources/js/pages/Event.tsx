@@ -116,6 +116,7 @@ const EnrolledBanner = memo(function EnrolledBanner({
 const searchOf = (url: string) => url.slice(url.indexOf("?") + 1 || url.length);
 
 const URL_SYNC_DEBOUNCE_MS = 300;
+const NO_MATCHES = new Set<number>();
 
 const viewOf = (search: string): View =>
   new URLSearchParams(search).get("view") === "rooms" ? "rooms" : "list";
@@ -213,10 +214,10 @@ export default function Event({
   }, [roster]);
   const [endedSince, setEndedSince] = useState<ReadonlySet<number>>(() => new Set());
   const bookmarksVersion = useBookmarksVersion();
-  const visible = useMemo(
-    () => visibleSessions(sessions, filters, endedSince),
-    [sessions, filters, endedSince, bookmarksVersion],
-  );
+  const visible = useMemo(() => {
+    const matches = visibleSessions(sessions, filters, endedSince);
+    return matches.size > 0 ? matches : NO_MATCHES;
+  }, [sessions, filters, endedSince, bookmarksVersion]);
 
   // The clock runs on the rendered schedule (schedule-now.ts); what it sees end feeds the
   // hide-ended filter, and every re-filter tells it to place the seam again.
@@ -425,6 +426,13 @@ export default function Event({
     () => sessions.filter((session) => session.data["data-user-enrolled"] === "true"),
     [sessions],
   );
+  // A typo should not tear down every ledger row and lose the reader's day folds.
+  // An empty result on first load still skips rendering the ledger altogether.
+  const listing = compact && shownView === "list" && sessions.length > 0;
+  const [keepLedger, setKeepLedger] = useState(listing && visible.size > 0);
+  useEffect(() => {
+    if (!listing || visible.size > 0) setKeepLedger(listing);
+  }, [listing, visible.size]);
   const eventUrl = `${shell.links.sphereHome}event/${hero.slug}/`;
   // The schedule is the page's bulk: opening a session or the filter panel must not re-render it.
   const layout = useMemo(() => {
@@ -511,7 +519,7 @@ export default function Event({
             </Pressable>
           </div>
         )}
-        {visible.size > 0 && layout}
+        {(visible.size > 0 || (listing && keepLedger)) && layout}
       </div>
       {ownProposals !== null && <ReviewQueue queue={ownProposals} />}
       {hero.isProposalActive && <ProposeCta slug={hero.slug} />}
