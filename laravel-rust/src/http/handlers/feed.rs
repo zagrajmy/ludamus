@@ -246,11 +246,22 @@ async fn events(sphere_id: i64) -> laravel::Result<Vec<EventRow>> {
     .await
 }
 
-pub(crate) async fn encounters(context: &Context, upcoming: bool) -> laravel::Result<Vec<EncounterRow>> {
+#[derive(Clone, Copy)]
+pub(crate) enum EncounterList {
+    Landing,
+    Upcoming,
+    Past,
+}
+
+pub(crate) async fn encounters(context: &Context, list: EncounterList) -> laravel::Result<Vec<EncounterRow>> {
     let sphere_id = context.sphere.id;
     let viewer_id = context.viewer.as_ref().map_or(-1, |viewer| viewer.id);
     let now = context.now_stored();
-    let past = !upcoming;
+    let (past, limit) = match list {
+        EncounterList::Landing => (false, 4_i64),
+        EncounterList::Upcoming => (false, 500),
+        EncounterList::Past => (true, 24),
+    };
     db::query!(
         "SELECT encounter.id AS id, encounter.title AS title, encounter.game AS game,
                 encounter.place AS place, encounter.start_time AS start_time,
@@ -267,7 +278,7 @@ pub(crate) async fn encounters(context: &Context, upcoming: bool) -> laravel::Re
             AND (encounter.end_time < {now} OR (encounter.end_time IS NULL AND encounter.start_time < {now})) = {past}
           ORDER BY CASE WHEN {past} THEN NULL ELSE encounter.start_time END ASC,
                    CASE WHEN {past} THEN encounter.start_time END DESC
-          LIMIT CASE WHEN {past} THEN 24 ELSE 500 END"
+          LIMIT {limit}"
     )
     .select_as()
     .await
@@ -332,7 +343,10 @@ pub(crate) async fn show(context: Context) -> laravel::Result<Page> {
 
     let encounters_on = context.sphere.encounters_policy != "none";
     let (upcoming_encounters, past_encounters) = if encounters_on {
-        (encounters(&context, true).await?, encounters(&context, false).await?)
+        (
+            encounters(&context, EncounterList::Upcoming).await?,
+            encounters(&context, EncounterList::Past).await?,
+        )
     } else {
         (Vec::new(), Vec::new())
     };

@@ -920,6 +920,42 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn the_public_schedule_keeps_each_room_path_inside_its_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        db::query!("UPDATE event SET publication_time = '2020-01-01 00:00:00' WHERE slug = 'ours'")
+            .update()
+            .await?;
+        let hall = insert_space(events.ours, "hall").await?;
+        let wing = insert_space(events.ours, "wing").await?;
+        let room = insert_space(events.ours, "room").await?;
+        let other = insert_space(events.ours, "other").await?;
+        let foreign = insert_space(events.sibling, "secret").await?;
+        for (child, parent) in [(wing, hall), (room, wing), (other, foreign)] {
+            db::query!("UPDATE space SET parent_id = {parent} WHERE id = {child}")
+                .update()
+                .await?;
+        }
+        place(insert_accepted_session(events.ours, "nested").await?, room).await?;
+        place(insert_accepted_session(events.ours, "isolated").await?, other).await?;
+
+        let page = app.get("/event/ours/").await;
+        let sessions = page.assert_inertia().prop("sessions").cloned().unwrap_or_default();
+        let mut paths: Vec<_> = sessions
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|session| (session["path"].as_str(), session["venueName"].as_str()))
+            .collect();
+        paths.sort_unstable();
+        assert_eq!(
+            paths,
+            [(Some("hall > wing > room"), Some("wing")), (Some("other"), Some(""))],
+            "the nested room keeps its ancestors and a foreign parent supplies no name"
+        );
+        Ok(())
+    }
+
     fn placement(session: i64, space: i64) -> [(&'static str, String); 4] {
         [
             ("session_pk", session.to_string()),
@@ -1782,6 +1818,47 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn export_choosers_preserve_filters_without_reading_the_list_rows(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        // Make a dependency of each list query unavailable in this test's schema.
+        db::query!(
+            "ALTER TABLE session_tracks RENAME TO unavailable_tracks;
+             ALTER TABLE session_facilitators RENAME TO unavailable_facilitators;"
+        )
+        .unprepared()
+        .await?;
+
+        for list in ["proposals", "facilitators"] {
+            for columns in ["", "&columns=unknown"] {
+                let page = app
+                    .get(format!("/panel/event/ours/{list}/export/?search=RPG{columns}"))
+                    .cookie("sessionid", SESSION_KEY)
+                    .await;
+                page.assert_successful().assert_header_missing("content-disposition");
+                let props = page.assert_inertia().page().props.clone();
+                assert_eq!(props["hidden"], serde_json::json!([["search", "RPG"]]));
+                assert_eq!(props["error"].is_string(), !columns.is_empty(), "{list}{columns}");
+            }
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn proposal_exports_reject_another_events_track_even_before_download(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let track = insert_track(events.sibling, "sibling-track").await?;
+        for columns in ["", "&columns=unknown", "&columns=title"] {
+            app.get(format!("/panel/event/ours/proposals/export/?track={track}{columns}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_status(404);
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn session_replay_hides_only_the_columns_that_hold_a_persons_data(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let ours = events.ours;
@@ -2007,6 +2084,103 @@ mod panel {
         Ok(())
     }
 
+    async fn seed_dashboard_roles() -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_person(2, "rook", "active", None).await?;
+        let host = insert_facilitator(events.ours, "host").await?;
+        let removed = insert_facilitator(events.sibling, "removed").await?;
+        let both = insert_presented_session(events.ours, "both", Some(1)).await?;
+        let cohost = insert_accepted_session(events.ours, "cohost").await?;
+        insert_presented_session(events.ours, "solo", Some(1)).await?;
+        let seat = insert_accepted_session(events.foreign, "seat").await?;
+        let star = insert_accepted_session(events.foreign, "star").await?;
+        let hidden = insert_presented_session(events.sibling, "hidden", Some(2)).await?;
+        let deleted = insert_presented_session(events.sibling, "deleted", Some(1)).await?;
+        db::query!(
+            "INSERT INTO session_facilitators (session_id, facilitator_id)
+             VALUES ({both}, {host}), ({cohost}, {host}), ({hidden}, {removed})"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2020-01-01', '2020-01-01', 'confirmed', {both}, 1, ''),
+                    ('2020-01-01', '2020-01-01', 'waiting', {seat}, 1, '')"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO session_bookmark (session_id, user_id, creation_time)
+             VALUES ({both}, 1, '2020-01-01'), ({seat}, 1, '2020-01-01'), ({star}, 1, '2020-01-01'),
+                    ({hidden}, 2, '2020-01-01')"
+        )
+        .insert()
+        .await?;
+        db::query!("UPDATE session SET deleted_at = '2020-01-01' WHERE id = {deleted}")
+            .update()
+            .await?;
+        db::query!("UPDATE facilitator SET deleted_at = '2020-01-01' WHERE id = {removed}")
+            .update()
+            .await?;
+        db::query!(
+            "UPDATE facilitator SET user_id = 1;
+             INSERT INTO agenda_item (session_id, start_time, end_time)
+             SELECT id, '2998-05-01 10:00:00', '2998-05-01 11:00:00' FROM session;"
+        )
+        .unprepared()
+        .await?;
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn dashboard_combines_member_roles_without_repeating_sessions_or_events(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed_dashboard_roles().await?;
+        let response = app.get("/dashboard/").cookie("sessionid", SESSION_KEY).await;
+        let page = response.assert_inertia();
+        let agenda: Vec<_> = page.page().props["agenda"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|card| (card["title"].as_str(), card["role"].as_str()))
+            .collect();
+        assert_eq!(
+            agenda,
+            [
+                (Some("both"), Some("running")),
+                (Some("cohost"), Some("running")),
+                (Some("solo"), Some("running")),
+                (Some("seat"), Some("waitlisted")),
+                (Some("star"), Some("bookmarked"))
+            ],
+            "one card per session with the strongest role first, across spheres"
+        );
+
+        assert_eq!(page.page().props["agendaMore"], serde_json::json!([]));
+
+        db::query!(
+            "UPDATE event SET start_time = '2019-01-01', end_time = '2019-01-02';
+             UPDATE agenda_item SET start_time = '2019-01-01 10:00:00', end_time = '2019-01-01 11:00:00';"
+        )
+        .unprepared()
+        .await?;
+        let history = app.get("/dashboard/").cookie("sessionid", SESSION_KEY).await;
+        let past_page = history.assert_inertia();
+        let past: Vec<_> = past_page.page().props["past"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|card| card["title"].as_str())
+            .collect();
+        assert_eq!(
+            past,
+            ["theirs", "ours"],
+            "only events with an eligible session, newest id first on a tie"
+        );
+        Ok(())
+    }
+
     /// The dashboard's actions name a sphere or a session by id: a subscription only reaches a
     /// public sphere other than the root, an unsubscribe only the person's own row, and a claim
     /// only a seat held for the person claiming it.
@@ -2178,6 +2352,82 @@ mod panel {
         )
         .await?;
         assert_eq!(claimed, 1, "the link signed for this account claims the order");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn safety_lists_only_the_viewers_bans_and_people_they_met(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        app.get("/crowd/profile/safety/")
+            .await
+            .assert_redirect_to("/crowd/login-required/?next=/crowd/profile/safety/");
+        for (id, name) in [
+            (2, "zoe"),
+            (3, "alex"),
+            (4, "pat"),
+            (5, "guest"),
+            (6, "stranger"),
+            (7, "bea"),
+        ] {
+            insert_person(id, name, "active", None).await?;
+        }
+        let hosted = insert_presented_session(events.ours, "zebra", Some(1)).await?;
+        let shared = insert_presented_session(events.ours, "alpha", Some(6)).await?;
+        let another = insert_presented_session(events.foreign, "alpha", None).await?;
+        let waiting = insert_presented_session(events.sibling, "waiting", None).await?;
+        for (session, user, status) in [
+            (hosted, 1, "confirmed"),
+            (hosted, 2, "confirmed"),
+            (hosted, 3, "offered"),
+            (shared, 1, "confirmed"),
+            (shared, 2, "confirmed"),
+            (shared, 5, "waiting"),
+            (shared, 7, "confirmed"),
+            (another, 1, "confirmed"),
+            (another, 2, "confirmed"),
+            (waiting, 1, "waiting"),
+            (waiting, 6, "confirmed"),
+        ] {
+            db::query!(
+                "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+                 VALUES ('2030-01-01', '2030-01-01', {status}, {session}, {user}, '')"
+            )
+            .insert()
+            .await?;
+        }
+        db::query!(
+            "INSERT INTO shadowban (created_at, owner_id, target_id)
+             VALUES ('2030-01-01', 1, 2), ('2030-01-01', 1, 4), ('2030-01-01', 2, 6)"
+        )
+        .insert()
+        .await?;
+
+        let page = app.get("/crowd/profile/safety/").cookie("sessionid", SESSION_KEY).await;
+        let inertia = page.assert_inertia();
+        let candidates = inertia.prop("candidates").and_then(serde_json::Value::as_array);
+        let rows: Vec<_> = candidates
+            .into_iter()
+            .flatten()
+            .map(|person| {
+                let titles: Vec<_> = person["metSessions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|met| &met["title"])
+                    .collect();
+                serde_json::json!([person["slug"], person["isShadowbanned"], titles])
+            })
+            .collect();
+        assert_eq!(
+            serde_json::Value::Array(rows),
+            serde_json::json!([
+                ["pat", true, []],
+                ["zoe", true, ["alpha", "alpha", "zebra"]],
+                ["alex", false, ["zebra"]],
+                ["bea", false, ["alpha"]]
+            ]),
+            "bans first, all hosted players, only confirmed peers, each shared session once even when titles tie"
+        );
         Ok(())
     }
 
@@ -3449,6 +3699,43 @@ mod panel {
             .assert_status(404);
         let kept = "SELECT COUNT(*) FROM listing WHERE title = 'Table' AND id = $1";
         assert_eq!(count(kept, foreign).await?, 1, "the listing keeps its title");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn navbar_counts_unread_beyond_the_newest_ten_notifications(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_person(2, "other", "active", None).await?;
+        let empty = app.get("/board/mine/").cookie("sessionid", SESSION_KEY).await;
+        assert_eq!(
+            empty.assert_inertia().prop("shell.notifications"),
+            Some(&serde_json::json!({ "items": [], "unread": 0 }))
+        );
+
+        db::query!(
+            "INSERT INTO notification (kind, title, body, url, payload, creation_time, recipient_id)
+             VALUES ('listing_changed', 'Older', '', '', '{{}}', '2030-01-01 00:00:00', 1),
+                    ('listing_changed', 'Other', '', '', '{{}}', '2030-01-03 00:00:00', 2)"
+        )
+        .insert()
+        .await?;
+        for _ in 0..10 {
+            db::query!(
+                "INSERT INTO notification (kind, title, body, url, payload, creation_time, read_at, recipient_id)
+                 VALUES ('listing_changed', 'Newer', '', '', '{{}}', '2030-01-02 00:00:00', '2030-01-02 01:00:00', 1)"
+            )
+            .insert()
+            .await?;
+        }
+
+        let page = app.get("/board/mine/").cookie("sessionid", SESSION_KEY).await;
+        let props = page.assert_inertia();
+        assert_eq!(props.prop("shell.notifications.unread"), Some(&serde_json::json!(1)));
+        let titles: Vec<_> = props
+            .prop("shell.notifications.items")
+            .and_then(serde_json::Value::as_array)
+            .map_or_default(|items| items.iter().filter_map(|item| item["title"].as_str()).collect());
+        assert_eq!(titles, ["Newer"; 10]);
         Ok(())
     }
 
