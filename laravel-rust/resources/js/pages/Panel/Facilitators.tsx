@@ -49,7 +49,7 @@ type Props = {
   fullPath: string;
 };
 
-const SEARCH_DELAY_MS = 300;
+const SEARCH_DELAY_MS = 200;
 const DEFAULT_SORT = "name";
 const FIRST_CELL_LENGTH = 50;
 const CELL_LENGTH = 40;
