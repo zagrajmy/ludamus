@@ -178,7 +178,7 @@ pub(super) async fn roster(context: &Context, event: &EventRow, code: Option<&st
         footer,
         anonymous_seat,
         opens_label,
-        map_id: match row.space_id {
+        map_id: match row.space_id.filter(|_| event.has_maps) {
             Some(space_id) => map_for_space(event.id, space_id).await?,
             None => None,
         },
