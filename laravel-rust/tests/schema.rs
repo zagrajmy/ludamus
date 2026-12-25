@@ -79,6 +79,11 @@ mod schema {
         let django = schema_of(&own, &[]).await?;
 
         crate::support::build_schema().await?;
+        let recorded = db::query!("SELECT COUNT(*) FROM migrations").scalar::<i64>().await?;
+        assert!(
+            recorded >= Some(3),
+            "the baseline and the server's own migrations are recorded"
+        );
         crate::support::build_schema().await?;
 
         assert_eq!(
@@ -88,8 +93,8 @@ mod schema {
         );
         assert_eq!(
             db::query!("SELECT COUNT(*) FROM migrations").scalar::<i64>().await?,
-            Some(2),
-            "the baseline and the job table are recorded once each"
+            recorded,
+            "migrating again records nothing"
         );
         let run_at = app::stamp::Stamp::at(laravel::now().timestamp());
         db::query!(
