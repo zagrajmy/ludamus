@@ -370,13 +370,12 @@ export function sanitize(filters: Filters, choices: Choices): Filters {
 
 const escapeRegExp = (value: string) => value.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
 
-function matchesTag(data: Record<string, string>, slug: string, value: string): boolean {
+function tagMatcher(slug: string, value: string) {
   const tag = escapeRegExp(value);
-  return (
-    new RegExp(`(?:^|;)${escapeRegExp(slug)}:${tag}(?:;|$)`, "i").test(
-      data["data-tag-categories"] ?? "",
-    ) || new RegExp(String.raw`\b${tag}\b`, "i").test(data["data-tags"] ?? "")
-  );
+  const category = new RegExp(`(?:^|;)${escapeRegExp(slug)}:${tag}(?:;|$)`, "i");
+  const fallback = new RegExp(String.raw`\b${tag}\b`, "i");
+  return (data: Record<string, string>) =>
+    category.test(data["data-tag-categories"] ?? "") || fallback.test(data["data-tags"] ?? "");
 }
 
 const STATUS_FLAGS: Record<string, string> = {
@@ -398,27 +397,32 @@ function matchesStatus(data: Record<string, string>, value: string): boolean {
   return flag === undefined ? data["data-status"] === value : data[flag] === "true";
 }
 
-function matchesChoices(session: Session, filters: Filters): boolean {
-  const data = sessionAttributes(session);
+function choiceMatcher(filters: Filters) {
   const age = parseAge(filters.age);
-  const any = (values: string[], match: (value: string) => boolean) =>
+  const tracks = filters.track.map((value) => tagMatcher("__track", value));
+  const categories = filters.category.map((value) => tagMatcher("__category", value));
+  const tags = Object.entries(filters.tags)
+    .filter(([, value]) => value !== "")
+    .map(([slug, value]) => tagMatcher(slug, value));
+  const any = <T>(values: T[], match: (value: T) => boolean) =>
     values.length === 0 || values.some(match);
-  return [
-    !filters.enrollment || data["data-takes-enrollment"] === "true",
-    !filters.hideEnded || !(session.ended || "data-ended" in data),
-    filters.status === "" || matchesStatus(data, filters.status),
-    any(filters.space, (value) => matchesSpace(data, value)),
-    age === null || minAge(data) <= age,
-    filters.ageMin === "" || minAge(data) >= Number(filters.ageMin),
-    filters.day === "" || data["data-day"] === filters.day,
-    filters.hour === "" || data["data-hour"] === filters.hour,
-    any(filters.track, (value) => matchesTag(data, "__track", value)),
-    any(filters.category, (value) => matchesTag(data, "__category", value)),
-    Object.entries(filters.tags).every(
-      ([slug, value]) => value === "" || matchesTag(data, slug, value),
-    ),
-    any(filters.host, (value) => data["data-host"] === value),
-  ].every(Boolean);
+  return (session: Session) => {
+    const data = sessionAttributes(session);
+    return [
+      !filters.enrollment || data["data-takes-enrollment"] === "true",
+      !filters.hideEnded || !(session.ended || "data-ended" in data),
+      filters.status === "" || matchesStatus(data, filters.status),
+      any(filters.space, (value) => matchesSpace(data, value)),
+      age === null || minAge(data) <= age,
+      filters.ageMin === "" || minAge(data) >= Number(filters.ageMin),
+      filters.day === "" || data["data-day"] === filters.day,
+      filters.hour === "" || data["data-hour"] === filters.hour,
+      any(tracks, (match) => match(data)),
+      any(categories, (match) => match(data)),
+      tags.every((match) => match(data)),
+      any(filters.host, (value) => data["data-host"] === value),
+    ].every(Boolean);
+  };
 }
 
 const haystacks = new WeakMap<Session, string>();
@@ -444,12 +448,13 @@ export function visibleSessions(
   filters: Filters,
   endedSince: ReadonlySet<number> = new Set(),
 ): Set<number> {
+  const matchesChoices = choiceMatcher(filters);
   const tokens = normalizeText(filters.q).split(/\s+/).filter(Boolean);
   return new Set(
     sessions
       .filter(
         (session) =>
-          matchesChoices(session, filters) &&
+          matchesChoices(session) &&
           !(filters.hideEnded && endedSince.has(session.id)) &&
           tokens.every((token) => haystackOf(session).includes(token)),
       )
