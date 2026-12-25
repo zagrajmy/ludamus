@@ -89,14 +89,10 @@ pub(super) struct FieldOptionRow {
 }
 
 #[derive(db::FromRow)]
-pub(super) struct ViewerSeatRow {
-    pub(super) session_id: i64,
-    pub(super) status: String,
-}
-
-#[derive(db::FromRow)]
-pub(super) struct BookmarkRow {
-    pub(super) session_id: i64,
+struct HeldRow {
+    session_id: i64,
+    // NOTE: participant status is NOT NULL, so only a bookmark has no status.
+    status: Option<String>,
 }
 
 /// What one viewer holds on this event's sessions, theirs and their companions' together.
@@ -109,18 +105,15 @@ pub(super) struct Held {
 
 /// Django's `_set_user_participations` and the bookmark marks, for a signed-in viewer.
 pub(super) async fn held(event_id: i64, user_id: i64) -> laravel::Result<Held> {
-    let seats: Vec<ViewerSeatRow> = db::query!(
+    let rows: Vec<HeldRow> = db::query!(
         "SELECT p.session_id AS session_id, p.status AS status
            FROM session_participant p
            JOIN session s ON s.id = p.session_id
            JOIN \"user\" u ON u.id = p.user_id
           WHERE s.event_id = {event_id}
-            AND (u.id = {user_id} OR (u.user_type = 'connected' AND u.manager_id = {user_id}))"
-    )
-    .select_as()
-    .await?;
-    let bookmarks: Vec<BookmarkRow> = db::query!(
-        "SELECT b.session_id AS session_id
+            AND (u.id = {user_id} OR (u.user_type = 'connected' AND u.manager_id = {user_id}))
+          UNION ALL
+         SELECT b.session_id AS session_id, NULL AS status
            FROM session_bookmark b
            JOIN session s ON s.id = b.session_id
           WHERE s.event_id = {event_id} AND b.user_id = {user_id}"
@@ -128,14 +121,14 @@ pub(super) async fn held(event_id: i64, user_id: i64) -> laravel::Result<Held> {
     .select_as()
     .await?;
     let mut held = Held::default();
-    for seat in seats {
-        match seat.status.as_str() {
-            "confirmed" => held.enrolled.insert(seat.session_id),
-            "waiting" => held.waiting.insert(seat.session_id),
-            _ => false,
+    for row in rows {
+        match row.status.as_deref() {
+            Some("confirmed") => held.enrolled.insert(row.session_id),
+            Some("waiting") => held.waiting.insert(row.session_id),
+            None => held.bookmarked.insert(row.session_id),
+            Some(_) => false,
         };
     }
-    held.bookmarked = bookmarks.into_iter().map(|row| row.session_id).collect();
     Ok(held)
 }
 
