@@ -202,6 +202,59 @@ mod chat {
             .collect()
     }
 
+    async fn assert_launcher(app: &Application, shown: bool) {
+        let page = app.get("/about/").cookie("sessionid", SESSION_KEY).await;
+        assert_eq!(page.assert_inertia().page().props["shell"]["parleyOpen"], shown);
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn launcher_follows_the_viewers_event_and_session_rooms(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        // A viewer without direct messages, with a session on the other sphere.
+        let data = session_data(4);
+        db::query!("UPDATE django_session SET session_data = {data} WHERE session_key = {SESSION_KEY}")
+            .update()
+            .await?;
+        db::query!(
+            "INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES (33, 'Game', 'game', '', '2030-01-01', '2030-01-01', 1, 0,
+                 'accepted', '', '', '', 20, 'game', '', '', TRUE, 'en');
+             INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2030-01-01', '2030-01-01', 'confirmed', 33, 2, ''),
+                    ('2030-01-01', '2030-01-01', 'waiting', 33, 4, '');"
+        )
+        .unprepared()
+        .await?;
+        assert_launcher(&app, true).await;
+        db::query!("UPDATE event SET parley_enabled = FALSE WHERE id = 20")
+            .update()
+            .await?;
+        assert_launcher(&app, false).await;
+        db::query!("UPDATE session_participant SET status = 'confirmed' WHERE user_id = 4")
+            .update()
+            .await?;
+        assert_launcher(&app, true).await;
+
+        db::query!(
+            "DELETE FROM session_participant WHERE user_id = 4;
+             UPDATE session SET status = 'proposed' WHERE id = 33;
+             INSERT INTO facilitator (id, display_name, slug, event_id, accreditation_type, internal_comment,
+                                      ident, is_collective, user_id)
+             VALUES (55, 'Host', 'host', 20, 'normal', '', '', FALSE, 4);
+             INSERT INTO session_facilitators (session_id, facilitator_id) VALUES (33, 55);"
+        )
+        .unprepared()
+        .await?;
+        assert_launcher(&app, true).await;
+        db::query!("INSERT INTO event_ban (reason, created_at, event_id, user_id) VALUES ('', '2030-01-01', 20, 4)")
+            .insert()
+            .await?;
+        assert_launcher(&app, false).await;
+        Ok(())
+    }
+
     #[laravel::test(app = unconfigured_app)]
     async fn with_no_signing_key_a_pass_fails_as_djangos_signer_does(app: Application) -> laravel::Result<()> {
         seed().await?;
