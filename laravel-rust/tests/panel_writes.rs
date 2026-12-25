@@ -920,6 +920,42 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn the_public_schedule_keeps_each_room_path_inside_its_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        db::query!("UPDATE event SET publication_time = '2020-01-01 00:00:00' WHERE slug = 'ours'")
+            .update()
+            .await?;
+        let hall = insert_space(events.ours, "hall").await?;
+        let wing = insert_space(events.ours, "wing").await?;
+        let room = insert_space(events.ours, "room").await?;
+        let other = insert_space(events.ours, "other").await?;
+        let foreign = insert_space(events.sibling, "secret").await?;
+        for (child, parent) in [(wing, hall), (room, wing), (other, foreign)] {
+            db::query!("UPDATE space SET parent_id = {parent} WHERE id = {child}")
+                .update()
+                .await?;
+        }
+        place(insert_accepted_session(events.ours, "nested").await?, room).await?;
+        place(insert_accepted_session(events.ours, "isolated").await?, other).await?;
+
+        let page = app.get("/event/ours/").await;
+        let sessions = page.assert_inertia().prop("sessions").cloned().unwrap_or_default();
+        let mut paths: Vec<_> = sessions
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|session| (session["path"].as_str(), session["venueName"].as_str()))
+            .collect();
+        paths.sort_unstable();
+        assert_eq!(
+            paths,
+            [(Some("hall > wing > room"), Some("wing")), (Some("other"), Some(""))],
+            "the nested room keeps its ancestors and a foreign parent supplies no name"
+        );
+        Ok(())
+    }
+
     fn placement(session: i64, space: i64) -> [(&'static str, String); 4] {
         [
             ("session_pk", session.to_string()),
