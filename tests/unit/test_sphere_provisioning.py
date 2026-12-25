@@ -14,20 +14,20 @@ from ludamus.pacts.team import SphereTeamRepositoryProtocol
 from tests.unit.factories import FakeTransaction
 
 
-@pytest.fixture
-def repository():
+@pytest.fixture(name="repository")
+def repository_fixture():
     repo = create_autospec(SphereProvisioningRepositoryProtocol, instance=True)
     repo.provisioned_sphere.return_value = None
     return repo
 
 
-@pytest.fixture
-def team():
+@pytest.fixture(name="team")
+def team_fixture():
     return create_autospec(SphereTeamRepositoryProtocol, instance=True)
 
 
-@pytest.fixture
-def service(repository, team):
+@pytest.fixture(name="service")
+def service_fixture(repository, team):
     return SphereProvisioningService(
         transaction=FakeTransaction(), spheres=repository, team=team
     )

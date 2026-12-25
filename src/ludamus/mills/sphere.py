@@ -79,8 +79,7 @@ class SphereProvisioningService:
         self._team = team
 
     def managed_domain(self, *, user_id: int) -> str | None:
-        sphere = self._spheres.provisioned_sphere(user_id=user_id)
-        if sphere is None:
+        if (sphere := self._spheres.provisioned_sphere(user_id=user_id)) is None:
             return None
         if not sphere.can_manage:
             raise SphereManagementLostError
