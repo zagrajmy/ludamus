@@ -21,6 +21,7 @@ import { mentionsIn } from "./mentions";
 import { admittedPass, closeRevokedIn, passOf, sendWhere } from "./passes";
 import {
   NOT_A_MEMBER,
+  PASS_EXPIRED,
   PASS_REVOKED,
   type Capability,
   type ConnectionState,
@@ -211,8 +212,28 @@ export abstract class RoomAgent extends Agent<Env> {
   }
 
   @callable()
-  sendMessage(input: { body?: unknown; mentions?: unknown; nonce?: unknown }): RpcResult<Message> {
+  sendMessage(input: {
+    authorId?: unknown;
+    body?: unknown;
+    mentions?: unknown;
+    nonce?: unknown;
+  }): RpcResult<Message> {
     const capability = this.currentCapability();
+    // SAFETY: a tab left open may still hold one person's messages after
+    // another signed in, and it dials with the new person's cookie. Closed
+    // like an expired pass, it finds out who is signed in now.
+    // NOTE: pages loaded before this shipped name no author.
+    if (input?.authorId !== undefined && input.authorId !== capability.sub) {
+      getCurrentAgent<RoomAgent>().connection?.close(PASS_EXPIRED, "Pass of another account");
+      return { ok: false, code: "wrong_account" };
+    }
+    this.purgeExpiredMessages();
+    // NOTE: before any rule on writing. Sent again because its answer was lost,
+    // a message already here would otherwise be refused: as the second one on a
+    // request, or for a mute that came after it.
+    const existing =
+      typeof input?.nonce === "string" ? this.sentMessage(capability.sub, input.nonce) : null;
+    if (existing !== null) return { ok: true, value: existing };
     const writeError = this.writeError(capability);
     if (writeError !== null) return writeError;
     const body = normalizeMessage(input?.body);
@@ -224,9 +245,6 @@ export abstract class RoomAgent extends Agent<Env> {
     ) {
       return { ok: false, code: "invalid" };
     }
-    this.purgeExpiredMessages();
-    const existing = this.sentMessage(capability.sub, input.nonce);
-    if (existing !== null) return { ok: true, value: existing };
     if (
       !this.consumeRate(capability.sub, "message", 5, 10_000) ||
       !this.consumeRate(capability.sub, "message-minute", 30, 60_000)

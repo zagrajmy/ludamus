@@ -1,4 +1,9 @@
+import { getAgentByName } from "agents";
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+
+import type { ParleyInboxAgent } from "../src/inbox-agent";
+import type { Env } from "../src/room-agent";
 
 import { MEMBERSHIP_AUDIENCE, verifyCapability, verifyMembership } from "../src/auth";
 import { now, open, pass, post, settle, sign } from "./support";
@@ -131,7 +136,11 @@ describe("a conversation", () => {
     const sender = await open(`parley-conversation-agent/${id}`, await direct("7"));
     const recipient = await open(`parley-conversation-agent/${id}`, await direct("8"));
 
-    expect(await say(sender, "Hi, fancy a game?")).toMatchObject({ ok: true });
+    const first = { body: "Hi, fancy a game?", nonce: "first" };
+    const taken = await sender.call<Result>("sendMessage", first);
+    expect(taken).toMatchObject({ ok: true });
+    // Sent again because its answer was lost, it is the same message.
+    expect(await sender.call<Result>("sendMessage", first)).toEqual(taken);
     expect(await say(sender, "Hello?")).toEqual({ code: "pending", ok: false });
     expect(await say(recipient, "Who is this?")).toEqual({ code: "forbidden", ok: false });
     // Nobody moderates a conversation.
@@ -153,6 +162,34 @@ describe("a conversation", () => {
     expect(await say(recipient, "Sure")).toMatchObject({ ok: true });
     sender.socket.close();
     recipient.socket.close();
+  }, 20_000);
+});
+
+describe("a message naming its author", () => {
+  it("is refused on someone else's pass, whose socket closes to fetch a new one", async () => {
+    const id = conversationId();
+    await sync(id, [
+      { state: "active", user: "57", writable: true },
+      { state: "active", user: "58", writable: true },
+    ]);
+    const room = `parley-conversation-agent/${id}`;
+    const own = await open(room, await direct("57"));
+    const taken = await own.call<Result>("sendMessage", {
+      authorId: "57",
+      body: "Mine",
+      nonce: "mine",
+    });
+    expect(taken.ok).toBe(true);
+
+    // A tab still holding 57's messages, dialling after 58 signed in.
+    const other = await open(room, await direct("58"));
+    void other
+      .call("sendMessage", { authorId: "57", body: "Not theirs", nonce: "other" })
+      .catch(() => null);
+    await expect(other.closed).resolves.toBe(4401);
+    const history = await own.call<{ value: { body: string }[] }>("loadBefore", {});
+    expect(history.value.map(({ body }) => body)).toEqual(["Mine"]);
+    own.socket.close();
   }, 20_000);
 });
 
@@ -290,4 +327,80 @@ describe("a mention", () => {
     });
     for (const socket of [author, mentioned, bystander]) socket.socket.close();
   }, 20_000);
+
+  it("stays unread when the person mentioned writes without having read it", async () => {
+    const id = conversationId();
+    await sync(id, [
+      { state: "active", user: "47", writable: true },
+      { state: "active", user: "48", writable: true },
+    ]);
+    const author = await open(`parley-conversation-agent/${id}`, await direct("47"));
+    // Their chat sends what waited offline without opening the conversation.
+    const mentioned = await open(`parley-conversation-agent/${id}`, await direct("48"));
+    const inbox = await open("parley-inbox-agent/48", await direct("48"));
+    const room = `conversation:${id}`;
+
+    await mention(author, "<@48> are you coming?", ["48"]);
+    await say(mentioned, "Written before that");
+    await settle(300);
+    expect((await inbox.call<Activity>("getActivity")).value[room]).toMatchObject({
+      mentionedBy: ["47"],
+      unread: true,
+    });
+
+    // Reading what they had not is enough: their own message is no news.
+    await inbox.call("markRead", { messageId: 1, roomId: room });
+    expect((await inbox.call<Activity>("getActivity")).value[room]).toMatchObject({
+      mentionedBy: [],
+      unread: false,
+    });
+
+    await say(mentioned, "On my way");
+    await settle(300);
+    expect((await inbox.call<Activity>("getActivity")).value[room]).toMatchObject({
+      mentionedBy: [],
+      unread: false,
+    });
+    for (const socket of [author, mentioned, inbox]) socket.socket.close();
+  }, 20_000);
+
+  it.each([
+    { before: "nothing", seen: 0 },
+    { before: "a conversation already read", seen: 1 },
+  ])(
+    "keeps a mention that comes late, after $before",
+    async ({ seen }) => {
+      const roomId = `conversation:${conversationId()}`;
+      const user = `late-${seen}`;
+      const agent = await getAgentByName<Env, ParleyInboxAgent>(
+        (env as unknown as Env).ParleyInboxAgent,
+        user,
+      );
+      const inbox = await open(`parley-inbox-agent/${user}`, await direct(user));
+      const activity = { authorName: "Someone", body: "Hello", mentions: [], roomId };
+      if (seen > 0) {
+        await agent.recordActivity({ ...activity, authorId: "47", latestMessageId: seen });
+        await inbox.call("markRead", { messageId: seen, roomId });
+      }
+
+      // The room does not wait for one message to be recorded before the next.
+      await agent.recordActivity({ ...activity, authorId: user, latestMessageId: seen + 2 });
+      expect((await inbox.call<Activity>("getActivity")).value[roomId]).toMatchObject({
+        unread: false,
+      });
+      await agent.recordActivity({
+        ...activity,
+        authorId: "47",
+        latestMessageId: seen + 1,
+        mentions: [user],
+      });
+      await agent.recordActivity({ ...activity, authorId: user, latestMessageId: seen + 3 });
+      expect((await inbox.call<Activity>("getActivity")).value[roomId]).toMatchObject({
+        mentionedBy: ["47"],
+        unread: true,
+      });
+      inbox.socket.close();
+    },
+    20_000,
+  );
 });
