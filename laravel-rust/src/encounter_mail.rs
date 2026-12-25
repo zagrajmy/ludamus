@@ -7,6 +7,8 @@
 //! `ENCOUNTER_REPLY_EMAIL` set, the organizer address is a per-guest signed one there, so a
 //! calendar's answer comes back as a reply the app can trust.
 
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::time::{SignedDuration, Timestamp};
 
@@ -302,6 +304,24 @@ struct Language {
     language: String,
 }
 
+/// Keep each query below the parameter limit, even for older encounters beyond the form's cap.
+async fn invitee_names(addresses: &[String]) -> laravel::Result<HashMap<String, String>> {
+    let mut names = HashMap::new();
+    for emails in addresses.chunks(500) {
+        // NOTE: Match the partial index predicate exactly for SQLite.
+        let people: Vec<Person> = db::query!(
+            "SELECT LOWER(email) AS email, name FROM \"user\"
+              WHERE NOT (email = '') AND LOWER(email) IN ({...emails}) ORDER BY id"
+        )
+        .select_as()
+        .await?;
+        for person in people {
+            names.entry(person.email).or_insert(person.name);
+        }
+    }
+    Ok(names)
+}
+
 /// Django's `EncounterGuests.guests`: the creator, everyone signed up, and every invitee who
 /// has not declined, once per address.
 ///
@@ -337,16 +357,13 @@ pub(crate) async fn guests(encounter: &Encounter) -> laravel::Result<Vec<Guest>>
     )
     .select_as()
     .await?;
-    for invitee in invitees {
-        let email = invitee.email.to_lowercase();
-        let name: Option<String> =
-            db::query!("SELECT name FROM \"user\" WHERE LOWER(email) = {email} ORDER BY id LIMIT 1")
-                .scalar()
-                .await?;
+    let addresses: Vec<String> = invitees.iter().map(|invitee| invitee.email.to_lowercase()).collect();
+    let mut names = invitee_names(&addresses).await?;
+    for (invitee, email) in invitees.into_iter().zip(addresses) {
         add(
             Guest {
+                name: names.remove(&email).unwrap_or_default(),
                 email,
-                name: name.unwrap_or_default(),
                 partstat: if invitee.status == "accepted" {
                     "ACCEPTED"
                 } else {

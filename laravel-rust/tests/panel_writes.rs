@@ -2872,6 +2872,7 @@ mod panel {
         app: Application,
     ) -> laravel::Result<()> {
         seed().await?;
+        insert_person(2, "Friend", "active", None).await?;
         db::query!("UPDATE sphere SET encounters_policy = 'everyone' WHERE id = 1")
             .update()
             .await?;
@@ -2882,7 +2883,7 @@ mod panel {
                 ("title", "Board night"),
                 ("start_time", "2030-06-01T18:30"),
                 ("place", "Club"),
-                ("invitees", "guest@example.com\nfriend@example.com"),
+                ("invitees", "guest@example.com\nfriend@other.test"),
             ])
             .await
             .assert_status(302);
@@ -2901,6 +2902,17 @@ mod panel {
                 .iter()
                 .any(|invite| invite.contains("To: guest@example.com") && invite.contains("PARTSTAT=NEEDS-ACTION")),
             "an invitee is asked"
+        );
+        assert!(
+            invites
+                .iter()
+                .any(|invite| invite.contains("To: friend@other.test") && invite.contains("ATTENDEE;CN=\"Friend\";")),
+            "an account address matches regardless of case"
+        );
+        assert!(
+            invites.iter().any(|invite| invite.contains("To: guest@example.com")
+                && invite.contains("ATTENDEE;CN=\"guest@example.com\";")),
+            "unregistered guests keep their address"
         );
         let mailings = count(
             "SELECT COALESCE(SUM(count), 0) FROM encounter_invite_mailing WHERE creator_id = $1",
