@@ -293,6 +293,7 @@ export function CoverHeading({
         alt=""
         width={640}
         height={360}
+        loading={dialogId === undefined ? "lazy" : "eager"}
         className="absolute inset-0 size-full rounded-xl bg-neutral-800 object-cover"
         data-morph="cover"
         data-cover-image=""
