@@ -288,6 +288,66 @@ mod chat {
         Ok(())
     }
 
+    async fn moderated_ids(app: &Application) -> Vec<String> {
+        let response = app
+            .get("/multiverse/panel/chats/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        response.assert_inertia().page().props["events"]
+            .as_array()
+            .expect("events")
+            .iter()
+            .flat_map(|event| ids(&event["rooms"]))
+            .collect()
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn moderators_do_not_moderate_their_own_rooms(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES (31, 'Game', 'game', '', '2030-01-01', '2030-01-01', 1, 0,
+                     'proposed', '', '', '', 10, 'game', '', '', TRUE, 'en'),
+                    (32, 'Other', 'other', '', '2030-01-01', '2030-01-01', 1, 0,
+                     'accepted', '', '', '', 10, 'other', '', '', TRUE, 'en');
+             INSERT INTO facilitator (id, display_name, slug, event_id, accreditation_type, internal_comment,
+                                      ident, is_collective, user_id)
+             VALUES (55, 'Host', 'host', 10, 'normal', '', '', FALSE, 1);
+             INSERT INTO session_facilitators (session_id, facilitator_id) VALUES (31, 55);
+             INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2030-01-01', '2030-01-01', 'confirmed', 32, 2, '');"
+        )
+        .unprepared()
+        .await?;
+        assert_eq!(moderated_ids(&app).await, ["event:1:10", "session:1:32"]);
+        db::query!("UPDATE session SET status = 'accepted' WHERE id = 31")
+            .update()
+            .await?;
+        assert_eq!(moderated_ids(&app).await, ["session:1:32"]);
+
+        db::query!(
+            "DELETE FROM session_facilitators;
+             INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2030-01-01', '2030-01-01', 'waiting', 31, 1, '');"
+        )
+        .unprepared()
+        .await?;
+        assert_eq!(moderated_ids(&app).await, ["session:1:31", "session:1:32"]);
+        db::query!("UPDATE session_participant SET status = 'confirmed' WHERE user_id = 1")
+            .update()
+            .await?;
+        assert_eq!(moderated_ids(&app).await, ["session:1:32"]);
+        for path in ["event/10", "session/31", "event/20"] {
+            app.get(format!("/multiverse/panel/chats/{path}/"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_status(404);
+        }
+        Ok(())
+    }
+
     #[laravel::test(app = parley_app)]
     async fn a_search_finds_only_people_one_may_write_to(app: Application) -> laravel::Result<()> {
         seed().await?;
