@@ -2007,6 +2007,103 @@ mod panel {
         Ok(())
     }
 
+    async fn seed_dashboard_roles() -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_person(2, "rook", "active", None).await?;
+        let host = insert_facilitator(events.ours, "host").await?;
+        let removed = insert_facilitator(events.sibling, "removed").await?;
+        let both = insert_presented_session(events.ours, "both", Some(1)).await?;
+        let cohost = insert_accepted_session(events.ours, "cohost").await?;
+        insert_presented_session(events.ours, "solo", Some(1)).await?;
+        let seat = insert_accepted_session(events.foreign, "seat").await?;
+        let star = insert_accepted_session(events.foreign, "star").await?;
+        let hidden = insert_presented_session(events.sibling, "hidden", Some(2)).await?;
+        let deleted = insert_presented_session(events.sibling, "deleted", Some(1)).await?;
+        db::query!(
+            "INSERT INTO session_facilitators (session_id, facilitator_id)
+             VALUES ({both}, {host}), ({cohost}, {host}), ({hidden}, {removed})"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2020-01-01', '2020-01-01', 'confirmed', {both}, 1, ''),
+                    ('2020-01-01', '2020-01-01', 'waiting', {seat}, 1, '')"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO session_bookmark (session_id, user_id, creation_time)
+             VALUES ({both}, 1, '2020-01-01'), ({seat}, 1, '2020-01-01'), ({star}, 1, '2020-01-01'),
+                    ({hidden}, 2, '2020-01-01')"
+        )
+        .insert()
+        .await?;
+        db::query!("UPDATE session SET deleted_at = '2020-01-01' WHERE id = {deleted}")
+            .update()
+            .await?;
+        db::query!("UPDATE facilitator SET deleted_at = '2020-01-01' WHERE id = {removed}")
+            .update()
+            .await?;
+        db::query!(
+            "UPDATE facilitator SET user_id = 1;
+             INSERT INTO agenda_item (session_id, start_time, end_time)
+             SELECT id, '2998-05-01 10:00:00', '2998-05-01 11:00:00' FROM session;"
+        )
+        .unprepared()
+        .await?;
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn dashboard_combines_member_roles_without_repeating_sessions_or_events(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed_dashboard_roles().await?;
+        let response = app.get("/dashboard/").cookie("sessionid", SESSION_KEY).await;
+        let page = response.assert_inertia();
+        let agenda: Vec<_> = page.page().props["agenda"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|card| (card["title"].as_str(), card["role"].as_str()))
+            .collect();
+        assert_eq!(
+            agenda,
+            [
+                (Some("both"), Some("running")),
+                (Some("cohost"), Some("running")),
+                (Some("solo"), Some("running")),
+                (Some("seat"), Some("waitlisted")),
+                (Some("star"), Some("bookmarked"))
+            ],
+            "one card per session with the strongest role first, across spheres"
+        );
+
+        assert_eq!(page.page().props["agendaMore"], serde_json::json!([]));
+
+        db::query!(
+            "UPDATE event SET start_time = '2019-01-01', end_time = '2019-01-02';
+             UPDATE agenda_item SET start_time = '2019-01-01 10:00:00', end_time = '2019-01-01 11:00:00';"
+        )
+        .unprepared()
+        .await?;
+        let history = app.get("/dashboard/").cookie("sessionid", SESSION_KEY).await;
+        let past_page = history.assert_inertia();
+        let past: Vec<_> = past_page.page().props["past"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|card| card["title"].as_str())
+            .collect();
+        assert_eq!(
+            past,
+            ["theirs", "ours"],
+            "only events with an eligible session, newest id first on a tie"
+        );
+        Ok(())
+    }
+
     /// The dashboard's actions name a sphere or a session by id: a subscription only reaches a
     /// public sphere other than the root, an unsubscribe only the person's own row, and a claim
     /// only a seat held for the person claiming it.
