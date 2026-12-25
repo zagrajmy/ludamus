@@ -213,7 +213,7 @@ export default function Event({
     rosterSession.current = roster?.sessionId ?? null;
   }, [roster]);
   const [endedSince, setEndedSince] = useState<ReadonlySet<number>>(() => new Set());
-  const bookmarksVersion = useBookmarksVersion();
+  const bookmarksVersion = useBookmarksVersion(filters.status === "my-bookmarked");
   const visible = useMemo(() => {
     const matches = visibleSessions(sessions, filters, endedSince);
     return matches.size > 0 ? matches : NO_MATCHES;
