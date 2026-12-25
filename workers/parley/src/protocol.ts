@@ -81,11 +81,13 @@ export const PASS_REVOKED = 4403;
 // it would after any drop, rather than fetching a new pass.
 export const NOT_A_MEMBER = 4404;
 
+export type SocketPass = Capability | (Pick<Capability, "sub" | "exp" | "iat"> & { ref: string });
+
 // Admission waits on the sphere's deny-list; until it answers the socket
 // holds a pass but hears nothing.
 export type ConnectionState = {
   admitted: boolean;
-  capability: Capability;
+  capability: SocketPass;
 };
 
 // The quick reactions, shown first and in this order; any other emoji

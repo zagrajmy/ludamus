@@ -1,5 +1,7 @@
+import { getAgentByName } from "agents";
 import { importSPKI, jwtVerify } from "jose";
 
+import type { ParleyInboxAgent } from "./inbox-agent";
 import type {
   Capability,
   ConversationKind,
@@ -9,6 +11,7 @@ import type {
   Revocation,
   ThreadPost,
 } from "./protocol";
+import type { Env } from "./room-agent";
 
 import { MESSAGE_LIFETIME_MS } from "./limits";
 
@@ -395,12 +398,35 @@ export async function threadPostFromRequest(
   }
 }
 
-export async function exchangeCapability(request: Request, env: AuthEnv): Promise<Response> {
+async function cookieFor(token: string, pass: Capability, env: Env): Promise<string> {
+  if (token.length <= 2048) return token;
+  const inbox = await getAgentByName<Env, ParleyInboxAgent>(env.ParleyInboxAgent, pass.sub);
+  const handle = await inbox.storeToken(token, pass.exp);
+  return `p1.${inbox.id.toString()}.${handle}`;
+}
+
+export async function fromCookie(value: string, env: Env, local?: ParleyInboxAgent) {
+  if (!value.startsWith("p1.")) return verifyCapability(value, env);
+  const match = /^p1\.([a-f0-9]{64})\.([\w-]{43})$/u.exec(value);
+  if (!match) return null;
+  // Validate a real namespace ID before routing. Arbitrary cookie values
+  // must not be able to create a fresh inbox on every request.
+  const namespace = env.ParleyInboxAgent;
+  const id = namespace.idFromString(match[1]);
+  if (local && !namespace.idFromName(local.name).equals(id)) return null;
+  const token = local ? local.tokenFor(match[2]) : await namespace.get(id).tokenFor(match[2]);
+  if (token === null) return null;
+  const pass = await verifyCapability(token, env);
+  return namespace.idFromName(pass.sub).equals(id) ? pass : null;
+}
+
+export async function exchangeCapability(request: Request, env: Env): Promise<Response> {
   if (!originIsAllowed(request, env)) return new Response("Forbidden", { status: 403 });
   const token = await tokenFromBody(request);
   if (token === null) return new Response("Invalid request", { status: 400 });
   try {
     const capability = await verifyCapability(token, env);
+    const cookie = await cookieFor(token, capability, env);
     const maxAge = Math.max(0, capability.exp - Math.floor(Date.now() / 1000));
     return corsResponse(
       request,
@@ -409,7 +435,7 @@ export async function exchangeCapability(request: Request, env: AuthEnv): Promis
         status: 204,
         headers: {
           "Cache-Control": "no-store",
-          "Set-Cookie": `${COOKIE_NAME}=${token}; HttpOnly; ${cookieAttributes(request)}; Path=/agents; Max-Age=${maxAge}`,
+          "Set-Cookie": `${COOKIE_NAME}=${cookie}; HttpOnly; ${cookieAttributes(request)}; Path=/agents; Max-Age=${maxAge}`,
         },
       }),
     );

@@ -1,6 +1,6 @@
 //! The signed pass the chat Worker admits a person with, and the bootstrap that carries it.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use laravel::db;
 use laravel::http::Json;
@@ -18,9 +18,6 @@ use crate::http::handlers::parley_api::directory::{blocked_by, full_name};
 use crate::http::handlers::parley_api::rooms::{Room, moderated_spheres, rooms_of};
 use crate::http::handlers::parley_api::{refused, signed_in};
 use crate::parley_push::{Signer, jti};
-
-/// Django's `PARLEY_PASS_MAX_LENGTH`: a browser drops a cookie past this size.
-pub(super) const PASS_MAX_LENGTH: usize = 2048;
 
 /// Django's `PARLEY_TOKEN_LIFETIME`.
 pub(super) const TOKEN_LIFETIME_SECONDS: i64 = 12 * 60 * 60;
@@ -115,53 +112,6 @@ pub(super) fn sign_pass(
     })
 }
 
-/// Django's `_fitted`: drop the rooms of the events furthest from now until the pass fits; an
-/// event on now is never dropped.
-pub(super) fn fitted(
-    rooms: &[Room],
-    now: Timestamp,
-    fits: &mut dyn FnMut(&[Room]) -> laravel::Result<bool>,
-) -> laravel::Result<Vec<Room>> {
-    let at = now.as_second();
-    let mut seen = HashSet::new();
-    let mut away = Vec::new();
-    for room in rooms.iter().filter(|room| room.granted()) {
-        let key = room.event_key();
-        if seen.insert(key.clone()) {
-            away.push((key, room.away(at)));
-        }
-    }
-    away.retain(|(_, distance)| *distance > 0);
-    if away.is_empty() || fits(rooms)? {
-        return Ok(rooms.to_vec());
-    }
-    away.sort_by_key(|(_, distance)| std::cmp::Reverse(*distance));
-    let keep_after = |count| {
-        let dropped: HashSet<_> = away.iter().take(count).map(|(key, _)| key.as_str()).collect();
-        rooms
-            .iter()
-            .filter(|room| !room.granted() || !dropped.contains(room.event_key().as_str()))
-            .cloned()
-            .collect::<Vec<_>>()
-    };
-
-    // Removing an event only shortens the grants. The other claims, including the
-    // random token id, and the signature have fixed lengths during this request.
-    // Find the shortest prefix to drop, keeping live rooms even if none fits.
-    let mut low = 1_usize;
-    let mut high = away.len();
-    while low < high {
-        // For a small overflow, try dropping 1, 2, 4, ... events before bisecting.
-        let mid = low.midpoint(high).min(low.next_power_of_two());
-        if fits(&keep_after(mid))? {
-            high = mid;
-        } else {
-            low = mid.saturating_add(1);
-        }
-    }
-    Ok(keep_after(low))
-}
-
 #[derive(db::FromRow)]
 pub(super) struct HolderRow {
     pub(super) name: String,
@@ -208,10 +158,10 @@ pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
     let moderated = moderated_spheres(user_id).await?;
     let watched = watched_on(&moderated, context.sphere.id);
     let now = context.now;
-    let all_rooms = rooms_of(user_id, &moderated, &watched, now).await?;
+    let rooms = rooms_of(user_id, &moderated, &watched, now).await?;
     let direct = row.age_band == "16_plus";
     let conversations = conversations_of(user_id, direct).await?;
-    if !direct && all_rooms.is_empty() && conversations.is_empty() {
+    if !direct && rooms.is_empty() && conversations.is_empty() {
         return unavailable();
     }
     let signer = Signer::load()?;
@@ -227,20 +177,8 @@ pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
         .url_without_gravatar(),
         direct,
     };
-    let rooms = fitted(&all_rooms, now, &mut |kept| {
-        Ok(sign_pass(&signer, &holder, kept, &moderated, now)?.len() <= PASS_MAX_LENGTH)
-    })?;
+    // The Worker exchanges a large pass for a short cookie. Sign every grant once.
     let capability_token = sign_pass(&signer, &holder, &rooms, &moderated, now)?;
-    let fits = capability_token.len() <= PASS_MAX_LENGTH;
-    if rooms.len() < all_rooms.len() || !fits {
-        tracing::warn!(
-            user_id,
-            kept = rooms.len(),
-            of = all_rooms.len(),
-            fits,
-            "parley pass over its size"
-        );
-    }
     crate::note!(
         user_id,
         rooms = rooms.len(),

@@ -14,11 +14,29 @@ Durable Object from Cloudflare's `agents` SDK:
   and their unread mentions: one still unread ten minutes on goes to the app,
   which decides whether to email it.
 
-Django signs one short-lived capability token for every sphere a person is
-in; the Worker checks it against `PARLEY_PUBLIC_KEY` before it lets a
+The app signs one short-lived capability token covering every sphere a person
+is in. The Worker checks it against `PARLEY_PUBLIC_KEY` before it lets a
 browser into a room. It names the spheres someone moderates, the events
 whose chats they may enter, and the programme points they take part in, so
 a moderator's token does not grow with their sphere's programme.
+
+## Large passes
+
+Deploy the Worker before deploying the Rust issuer that sends every room.
+The Worker still accepts existing signed cookies. When rolling back, revert
+the issuer first and keep the new Worker until the last large pass expires
+(12 hours).
+
+The Worker keeps tokens up to 2,048 bytes directly in the HttpOnly cookie.
+For larger tokens it stores the signed token in the person's existing inbox
+and sets a short opaque cookie. A new connection retrieves the token and
+checks its signature, expiry, grants and applicable revocations as usual.
+No new binding or secret is needed.
+
+Hibernating sockets keep only the grants their room or feed needs. If those
+still exceed the attachment budget, the agent stores them in its own SQLite
+database and reads them once on wake. Expiry is enforced on access even
+when the scheduled cleanup runs late. Cleanup groups expirations by minute.
 
 ## Two configurations, one runtime
 

@@ -1,6 +1,9 @@
 import type { Connection } from "agents";
 
-import { capabilityCookie, verifyCapability, type AuthEnv } from "./auth";
+import type { ParleyInboxAgent } from "./inbox-agent";
+import type { Env } from "./room-agent";
+
+import { capabilityCookie, fromCookie } from "./auth";
 import {
   PASS_EXPIRED,
   PASS_REVOKED,
@@ -8,17 +11,18 @@ import {
   type ConnectionState,
   type Revocation,
   type ServerEvent,
+  type SocketPass,
 } from "./protocol";
 
 type Sockets = Iterable<Connection<ConnectionState>>;
 
-function expired(capability: Capability): boolean {
+function expired(capability: SocketPass): boolean {
   return capability.exp * 1_000 <= Date.now();
 }
 
 export function revokes(
   revocation: Pick<Revocation, "revokedBefore" | "sub">,
-  capability: Capability,
+  capability: SocketPass,
 ): boolean {
   return (
     (revocation.sub === "*" || revocation.sub === capability.sub) &&
@@ -26,27 +30,17 @@ export function revokes(
   );
 }
 
-export function passOf(connection: Connection<ConnectionState> | undefined): Capability {
-  const state = connection?.state;
-  if (connection === undefined || !state?.admitted) throw new Error("Missing capability");
-  if (expired(state.capability)) {
-    connection.close(PASS_EXPIRED, "Pass expired");
-    throw new Error("Pass expired");
-  }
-  return state.capability;
-}
-
 export function sendWhere(
   sockets: Sockets,
   event: ServerEvent,
-  include: (capability: Capability) => boolean = () => true,
+  include: (capability: SocketPass) => boolean = () => true,
 ): void {
   const message = JSON.stringify(event);
   for (const connection of sockets) {
     const state = connection.state;
-    if (!state?.admitted || !include(state.capability)) continue;
+    if (!state?.admitted) continue;
     if (expired(state.capability)) connection.close(PASS_EXPIRED, "Pass expired");
-    else connection.send(message);
+    else if (include(state.capability)) connection.send(message);
   }
 }
 
@@ -69,11 +63,13 @@ export function closeRevokedIn(
 export async function admittedPass({
   connection,
   env,
+  local,
   reaches,
   request,
 }: {
   connection: Connection<ConnectionState>;
-  env: AuthEnv;
+  env: Env;
+  local?: ParleyInboxAgent;
   reaches: (capability: Capability) => boolean;
   request: Request;
 }): Promise<Capability | null> {
@@ -84,7 +80,7 @@ export async function admittedPass({
   };
   const token = capabilityCookie(request);
   if (token === null) return refuse(PASS_EXPIRED, "Pass missing");
-  const capability = await verifyCapability(token, env).catch(() => null);
+  const capability = await fromCookie(token, env, local).catch(() => null);
   if (capability === null) return refuse(PASS_EXPIRED, "Pass invalid");
   if (!reaches(capability)) return refuse(PASS_REVOKED, "Pass does not reach this room");
   return capability;

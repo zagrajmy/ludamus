@@ -43,6 +43,12 @@ function manages(capability: Capability, sphere: string): boolean {
   return Object.hasOwn(capability.managed, sphere);
 }
 
+function eventForSession(pass: Capability, room: { sphere: string; pk: string }) {
+  return Object.entries(pass.events).find(
+    ([name, event]) => name.startsWith(`${room.sphere}:`) && Object.hasOwn(event.sessions, room.pk),
+  );
+}
+
 // A programme point's grant comes with its event's, which says when both end.
 function grant(capability: Capability, room: Room): Grant | undefined {
   if (room.kind === "event") {
@@ -52,12 +58,8 @@ function grant(capability: Capability, room: Room): Grant | undefined {
     return event?.chat === true ? event : undefined;
   }
   if (room.kind !== "session") return undefined;
-  for (const [name, event] of Object.entries(capability.events)) {
-    if (name.startsWith(`${room.sphere}:`) && Object.hasOwn(event.sessions, room.pk)) {
-      return { endsAt: event.endsAt, writable: event.sessions[room.pk] === true };
-    }
-  }
-  return undefined;
+  const event = eventForSession(capability, room)?.[1];
+  return event && { endsAt: event.endsAt, writable: event.sessions[room.pk] === true };
 }
 
 // Anyone with a room in a sphere hears how its rooms are doing.
@@ -102,4 +104,35 @@ export function lifecycleOf(capability: Capability, room: Room): Lifecycle | nul
     deleteAt: held.endsAt + capability.retainFor,
     readOnlyAt: held.endsAt + capability.readOnlyAfter,
   };
+}
+
+function managedHere(pass: Capability, sphere: string | undefined) {
+  return sphere && manages(pass, sphere) ? { [sphere]: pass.managed[sphere] } : {};
+}
+
+// Only sphere feeds need grants. Neither feed needs the author's name or picture.
+export function forFeed(pass: Capability, sphere?: string): Capability {
+  const events = sphere
+    ? Object.fromEntries(
+        Object.entries(pass.events).filter(([key]) => key.startsWith(`${sphere}:`)),
+      )
+    : {};
+  return { ...pass, avatar: "", name: "", events, managed: managedHere(pass, sphere) };
+}
+
+// Keep this room's deadlines and moderation rights without copying a whole
+// programme into every socket. Admission already checked canRead.
+export function forRoom(pass: Capability, room: Room): Capability {
+  const events: Capability["events"] = {};
+  const managed = managedHere(pass, room.kind === "conversation" ? undefined : room.sphere);
+  if (room.kind === "event") {
+    events[room.name] = { ...pass.events[room.name], sessions: {} };
+  } else if (room.kind === "session") {
+    const held = eventForSession(pass, room);
+    if (held) {
+      const [name, event] = held;
+      events[name] = { ...event, sessions: { [room.pk]: event.sessions[room.pk] } };
+    }
+  }
+  return { ...pass, events, managed };
 }

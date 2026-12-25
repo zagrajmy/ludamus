@@ -1518,9 +1518,7 @@ mod chat {
     }
 
     #[laravel::test(app = parley_app)]
-    async fn an_oversized_pass_keeps_live_rooms_and_drops_distant_ties_in_listing_order(
-        app: Application,
-    ) -> laravel::Result<()> {
+    async fn an_oversized_pass_keeps_every_granted_room_in_listing_order(app: Application) -> laravel::Result<()> {
         seed().await?;
         db::query!(
             "UPDATE event SET start_time = '2020-01-01 00:00:00' WHERE id = 10;
@@ -1538,18 +1536,13 @@ mod chat {
         response.assert_ok();
         let body = response.json();
         let token = body["capabilityToken"].as_str().unwrap_or_default();
-        assert!(token.len() <= 2048);
+        assert!(token.len() > 2048);
         let claims = claims_of(token)?;
         let rooms = ids(&body["rooms"]);
-        let remaining = rooms.len().saturating_sub(2);
-        assert!((1..50).contains(&remaining));
         let mut expected = vec!["organizers:1".to_owned(), "event:1:10".to_owned()];
-        expected.extend((150_usize.saturating_sub(remaining)..150).map(|id| format!("event:1:{id}")));
+        expected.extend((100..150).map(|id| format!("event:1:{id}")));
         assert_eq!(rooms, expected);
-        assert_eq!(
-            claims["events"].as_object().map(serde_json::Map::len),
-            Some(remaining.saturating_add(1))
-        );
+        assert_eq!(claims["events"].as_object().map(serde_json::Map::len), Some(51));
         for room in rooms.iter().skip(1) {
             assert_eq!(claims["events"][room.trim_start_matches("event:")]["chat"], true);
         }

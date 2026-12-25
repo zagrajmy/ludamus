@@ -19,13 +19,12 @@ pub(super) struct RoomRow {
     pub(super) title: String,
     pub(super) can_write: bool,
     pub(super) own: bool,
-    starts_at: Stamp,
     pub(super) ends_at: Stamp,
     pub(super) created_at: Option<Stamp>,
 }
 
 /// Django's `ParleyRoomDTO`, with what stays out of the browser's copy.
-#[derive(Serialize, Clone)]
+#[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Room {
     pub(super) kind: &'static str,
@@ -41,8 +40,6 @@ pub(super) struct Room {
     #[serde(skip)]
     event_pk: i64,
     #[serde(skip)]
-    starts_at: i64,
-    #[serde(skip)]
     pub(super) ends_at: i64,
 }
 
@@ -57,14 +54,6 @@ impl Room {
 
     pub(super) fn event_key(&self) -> String {
         format!("{}:{}", self.sphere, self.event_pk)
-    }
-
-    /// How far the room's event is from now; nothing while it is on.
-    pub(super) fn away(&self, at: i64) -> i64 {
-        self.starts_at
-            .saturating_sub(at)
-            .max(at.saturating_sub(self.ends_at))
-            .max(0)
     }
 }
 
@@ -101,7 +90,6 @@ pub(super) async fn organizers_rooms(user_id: i64) -> laravel::Result<Vec<Room>>
         id: format!("organizers:{sphere}"),
         pk: 0,
         event_pk: 0,
-        starts_at: 0,
         ends_at: 0,
     })
     .collect())
@@ -145,7 +133,7 @@ pub(super) async fn rooms_of(
          )
          SELECT 'event' AS kind, e.sphere_id, e.id AS pk, e.id AS event_pk, e.name AS title,
                 e.end_time > {writable_after} AS can_write, e.id IN (SELECT event_id FROM own_events) AS own,
-                e.start_time AS starts_at, e.end_time AS ends_at, e.publication_time AS created_at,
+                e.end_time AS ends_at, e.publication_time AS created_at,
                 0 AS place, e.start_time AS sort_time, e.name AS sort_title
            FROM retained e JOIN sphere s ON s.id = e.sphere_id
           WHERE COALESCE(e.parley_enabled, s.parley_events_enabled)
@@ -153,7 +141,7 @@ pub(super) async fn rooms_of(
          UNION ALL
          SELECT 'session', e.sphere_id, ses.id, e.id, ses.title,
                 ses.status = 'accepted' AND e.end_time > {writable_after}, ses.id IN (SELECT id FROM own_sessions),
-                e.start_time, e.end_time, ses.creation_time, 1, e.start_time, ses.title
+                e.end_time, ses.creation_time, 1, e.start_time, ses.title
            FROM session ses JOIN retained e ON e.id = ses.event_id
           WHERE ses.deleted_at IS NULL
             AND (e.sphere_id IN ({...watched}) OR ses.id IN (SELECT id FROM own_sessions))
@@ -179,7 +167,6 @@ pub(super) async fn rooms_of(
             id: format!("{kind}:{name}"),
             pk: row.pk,
             event_pk: row.event_pk,
-            starts_at: epoch(&row.starts_at),
             ends_at: epoch(&row.ends_at),
         }
     }));
