@@ -17,11 +17,24 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from ludamus.pacts.billing import PlanPageDTO, PlanServiceProtocol, PlanSource
+from ludamus.pacts.billing import (
+    STANDARD_TICKET_FEE_BPS,
+    PlanPageDTO,
+    PlanServiceProtocol,
+    PlanSource,
+    StandardTicketRates,
+    TicketSalesEstimate,
+)
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.payment_api import SubscriptionEvent, WebhookOutcome
 from ludamus.specs.billing import current_terms
-from ludamus.specs.tickets import platform_fee_percent
+from ludamus.specs.tickets import (
+    STRIPE_FEE_ESTIMATE_BPS,
+    STRIPE_FEE_ESTIMATE_FIXED,
+    estimated_stripe_fees,
+    platform_fee,
+    platform_fee_percent,
+)
 
 if TYPE_CHECKING:
     from ludamus.pacts.billing import (
@@ -47,6 +60,38 @@ class PlanService(PlanServiceProtocol):
         self._transaction = transaction
         self._plans = plans
         self._billing = billing
+
+    @staticmethod
+    def standard_ticket_rates() -> StandardTicketRates:
+        return StandardTicketRates(
+            platform_percent=platform_fee_percent(STANDARD_TICKET_FEE_BPS),
+            stripe_percent=platform_fee_percent(STRIPE_FEE_ESTIMATE_BPS),
+            stripe_fixed=STRIPE_FEE_ESTIMATE_FIXED,
+        )
+
+    @staticmethod
+    def estimate_ticket_sales(
+        *, price: int, tickets: int, per_order: int
+    ) -> TicketSalesEstimate:
+        gross = price * tickets
+        if not gross:
+            return TicketSalesEstimate(
+                orders=0, gross=0, platform_fee=0, stripe_fee=0, net=0
+            )
+
+        full_orders, remainder = divmod(tickets, per_order)
+        orders = full_orders + bool(remainder)
+        fee = full_orders * platform_fee(price * per_order, bps=STANDARD_TICKET_FEE_BPS)
+        if remainder:
+            fee += platform_fee(price * remainder, bps=STANDARD_TICKET_FEE_BPS)
+        stripe = estimated_stripe_fees(gross=gross, orders=orders)
+        return TicketSalesEstimate(
+            orders=orders,
+            gross=gross,
+            platform_fee=fee,
+            stripe_fee=stripe,
+            net=gross - fee - stripe,
+        )
 
     def page(self, *, sphere_id: int) -> PlanPageDTO:
         plan = self._plans.read(sphere_id=sphere_id)

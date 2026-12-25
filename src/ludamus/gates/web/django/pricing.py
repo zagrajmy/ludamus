@@ -9,12 +9,8 @@ from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
-from ludamus.gates.web.django.access import panel_access
 from ludamus.gates.web.django.event.panel.forms import MoneyField
 from ludamus.gates.web.django.landing import CONTACT_EMAIL
-from ludamus.mills.pricing import stripe_estimate_rate, ticket_sales_estimate
-from ludamus.pacts.billing import STANDARD_TICKET_FEE_BPS
-from ludamus.pacts.sphere import Capability
 from ludamus.pacts.tickets import (
     MAX_TICKET_PRICE,
     MAX_TICKET_QUANTITY,
@@ -61,32 +57,22 @@ def pricing_page(request: RootRequest) -> HttpResponse:
         return HttpResponsePermanentRedirect(
             f"{request.scheme}://{root_domain}{reverse('pricing')}"
         )
-    form = TicketEstimateForm(
-        request.GET if "price" in request.GET else _DEFAULT_ESTIMATE
-    )
+    form = TicketEstimateForm(request.GET or _DEFAULT_ESTIMATE)
+    plan = request.services.plan
     estimate = None
     if form.is_valid():
-        estimate = ticket_sales_estimate(
+        estimate = plan.estimate_ticket_sales(
             price=form.cleaned_data["price"],
             tickets=form.cleaned_data["tickets"],
             per_order=form.cleaned_data["per_order"],
-            fee_bps=STANDARD_TICKET_FEE_BPS,
         )
-    stripe_percent, stripe_fixed = stripe_estimate_rate()
     return TemplateResponse(
         request,
         "pricing.html",
         {
             "form": form,
             "estimate": estimate,
-            "platform_percent": Decimal(STANDARD_TICKET_FEE_BPS) / 100,
-            "stripe_percent": stripe_percent,
-            "stripe_fixed": stripe_fixed,
-            "create_url": (
-                reverse("panel:event-create")
-                if panel_access(request).allows(Capability.PANEL_WRITE)
-                else ""
-            ),
+            "rates": plan.standard_ticket_rates(),
             "contact_url": f"mailto:{CONTACT_EMAIL}",
         },
     )
