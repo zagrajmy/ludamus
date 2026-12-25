@@ -207,13 +207,13 @@ async fn claim(worker: &str, now: Timestamp) -> laravel::Result<Option<Claimed>>
     let at = stored(now);
     // A read first, so an idle worker never takes SQLite's write lock.
     let due = db::query!(
-        "SELECT COUNT(*) FROM rust_job
-          WHERE (state = 'pending' AND run_at <= {at}) OR (state = 'running' AND locked_until <= {at})"
+        "SELECT id FROM rust_job
+          WHERE (state = 'pending' AND run_at <= {at}) OR (state = 'running' AND locked_until <= {at})
+          LIMIT 1"
     )
     .scalar::<i64>()
-    .await?
-    .unwrap_or(0);
-    if due == 0 {
+    .await?;
+    if due.is_none() {
         return Ok(None);
     }
     bury_spent(&at).await?;
