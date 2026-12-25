@@ -145,9 +145,8 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let panel = panel!(request, slug, false);
     let query = Query::read(&panel.context);
     let (tracks, track) = tracks(&panel, &query).await?;
-    let (grid, warnings) = build_grid(&panel, &query, track).await?;
+    let (grid, warnings, spaces) = build_grid(&panel, &query, track).await?;
     let event_id = panel.event.id;
-    let spaces = load_spaces(event_id).await?;
     let space_options = timetable::walk(&spaces)
         .into_iter()
         .map(|(space, depth)| MultiselectOption {
@@ -186,7 +185,7 @@ pub(crate) async fn grid(Params(slug): Params<String>, request: Request) -> lara
     let panel = panel!(request, slug, false);
     let query = Query::read(&panel.context);
     let (_, track) = tracks(&panel, &query).await?;
-    let (grid, _) = build_grid(&panel, &query, track).await?;
+    let (grid, _, _) = build_grid(&panel, &query, track).await?;
     Ok(Json(grid).into_response())
 }
 
