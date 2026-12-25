@@ -93,6 +93,17 @@ database and only records itself on one Django built; the second makes
 migration that lands before the freeze is copied into the baseline. The write
 lock in `src/write.rs` touches `django_migrations`.
 
+The server adds `rust_notification_recent` to the shared `notification` table
+for the navbar and history page. The baseline and its fixtures stay unchanged.
+Build the index during a quiet period. PostgreSQL blocks writes to this table
+during the build, and SQLite takes its database write lock.
+To undo the addition on either database, put this statement in a new forward
+migration and run it before rolling the application back.
+
+```sql
+DROP INDEX rust_notification_recent;
+```
+
 What replaces them:
 
 1. **Freeze.** In the rollout's last stage, Django's last migration on
