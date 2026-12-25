@@ -1069,6 +1069,50 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn venue_siblings_keep_their_order_and_only_occupied_branches_block_deletion(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let hall = insert_space(events.ours, "hall").await?;
+        let wing = insert_space(events.ours, "wing").await?;
+        let room = insert_space(events.ours, "room").await?;
+        let annex = insert_space(events.ours, "annex").await?;
+        insert_space(events.ours, "lobby").await?;
+        insert_space(events.sibling, "other").await?;
+        for (child, parent) in [(wing, hall), (room, wing), (annex, hall)] {
+            db::query!("UPDATE space SET parent_id = {parent} WHERE id = {child}")
+                .update()
+                .await?;
+        }
+        place(insert_accepted_session(events.ours, "nested").await?, room).await?;
+
+        let page = app
+            .get("/panel/event/ours/venues/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let tree = page.assert_inertia().prop("tree").cloned().unwrap_or_default();
+        assert_eq!(tree.as_array().map(Vec::len), Some(2));
+        let hall_node = &tree[0];
+        assert_eq!(hall_node["name"], "hall");
+        assert_eq!(hall_node["undeletable"], true);
+        assert_eq!(hall_node["acceptsChildren"], true);
+        assert_eq!(tree[1]["name"], "lobby");
+        assert_eq!(tree[1]["undeletable"], false);
+        let annex_node = &hall_node["children"][0];
+        assert_eq!(annex_node["name"], "annex");
+        assert_eq!(annex_node["undeletable"], false);
+        let wing_node = &hall_node["children"][1];
+        assert_eq!(wing_node["name"], "wing");
+        assert_eq!(wing_node["undeletable"], true);
+        assert_eq!(wing_node["acceptsChildren"], true);
+        let room_node = &wing_node["children"][0];
+        assert_eq!(room_node["name"], "room");
+        assert_eq!(room_node["undeletable"], true);
+        assert_eq!(room_node["acceptsChildren"], false);
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn the_public_schedule_keeps_each_room_path_inside_its_event(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         db::query!("UPDATE event SET publication_time = '2020-01-01 00:00:00' WHERE slug = 'ours'")
