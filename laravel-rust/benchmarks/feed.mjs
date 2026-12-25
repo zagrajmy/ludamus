@@ -25,6 +25,25 @@ Bring a pencil and a notebook, or borrow some at our desk.
 See [the full schedule](https://example.com/events/) for details and signup information.
 `;
 
+// Four rounds, with a sign-up link for each of the six tables.
+const schedule = ["10:00", "13:00", "16:00", "19:00"]
+  .map((time, round) => {
+    const games = [
+      "The Sunken City",
+      "Mountain Pass",
+      "Winter Court",
+      "Midnight Train",
+      "Island of Fog",
+      "Lost Maps",
+    ];
+    const tables = games.map(
+      (game, i) =>
+        `- **Table ${i + 1}** [${game}](https://example.com/session/${round * 6 + i + 1}/) - *${i % 2 ? "Experienced" : "Beginners"}*, 4 seats`,
+    );
+    return [`### ${time}`, ...tables].join("\n");
+  })
+  .join("\n\n");
+
 function seed(db) {
   db.exec(`INSERT INTO django_site (id, name, domain) VALUES (1, 'Base', 'base.test'), (2, 'Feed', 'feed.test');
     INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
@@ -64,7 +83,7 @@ function visit(version = "") {
 }
 
 async function measure(db, version, bin, expected) {
-  for (const text of ["", description, description.repeat(4)]) {
+  for (const text of ["", description, description.repeat(4), schedule]) {
     // The nonempty archives share their 24 visible cards, including id-based cover art.
     for (const count of text ? [24, 104, 484] : [0, 24, 104, 484]) {
       const key = count ? text : null;
