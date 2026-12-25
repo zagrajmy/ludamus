@@ -165,10 +165,11 @@ pub(super) struct FieldFilter {
 }
 
 #[derive(db::FromRow)]
-pub(super) struct OptionRow {
+struct OptionRow {
     field_id: i64,
-    pub(super) label: String,
-    pub(super) value: String,
+    name: String,
+    label: Option<String>,
+    value: Option<String>,
 }
 
 #[derive(db::FromRow)]
@@ -184,26 +185,23 @@ pub(super) async fn field_filters(
     mut rows: Vec<ListRow>,
 ) -> laravel::Result<(Vec<FieldFilter>, Vec<ListRow>)> {
     let event_id = panel.event.id;
-    let fields: Vec<Named> = db::query!(
-        "SELECT id, name FROM session_field WHERE event_id = {event_id} AND field_type = 'select'
-         ORDER BY \"order\", name, id"
-    )
-    .select_as()
-    .await?;
     let options: Vec<OptionRow> = db::query!(
-        "SELECT o.field_id AS field_id, o.label AS label, o.value AS value FROM session_field_option o
-         JOIN session_field f ON f.id = o.field_id
-         WHERE f.event_id = {event_id} ORDER BY o.\"order\", o.id"
+        "SELECT f.id AS field_id, f.name AS name, o.label AS label, o.value AS value
+         FROM session_field f LEFT JOIN session_field_option o ON o.field_id = f.id
+         WHERE f.event_id = {event_id} AND f.field_type = 'select'
+         ORDER BY f.\"order\", f.name, f.id, o.\"order\", o.id"
     )
     .select_as()
     .await?;
     let requested = query_pairs(panel.context.query.as_deref());
-    let mut filters = Vec::with_capacity(fields.len());
-    for field in fields {
-        let key = format!("field_{}", field.id);
-        let value = query_value(&requested, &key);
+    let mut filters = Vec::new();
+    for group in options.chunk_by(|a, b| a.field_id == b.field_id) {
+        let Some(field) = group.first() else {
+            continue;
+        };
+        let field_id = field.field_id;
+        let value = query_value(&requested, &format!("field_{field_id}"));
         if !value.is_empty() {
-            let field_id = field.id;
             // NOTE: Python's `json.dumps` escapes non-ASCII, so the stored text is compared decoded.
             let answered: Vec<Answered> = db::query!(
                 "SELECT session_id, CAST(value AS TEXT) AS value FROM session_field_value WHERE field_id = {field_id}"
@@ -219,16 +217,17 @@ pub(super) async fn field_filters(
             });
         }
         filters.push(FieldFilter {
-            options: options
+            options: group
                 .iter()
-                .filter(|option| option.field_id == field.id)
-                .map(|option| Choice {
-                    value: option.value.clone(),
-                    label: option.label.clone(),
+                .filter_map(|option| {
+                    Some(Choice {
+                        value: option.value.clone()?,
+                        label: option.label.clone()?,
+                    })
                 })
                 .collect(),
-            id: field.id,
-            name: field.name,
+            id: field_id,
+            name: field.name.clone(),
             value,
         });
     }
