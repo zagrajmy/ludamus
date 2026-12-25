@@ -7,6 +7,8 @@
 //! `ENCOUNTER_REPLY_EMAIL` set, the organizer address is a per-guest signed one there, so a
 //! calendar's answer comes back as a reply the app can trust.
 
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::time::{SignedDuration, Timestamp};
 
@@ -299,7 +301,26 @@ struct InviteeRow {
 
 #[derive(db::FromRow)]
 struct Language {
+    email: String,
     language: String,
+}
+
+/// Keep each query below the parameter limit, even for older encounters beyond the form's cap.
+async fn invitee_names(addresses: &[String]) -> laravel::Result<HashMap<String, String>> {
+    let mut names = HashMap::new();
+    for emails in addresses.chunks(500) {
+        // NOTE: Match the partial index predicate exactly for SQLite.
+        let people: Vec<Person> = db::query!(
+            "SELECT LOWER(email) AS email, name FROM \"user\"
+              WHERE NOT (email = '') AND LOWER(email) IN ({...emails}) ORDER BY id"
+        )
+        .select_as()
+        .await?;
+        for person in people {
+            names.entry(person.email).or_insert(person.name);
+        }
+    }
+    Ok(names)
 }
 
 /// Django's `EncounterGuests.guests`: the creator, everyone signed up, and every invitee who
@@ -337,16 +358,13 @@ pub(crate) async fn guests(encounter: &Encounter) -> laravel::Result<Vec<Guest>>
     )
     .select_as()
     .await?;
-    for invitee in invitees {
-        let email = invitee.email.to_lowercase();
-        let name: Option<String> =
-            db::query!("SELECT name FROM \"user\" WHERE LOWER(email) = {email} ORDER BY id LIMIT 1")
-                .scalar()
-                .await?;
+    let addresses: Vec<String> = invitees.iter().map(|invitee| invitee.email.to_lowercase()).collect();
+    let mut names = invitee_names(&addresses).await?;
+    for (invitee, email) in invitees.into_iter().zip(addresses) {
         add(
             Guest {
+                name: names.remove(&email).unwrap_or_default(),
                 email,
-                name: name.unwrap_or_default(),
                 partstat: if invitee.status == "accepted" {
                     "ACCEPTED"
                 } else {
@@ -361,16 +379,28 @@ pub(crate) async fn guests(encounter: &Encounter) -> laravel::Result<Vec<Guest>>
     Ok(by_email)
 }
 
-/// Django's `address_languages`: an address's account language, English when it has none.
-async fn language_of(email: &str) -> laravel::Result<Locale> {
-    let row: Option<Language> =
-        db::query!("SELECT language FROM \"user\" WHERE LOWER(email) = {email} ORDER BY id LIMIT 1")
-            .select_one_as()
-            .await?;
-    Ok(match row.map(|row| row.language).as_deref() {
-        Some("pl") => Locale::Pl,
-        _ => Locale::En,
-    })
+/// Django's `address_languages`: fetch account languages in batches within SQLite's bind limit.
+async fn guest_languages(guests: &[Guest]) -> laravel::Result<HashMap<String, Locale>> {
+    let addresses: Vec<&str> = guests
+        .iter()
+        .map(|guest| guest.email.as_str())
+        .filter(|email| !email.is_empty())
+        .collect();
+    let mut languages = HashMap::new();
+    for emails in addresses.chunks(500) {
+        // NOTE: SQLite uses the partial email index when its predicate matches exactly.
+        let rows: Vec<Language> = db::query!(
+            "SELECT LOWER(email) AS email, language FROM \"user\"
+              WHERE NOT (email = '') AND LOWER(email) IN ({...emails}) ORDER BY id"
+        )
+        .select_as()
+        .await?;
+        for row in rows {
+            let locale = if row.language == "pl" { Locale::Pl } else { Locale::En };
+            languages.entry(row.email).or_insert(locale);
+        }
+    }
+    Ok(languages)
 }
 
 /// Django's `_charge`: invitee messages count against the creator's last day.
@@ -441,9 +471,10 @@ pub(crate) async fn send(
             return Ok(Err(over));
         }
     }
+    let languages = guest_languages(guests).await?;
     let mut mails = Vec::new();
     for guest in guests.iter().filter(|guest| !guest.email.is_empty()) {
-        let locale = language_of(&guest.email).await?;
+        let locale = languages.get(&guest.email).copied().unwrap_or(Locale::En);
         mails.push(message(locale, (encounter, reason, guest), sender, now));
     }
     let sent = mails.len();

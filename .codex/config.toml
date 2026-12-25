@@ -1,0 +1,4 @@
+[mcp_servers.raylight]
+url = "https://api.raylight.app/mcp"
+required = false
+tool_timeout_sec = 300

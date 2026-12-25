@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from secrets import token_urlsafe
-from unittest.mock import patch
+from unittest.mock import ANY, patch
 from urllib.parse import urlencode
 
 import pytest
@@ -200,7 +200,12 @@ class TestAuth0LoginCallbackActionView:
         response = confirm_signup_age(client)
 
         assert_response(response, HTTPStatus.FOUND, url=setup_url)
-        assert client.get(setup_url).template_name == "sphere/setup.html"
+        assert_response(
+            client.get(setup_url),
+            HTTPStatus.OK,
+            template_name="sphere/setup.html",
+            context_data={"form": ANY, "root_domain": "testserver"},
+        )
 
     @pytest.mark.parametrize(
         ("redirect_to", "profile_url"),

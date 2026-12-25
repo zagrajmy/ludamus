@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
-import { load, outboxKey, type Queued, save } from "./outbox-store";
+import { load, outboxKey, type Queued, save, subscribe } from "./outbox-store";
 import { answerOf, type Message, type Result } from "./protocol";
 
 type Socket = {
@@ -9,8 +9,24 @@ type Socket = {
   removeEventListener(type: "open", listener: () => void): void;
 };
 
-const LATER = new Set(["rate_limited", "timeout"]);
+const LATER = new Set(["rate_limited", "timeout", "wrong_account"]);
 const RETRY_MS = 3000;
+
+const isWaiting = ({ refusal }: Queued) => refusal === null;
+const isRefused = ({ refusal }: Queued) => refusal !== null;
+
+function useRoomsHolding(kind: (item: Queued) => boolean, userId: string, roomIds: string[]) {
+  const held = useSyncExternalStore(subscribe, () =>
+    JSON.stringify(roomIds.filter((id) => load(outboxKey(userId, id)).some(kind))),
+  );
+  const ids: string[] = JSON.parse(held);
+  return new Set(ids);
+}
+
+export const useUnsent = (userId: string, roomIds: string[]) => ({
+  refused: useRoomsHolding(isRefused, userId, roomIds),
+  waiting: useRoomsHolding(isWaiting, userId, roomIds),
+});
 
 export function useOutbox({
   held,
@@ -32,7 +48,8 @@ export function useOutbox({
   userId: string;
 }) {
   const key = outboxKey(userId, roomId);
-  const [queue, setQueue] = useState(() => load(key));
+  const stored = useSyncExternalStore(subscribe, () => JSON.stringify(load(key)));
+  const queue = useMemo<Queued[]>(() => JSON.parse(stored), [stored]);
   const [wake, setWake] = useState(0);
   const latest = useRef({ onMuted, onRefused, onSent, queue });
   useEffect(() => {
@@ -40,21 +57,9 @@ export function useOutbox({
   });
 
   const change = useCallback(
-    (edit: (current: Queued[]) => Queued[]) => {
-      const next = edit(load(key));
-      save(key, next);
-      setQueue(next);
-    },
+    (edit: (current: Queued[]) => Queued[]) => save(key, edit(load(key))),
     [key],
   );
-
-  useEffect(() => {
-    const changed = (event: StorageEvent) => {
-      if (event.key === key) setQueue(load(key));
-    };
-    globalThis.addEventListener("storage", changed);
-    return () => globalThis.removeEventListener("storage", changed);
-  }, [key]);
 
   useEffect(() => {
     const opened = () => setWake((count) => count + 1);
@@ -81,7 +86,7 @@ export function useOutbox({
     [change, roomId],
   );
 
-  const nextNonce = queue.find(({ refusal }) => refusal === null)?.nonce;
+  const nextNonce = queue.find(isWaiting)?.nonce;
   useEffect(() => {
     const item = latest.current.queue.find(({ nonce }) => nonce === nextNonce);
     if (item === undefined) return;
@@ -93,7 +98,9 @@ export function useOutbox({
     let active = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     const { body, mentions, nonce } = item;
-    const call = socket.call<Result<Message>>("sendMessage", [{ body, mentions, nonce }]);
+    const call = socket.call<Result<Message>>("sendMessage", [
+      { authorId: userId, body, mentions, nonce },
+    ]);
     void answerOf(call).then((result) => {
       if (!active) return;
       if (result.ok) sent(nonce, result.value);
@@ -104,7 +111,7 @@ export function useOutbox({
       active = false;
       clearTimeout(retry);
     };
-  }, [held, nextNonce, offline, refused, sent, socket, wake]);
+  }, [held, nextNonce, offline, refused, sent, socket, userId, wake]);
 
   return {
     discard: (nonce: string) => change((current) => current.filter((each) => each.nonce !== nonce)),

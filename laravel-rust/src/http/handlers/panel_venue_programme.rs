@@ -185,11 +185,16 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
             .map(|space| space.id)
             .filter(|id| !held.contains(id))
             .collect();
-        for (order, id) in (0_i64..).zip(ids.iter().chain(&rest)) {
+        let positions: Vec<_> = (0_i64..).zip(ids.iter().chain(&rest).copied()).collect();
+        // NOTE: Keep each position lookup bounded even on a long programme.
+        for batch in positions.chunks(64) {
             db::query!(
                 tx,
-                "UPDATE space SET programme_order = {order}, modification_time = {now}
-                 WHERE id = {id} AND event_id = {event_id}"
+                "WITH positions (ordinal, space_id) AS (VALUES {...batch(0, 1)})
+                 UPDATE space
+                 SET programme_order = (SELECT ordinal FROM positions WHERE space_id = space.id),
+                     modification_time = {now}
+                 WHERE event_id = {event_id} AND id IN (SELECT space_id FROM positions)"
             )
             .update()
             .await?;

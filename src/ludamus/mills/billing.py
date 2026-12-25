@@ -73,8 +73,7 @@ class PlanService(PlanServiceProtocol):
     def estimate_ticket_sales(
         *, price: int, tickets: int, per_order: int
     ) -> TicketSalesEstimate:
-        gross = price * tickets
-        if not gross:
+        if not (gross := price * tickets):
             return TicketSalesEstimate(
                 orders=0, gross=0, platform_fee=0, stripe_fee=0, net=0
             )

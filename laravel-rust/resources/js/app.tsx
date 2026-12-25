@@ -17,6 +17,12 @@ const initialLocale = (): Locale => {
   if (typeof document === "undefined") {
     return "pl";
   }
+  // A translator can change html[lang] before hydration. Keep the server's locale
+  // separate so choosing a catalog does not parse the whole Inertia page a second time.
+  const locale = document.documentElement.dataset.appLocale;
+  if (locale === "en" || locale === "pl") return locale;
+
+  // Older HTML can still be open during a deployment.
   const data = document.querySelector("script[data-page]")?.textContent ?? "{}";
   const page = JSON.parse(data) as { props?: { shell?: { locale?: Locale } } };
   return page.props?.shell?.locale ?? "pl";
@@ -63,8 +69,7 @@ void createInertiaApp({
     } else {
       createRoot(el).render(app);
     }
-    // NOTE: the page's `load` event comes before this script starts (assets.rs), so whoever
-    // drives the page from outside, such as the e2e suite, waits for this instead.
+    // The load event can fall on either side of hydration. Browser tests wait for this.
     document.documentElement.setAttribute("data-app-ready", "");
     return app;
   },

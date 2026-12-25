@@ -352,7 +352,7 @@ export function Ledger({
     slots.filter((slot) => slot.items.some(({ session }) => visible.has(session.id))),
   );
   return (
-    <div className="-mx-4 sm:mx-0" {...scheduleClock}>
+    <div hidden={visible.size === 0} className="-mx-4 sm:mx-0" {...scheduleClock}>
       <div className="flex items-start sm:gap-1">
         <div className="min-w-0 flex-1">
           {days.map((day, index) => {

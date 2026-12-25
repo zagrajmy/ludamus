@@ -9,7 +9,7 @@ from django.urls import reverse
 
 from ludamus.links.db.django.models import Event, Sphere, SphereMembership
 from ludamus.pacts.sphere import SphereRole, SphereVisibility
-from tests.integration.utils import assert_response
+from tests.integration.utils import assert_response, assert_response_404
 
 _FORM = {"name": "Dice Club", "subdomain": "dice-club"}
 _HOST = "dice-club.testserver"
@@ -51,7 +51,7 @@ def test_setup_requires_login(client):
 def test_setup_is_unavailable_when_disabled(client, settings, user):
     settings.SELF_SERVE_SPHERES_ENABLED = False
     client.force_login(user)
-    assert client.post(_SETUP_URL, _FORM).status_code == HTTPStatus.NOT_FOUND
+    assert_response_404(client.post(_SETUP_URL, _FORM))
     assert not Site.objects.filter(domain=_HOST).exists()
 
 
@@ -59,7 +59,7 @@ def test_setup_is_unavailable_when_disabled(client, settings, user):
 def test_setup_requires_csrf_for_creation(user):
     client = Client(enforce_csrf_checks=True)
     client.force_login(user)
-    assert client.post(_SETUP_URL, _FORM).status_code == HTTPStatus.FORBIDDEN
+    assert_response(client.post(_SETUP_URL, _FORM), HTTPStatus.FORBIDDEN)
     assert not Site.objects.filter(domain=_HOST).exists()
 
 
@@ -145,5 +145,5 @@ def test_setup_cannot_be_submitted_on_another_sphere(client, user, settings):
     )
     Sphere.objects.create(site=site, name="Other sphere")
     response = client.post(_SETUP_URL, _FORM, HTTP_HOST=site.domain)
-    assert response.status_code == HTTPStatus.NOT_FOUND
+    assert_response_404(response)
     assert not SphereMembership.objects.filter(user=user).exists()

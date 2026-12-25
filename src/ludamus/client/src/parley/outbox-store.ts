@@ -11,6 +11,7 @@ export type Queued = {
 
 const PREFIX = "parley.outbox.";
 
+// WARNING: only queues storage refused; a copy of a stored one would overwrite another tab's messages.
 const unsaved = new Map<string, Queued[]>();
 
 const hasTexts = ({ body, nonce, refusal }: JsonRecord) =>
@@ -29,8 +30,20 @@ function parsed(raw: string | null) {
   }
 }
 
-globalThis.addEventListener("storage", ({ key, newValue }) => {
-  if (key?.startsWith(PREFIX) === true) unsaved.set(key, parsed(newValue));
+const listeners = new Set<() => void>();
+const changed = () => {
+  for (const listener of listeners) listener();
+};
+
+export function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+globalThis.addEventListener("storage", ({ key }) => {
+  if (key?.startsWith(PREFIX) !== true) return;
+  unsaved.delete(key);
+  changed();
 });
 
 export const outboxKey = (userId: string, roomId: string) => `${PREFIX}${userId}.${roomId}`;
@@ -50,7 +63,9 @@ export function save(key: string, queue: Queued[]) {
   attempt(() => {
     if (queue.length === 0) localStorage.removeItem(key);
     else localStorage.setItem(key, JSON.stringify(queue));
+    unsaved.delete(key);
   });
+  changed();
 }
 
 const strays = (keys: Iterable<string>, kept: string) =>
@@ -63,4 +78,5 @@ export function forgetOutboxes(owner: string | null) {
   attempt(() => {
     for (const key of strays(Object.keys(localStorage), kept)) localStorage.removeItem(key);
   });
+  changed();
 }

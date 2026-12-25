@@ -37,6 +37,7 @@ const ISO_WITH_OFFSET: &str = "%Y-%m-%dT%H:%M:%S%:z";
 /// What the schedule's query string asks for, Django's GET keys.
 pub(crate) struct Query {
     track_requested: Option<String>,
+    include_conflicts: bool,
     date: String,
     room_page: usize,
     spaces: HashSet<i64>,
@@ -71,6 +72,7 @@ impl Query {
         let pairs = query_pairs(context.query.as_deref());
         let positive = |key: &str| query_value(&pairs, key).parse::<i64>().ok().filter(|id| *id > 0);
         Self {
+            include_conflicts: query_value(&pairs, "include_conflicts") == "1",
             track_requested: pairs
                 .iter()
                 .rev()
@@ -145,9 +147,8 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let panel = panel!(request, slug, false);
     let query = Query::read(&panel.context);
     let (tracks, track) = tracks(&panel, &query).await?;
-    let (grid, warnings) = build_grid(&panel, &query, track).await?;
+    let (grid, warnings, spaces) = build_grid(&panel, &query, track).await?;
     let event_id = panel.event.id;
-    let spaces = load_spaces(event_id).await?;
     let space_options = timetable::walk(&spaces)
         .into_iter()
         .map(|(space, depth)| MultiselectOption {
@@ -181,12 +182,26 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     Ok(inertia::render("Panel/Timetable", props! { shell, chrome, grid, conflicts, filters }).into_response())
 }
 
+#[derive(Serialize)]
+struct GridRefresh {
+    #[serde(flatten)]
+    grid: layout::Grid,
+    conflicts: Vec<Conflict>,
+}
+
 /// The grid, refreshed after a change or a page of rooms.
 pub(crate) async fn grid(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     let query = Query::read(&panel.context);
     let (_, track) = tracks(&panel, &query).await?;
-    let (grid, _) = build_grid(&panel, &query, track).await?;
+    let (grid, warnings, _) = build_grid(&panel, &query, track).await?;
+    if query.include_conflicts {
+        return Ok(Json(GridRefresh {
+            grid,
+            conflicts: warnings.conflicts,
+        })
+        .into_response());
+    }
     Ok(Json(grid).into_response())
 }
 

@@ -48,11 +48,11 @@ export const useBookmark = (session: Session): Mark =>
     () => seed(session),
   );
 
-/** Bumps when any bookmark flips, so a filter on bookmarks can re-run. */
-export const useBookmarksVersion = (): number =>
+/** Only the Bookmarked filter needs the whole schedule. Each button subscribes separately. */
+export const useBookmarksVersion = (filtering: boolean): number =>
   useSyncExternalStore(
     subscribe,
-    () => version,
+    () => (filtering ? version : 0),
     () => 0,
   );
 

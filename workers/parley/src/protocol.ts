@@ -138,7 +138,16 @@ export type RoomActivity = { at: number; mentionedBy: string[]; unread: boolean 
 export type RpcError = {
   // pending: a request not yet accepted takes one message, no more.
   // full: a message holds as many kinds of reaction as it may.
-  code: "archived" | "forbidden" | "full" | "invalid" | "muted" | "pending" | "rate_limited";
+  // wrong_account: a message by someone other than whose pass this is.
+  code:
+    | "archived"
+    | "forbidden"
+    | "full"
+    | "invalid"
+    | "muted"
+    | "pending"
+    | "rate_limited"
+    | "wrong_account";
   ok: false;
 };
 
