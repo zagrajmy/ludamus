@@ -298,6 +298,29 @@ mod seats {
         )
     }
 
+    #[laravel::test(app = seats_app)]
+    async fn an_empty_programme_still_shows_the_enrollment_notice(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE event SET publication_time = '2000-01-01 00:00:00' WHERE id = 1;
+             UPDATE enrollment_config SET banner_text = 'Registration open' WHERE id = 1;"
+        )
+        .unprepared()
+        .await?;
+
+        for response in [
+            app.get("/event/con/").await,
+            app.get("/event/con/").cookie("sessionid", session_key(1)).await,
+        ] {
+            let page = response.assert_inertia();
+            for prop in ["sessions", "days", "tagFields"] {
+                assert_eq!(page.prop(prop), Some(&serde_json::json!([])), "{prop}");
+            }
+            assert_eq!(page.prop("notices"), Some(&serde_json::json!(["Registration open"])));
+        }
+        Ok(())
+    }
+
     /// Django's `mask_session_card`: someone the presenter shadowbanned, and someone banned
     /// from the event, see the session full of made-up people, so the page does not tell them;
     /// the first gets a shut "Session full", the second no action. Anyone else sees the truth.
