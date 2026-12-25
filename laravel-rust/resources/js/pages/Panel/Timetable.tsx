@@ -651,7 +651,11 @@ export default function Timetable({
   const [detail, setDetail] = useState<Detail | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const firstOpen = useRef(firstConflicts.length > 0);
-  useEffect(() => setGrid(firstGrid), [firstGrid]);
+  const gridRead = useRef(0);
+  useEffect(() => {
+    gridRead.current += 1;
+    setGrid(firstGrid);
+  }, [firstGrid]);
   useEffect(() => setConflicts(firstConflicts), [firstConflicts]);
   // An answer to an earlier read must not replace what a later one showed.
   const listRead = useRef(0);
@@ -691,15 +695,18 @@ export default function Timetable({
   useEffect(() => paneChanged(), [detail, opened]);
   useEffect(() => gridChanged(), [grid]);
   useEffect(() => {
-    const refresh = () => {
+    const refresh = async () => {
       const search = currentSearch();
-      void getJson<GridData>(`${base}/parts/grid/${search}`).then(
-        (found) => found !== null && setGrid(found),
-      );
-      void getJson<Conflict[]>(`${base}/parts/conflicts/${search}`).then(
-        (found) => found !== null && setConflicts(found),
-      );
+      gridRead.current += 1;
+      const read = gridRead.current;
       void loadList();
+      const url = withQuery(`${base}/parts/grid/`, search, { include_conflicts: "1" });
+      const found = await getJson<GridData & { conflicts?: Conflict[] }>(url);
+      if (read !== gridRead.current) return;
+      if (found !== null) setGrid(found);
+      // Older servers return just the grid during a rolling deploy.
+      const clashes = found?.conflicts ?? (await getJson<Conflict[]>(`${base}/parts/conflicts/${search}`));
+      if (read === gridRead.current && clashes !== null) setConflicts(clashes);
     };
     const pane = () => setOpened(null);
     document.body.addEventListener("timetableChanged", refresh);
