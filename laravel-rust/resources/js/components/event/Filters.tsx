@@ -1,4 +1,11 @@
-import { type KeyboardEvent, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type { TagField } from "./schedule";
 
@@ -148,7 +155,10 @@ function PanelBody({
   const set = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
   const statusLabels = useStatusLabels();
   const statuses = STATUSES.filter((value) => bookmarkable || value !== "my-bookmarked").map(
-    (value) => ({ value, label: statusLabels[value] }),
+    (value) => ({
+      value,
+      label: statusLabels[value],
+    }),
   );
   const showDays = choices.days.length > 1;
   const showHours = choices.hours.length > 1;
@@ -534,8 +544,6 @@ function usePanel(
 export function ScheduleControls({
   filters,
   setFilters,
-  open,
-  setOpen,
   choices,
   tagFields,
   hasEnrollableSessions,
@@ -546,8 +554,6 @@ export function ScheduleControls({
 }: {
   filters: Filters;
   setFilters: (update: (filters: Filters) => Filters) => void;
-  open: boolean;
-  setOpen: (open: boolean) => void;
   choices: Choices;
   tagFields: TagField[];
   hasEnrollableSessions: boolean;
@@ -557,6 +563,7 @@ export function ScheduleControls({
   slug: string;
 }) {
   const { t } = useT();
+  const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);

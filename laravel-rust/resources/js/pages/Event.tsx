@@ -194,7 +194,6 @@ export default function Event({
   );
   const setFilters = (update: (current: Filters) => Filters) =>
     setRawFilters((current) => sanitize(update(current), choices));
-  const [panelOpen, setPanelOpen] = useState(false);
   const [view, setView] = useState<View>(() => viewOf(initialSearch));
   // The tab answers the click at once; the grid it names renders behind it, interruptibly, so
   // mounting the rooms grid is not part of the click's frame.
@@ -496,8 +495,6 @@ export default function Event({
           <ScheduleControls
             filters={filters}
             setFilters={setFilters}
-            open={panelOpen}
-            setOpen={setPanelOpen}
             choices={choices}
             tagFields={tagFields}
             hasEnrollableSessions={hasEnrollableSessions}

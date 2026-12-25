@@ -60,6 +60,9 @@ export function Combobox({
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
 
+  const [firstVisible, setFirstVisible] = useState(0);
+  const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
+
   const labels = useMemo(
     () => new Map(options.map((option) => [option.value, option.label])),
     [options],
@@ -264,12 +267,31 @@ export function Combobox({
     return () => document.removeEventListener("click", outside);
   }, [open]);
 
-  useEffect(() => {
+  // Measure the actual single-line option so zoom and larger default fonts
+  // also size the unmounted rows. Reset a narrowed list to its first match.
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!box || !open) return;
+    box.scrollTop = 0;
+    setFirstVisible(0);
+    const row = box.querySelector<HTMLElement>("[role=option]");
+    if (!row) return;
+    const measure = () => {
+      const height = row.getBoundingClientRect().height;
+      if (height > 0) setRowHeight(height);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [open, needle, shown.length]);
+
+  useLayoutEffect(() => {
     const row = scroller.current?.querySelector<HTMLElement>(
       `#${CSS.escape(`${id}-option-${active}`)}`,
     );
     row?.scrollIntoView({ block: "nearest" });
-  }, [active, id]);
+  }, [active, id, rowHeight, needle]);
 
   const rowAt = (target: EventTarget) => {
     const element = (target as Element).closest<HTMLElement>("[role=option]");
@@ -364,7 +386,16 @@ export function Combobox({
           hidden={!open}
           className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-xl border border-border bg-bg-secondary shadow-xl"
         >
-          <div ref={scroller} data-combobox-scroller="" className="max-h-56 overflow-y-auto">
+          <div
+            ref={scroller}
+            data-combobox-scroller=""
+            className="max-h-56 overflow-y-auto"
+            onScroll={(event) => {
+              if (shown.length > GROUP_SIZE) {
+                setFirstVisible(Math.floor(event.currentTarget.scrollTop / rowHeight));
+              }
+            }}
+          >
             <ul
               id={listboxId}
               role="listbox"
@@ -387,17 +418,36 @@ export function Combobox({
                 }
               }}
             >
-              {groups.map(({ start, rows }, group) => (
-                <OptionGroup
-                  key={group}
-                  start={start}
-                  id={id}
-                  rows={rows}
-                  size={shown.length}
-                  values={values}
-                  active={active >= start && active < start + rows.length ? active : -1}
-                />
-              ))}
+              {groups.map(({ start, rows }, group) => {
+                const end = start + rows.length;
+                if (rows.length === 0) return null;
+                // Keep aria-activedescendant mounted even when the pointer scrolls
+                // away. Reserve the full scroll range without laying out every label.
+                const highlighted = active >= start && active < end;
+                if (
+                  !highlighted &&
+                  (end <= firstVisible - VISIBLE_ROWS || start >= firstVisible + VISIBLE_ROWS * 2)
+                ) {
+                  return (
+                    <li
+                      key={group}
+                      aria-hidden="true"
+                      style={{ height: rows.length * rowHeight }}
+                    />
+                  );
+                }
+                return (
+                  <OptionGroup
+                    key={group}
+                    start={start}
+                    id={id}
+                    rows={rows}
+                    size={shown.length}
+                    values={values}
+                    active={highlighted ? active : -1}
+                  />
+                );
+              })}
             </ul>
           </div>
           <p
@@ -414,8 +464,7 @@ export function Combobox({
   );
 }
 
-// Keep every option in the list for assistive technology. Only the groups losing
-// or gaining the highlight need to render during keyboard or pointer navigation.
+// Stable groups keep the surrounding rows mounted while the highlight moves.
 const GROUP_SIZE = 32;
 
 const OptionGroup = memo(function OptionGroup({

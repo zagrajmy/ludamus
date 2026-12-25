@@ -22,6 +22,8 @@ test("the host picker keeps the active option in view when wrapping and narrowin
 
   await host.press("ArrowDown");
   await expectActive(rows.first());
+  await host.press("ArrowUp");
+  await expectActive(rows.last());
   await expect(rows.last()).toHaveAttribute("aria-selected", "true");
 
   await host.clear();
@@ -33,5 +35,7 @@ test("the host picker keeps the active option in view when wrapping and narrowin
   await host.press("Enter");
   await expect(host).toHaveValue("");
   await host.press("ArrowDown");
+  await host.press("ArrowUp");
+  await expectActive(rows.last());
   await expect(rows.last()).toHaveAttribute("aria-selected", "false");
 });
