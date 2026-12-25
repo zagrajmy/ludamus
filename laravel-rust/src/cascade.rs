@@ -388,11 +388,13 @@ impl Leftovers {
     ///
     /// Returns why the storage or the Worker did not do its part, so the job runner retries.
     pub(crate) async fn purge(&self, now: laravel::time::Timestamp) -> laravel::Result<()> {
-        // SAFETY: asked again here, after the commit: a row saved since the delete may name one
-        // of these files, and a file a row still names is never removed.
-        let named = stored_names(&Found::new()).await?;
-        for file in self.files.iter().filter(|file| !named.contains(*file)) {
-            crate::uploads::remove(file).await?;
+        if !self.files.is_empty() {
+            // SAFETY: asked again here, after the commit: a row saved since the delete may name one
+            // of these files, and a file a row still names is never removed.
+            let named = stored_names(&Found::new()).await?;
+            for file in self.files.iter().filter(|file| !named.contains(*file)) {
+                crate::uploads::remove(file).await?;
+            }
         }
         for sphere_id in &self.spheres {
             crate::parley_push::revoke(*sphere_id, crate::parley_push::REVOKE_EVERYONE, now).await?;
