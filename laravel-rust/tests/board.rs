@@ -169,6 +169,47 @@ mod board {
         Ok(id)
     }
 
+    async fn party_formed(app: &Application, id: i64) -> Value {
+        let page = app.get(format!("/board/{id}/")).await;
+        page.assert_ok();
+        page.assert_inertia().page().props["listing"]["card"]["partyFormed"].clone()
+    }
+
+    #[laravel::test(app = board_app)]
+    async fn a_party_can_form_through_the_listing_or_any_of_its_responses(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_user(3, "another").await?;
+        let listing = insert_listing("Dragons", (AUTHOR, 1), &[]).await?;
+        let other = insert_listing("Stars", (AUTHOR, 1), &[]).await?;
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (1, 'Crew', '2030-01-01', 1, 'crew-token');
+             INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+             VALUES ('accept_invites', 'invited', 2, 1);"
+        )
+        .unprepared()
+        .await?;
+        db::query!(
+            "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id, user_id, party_id)
+             VALUES ('', 'email', 'waiting', '', '2030-01-01', {listing}, 2, NULL),
+                    ('', 'email', 'invited', '', '2030-01-01', {listing}, 3, 1),
+                    ('', 'email', 'waiting', '', '2030-01-01', {other}, 2, NULL)"
+        )
+        .insert()
+        .await?;
+        assert_eq!(party_formed(&app, listing).await, false);
+        db::query!("UPDATE party_membership SET status = 'active' WHERE member_id = 2")
+            .update()
+            .await?;
+        assert_eq!(party_formed(&app, listing).await, true);
+        assert_eq!(party_formed(&app, other).await, false);
+        db::query!("UPDATE listing SET party_id = 1 WHERE id = {other}")
+            .update()
+            .await?;
+        assert_eq!(party_formed(&app, other).await, true);
+        Ok(())
+    }
+
     /// Four open listings: D&D one-shot, Mörk Borg campaign, Sci-fi one-shot, and an untagged
     /// campaign. The board shows the newest first.
     async fn four_listings() -> laravel::Result<[i64; 4]> {
