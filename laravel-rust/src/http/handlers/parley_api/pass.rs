@@ -123,29 +123,43 @@ pub(super) fn fitted(
     fits: &mut dyn FnMut(&[Room]) -> laravel::Result<bool>,
 ) -> laravel::Result<Vec<Room>> {
     let at = now.as_second();
-    let mut away: Vec<(String, i64)> = Vec::new();
+    let mut seen = HashSet::new();
+    let mut away = Vec::new();
     for room in rooms.iter().filter(|room| room.granted()) {
         let key = room.event_key();
-        if !away.iter().any(|(seen, _)| *seen == key) {
+        if seen.insert(key.clone()) {
             away.push((key, room.away(at)));
         }
     }
     away.retain(|(_, distance)| *distance > 0);
-    away.sort_by_key(|(_, distance)| std::cmp::Reverse(*distance));
-    let mut dropped: HashSet<String> = HashSet::new();
-    let mut kept = rooms.to_vec();
-    for (key, _) in away {
-        if fits(&kept)? {
-            break;
-        }
-        dropped.insert(key);
-        kept = rooms
-            .iter()
-            .filter(|room| !room.granted() || !dropped.contains(&room.event_key()))
-            .cloned()
-            .collect();
+    if away.is_empty() || fits(rooms)? {
+        return Ok(rooms.to_vec());
     }
-    Ok(kept)
+    away.sort_by_key(|(_, distance)| std::cmp::Reverse(*distance));
+    let keep_after = |count| {
+        let dropped: HashSet<_> = away.iter().take(count).map(|(key, _)| key.as_str()).collect();
+        rooms
+            .iter()
+            .filter(|room| !room.granted() || !dropped.contains(room.event_key().as_str()))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+
+    // Removing an event only shortens the grants. The other claims, including the
+    // random token id, and the signature have fixed lengths during this request.
+    // Find the shortest prefix to drop, keeping live rooms even if none fits.
+    let mut low = 1_usize;
+    let mut high = away.len();
+    while low < high {
+        // For a small overflow, try dropping 1, 2, 4, ... events before bisecting.
+        let mid = low.midpoint(high).min(low.next_power_of_two());
+        if fits(&keep_after(mid))? {
+            high = mid;
+        } else {
+            low = mid.saturating_add(1);
+        }
+    }
+    Ok(keep_after(low))
 }
 
 #[derive(db::FromRow)]
