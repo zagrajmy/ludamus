@@ -26,6 +26,15 @@ def _assert_form(response):
     )
 
 
+def _assert_handoff(response, url):
+    assert_response(
+        response,
+        HTTPStatus.OK,
+        template_name="components/continue_page.html",
+        context_data={"redirect_to": url, "heading": "Your sphere is ready."},
+    )
+
+
 @pytest.fixture(name="setup_enabled")
 def setup_enabled_fixture(settings):
     settings.SELF_SERVE_SPHERES_ENABLED = True
@@ -61,7 +70,7 @@ def test_setup_creates_one_sphere_and_opens_its_event_panel(client, user):
     assert not Site.objects.filter(domain=_HOST).exists()
 
     panel_url = f"http://{_HOST}{_EDITOR_URL}"
-    assert_response(client.post(_SETUP_URL, _FORM), HTTPStatus.FOUND, url=panel_url)
+    _assert_handoff(client.post(_SETUP_URL, _FORM), panel_url)
     sphere = Sphere.objects.get(site__domain=_HOST)
     assert sphere.name == "Dice Club"
     assert sphere.visibility == SphereVisibility.UNLISTED
@@ -70,10 +79,8 @@ def test_setup_creates_one_sphere_and_opens_its_event_panel(client, user):
     ) == [(sphere.pk, SphereRole.MANAGER)]
 
     assert_response(client.get(_SETUP_URL), HTTPStatus.FOUND, url=panel_url)
-    assert_response(
-        client.post(_SETUP_URL, _FORM | {"subdomain": "second-sphere"}),
-        HTTPStatus.FOUND,
-        url=panel_url,
+    _assert_handoff(
+        client.post(_SETUP_URL, _FORM | {"subdomain": "second-sphere"}), panel_url
     )
     assert not Site.objects.filter(domain="second-sphere.testserver").exists()
 
@@ -111,18 +118,21 @@ def test_setup_does_not_claim_invalid_or_existing_domains(client, user, subdomai
 
 
 @pytest.mark.usefixtures("setup_enabled")
-def test_quota_conflict_rolls_back_site_without_restoring_a_removed_role(client, user):
+def test_setup_cannot_claim_a_new_address_after_manager_role_is_removed(client, user):
     client.force_login(user)
-    assert_response(
-        client.post(_SETUP_URL, _FORM),
-        HTTPStatus.FOUND,
-        url=f"http://{_HOST}{_EDITOR_URL}",
-    )
+    _assert_handoff(client.post(_SETUP_URL, _FORM), f"http://{_HOST}{_EDITOR_URL}")
     SphereMembership.objects.filter(user=user).delete()
 
-    response = client.post(_SETUP_URL, _FORM | {"subdomain": "second-sphere"})
-    _assert_form(response)
-    assert response.context_data["form"].non_field_errors()
+    for response in (
+        client.get(_SETUP_URL),
+        client.post(_SETUP_URL, _FORM | {"subdomain": "second-sphere"}),
+    ):
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            template_name="sphere/setup.html",
+            context_data={"form": None},
+        )
     assert not Site.objects.filter(domain="second-sphere.testserver").exists()
     assert not SphereMembership.objects.filter(user=user).exists()
 

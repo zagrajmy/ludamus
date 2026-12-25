@@ -7,6 +7,7 @@ backoffice). Split per `plans/hex_refactor.md` if the file grows past
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING, Protocol, TypedDict
@@ -26,17 +27,24 @@ class SphereDomainUnavailableError(Exception):
     """The requested host cannot be used for a new sphere."""
 
 
-class SphereAlreadyProvisionedError(Exception):
-    """The account has already provisioned its sphere."""
+class SphereManagementLostError(Exception):
+    """The account has already provisioned a sphere but no longer manages it."""
+
+
+@dataclass(frozen=True)
+class ProvisionedSphere:
+    domain: str
+    can_manage: bool
 
 
 class SphereProvisioningRepositoryProtocol(Protocol):
-    def provisioned_domain(self, *, user_id: int) -> str | None: ...
+    def lock_provisioner(self, *, user_id: int) -> None: ...
+    def provisioned_sphere(self, *, user_id: int) -> ProvisionedSphere | None: ...
     def create_for_org(self, *, name: str, domain: str, user_id: int) -> SphereId: ...
 
 
 class SphereProvisioningServiceProtocol(Protocol):
-    def provisioned_domain(self, *, user_id: int) -> str | None: ...
+    def managed_domain(self, *, user_id: int) -> str | None: ...
     def provision(
         self, *, name: str, subdomain: str, root_domain: str, user_id: int
     ) -> str: ...

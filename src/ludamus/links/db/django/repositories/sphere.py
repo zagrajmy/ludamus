@@ -1,12 +1,13 @@
 from django.contrib.sites.models import Site
 from django.db import IntegrityError
-from django.db.models import ProtectedError
+from django.db.models import Exists, OuterRef, ProtectedError
 
 from ludamus.links.db.django.models import (
     Announcement,
     Connection,
     Sphere,
     SphereMembership,
+    User,
 )
 from ludamus.links.db.django.repositories.constraints import violates_constraint
 from ludamus.links.db.django.repositories.storage import save_replacing_files
@@ -20,7 +21,7 @@ from ludamus.pacts.sphere import (
     ConnectionInUseError,
     ConnectionsRepositoryProtocol,
     DuplicateConnectionDisplayNameError,
-    SphereAlreadyProvisionedError,
+    ProvisionedSphere,
     SphereDirectoryRepositoryProtocol,
     SphereDomainUnavailableError,
     SphereDTO,
@@ -41,47 +42,44 @@ class SphereRepository(
     SphereProvisioningRepositoryProtocol,
 ):
     @staticmethod
-    def provisioned_domain(*, user_id: int) -> str | None:
-        domain: str | None = (
-            SphereMembership.objects.filter(
-                user_id=user_id,
-                role=SphereRole.MANAGER,
-                sphere__provisioned_by_id=user_id,
+    def lock_provisioner(*, user_id: int) -> None:
+        try:
+            User.objects.select_for_update().values_list("pk", flat=True).get(
+                pk=user_id
             )
-            .values_list("sphere__site__domain", flat=True)
+        except User.DoesNotExist as exc:
+            raise NotFoundError from exc
+
+    @staticmethod
+    def provisioned_sphere(*, user_id: int) -> ProvisionedSphere | None:
+        manager = SphereMembership.objects.filter(
+            user_id=user_id, sphere_id=OuterRef("pk"), role=SphereRole.MANAGER
+        )
+        row = (
+            Sphere.objects.filter(provisioned_by_id=user_id)
+            .annotate(can_manage=Exists(manager))
+            .values_list("site__domain", "can_manage")
             .first()
         )
-        return domain
+        return (
+            None if row is None else ProvisionedSphere(domain=row[0], can_manage=row[1])
+        )
 
     @staticmethod
     def create_for_org(*, name: str, domain: str, user_id: int) -> SphereId:
         if Site.objects.filter(domain__iexact=domain).exists():
             raise SphereDomainUnavailableError
-        try:
-            site = Site.objects.create(domain=domain, name=name[:50])
-        except IntegrityError as exc:
-            if violates_constraint(
-                exc,
-                "django_site_domain_a2e37b91_uniq",
-                "UNIQUE constraint failed: django_site.domain",
-            ):
-                raise SphereDomainUnavailableError from exc
-            raise
-        try:
-            sphere = Sphere.objects.create(
-                name=name,
-                site=site,
-                provisioned_by_id=user_id,
-                visibility=SphereVisibility.UNLISTED,
-            )
-        except IntegrityError as exc:
-            if violates_constraint(
-                exc,
-                "sphere_one_self_serve_per_account",
-                "UNIQUE constraint failed: sphere.provisioned_by_id",
-            ):
-                raise SphereAlreadyProvisionedError from exc
-            raise
+        site, created = Site.objects.get_or_create(
+            domain=domain, defaults={"name": name[:50]}
+        )
+        if not created:
+            raise SphereDomainUnavailableError
+        sphere = Sphere.objects.create(
+            name=name,
+            site=site,
+            provisioned_by_id=user_id,
+            visibility=SphereVisibility.UNLISTED,
+        )
         return SphereId(sphere.pk)
 
     @staticmethod

@@ -14,8 +14,7 @@ from django.utils.translation import gettext_lazy as _
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
-from ludamus.pacts.errors import NotFoundError
-from ludamus.pacts.sphere import SphereDomainUnavailableError
+from ludamus.pacts.sphere import SphereDomainUnavailableError, SphereManagementLostError
 
 if TYPE_CHECKING:
     from django.http import HttpResponse
@@ -35,8 +34,16 @@ class SphereSetupForm(forms.Form):
     )
 
 
-def _event_editor(*, scheme: str, domain: str) -> HttpResponse:
-    return redirect(f"{scheme}://{domain}{reverse('panel:event-create')}")
+def _event_editor(request: RootRequest, domain: str) -> HttpResponse:
+    destination = f"{request.scheme}://{domain}{reverse('panel:event-create')}"
+    if request.method == "POST":
+        # NOTE: form-action 'self' can block the form's cross-host redirect.
+        return TemplateResponse(
+            request,
+            "components/continue_page.html",
+            {"redirect_to": destination, "heading": _("Your sphere is ready.")},
+        )
+    return redirect(destination)
 
 
 @never_cache
@@ -52,32 +59,28 @@ def sphere_setup_page(request: RootRequest) -> HttpResponse:
         return redirect_to_login(reverse("sphere-setup"))
 
     provisioning = request.services.sphere_provisioning
-    if domain := provisioning.provisioned_domain(user_id=user_id):
-        return _event_editor(scheme=request.scheme, domain=domain)
-
     root_domain = settings.ROOT_DOMAIN
     form = SphereSetupForm(request.POST if request.method == "POST" else None)
-    if form.is_valid():
-        try:
+    try:
+        if form.is_valid():
             domain = provisioning.provision(
                 user_id=user_id,
                 root_domain=root_domain,
                 name=form.cleaned_data["name"],
                 subdomain=form.cleaned_data["subdomain"],
             )
-        except SphereDomainUnavailableError:
-            form.add_error("subdomain", _("Choose a different subdomain."))
-        except NotFoundError:
-            form.add_error(
-                None,
-                _(
-                    "You already set up a sphere but no longer manage it. "
-                    "Contact us for help."
-                ),
+            logger.info(
+                "Organizer sphere setup submitted: user=%s domain=%s", user_id, domain
             )
         else:
-            logger.info("Organizer sphere setup: user=%s domain=%s", user_id, domain)
-            return _event_editor(scheme=request.scheme, domain=domain)
+            domain = provisioning.managed_domain(user_id=user_id)
+    except SphereDomainUnavailableError:
+        form.add_error("subdomain", _("Choose a different subdomain."))
+    except SphereManagementLostError:
+        return TemplateResponse(request, "sphere/setup.html", {"form": None})
+    else:
+        if domain:
+            return _event_editor(request, domain)
 
     return TemplateResponse(
         request, "sphere/setup.html", {"form": form, "root_domain": root_domain}

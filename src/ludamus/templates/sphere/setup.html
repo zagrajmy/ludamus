@@ -10,23 +10,34 @@
         <header class="space-y-2">
             <h1 class="text-3xl font-bold tracking-tight">{% translate "Set up your sphere" %}</h1>
             <p class="text-foreground-secondary">
-                {% translate "Your sphere is your team’s home on Zagrajmy. You’ll create your first event next." %}
+                {% if form %}
+                    {% translate "Your sphere is your team’s home on Zagrajmy. You’ll create your first event next." %}
+                {% else %}
+                    {% translate "You already set up a sphere but no longer manage it. Contact us for help." %}
+                {% endif %}
             </p>
         </header>
-        <form method="post" class="space-y-5">
-            {% csrf_token %}
-            {% tessera_errors form %}
-            {% tessera_field form.name %}
-            <div class="space-y-1">
-                {% tessera_field form.subdomain %}
-                <p class="text-sm text-foreground-secondary">
-                    {% blocktranslate trimmed %}
-                        Your address will end in .{{ root_domain }}.
-                    {% endblocktranslate %}
-                </p>
-            </div>
-            {% translate "Create sphere" as submit_label %}
-            {% tessera_button submit_label %}
-        </form>
+        {% if form %}
+            <form method="post" class="space-y-5">
+                {% csrf_token %}
+                {% tessera_errors form %}
+                {% tessera_field form.name %}
+                <div class="space-y-1">
+                    {% tessera_field form.subdomain %}
+                    <p class="text-sm text-foreground-secondary">
+                        {% blocktranslate trimmed %}
+                            Your address will end in .{{ root_domain }}.
+                        {% endblocktranslate %}
+                    </p>
+                </div>
+                {% translate "Create sphere" as submit_label %}
+                {% tessera_button submit_label %}
+            </form>
+        {% else %}
+            {% translate "Contact" as contact_label %}
+            {% with contact_url="mailto:"|add:SUPPORT_EMAIL %}
+                {% tessera_button contact_label href=contact_url variant="secondary" %}
+            {% endwith %}
+        {% endif %}
     </div>
 {% endblock body %}

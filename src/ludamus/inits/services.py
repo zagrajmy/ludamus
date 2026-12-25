@@ -16,7 +16,10 @@ from ludamus.inits.builders import (
     build_parley_encounter_chats,
     build_printables_reminder,
     build_sites,
+    build_sphere_panel,
+    build_sphere_provisioning,
     build_sphere_subscriptions,
+    build_sphere_team,
     build_waitlist_promotion,
 )
 from ludamus.inits.dbos_scheduler import (
@@ -135,7 +138,6 @@ from ludamus.mills.sphere import (
 )
 from ludamus.mills.staff_cases import StaffCaseService
 from ludamus.mills.tags import TagService
-from ludamus.mills.team import SphereTeamService
 from ludamus.mills.tickets import PayoutService, TicketPanelService, TicketSalesService
 from ludamus.mills.timetable import (
     ConflictDetectionService,
@@ -175,6 +177,7 @@ if TYPE_CHECKING:
     from ludamus.mills.encounter_calendar import EncounterGuests
     from ludamus.mills.konwencik import KonwencikExportService
     from ludamus.mills.listing import ListingService
+    from ludamus.mills.team import SphereTeamService
     from ludamus.pacts.integrations import (
         ImportIntegrationImplementation,
         IntegrationImplementation,
@@ -351,17 +354,11 @@ class Services:
 
     @cached_property
     def sphere_provisioning(self) -> SphereProvisioningService:
-        return SphereProvisioningService(
-            transaction=self._transaction,
-            spheres=self._repos.spheres,
-            team=self._repos.sphere_team,
-        )
+        return build_sphere_provisioning()
 
     @cached_property
     def sphere_team(self) -> SphereTeamService:
-        return SphereTeamService(
-            transaction=self._transaction, team=self._repos.sphere_team
-        )
+        return build_sphere_team()
 
     @cached_property
     def parties(self) -> PartyService:
@@ -504,14 +501,7 @@ class Services:
 
     @cached_property
     def sphere_panel(self) -> SpherePanelService:
-        return SpherePanelService(
-            self._transaction,
-            self._repos.spheres,
-            self._repos.events,
-            self._repos.encounters,
-            self._repos.active_users,
-            self.parley_revocations,
-        )
+        return build_sphere_panel(self.parley_revocations)
 
     @cached_property
     def sites(self) -> SitesService:

@@ -3,10 +3,10 @@ from unittest.mock import create_autospec
 import pytest
 
 from ludamus.mills.sphere import SphereProvisioningService
-from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.sphere import (
-    SphereAlreadyProvisionedError,
+    ProvisionedSphere,
     SphereDomainUnavailableError,
+    SphereManagementLostError,
     SphereProvisioningRepositoryProtocol,
     SphereRole,
 )
@@ -16,7 +16,9 @@ from tests.unit.factories import FakeTransaction
 
 @pytest.fixture
 def repository():
-    return create_autospec(SphereProvisioningRepositoryProtocol, instance=True)
+    repo = create_autospec(SphereProvisioningRepositoryProtocol, instance=True)
+    repo.provisioned_sphere.return_value = None
+    return repo
 
 
 @pytest.fixture
@@ -31,10 +33,12 @@ def service(repository, team):
     )
 
 
-def test_provisioned_domain(service, repository):
-    repository.provisioned_domain.return_value = "dice-club.example.test"
-    assert service.provisioned_domain(user_id=8) == "dice-club.example.test"
-    repository.provisioned_domain.assert_called_once_with(user_id=8)
+def test_managed_domain(service, repository):
+    assert service.managed_domain(user_id=8) is None
+    repository.provisioned_sphere.return_value = ProvisionedSphere(
+        domain="dice-club.example.test", can_manage=True
+    )
+    assert service.managed_domain(user_id=8) == "dice-club.example.test"
 
 
 def test_provision_grants_only_membership_of_new_sphere(service, repository, team):
@@ -75,9 +79,12 @@ def test_provision_rejects_too_long_domains(service, repository):
     repository.create_for_org.assert_not_called()
 
 
-def test_concurrent_replay_resumes_existing_sphere(service, repository):
-    repository.create_for_org.side_effect = SphereAlreadyProvisionedError
-    repository.provisioned_domain.return_value = "dice-club.example.test"
+def test_replay_resumes_existing_sphere_without_claiming_an_address(
+    service, repository
+):
+    repository.provisioned_sphere.return_value = ProvisionedSphere(
+        domain="dice-club.example.test", can_manage=True
+    )
     assert (
         service.provision(
             name="Club", subdomain="other-club", root_domain="example.test", user_id=8
@@ -87,10 +94,12 @@ def test_concurrent_replay_resumes_existing_sphere(service, repository):
 
 
 def test_replay_does_not_restore_removed_manager_rights(service, repository, team):
-    repository.create_for_org.side_effect = SphereAlreadyProvisionedError
-    repository.provisioned_domain.return_value = None
-    with pytest.raises(NotFoundError):
+    repository.provisioned_sphere.return_value = ProvisionedSphere(
+        domain="dice-club.example.test", can_manage=False
+    )
+    with pytest.raises(SphereManagementLostError):
         service.provision(
             name="Club", subdomain="other-club", root_domain="example.test", user_id=8
         )
+    repository.create_for_org.assert_not_called()
     team.add_member.assert_not_called()

@@ -104,6 +104,7 @@ msgid "Show closed"
 msgstr "Pokaż zakończone"
 
 #: src/ludamus/gates/web/django/board/forms.py src/ludamus/templates/base.html
+#: src/ludamus/templates/sphere/setup.html
 msgid "Contact"
 msgstr "Kontakt"
 
@@ -5164,14 +5165,12 @@ msgid "Use lowercase letters, numbers, and hyphens."
 msgstr "Użyj małych liter bez polskich znaków, cyfr i myślników."
 
 #: src/ludamus/gates/web/django/sphere/setup.py
-msgid "Choose a different subdomain."
-msgstr "Wybierz inną subdomenę."
+msgid "Your sphere is ready."
+msgstr "Twoja sfera jest gotowa."
 
 #: src/ludamus/gates/web/django/sphere/setup.py
-msgid ""
-"You already set up a sphere but no longer manage it. Contact us for help."
-msgstr ""
-"Masz już utworzoną sferę, ale nią nie zarządzasz. Skontaktuj się z nami."
+msgid "Choose a different subdomain."
+msgstr "Wybierz inną subdomenę."
 
 #: src/ludamus/gates/web/django/sphere/team.py
 #, python-format
@@ -5830,6 +5829,10 @@ msgstr "Logowanie wygasło. Zaloguj się ponownie."
 #: src/ludamus/gates/web/django/user/auth.py
 msgid "This age confirmation has expired. Choose your age range again."
 msgstr "Potwierdzenie wieku wygasło. Wybierz ponownie swój przedział wiekowy."
+
+#: src/ludamus/gates/web/django/user/auth.py
+msgid "Your account is ready."
+msgstr "Twoje konto jest gotowe."
 
 #: src/ludamus/gates/web/django/user/auth.py
 msgid "Invalid redirect URL."
@@ -8479,6 +8482,13 @@ msgstr ""
 "Odpowiadamy z konkretnym planem dla Twojego wydarzenia, a samo zapytanie do "
 "niczego Cię nie zobowiązuje."
 
+#: src/ludamus/templates/components/continue_page.html
+#: src/ludamus/templates/event/propose/parts/_nav.html
+#: src/ludamus/templates/user/signup_age.html
+#: src/ludamus/templates/user/user/age_range.html
+msgid "Continue"
+msgstr "Dalej"
+
 #: src/ludamus/templates/components/cover-designer-link.html
 #: src/ludamus/templates/components/cover-designer.html
 #: src/ludamus/templates/components/cover-heading-field.html
@@ -10553,13 +10563,6 @@ msgid ""
 msgstr ""
 "Zaloguj się, aby zapisać swoje dane między zgłoszeniami, śledzić swoje "
 "propozycje i nie wpisywać danych osobowych ponownie."
-
-#: src/ludamus/templates/event/propose/parts/_nav.html
-#: src/ludamus/templates/user/signup_age.html
-#: src/ludamus/templates/user/signup_continue.html
-#: src/ludamus/templates/user/user/age_range.html
-msgid "Continue"
-msgstr "Dalej"
 
 #: src/ludamus/templates/event/propose/parts/_session_info_edit.html
 msgctxt "session capacity"
@@ -16259,6 +16262,12 @@ msgstr ""
 "wydarzenie."
 
 #: src/ludamus/templates/sphere/setup.html
+msgid ""
+"You already set up a sphere but no longer manage it. Contact us for help."
+msgstr ""
+"Masz już utworzoną sferę, ale nią nie zarządzasz. Skontaktuj się z nami."
+
+#: src/ludamus/templates/sphere/setup.html
 #, python-format
 msgid "Your address will end in .%(root_domain)s."
 msgstr "Twój adres będzie kończył się na .%(root_domain)s."
@@ -16705,10 +16714,6 @@ msgstr ""
 "Zakładając konto, akceptujesz <a href=\"%(terms_url)s\">Regulamin</a>. <a "
 "href=\"%(privacy_url)s\">Polityka prywatności</a> wyjaśnia, jak "
 "wykorzystujemy Twoje dane."
-
-#: src/ludamus/templates/user/signup_continue.html
-msgid "Your account is ready."
-msgstr "Twoje konto jest gotowe."
 
 #: src/ludamus/templates/user/signup_guardian.html
 msgid "Join with a parent or guardian"

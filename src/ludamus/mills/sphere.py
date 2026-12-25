@@ -9,11 +9,10 @@ import re
 from typing import TYPE_CHECKING
 
 from ludamus.pacts.encounter import EncountersPolicy
-from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.sphere import (
     Capability,
-    SphereAlreadyProvisionedError,
     SphereDomainUnavailableError,
+    SphereManagementLostError,
     SphereRole,
     SphereSettingsOutcome,
 )
@@ -79,34 +78,38 @@ class SphereProvisioningService:
         self._spheres = spheres
         self._team = team
 
-    def provisioned_domain(self, *, user_id: int) -> str | None:
-        return self._spheres.provisioned_domain(user_id=user_id)
+    def managed_domain(self, *, user_id: int) -> str | None:
+        sphere = self._spheres.provisioned_sphere(user_id=user_id)
+        if sphere is None:
+            return None
+        if not sphere.can_manage:
+            raise SphereManagementLostError
+        return sphere.domain
 
     def provision(
         self, *, name: str, subdomain: str, root_domain: str, user_id: int
     ) -> str:
-        domain = f"{subdomain}.{root_domain}"
-        if (
-            not _SUBDOMAIN.fullmatch(subdomain)
-            or subdomain in _RESERVED_SUBDOMAINS
-            or subdomain.startswith("xn--")
-            or len(domain) > _SITE_DOMAIN_LIMIT
-        ):
-            raise SphereDomainUnavailableError
+        with self._transaction.atomic():
+            self._spheres.lock_provisioner(user_id=user_id)
+            if domain := self.managed_domain(user_id=user_id):
+                return domain
 
-        try:
-            with self._transaction.atomic():
-                sphere_id = self._spheres.create_for_org(
-                    name=name, domain=domain, user_id=user_id
-                )
-                self._team.add_member(
-                    sphere_id=sphere_id, user_id=user_id, role=SphereRole.MANAGER
-                )
-        except SphereAlreadyProvisionedError as exc:
-            if existing := self.provisioned_domain(user_id=user_id):
-                return existing
-            raise NotFoundError from exc
-        return domain
+            domain = f"{subdomain}.{root_domain}"
+            if (
+                not _SUBDOMAIN.fullmatch(subdomain)
+                or subdomain in _RESERVED_SUBDOMAINS
+                or subdomain.startswith("xn--")
+                or len(domain) > _SITE_DOMAIN_LIMIT
+            ):
+                raise SphereDomainUnavailableError
+
+            sphere_id = self._spheres.create_for_org(
+                name=name, domain=domain, user_id=user_id
+            )
+            self._team.add_member(
+                sphere_id=sphere_id, user_id=user_id, role=SphereRole.MANAGER
+            )
+            return domain
 
 
 def can_write_programme(
