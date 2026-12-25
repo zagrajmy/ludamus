@@ -105,6 +105,8 @@ pub(crate) struct ResponseCounts {
     declined: i64,
 }
 
+// Every caller filters r.listing_id = $1. Reuse that bind so the database can collect the
+// listing's party ids once, instead of scanning its responses for each active membership.
 macro_rules! stage_sql {
     () => {
         "CASE
@@ -112,7 +114,7 @@ macro_rules! stage_sql {
                          WHERE m.member_id = r.user_id AND m.status = 'active'
                            AND (m.party_id = l.party_id
                                 OR m.party_id IN (SELECT o.party_id FROM listing_response o
-                                                   WHERE o.listing_id = r.listing_id AND o.party_id IS NOT NULL)))
+                                                   WHERE o.listing_id = $1 AND o.party_id IS NOT NULL)))
              THEN 'joined'
            WHEN r.status = 'invited' AND NOT EXISTS (SELECT 1 FROM party_membership m
                                                       WHERE m.party_id = r.party_id AND m.member_id = r.user_id)
