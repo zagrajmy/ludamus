@@ -930,6 +930,29 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn an_empty_track_has_no_conflicts_even_when_other_sessions_overlap(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let empty = insert_track(events.ours, "empty").await?;
+        let busy = insert_track(events.ours, "busy").await?;
+        let room = insert_space(events.ours, "hall").await?;
+        for slug in ["first", "second"] {
+            let session = insert_accepted_session(events.ours, slug).await?;
+            place(session, room).await?;
+            db::query!("INSERT INTO session_tracks (session_id, track_id) VALUES ({session}, {busy})")
+                .insert()
+                .await?;
+        }
+        for (track, count) in [(empty, 0), (busy, 1)] {
+            app.get(format!("/panel/event/ours/timetable/parts/conflicts/?track={track}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_ok()
+                .assert_json_count(count);
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn the_timetable_places_only_this_events_sessions_in_its_rooms(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let ours = insert_accepted_session(events.ours, "ours").await?;
