@@ -862,7 +862,7 @@ mod panel {
     }
 
     /// A required select field with one option, asked by `category` of `event`.
-    async fn insert_required_select(event: i64, category: i64) -> laravel::Result<()> {
+    async fn insert_required_select(event: i64, category: i64) -> laravel::Result<i64> {
         let field = db::query!(
             r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
                    help_text, question, max_length, icon, is_public, show_on_cards)
@@ -883,6 +883,50 @@ mod panel {
         )
         .statement()
         .await?;
+        Ok(field)
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn proposal_filters_match_decoded_answers_and_keep_list_order(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let category = insert_category(events.ours, "rpg").await?;
+        let field = insert_required_select(events.ours, category).await?;
+        let first = insert_accepted_session(events.ours, "first").await?;
+        let other = insert_accepted_session(events.ours, "other").await?;
+        let last = insert_accepted_session(events.ours, "last").await?;
+        insert_accepted_session(events.ours, "missing").await?;
+        db::query!(
+            r#"INSERT INTO session_field_value (creation_time, modification_time, field_id, session_id, value)
+               VALUES ('2030-01-01', '2030-01-01', {field}, {last}, '"Horror"'),
+                      ('2030-01-01', '2030-01-01', {field}, {first}, '"\u0048orror"'),
+                      ('2030-01-01', '2030-01-01', {field}, {other}, '"horror"')"#
+        )
+        .statement()
+        .await?;
+
+        let page = app
+            .get(format!("/panel/event/ours/proposals/?status=all&field_{field}=Horror"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let proposals = page.assert_inertia().prop("proposals").cloned().unwrap_or_default();
+        let ids: Vec<_> = proposals
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|row| row["id"].as_i64())
+            .collect();
+        assert_eq!(ids, [Some(last), Some(first)]);
+
+        let empty = app
+            .get(format!(
+                "/panel/event/ours/proposals/?status=pending&field_{field}=Horror"
+            ))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let inertia = empty.assert_inertia();
+        assert_eq!(inertia.prop("proposals"), Some(&serde_json::json!([])));
+        let fields = inertia.prop("sessionFields").cloned().unwrap_or_default();
+        assert_eq!(fields[0]["value"], "Horror", "an empty list keeps the chosen filter");
         Ok(())
     }
 
