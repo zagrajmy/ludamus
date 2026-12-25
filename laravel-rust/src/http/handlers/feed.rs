@@ -139,37 +139,38 @@ fn is_before(context: &Context, stored: &str) -> bool {
     stored < context.now_stored().as_str()
 }
 
-fn event_items(context: &Context, now: &ZonedDateTime, events: Vec<EventRow>) -> Vec<Dated> {
-    events
-        .into_iter()
-        .filter_map(|event| {
-            let start = context.local(&event.start_time)?;
-            let end = context.local(&event.end_time);
-            let now_stored = context.now_stored();
-            let is_unpublished = event
-                .publication_time
-                .as_deref()
-                .is_none_or(|published| published > now_stored.as_str());
-            let is_proposal_active = matches!(
-                (event.proposal_start_time.as_deref(), event.proposal_end_time.as_deref()),
-                (Some(opens), Some(closes)) if opens < now_stored.as_str() && now_stored.as_str() < closes
-            );
-            Some(Dated {
-                start: start.timestamp().as_millisecond(),
-                item: FeedItem::Event {
-                    cover_url: event_cover_url(&event.cover_image, event.id),
-                    description_text: markdown::to_plain_text(&event.description),
-                    is_link_only: event.visibility == "unlisted",
-                    is_unpublished,
-                    is_proposal_active,
-                    leaf: dates::leaf(context.locale, &start, end.as_ref(), now),
-                    name: event.name,
-                    session_count: event.session_count,
-                    slug: event.slug,
-                },
-            })
+fn event_items(
+    context: &Context,
+    now: &ZonedDateTime,
+    events: impl Iterator<Item = EventRow>,
+) -> impl Iterator<Item = Dated> {
+    events.filter_map(move |event| {
+        let start = context.local(&event.start_time)?;
+        let end = context.local(&event.end_time);
+        let now_stored = context.now_stored();
+        let is_unpublished = event
+            .publication_time
+            .as_deref()
+            .is_none_or(|published| published > now_stored.as_str());
+        let is_proposal_active = matches!(
+            (event.proposal_start_time.as_deref(), event.proposal_end_time.as_deref()),
+            (Some(opens), Some(closes)) if opens < now_stored.as_str() && now_stored.as_str() < closes
+        );
+        Some(Dated {
+            start: start.timestamp().as_millisecond(),
+            item: FeedItem::Event {
+                cover_url: event_cover_url(&event.cover_image, event.id),
+                description_text: markdown::to_plain_text(&event.description),
+                is_link_only: event.visibility == "unlisted",
+                is_unpublished,
+                is_proposal_active,
+                leaf: dates::leaf(context.locale, &start, end.as_ref(), now),
+                name: event.name,
+                session_count: event.session_count,
+                slug: event.slug,
+            },
         })
-        .collect()
+    })
 }
 
 fn attendance(encounter: &EncounterRow, is_mine: bool, has_started: bool) -> Attendance {
@@ -351,11 +352,15 @@ pub(crate) async fn show(context: Context) -> laravel::Result<Page> {
     };
     let create_options = create_options(&context);
 
-    let mut past = event_items(&context, &now, past_events.into_iter().rev().collect());
+    // The query orders events by start time. After 24 valid cards, older events cannot
+    // survive the merge, so skip their Markdown and date formatting.
+    let mut past: Vec<_> = event_items(&context, &now, past_events.into_iter().rev())
+        .take(PAST_LIMIT)
+        .collect();
     past.extend(encounter_items(&context, &now, past_encounters));
     let mut past = merged(past, true);
     past.truncate(PAST_LIMIT);
-    let mut upcoming = event_items(&context, &now, upcoming_events);
+    let mut upcoming: Vec<_> = event_items(&context, &now, upcoming_events.into_iter()).collect();
     upcoming.extend(encounter_items(&context, &now, upcoming_encounters));
     let upcoming = merged(upcoming, false);
 

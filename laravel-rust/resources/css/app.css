@@ -93,6 +93,23 @@
    reads the same screens. */
 @custom-variant float (@media (min-width: 40rem) and (min-height: 30rem));
 
+/* Chromium can restyle an entire page after one insertion when :has() sits
+   inside a selector ending in a universal descendant. Keep the utility class
+   last instead. :where() keeps Tailwind's group specificity unchanged. */
+@custom-variant when-scheduled (:where(.group\/visibility):has(input[value=scheduled]:checked) &);
+@custom-variant group-has-data-waiting (:where(.group):has([data-waiting]) &);
+@custom-variant group-has-focus-visible (:where(.group):has(:focus-visible) &);
+@custom-variant player-view (:where(.group\/aud):has(#aud-gracz:checked) &);
+@custom-variant organizer-view (:where(.group\/aud):has(#aud-org:checked) &);
+@custom-variant player-focus (:where(.group\/aud):has(#aud-gracz:focus-visible) &);
+@custom-variant organizer-focus (:where(.group\/aud):has(#aud-org:focus-visible) &);
+@custom-variant walkthrough-1 (:where(.group\/krok):has(#k1:checked) &);
+@custom-variant walkthrough-2 (:where(.group\/krok):has(#k2:checked) &);
+@custom-variant walkthrough-3 (:where(.group\/krok):has(#k3:checked) &);
+@custom-variant walkthrough-4 (:where(.group\/krok):has(#k4:checked) &);
+@custom-variant walkthrough-5 (:where(.group\/krok):has(#k5:checked) &);
+@custom-variant walkthrough-6 (:where(.group\/krok):has(#k6:checked) &);
+
 @theme {
   --font-sans: "Outfit", "Outfit Fallback", Arial, "Liberation Sans", Arimo, system-ui, sans-serif;
 
@@ -640,6 +657,8 @@ button:active {
 
 @layer components {
   table tbody tr:has([data-row-action]) {
+    --row-control-position: relative;
+    --row-control-z: 1;
     position: relative;
     cursor: pointer;
   }
@@ -654,12 +673,17 @@ button:active {
     inset: 0;
   }
 
-  table
-    tbody
-    tr:has([data-row-action])
-    :is(a, button, label, input, select, textarea, [data-menu], .btn):not([data-row-action]) {
-    position: relative;
-    z-index: 1;
+  /* Keep controls above the row link. Inherit the values so adding an
+     unrelated element doesn't make Chromium recheck every link and button
+     against :has(). A separate layer preserves ordinary button styles. */
+  @layer row-controls {
+    table
+      tbody
+      tr
+      :is(a, button, label, input, select, textarea, [data-menu], .btn):not([data-row-action]) {
+      position: var(--row-control-position, revert-layer);
+      z-index: var(--row-control-z, revert-layer);
+    }
   }
 
   .flash-region {

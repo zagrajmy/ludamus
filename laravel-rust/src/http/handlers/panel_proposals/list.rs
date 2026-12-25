@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use laravel::db;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
+use laravel::stream::StreamExt;
 use serde::Serialize;
 use ts_rs::TS;
 
@@ -165,10 +166,11 @@ pub(super) struct FieldFilter {
 }
 
 #[derive(db::FromRow)]
-pub(super) struct OptionRow {
+struct OptionRow {
     field_id: i64,
-    pub(super) label: String,
-    pub(super) value: String,
+    name: String,
+    label: Option<String>,
+    value: Option<String>,
 }
 
 #[derive(db::FromRow)]
@@ -184,55 +186,80 @@ pub(super) async fn field_filters(
     mut rows: Vec<ListRow>,
 ) -> laravel::Result<(Vec<FieldFilter>, Vec<ListRow>)> {
     let event_id = panel.event.id;
-    let fields: Vec<Named> = db::query!(
-        "SELECT id, name FROM session_field WHERE event_id = {event_id} AND field_type = 'select'
-         ORDER BY \"order\", name, id"
-    )
-    .select_as()
-    .await?;
     let options: Vec<OptionRow> = db::query!(
-        "SELECT o.field_id AS field_id, o.label AS label, o.value AS value FROM session_field_option o
-         JOIN session_field f ON f.id = o.field_id
-         WHERE f.event_id = {event_id} ORDER BY o.\"order\", o.id"
+        "SELECT f.id AS field_id, f.name AS name, o.label AS label, o.value AS value
+         FROM session_field f LEFT JOIN session_field_option o ON o.field_id = f.id
+         WHERE f.event_id = {event_id} AND f.field_type = 'select'
+         ORDER BY f.\"order\", f.name, f.id, o.\"order\", o.id"
     )
     .select_as()
     .await?;
     let requested = query_pairs(panel.context.query.as_deref());
-    let mut filters = Vec::with_capacity(fields.len());
-    for field in fields {
-        let key = format!("field_{}", field.id);
-        let value = query_value(&requested, &key);
-        if !value.is_empty() {
-            let field_id = field.id;
-            // NOTE: Python's `json.dumps` escapes non-ASCII, so the stored text is compared decoded.
-            let answered: Vec<Answered> = db::query!(
-                "SELECT session_id, CAST(value AS TEXT) AS value FROM session_field_value WHERE field_id = {field_id}"
-            )
-            .select_as()
-            .await?;
-            let wanted = serde_json::Value::String(value.clone());
-            rows.retain(|row| {
-                answered.iter().any(|answer| {
-                    answer.session_id == row.id
-                        && serde_json::from_str::<serde_json::Value>(&answer.value).ok().as_ref() == Some(&wanted)
-                })
-            });
-        }
+    let mut filters = Vec::new();
+    for group in options.chunk_by(|a, b| a.field_id == b.field_id) {
+        let Some(field) = group.first() else {
+            continue;
+        };
+        let field_id = field.field_id;
+        let value = query_value(&requested, &format!("field_{field_id}"));
         filters.push(FieldFilter {
-            options: options
+            options: group
                 .iter()
-                .filter(|option| option.field_id == field.id)
-                .map(|option| Choice {
-                    value: option.value.clone(),
-                    label: option.label.clone(),
+                .filter_map(|option| {
+                    Some(Choice {
+                        value: option.value.clone()?,
+                        label: option.label.clone()?,
+                    })
                 })
                 .collect(),
-            id: field.id,
-            name: field.name,
+            id: field_id,
+            name: field.name.clone(),
             value,
         });
     }
+    filter_answers(&filters, &mut rows).await?;
     Ok((filters, rows))
+}
+
+#[derive(db::FromRow)]
+struct FilterAnswer {
+    field_id: i64,
+    session_id: i64,
+    value: String,
+}
+
+async fn filter_answers(filters: &[FieldFilter], rows: &mut Vec<ListRow>) -> laravel::Result<()> {
+    let wanted: HashMap<_, _> = filters
+        .iter()
+        .filter(|field| !field.value.is_empty())
+        .map(|field| (field.id, field.value.as_str()))
+        .collect();
+    if wanted.is_empty() || rows.is_empty() {
+        return Ok(());
+    }
+
+    // NOTE: unique_session_field_value_per_session allows at most one match per field.
+    let mut matched: HashMap<_, _> = rows.iter().map(|row| (row.id, 0_usize)).collect();
+    let ids: Vec<_> = wanted.keys().copied().collect();
+    for field_ids in ids.chunks(500) {
+        let mut answers = db::query!(
+            "SELECT field_id, session_id, CAST(value AS TEXT) AS value FROM session_field_value
+             WHERE field_id IN ({...field_ids})"
+        )
+        .cursor_as::<FilterAnswer>();
+        while let Some(answer) = answers.next().await {
+            let answer = answer?;
+            // NOTE: Python's json.dumps escapes non-ASCII, so compare decoded strings.
+            if let Some(count) = matched.get_mut(&answer.session_id)
+                && let Ok(value) = serde_json::from_str::<String>(&answer.value)
+                && wanted.get(&answer.field_id) == Some(&value.as_str())
+            {
+                *count = count.saturating_add(1);
+            }
+        }
+    }
+    rows.retain(|row| matched.get(&row.id) == Some(&wanted.len()));
+    Ok(())
 }
 
 /// The list's status filter: absent means the pending backlog, unknown means every status.
@@ -421,10 +448,11 @@ pub(crate) async fn index(
     let (tracks, track_id) = filters.tracks(&panel).await?;
     let found = filtered(&panel, &filters, track_id).await?;
     let deleted = deleted_rows(event_id).await?;
-    let total = db::query!("SELECT COUNT(*) FROM session WHERE event_id = {event_id} AND deleted_at IS NULL")
-        .scalar::<i64>()
-        .await?
-        .unwrap_or(0);
+    let has_proposals = !found.rows.is_empty()
+        || db::query!("SELECT id FROM session WHERE event_id = {event_id} AND deleted_at IS NULL LIMIT 1")
+            .scalar::<i64>()
+            .await?
+            .is_some();
 
     let shown = Shown {
         status: if found.status.is_empty() {
@@ -460,7 +488,7 @@ pub(crate) async fn index(
             chrome,
             proposals,
             deleted,
-            hasProposals => total > 0,
+            hasProposals => has_proposals,
             statusFiltered => !found.status.is_empty(),
             filters => shown,
             statuses => status_choices(&panel),

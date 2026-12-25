@@ -18,7 +18,7 @@ use ts_rs::TS;
 
 use crate::http::context::Locale;
 use crate::http::handlers::panel_venue_programme as programme;
-use crate::http::panel::{Choice, Panel, panel, query_pairs, query_value};
+use crate::http::panel::{Choice, EventOption, Panel, panel, query_pairs, query_value};
 
 const TEXT_MAX_LENGTH: usize = 255;
 const MAX_DEPTH: usize = 7;
@@ -114,24 +114,30 @@ struct Node {
 }
 
 struct TreeFacts<'a> {
-    spaces: &'a [SpaceRow],
+    children: HashMap<Option<i64>, Vec<&'a SpaceRow>>,
     with_sessions: &'a HashSet<i64>,
     tracks: &'a HashMap<i64, Vec<String>>,
 }
 
 fn build(facts: &TreeFacts<'_>, parent: Option<i64>) -> Vec<Node> {
-    children_of(facts.spaces, parent)
-        .map(|space| Node {
-            id: space.id,
-            name: space.name.clone(),
-            location: space.location.clone(),
-            capacity: space.capacity,
-            tracks: facts.tracks.get(&space.id).cloned().unwrap_or_default(),
-            accepts_children: !facts.with_sessions.contains(&space.id),
-            undeletable: subtree(facts.spaces, space.id)
-                .iter()
-                .any(|id| facts.with_sessions.contains(id)),
-            children: build(facts, Some(space.id)),
+    facts
+        .children
+        .get(&parent)
+        .into_iter()
+        .flatten()
+        .map(|space| {
+            let children = build(facts, Some(space.id));
+            let occupied = facts.with_sessions.contains(&space.id);
+            Node {
+                id: space.id,
+                name: space.name.clone(),
+                location: space.location.clone(),
+                capacity: space.capacity,
+                tracks: facts.tracks.get(&space.id).cloned().unwrap_or_default(),
+                accepts_children: !occupied,
+                undeletable: occupied || children.iter().any(|child| child.undeletable),
+                children,
+            }
         })
         .collect()
 }
@@ -174,9 +180,14 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
     for entry in names {
         tracks.entry(entry.space_id).or_default().push(entry.name);
     }
+    // Preserve event_spaces' sibling order while grouping each parent's children once.
+    let mut children: HashMap<Option<i64>, Vec<&SpaceRow>> = HashMap::new();
+    for space in &spaces {
+        children.entry(space.parent_id).or_default().push(space);
+    }
     let tree = build(
         &TreeFacts {
-            spaces: &spaces,
+            children,
             with_sessions: &with_sessions,
             tracks: &tracks,
         },
@@ -738,16 +749,8 @@ pub(crate) async fn duplicate(
     Ok(Redirect::to(panel.url("venues/")).into_response())
 }
 
-async fn copy_targets(panel: &Panel) -> laravel::Result<Vec<Choice>> {
-    let events = panel.events().await?;
-    Ok(events
-        .into_iter()
-        .filter(|event| event.id != panel.event.id)
-        .map(|event| Choice {
-            value: event.id.to_string(),
-            label: event.name,
-        })
-        .collect())
+fn copy_targets(events: &[EventOption], source_id: i64) -> impl Iterator<Item = &EventOption> {
+    events.iter().filter(move |event| event.id != source_id)
 }
 
 pub(crate) async fn copy_form(
@@ -756,13 +759,19 @@ pub(crate) async fn copy_form(
 ) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let space = space!(panel, space_id);
-    let targets = copy_targets(&panel).await?;
+    let events = panel.events().await?;
+    let targets: Vec<Choice> = copy_targets(&events, panel.event.id)
+        .map(|event| Choice {
+            value: event.id.to_string(),
+            label: event.name.clone(),
+        })
+        .collect();
     if targets.is_empty() {
         inertia::flash("warning", panel.t("No other events available to copy to."))?;
         return Ok(Redirect::to(panel.url("venues/")).into_response());
     }
     panel.set_title("Copy space");
-    let chrome = panel.chrome().await?;
+    let chrome = panel.chrome_with_events(events).await?;
     let shell = panel.shell().await?;
     Ok(inertia::render(
         "Panel/SpaceCopy",
@@ -783,9 +792,9 @@ pub(crate) async fn copy(
     let panel = panel!(request, slug, true);
     let space = space!(panel, space_id);
     let input: CopyInput = request.parse()?;
-    let targets = copy_targets(&panel).await?;
+    let events = panel.events().await?;
     let raw = input.target_event.unwrap_or_default();
-    let Some(target) = targets.iter().find(|choice| choice.value == raw) else {
+    let Some(target) = copy_targets(&events, panel.event.id).find(|event| event.id.to_string() == raw) else {
         let mut errors = InvalidInput::new();
         let message = if raw.is_empty() {
             "Please select a target event."
@@ -814,7 +823,7 @@ pub(crate) async fn copy(
     );
     let message = panel
         .t("Space copied to %(event)s successfully.")
-        .replace("%(event)s", &target.label);
+        .replace("%(event)s", &target.name);
     inertia::flash("success", message)?;
     Ok(Redirect::to(panel.url("venues/")).into_response())
 }
@@ -850,11 +859,20 @@ pub(crate) async fn reorder(Params(slug): Params<String>, request: Request) -> l
         // NOTE: as Django's repository does, an id that is not a child of `parent_pk` in this
         // event is skipped, and the others take their position in the list sent.
         let siblings: HashSet<i64> = children_of(&spaces, input.parent_pk).map(|space| space.id).collect();
-        for (order, id) in (0_i64..).zip(&ids).filter(|(_, id)| siblings.contains(id)) {
+        let positions: Vec<_> = (0_i64..)
+            .zip(ids.iter().copied())
+            .filter(|(_, id)| siblings.contains(id))
+            .collect();
+        // NOTE: Limit the position lookup to a small batch. MAX takes the last occurrence of
+        // a repeated id, and later batches still overwrite earlier ones.
+        for batch in positions.chunks(64) {
             db::query!(
                 tx,
-                r#"UPDATE space SET "order" = {order}, modification_time = {now}
-                   WHERE id = {id} AND event_id = {event_id}"#
+                r#"WITH positions (ordinal, space_id) AS (VALUES {...batch(0, 1)})
+                   UPDATE space
+                   SET "order" = (SELECT MAX(ordinal) FROM positions WHERE space_id = space.id),
+                       modification_time = {now}
+                   WHERE event_id = {event_id} AND id IN (SELECT space_id FROM positions)"#
             )
             .update()
             .await?;

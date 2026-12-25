@@ -168,15 +168,19 @@ pub(crate) struct ListingRow {
     pub(crate) header_image_original_name: String,
 }
 
+// NOTE: collect a listing's linked parties once. Checking for them inside the membership
+// predicate can make SQLite reread every response for each respondent.
 macro_rules! listing_select {
     ($where:literal) => {
         concat!(
             "SELECT l.id AS id, l.seeking AS seeking, l.status AS status,
-        EXISTS (SELECT 1 FROM listing_response r
-                  JOIN party_membership m ON m.member_id = r.user_id AND m.status = 'active'
-                 WHERE r.listing_id = l.id
-                   AND (m.party_id = l.party_id
-                        OR m.party_id IN (SELECT p.party_id FROM listing_response p WHERE p.listing_id = l.id)))
+        EXISTS (SELECT 1
+                  FROM (SELECT l.party_id AS party_id
+                        UNION
+                        SELECT p.party_id FROM listing_response p
+                         WHERE p.listing_id = l.id AND p.party_id IS NOT NULL) linked
+                  JOIN party_membership m ON m.party_id = linked.party_id AND m.status = 'active'
+                  JOIN listing_response r ON r.listing_id = l.id AND r.user_id = m.member_id)
           AS party_formed,
         l.title AS title, l.what AS what, l.description AS description, l.seats AS seats, l.medium AS medium,
         l.place AS place, l.starts_at AS starts_at, l.when_text AS when_text, l.contact AS contact,
@@ -235,11 +239,15 @@ async fn picked_tags(sphere_id: i64, listing_id: Option<i64>) -> laravel::Result
     )
     .select_as()
     .await?;
+    Ok(tags_by_listing(rows))
+}
+
+fn tags_by_listing(rows: Vec<PickedTag>) -> BTreeMap<i64, Vec<String>> {
     let mut tags: BTreeMap<i64, Vec<String>> = BTreeMap::new();
     for row in rows {
         tags.entry(row.listing_id).or_default().push(row.name);
     }
-    Ok(tags)
+    tags
 }
 
 #[derive(db::FromRow)]
@@ -443,7 +451,7 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         })
         .map(|row| row.id)
         .collect();
-    let found = board_facets::search(sphere_id, &searched, &tag_ids).await?;
+    let found = board_facets::search(sphere_id, closed, &searched, &tag_ids).await?;
     let by_id: BTreeMap<i64, &ListingRow> = rows.iter().map(|row| (row.id, row)).collect();
     let matching: Vec<&ListingRow> = found
         .listing_ids
@@ -452,7 +460,7 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         .collect();
     let total = i64::try_from(matching.len()).unwrap_or(i64::MAX);
     let pages = pages(&pairs, total);
-    let mut tags = picked_tags(sphere_id, None).await?;
+    let mut tags = found.tag_names;
     let listings: Vec<ListingCard> = matching
         .into_iter()
         .skip(usize::try_from(pages.offset()).unwrap_or_default())
@@ -497,7 +505,21 @@ pub(crate) async fn mine(request: Request) -> laravel::Result<Response> {
         .bind(author_id)
         .select_as()
         .await?;
-    let mut tags = picked_tags(sphere_id, None).await?;
+    let mut tags = if rows.is_empty() {
+        BTreeMap::new()
+    } else {
+        // Keep both filters in SQL so even a prolific author needs only two bind parameters.
+        let picks: Vec<PickedTag> = db::query!(
+            "SELECT p.listing_id AS listing_id, t.name AS name
+               FROM listing_picked_tags p
+               JOIN tag t ON t.id = p.tag_id
+              WHERE p.listing_id IN (SELECT id FROM listing WHERE sphere_id = {sphere_id} AND author_id = {author_id})
+              ORDER BY t.name, t.id"
+        )
+        .select_as()
+        .await?;
+        tags_by_listing(picks)
+    };
     let listings: Vec<ListingCard> = rows.iter().map(|row| card(&context, row, &mut tags)).collect();
     set_title(&context, &context.locale.t("My listings"), true);
     let shell = shell(&context).await?;

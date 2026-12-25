@@ -1,7 +1,7 @@
 //! The server owns its schema (RELEASE.md, Data and schema ownership): its migrations build an
 //! empty database into Django's schema as Django's own migrations make it on that database
 //! (`tests/fixtures/schema.sql` and `schema.pg.sql`, generated from Django), plus the server's
-//! own tables. Runs on Postgres as well with `TEST_POSTGRES_URL` (`tests/support`).
+//! own tables and indexes. Runs on Postgres as well with `TEST_POSTGRES_URL` (`tests/support`).
 
 #[cfg(test)]
 mod support;
@@ -52,12 +52,25 @@ mod schema {
     /// The server's tables, which Django's schema has not.
     const OWN_TABLES: [&str; 2] = ["migrations", "rust_job"];
 
+    /// The one addition on a shared table. Check the key order before comparing the rest
+    /// with the unmodified baseline, on both fresh installs and upgrades.
+    async fn baseline_schema(database: &Database) -> laravel::Result<Vec<String>> {
+        let mut lines = schema_of(database, &OWN_TABLES).await?;
+        let index = lines.iter().position(|line| {
+            line.starts_with("notification index ")
+                && line.contains("CREATE INDEX rust_notification_recent")
+                && line.ends_with("(recipient_id, creation_time DESC, id DESC)")
+        });
+        lines.remove(index.ok_or_else(|| laravel::Error::msg("missing recent notification index"))?);
+        Ok(lines)
+    }
+
     #[laravel::test(app = schema_app)]
     async fn an_empty_database_migrates_to_djangos_schema(_app: Application) -> laravel::Result<()> {
         crate::support::build_schema().await?;
         let django = fixture_database("schema_django").await?;
 
-        let migrated = schema_of(&own_database()?, &OWN_TABLES).await?;
+        let migrated = baseline_schema(&own_database()?).await?;
         let django = schema_of(&django, &[]).await?;
 
         let missing: Vec<&String> = django.iter().filter(|line| !migrated.contains(line)).collect();
@@ -70,6 +83,35 @@ mod schema {
         Ok(())
     }
 
+    #[laravel::test(app = schema_app)]
+    async fn a_built_index_can_be_recorded_after_an_interrupted_migration(_app: Application) -> laravel::Result<()> {
+        crate::support::build_schema().await?;
+        let own = own_database()?;
+        let built = schema_of(&own, &[]).await?;
+
+        // The build committed, but the process died before the bookkeeping transaction.
+        db::query!("DELETE FROM migrations WHERE migration = '2026_12_24_000002_index_recent_notifications'")
+            .delete()
+            .await?;
+        crate::support::build_schema().await?;
+
+        assert_eq!(
+            schema_of(&own, &[]).await?,
+            built,
+            "retry preserves the completed index"
+        );
+        assert_eq!(
+            db::query!(
+                "SELECT COUNT(*) FROM migrations WHERE migration = '2026_12_24_000002_index_recent_notifications'"
+            )
+            .scalar::<i64>()
+            .await?,
+            Some(1),
+            "the retry records the migration exactly once"
+        );
+        Ok(())
+    }
+
     /// Migrating again runs nothing; a database Django's migrations built gets the server's own
     /// tables and keeps Django's as they are.
     #[laravel::test(app = schema_app)]
@@ -79,17 +121,18 @@ mod schema {
         let django = schema_of(&own, &[]).await?;
 
         crate::support::build_schema().await?;
+        let recorded = db::query!("SELECT COUNT(*) FROM migrations").scalar::<i64>().await?;
+        assert!(
+            recorded >= Some(3),
+            "the baseline and the server's own migrations are recorded"
+        );
         crate::support::build_schema().await?;
 
-        assert_eq!(
-            schema_of(&own, &OWN_TABLES).await?,
-            django,
-            "Django's tables are as they were"
-        );
+        assert_eq!(baseline_schema(&own).await?, django, "Django's tables are as they were");
         assert_eq!(
             db::query!("SELECT COUNT(*) FROM migrations").scalar::<i64>().await?,
-            Some(2),
-            "the baseline and the job table are recorded once each"
+            recorded,
+            "migrating again records nothing"
         );
         let run_at = app::stamp::Stamp::at(laravel::now().timestamp());
         db::query!(
@@ -98,6 +141,54 @@ mod schema {
         )
         .insert()
         .await?;
+        Ok(())
+    }
+
+    #[laravel::test(app = schema_app)]
+    async fn a_job_index_retry_rejects_an_unfinished_build(_app: Application) -> laravel::Result<()> {
+        if db::default_connection()?.driver() != db::Driver::Postgres {
+            return Ok(());
+        }
+        crate::support::build_schema().await?;
+
+        // A failed unique build leaves the same invalid pg_index entry as an interrupted build.
+        db::query!(
+            "DELETE FROM migrations WHERE migration = '2026_12_24_000003_index_job_claim_order';
+             DROP INDEX rust_job_claim_order;
+             INSERT INTO rust_job (kind, payload, run_at, created_at)
+             VALUES ('mail', '{{}}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                    ('mail', '{{}}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        .unprepared()
+        .await?;
+        let failed = db::query!("CREATE UNIQUE INDEX CONCURRENTLY rust_job_claim_order ON rust_job (kind)")
+            .unprepared()
+            .await;
+        assert!(failed.is_err(), "duplicate kinds prevent the concurrent build");
+        assert!(
+            crate::support::build_schema().await.is_err(),
+            "a retry refuses to record a broken index"
+        );
+
+        db::query!("DROP INDEX CONCURRENTLY rust_job_claim_order")
+            .unprepared()
+            .await?;
+        crate::support::build_schema().await?;
+        let index = "SELECT indexrelid::bigint FROM pg_index WHERE indexrelid = 'rust_job_claim_order'::regclass
+                      AND indrelid = 'rust_job'::regclass AND indisvalid AND indisready";
+        let built = db::default_connection()?.query(index).scalar::<i64>().await?;
+        assert!(built.is_some(), "retry built a usable index");
+
+        // A crash between a successful build and recording the migration needs no repair.
+        db::query!("DELETE FROM migrations WHERE migration = '2026_12_24_000003_index_job_claim_order'")
+            .delete()
+            .await?;
+        crate::support::build_schema().await?;
+        assert_eq!(
+            db::default_connection()?.query(index).scalar::<i64>().await?,
+            built,
+            "the valid index is reused"
+        );
         Ok(())
     }
 }

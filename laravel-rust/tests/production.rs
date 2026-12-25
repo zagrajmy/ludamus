@@ -248,6 +248,39 @@ mod production {
         Ok(())
     }
 
+    #[laravel::test(app = django_env_file_app)]
+    async fn a_sphere_domain_keeps_its_own_home_and_the_root_sites_links(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE sphere SET id = 42 WHERE site_id = 1;
+             INSERT INTO django_site (id, name, domain) VALUES (2, 'Con', 'con.root.test'), (3, 'Empty', 'empty.root.test');
+             INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
+                   encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
+                   parley_events_enabled, parley_organizers_enabled, require_session_space)
+             VALUES (1, 'Convention', 2, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);"
+        )
+        .unprepared()
+        .await?;
+
+        let page = app
+            .get("/")
+            .header("host", "con.root.test")
+            .header("x-forwarded-proto", "https")
+            .await;
+        page.assert_status(200);
+        let props = page.assert_inertia().page().props.clone();
+        assert_eq!(props["shell"]["sphereName"], "Convention");
+        assert_eq!(props["shell"]["links"]["sphereHome"], "https://con.root.test/");
+        assert_eq!(props["shell"]["links"]["home"], "https://root.test/");
+
+        app.get("/")
+            .header("host", "empty.root.test")
+            .header("x-forwarded-proto", "https")
+            .await
+            .assert_status(404);
+        Ok(())
+    }
+
     async fn seed() -> laravel::Result<()> {
         crate::support::build_schema().await?;
         db::query!(

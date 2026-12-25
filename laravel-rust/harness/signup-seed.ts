@@ -14,7 +14,8 @@ export const refreshSignupSeed = (secret: string, postgres: string | undefined) 
     .update("django.contrib.sessions.SessionStoresigner" + secret)
     .digest();
   const sign = (message: string) => createHmac("sha256", key).update(message).digest("base64url");
-  const sqlite = postgres ? undefined : new DatabaseSync(harnessPaths.database);
+  // The server is already running and may briefly hold the restored database's write lock.
+  const sqlite = postgres ? undefined : new DatabaseSync(harnessPaths.database, { timeout: 5000 });
   // psql is already used to restore the Postgres fixture. Pass values as quoted variables.
   const query = (input: string, ...args: string[]) => {
     const result = spawnSync("psql", ["-XqAt", "-v", "ON_ERROR_STOP=1", ...args, postgres ?? ""], {

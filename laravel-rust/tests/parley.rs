@@ -202,6 +202,98 @@ mod chat {
             .collect()
     }
 
+    async fn assert_launcher(app: &Application, shown: bool) {
+        let page = app.get("/about/").cookie("sessionid", SESSION_KEY).await;
+        assert_eq!(page.assert_inertia().page().props["shell"]["parleyOpen"], shown);
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn launcher_follows_the_viewers_event_and_session_rooms(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        // A viewer without direct messages, with a session on the other sphere.
+        let data = session_data(4);
+        db::query!("UPDATE django_session SET session_data = {data} WHERE session_key = {SESSION_KEY}")
+            .update()
+            .await?;
+        db::query!(
+            "INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES (33, 'Game', 'game', '', '2030-01-01', '2030-01-01', 1, 0,
+                 'accepted', '', '', '', 20, 'game', '', '', TRUE, 'en');
+             INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2030-01-01', '2030-01-01', 'confirmed', 33, 2, ''),
+                    ('2030-01-01', '2030-01-01', 'waiting', 33, 4, '');"
+        )
+        .unprepared()
+        .await?;
+        assert_launcher(&app, true).await;
+        db::query!("UPDATE event SET parley_enabled = FALSE WHERE id = 20")
+            .update()
+            .await?;
+        assert_launcher(&app, false).await;
+        db::query!("UPDATE session_participant SET status = 'confirmed' WHERE user_id = 4")
+            .update()
+            .await?;
+        assert_launcher(&app, true).await;
+
+        db::query!(
+            "DELETE FROM session_participant WHERE user_id = 4;
+             UPDATE session SET status = 'proposed' WHERE id = 33;
+             INSERT INTO facilitator (id, display_name, slug, event_id, accreditation_type, internal_comment,
+                                      ident, is_collective, user_id)
+             VALUES (55, 'Host', 'host', 20, 'normal', '', '', FALSE, 4);
+             INSERT INTO session_facilitators (session_id, facilitator_id) VALUES (33, 55);"
+        )
+        .unprepared()
+        .await?;
+        assert_launcher(&app, true).await;
+        db::query!("INSERT INTO event_ban (reason, created_at, event_id, user_id) VALUES ('', '2030-01-01', 20, 4)")
+            .insert()
+            .await?;
+        assert_launcher(&app, false).await;
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn manager_launcher_requires_a_retained_event_on_the_current_sphere(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE \"user\" SET age_band = 'unknown' WHERE id = 1;
+             UPDATE sphere SET parley_organizers_enabled = FALSE, parley_events_enabled = FALSE;
+             UPDATE sphere_managers SET sphere_id = 2 WHERE user_id = 1;"
+        )
+        .unprepared()
+        .await?;
+        assert_launcher(&app, false).await;
+        db::query!("UPDATE sphere_managers SET sphere_id = 1 WHERE user_id = 1")
+            .update()
+            .await?;
+        assert_launcher(&app, true).await;
+        db::query!("UPDATE sphere SET parley_enabled = FALSE WHERE id = 1")
+            .update()
+            .await?;
+        assert_launcher(&app, false).await;
+        db::query!(
+            "UPDATE sphere SET parley_enabled = TRUE WHERE id = 1;
+             UPDATE event SET deleted_at = '2020-01-01' WHERE id = 10;"
+        )
+        .unprepared()
+        .await?;
+        assert_launcher(&app, false).await;
+        db::query!(
+            "UPDATE event SET deleted_at = NULL, start_time = '2000-01-01', end_time = '2000-01-02' WHERE id = 10"
+        )
+        .update()
+        .await?;
+        assert_launcher(&app, false).await;
+        db::query!("UPDATE \"user\" SET age_band = '16_plus' WHERE id = 1")
+            .update()
+            .await?;
+        assert_launcher(&app, true).await;
+        Ok(())
+    }
+
     #[laravel::test(app = unconfigured_app)]
     async fn with_no_signing_key_a_pass_fails_as_djangos_signer_does(app: Application) -> laravel::Result<()> {
         seed().await?;
@@ -285,6 +377,66 @@ mod chat {
             Some(vec!["1:10".to_owned()]),
             "the pass grants no event of the other sphere"
         );
+        Ok(())
+    }
+
+    async fn moderated_ids(app: &Application) -> Vec<String> {
+        let response = app
+            .get("/multiverse/panel/chats/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        response.assert_inertia().page().props["events"]
+            .as_array()
+            .expect("events")
+            .iter()
+            .flat_map(|event| ids(&event["rooms"]))
+            .collect()
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn moderators_do_not_moderate_their_own_rooms(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES (31, 'Game', 'game', '', '2030-01-01', '2030-01-01', 1, 0,
+                     'proposed', '', '', '', 10, 'game', '', '', TRUE, 'en'),
+                    (32, 'Other', 'other', '', '2030-01-01', '2030-01-01', 1, 0,
+                     'accepted', '', '', '', 10, 'other', '', '', TRUE, 'en');
+             INSERT INTO facilitator (id, display_name, slug, event_id, accreditation_type, internal_comment,
+                                      ident, is_collective, user_id)
+             VALUES (55, 'Host', 'host', 10, 'normal', '', '', FALSE, 1);
+             INSERT INTO session_facilitators (session_id, facilitator_id) VALUES (31, 55);
+             INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2030-01-01', '2030-01-01', 'confirmed', 32, 2, '');"
+        )
+        .unprepared()
+        .await?;
+        assert_eq!(moderated_ids(&app).await, ["event:1:10", "session:1:32"]);
+        db::query!("UPDATE session SET status = 'accepted' WHERE id = 31")
+            .update()
+            .await?;
+        assert_eq!(moderated_ids(&app).await, ["session:1:32"]);
+
+        db::query!(
+            "DELETE FROM session_facilitators;
+             INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2030-01-01', '2030-01-01', 'waiting', 31, 1, '');"
+        )
+        .unprepared()
+        .await?;
+        assert_eq!(moderated_ids(&app).await, ["session:1:31", "session:1:32"]);
+        db::query!("UPDATE session_participant SET status = 'confirmed' WHERE user_id = 1")
+            .update()
+            .await?;
+        assert_eq!(moderated_ids(&app).await, ["session:1:32"]);
+        for path in ["event/10", "session/31", "event/20"] {
+            app.get(format!("/multiverse/panel/chats/{path}/"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_status(404);
+        }
         Ok(())
     }
 
@@ -519,6 +671,75 @@ mod chat {
         assert_eq!(
             rows("SELECT COUNT(*) FROM rust_job WHERE kind = 'parley_membership'").await?,
             2
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn bootstrap_distinguishes_watched_rooms_from_event_and_session_membership(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO session (id, title, slug, description, creation_time, modification_time, participants_limit,
+                 min_age, status, contact_email, duration, cover_image, event_id, ident, cover_image_original_name,
+                 facilitator_name, schedule_confirmed, contact_language)
+             VALUES (31, 'A', 'a', '', '2030-01-01', '2030-01-01', 1, 0, 'accepted', '', '', '', 10, 'a', '', '', TRUE, 'en'),
+                    (32, 'B', 'b', '', '2030-01-01', '2030-01-01', 1, 0, 'proposed', '', '', '', 20, 'b', '', '', TRUE, 'en'),
+                    (33, 'C', 'c', '', '2030-01-01', '2030-01-01', 1, 0, 'accepted', '', '', '', 20, 'c', '', '', TRUE, 'en');
+             INSERT INTO facilitator (id, display_name, slug, event_id, accreditation_type, internal_comment,
+                                      ident, is_collective, user_id)
+             VALUES (55, 'Host', 'host', 20, 'normal', '', '', FALSE, 1);
+             INSERT INTO session_facilitators (session_id, facilitator_id) VALUES (32, 55);
+             INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2030-01-01', '2030-01-01', 'confirmed', 33, 2, '');"
+        )
+        .unprepared()
+        .await?;
+
+        let bootstrap = || app.get("/parley/bootstrap/").cookie("sessionid", SESSION_KEY);
+        let rooms = &bootstrap().await.json()["rooms"];
+        assert_eq!(
+            ids(rooms),
+            ["organizers:1", "event:1:10", "session:1:31", "session:2:32"],
+            "facilitating a proposal opens only its session, and another person's seat opens nothing"
+        );
+        assert_eq!(rooms[2]["moderating"], true);
+        assert_eq!(rooms[3]["moderating"], false);
+
+        db::query!(
+            "INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, claim_token)
+             VALUES ('2030-01-01', '2030-01-01', 'waiting', 33, 1, '')"
+        )
+        .insert()
+        .await?;
+        assert_eq!(
+            ids(&bootstrap().await.json()["rooms"]),
+            [
+                "organizers:1",
+                "event:1:10",
+                "event:2:20",
+                "session:1:31",
+                "session:2:32"
+            ],
+            "waiting opens the event but not the session"
+        );
+        db::query!("UPDATE session_participant SET status = 'confirmed' WHERE user_id = 1")
+            .update()
+            .await?;
+        assert!(
+            ids(&bootstrap().await.json()["rooms"])
+                .iter()
+                .any(|id| id == "session:2:33")
+        );
+
+        db::query!("INSERT INTO event_ban (reason, created_at, event_id, user_id) VALUES ('', '2030-01-01', 20, 1)")
+            .insert()
+            .await?;
+        assert_eq!(
+            ids(&bootstrap().await.json()["rooms"]),
+            ["organizers:1", "event:1:10", "session:1:31"],
+            "the ban supersedes both forms of membership"
         );
         Ok(())
     }
@@ -1112,6 +1333,48 @@ mod chat {
     }
 
     #[laravel::test(app = parley_app)]
+    async fn a_decision_preview_returns_the_current_case_without_the_inbox(app: Application) -> laravel::Result<()> {
+        const PATH: &str = "/staff/cases/60/?decision=warning&ground=terms_disruption&decision_text=Noise";
+        seed().await?;
+        let initial = app.get("/about/").await;
+        let inertia = initial.assert_inertia();
+        db::query!("INSERT INTO moderation_case (id, created_at, status) VALUES (60, '2030-01-01 00:00:00', 'open');")
+            .unprepared()
+            .await?;
+        let preview = || {
+            app.get(PATH)
+                .cookie("sessionid", SESSION_KEY)
+                .header("X-Inertia", "true")
+                .header("X-Inertia-Version", &inertia.page().version)
+                .header("X-Inertia-Partial-Component", "Staff/Cases")
+                .header("X-Inertia-Partial-Data", "detail")
+        };
+        preview().await.assert_status(404);
+        db::query!("UPDATE \"user\" SET is_staff = TRUE WHERE id = 1")
+            .update()
+            .await?;
+        let full = app.get(PATH).cookie("sessionid", SESSION_KEY).await;
+        let page = full.assert_inertia();
+        assert!(page.page().props.contains_key("cases"));
+
+        let response = preview().await;
+        response.assert_ok();
+        let partial = response.json();
+        assert_eq!(partial["props"]["detail"], page.page().props["detail"]);
+        assert!(
+            partial["props"]["detail"]["statement"]
+                .as_str()
+                .is_some_and(|text| text.contains("Noise"))
+        );
+        assert!(partial["props"].get("cases").is_none());
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM parley_conversation WHERE kind = 'staff'").await?,
+            1
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
     async fn a_case_opens_one_thread_for_the_active_staff(app: Application) -> laravel::Result<()> {
         seed().await?;
         db::query!(
@@ -1251,6 +1514,45 @@ mod chat {
             0
         );
         assert_eq!(rows(members).await?, 1, "and out again");
+        Ok(())
+    }
+
+    #[laravel::test(app = parley_app)]
+    async fn an_oversized_pass_keeps_live_rooms_and_drops_distant_ties_in_listing_order(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE event SET start_time = '2020-01-01 00:00:00' WHERE id = 10;
+             WITH RECURSIVE n(id) AS (SELECT 100 UNION ALL SELECT id + 1 FROM n WHERE id < 149)
+             INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
+                   auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
+                   cover_image_original_name, logo_original_name, address, visibility)
+             SELECT id, 'Event ' || id, 'event-' || id, '', '2998-01-01 00:00:00', '2998-01-02 00:00:00',
+                    1, '', '', FALSE, FALSE, FALSE, '', '', '', 'public' FROM n;"
+        )
+        .unprepared()
+        .await?;
+
+        let response = app.get("/parley/bootstrap/").cookie("sessionid", SESSION_KEY).await;
+        response.assert_ok();
+        let body = response.json();
+        let token = body["capabilityToken"].as_str().unwrap_or_default();
+        assert!(token.len() <= 2048);
+        let claims = claims_of(token)?;
+        let rooms = ids(&body["rooms"]);
+        let remaining = rooms.len().saturating_sub(2);
+        assert!((1..50).contains(&remaining));
+        let mut expected = vec!["organizers:1".to_owned(), "event:1:10".to_owned()];
+        expected.extend((150_usize.saturating_sub(remaining)..150).map(|id| format!("event:1:{id}")));
+        assert_eq!(rooms, expected);
+        assert_eq!(
+            claims["events"].as_object().map(serde_json::Map::len),
+            Some(remaining.saturating_add(1))
+        );
+        for room in rooms.iter().skip(1) {
+            assert_eq!(claims["events"][room.trim_start_matches("event:")]["chat"], true);
+        }
         Ok(())
     }
 }

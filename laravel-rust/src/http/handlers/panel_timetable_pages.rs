@@ -4,7 +4,7 @@
 //! every clash and every session placed outside the times it offered
 //! (`TimetableProblemsPageView`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db;
 use laravel::inertia::{self, props};
@@ -308,6 +308,13 @@ pub(crate) async fn overview(Params(slug): Params<String>, request: Request) -> 
     let hours = hours_of(&event, &items, &context.zone, (0, 0)).or_abort(500)?;
     let found = warnings(context, event_id, None, &items, &spaces).await?;
     let clashing = found.clashing();
+    // Keep the query order within each room so overlapping placements still use the first match.
+    let mut by_room: HashMap<i64, Vec<&Item>> = HashMap::new();
+    for item in &items {
+        if let Some(room) = item.space_id {
+            by_room.entry(room).or_default().push(item);
+        }
+    }
     let mut days = Vec::new();
     for day in &hours.dates {
         let Some((start, end)) = day_range(*day, hours.span, &context.zone) else {
@@ -323,9 +330,9 @@ pub(crate) async fn overview(Params(slug): Params<String>, request: Request) -> 
                 let cells = rooms
                     .iter()
                     .map(|room| {
-                        let busy = items
-                            .iter()
-                            .find(|item| item.space_id == Some(room.id) && item.start <= moment && moment < item.end);
+                        let busy = by_room
+                            .get(&room.id)
+                            .and_then(|placed| placed.iter().find(|item| item.start <= moment && moment < item.end));
                         match busy {
                             None => Cell::Empty,
                             Some(item) if clashing.contains(&item.session_id) => Cell::Conflict,

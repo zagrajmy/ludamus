@@ -189,6 +189,31 @@ mod panel {
         Ok(found.unwrap_or_default())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn panel_root_redirects_to_the_newest_live_event_in_this_sphere(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        // The two local events start together. The first created wins the tie.
+        app.get("/panel/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/");
+        db::query!("UPDATE event SET start_time = '2030-05-02 08:00:00' WHERE slug = 'sibling'")
+            .update()
+            .await?;
+        app.get("/panel/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/sibling/");
+        db::query!("UPDATE event SET deleted_at = '2030-05-03 08:00:00' WHERE sphere_id = 1")
+            .update()
+            .await?;
+        app.get("/panel/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/events/new/");
+        Ok(())
+    }
+
     async fn insert_space(event_id: i64, name: &str) -> laravel::Result<i64> {
         let id = db::query!(
             r#"INSERT INTO space (name, slug, creation_time, modification_time, capacity, "order", event_id,
@@ -212,6 +237,36 @@ mod panel {
         .insert_returning_id()
         .await?;
         Ok(id.unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn the_space_copy_form_excludes_the_source_only_from_its_targets(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let hall = insert_space(events.ours, "hall").await?;
+        let url = format!("/panel/event/ours/venues/{hall}/do/copy");
+        let page = app.get(url.as_str()).cookie("sessionid", SESSION_KEY).await;
+        let props = page.assert_inertia();
+        assert_eq!(
+            props.prop("targets"),
+            Some(&serde_json::json!([{"value": events.sibling.to_string(), "label": "sibling"}]))
+        );
+        assert_eq!(
+            props.prop("chrome.events"),
+            Some(&serde_json::json!([
+                {"id": events.ours, "slug": "ours", "name": "ours"},
+                {"id": events.sibling, "slug": "sibling", "name": "sibling"}
+            ]))
+        );
+
+        let sibling = events.sibling;
+        db::query!("UPDATE event SET sphere_id = 2 WHERE id = {sibling}")
+            .update()
+            .await?;
+        app.get(url)
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/panel/event/ours/venues/");
+        Ok(())
     }
 
     #[laravel::test(app = panel_app)]
@@ -312,6 +367,33 @@ mod panel {
         .insert_returning_id()
         .await?;
         Ok(id.unwrap_or_default())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn proposals_put_the_viewers_managed_track_first_and_select_it(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_person(2, "other", "active", None).await?;
+        let alpha = insert_track(events.ours, "alpha").await?;
+        let zulu = insert_track(events.ours, "zulu").await?;
+        let sibling = insert_track(events.sibling, "sibling").await?;
+        db::query!("INSERT INTO track_managers (track_id, user_id) VALUES ({alpha}, 2), ({zulu}, 1), ({sibling}, 1)")
+            .insert()
+            .await?;
+
+        let response = app
+            .get("/panel/event/ours/proposals/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let page = response.assert_inertia();
+        assert_eq!(
+            page.prop("tracks"),
+            Some(&serde_json::json!([
+                {"id": zulu, "name": "zulu", "managed": true},
+                {"id": alpha, "name": "alpha", "managed": false}
+            ]))
+        );
+        assert_eq!(page.prop("filters.track"), Some(&serde_json::json!(zulu.to_string())));
+        Ok(())
     }
 
     #[laravel::test(app = panel_app)]
@@ -780,7 +862,7 @@ mod panel {
     }
 
     /// A required select field with one option, asked by `category` of `event`.
-    async fn insert_required_select(event: i64, category: i64) -> laravel::Result<()> {
+    async fn insert_required_select(event: i64, category: i64) -> laravel::Result<i64> {
         let field = db::query!(
             r#"INSERT INTO session_field (name, slug, field_type, "order", event_id, is_multiple, allow_custom,
                    help_text, question, max_length, icon, is_public, show_on_cards)
@@ -801,6 +883,116 @@ mod panel {
         )
         .statement()
         .await?;
+        Ok(field)
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn proposal_filters_match_decoded_answers_and_keep_list_order(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let category = insert_category(events.ours, "rpg").await?;
+        let field = insert_required_select(events.ours, category).await?;
+        let first = insert_accepted_session(events.ours, "first").await?;
+        let other = insert_accepted_session(events.ours, "other").await?;
+        let last = insert_accepted_session(events.ours, "last").await?;
+        insert_accepted_session(events.ours, "missing").await?;
+        db::query!(
+            r#"INSERT INTO session_field_value (creation_time, modification_time, field_id, session_id, value)
+               VALUES ('2030-01-01', '2030-01-01', {field}, {last}, '"Horror"'),
+                      ('2030-01-01', '2030-01-01', {field}, {first}, '"\u0048orror"'),
+                      ('2030-01-01', '2030-01-01', {field}, {other}, '"horror"')"#
+        )
+        .statement()
+        .await?;
+
+        let page = app
+            .get(format!("/panel/event/ours/proposals/?status=all&field_{field}=Horror"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let proposals = page.assert_inertia().prop("proposals").cloned().unwrap_or_default();
+        let ids: Vec<_> = proposals
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|row| row["id"].as_i64())
+            .collect();
+        assert_eq!(ids, [Some(last), Some(first)]);
+
+        let empty = app
+            .get(format!(
+                "/panel/event/ours/proposals/?status=pending&field_{field}=Horror"
+            ))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let inertia = empty.assert_inertia();
+        assert_eq!(inertia.prop("proposals"), Some(&serde_json::json!([])));
+        let fields = inertia.prop("sessionFields").cloned().unwrap_or_default();
+        assert_eq!(fields[0]["value"], "Horror", "an empty list keeps the chosen filter");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn proposal_filters_keep_empty_fields_and_ordered_options(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let genre = insert_public_field(events.ours, "genre", false).await?;
+        let mood = insert_public_field(events.ours, "mood", false).await?;
+        insert_public_field(events.ours, "notes", false).await?;
+        let other = insert_public_field(events.sibling, "genre", false).await?;
+        db::query!("UPDATE session_field SET field_type = 'select' WHERE id IN ({genre}, {mood}, {other})")
+            .update()
+            .await?;
+        db::query!(
+            r#"INSERT INTO session_field_option (label, value, "order", field_id)
+               VALUES ('Adventure', 'a', 1, {genre}), ('Blank', '', 0, {genre}), ('Other', 'x', 0, {other})"#
+        )
+        .insert()
+        .await?;
+
+        let page = app
+            .get(format!("/panel/event/ours/proposals/?field_{genre}=a"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        assert_eq!(
+            page.assert_inertia().prop("sessionFields"),
+            Some(&serde_json::json!([
+                {"id": genre, "name": "genre", "value": "a", "options": [
+                    {"label": "Blank", "value": ""}, {"label": "Adventure", "value": "a"}
+                ]},
+                {"id": mood, "name": "mood", "value": "", "options": []}
+            ]))
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn proposal_filters_require_every_selected_answer_in_this_event(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let genre = insert_public_field(events.ours, "genre", false).await?;
+        let mood = insert_public_field(events.ours, "mood", false).await?;
+        let other = insert_public_field(events.sibling, "genre", false).await?;
+        db::query!("UPDATE session_field SET field_type = 'select' WHERE id IN ({genre}, {mood}, {other})")
+            .update()
+            .await?;
+        let both = insert_accepted_session(events.ours, "both").await?;
+        let wrong = insert_accepted_session(events.ours, "wrong").await?;
+        let missing = insert_accepted_session(events.ours, "missing").await?;
+        db::query!(
+            r#"INSERT INTO session_field_value (session_id, field_id, value, creation_time, modification_time)
+               VALUES ({both}, {genre}, '"ba\u015b\u0144"', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                      ({both}, {mood}, '"fun"', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                      ({wrong}, {genre}, '"baśń"', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                      ({wrong}, {mood}, '"dark"', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                      ({missing}, {mood}, '"fun"', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"#
+        )
+        .insert()
+        .await?;
+        let page = app
+            .get(format!("/panel/event/ours/proposals/?status=accepted&field_{genre}=ba%C5%9B%C5%84&field_{mood}=fun&field_{other}=x"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let props = page.assert_inertia();
+        let proposals = props.prop("proposals").and_then(serde_json::Value::as_array).unwrap();
+        assert_eq!(proposals.len(), 1);
+        assert_eq!(proposals[0]["id"], both);
         Ok(())
     }
 
@@ -921,6 +1113,50 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn venue_siblings_keep_their_order_and_only_occupied_branches_block_deletion(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let hall = insert_space(events.ours, "hall").await?;
+        let wing = insert_space(events.ours, "wing").await?;
+        let room = insert_space(events.ours, "room").await?;
+        let annex = insert_space(events.ours, "annex").await?;
+        insert_space(events.ours, "lobby").await?;
+        insert_space(events.sibling, "other").await?;
+        for (child, parent) in [(wing, hall), (room, wing), (annex, hall)] {
+            db::query!("UPDATE space SET parent_id = {parent} WHERE id = {child}")
+                .update()
+                .await?;
+        }
+        place(insert_accepted_session(events.ours, "nested").await?, room).await?;
+
+        let page = app
+            .get("/panel/event/ours/venues/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let tree = page.assert_inertia().prop("tree").cloned().unwrap_or_default();
+        assert_eq!(tree.as_array().map(Vec::len), Some(2));
+        let hall_node = &tree[0];
+        assert_eq!(hall_node["name"], "hall");
+        assert_eq!(hall_node["undeletable"], true);
+        assert_eq!(hall_node["acceptsChildren"], true);
+        assert_eq!(tree[1]["name"], "lobby");
+        assert_eq!(tree[1]["undeletable"], false);
+        let annex_node = &hall_node["children"][0];
+        assert_eq!(annex_node["name"], "annex");
+        assert_eq!(annex_node["undeletable"], false);
+        let wing_node = &hall_node["children"][1];
+        assert_eq!(wing_node["name"], "wing");
+        assert_eq!(wing_node["undeletable"], true);
+        assert_eq!(wing_node["acceptsChildren"], true);
+        let room_node = &wing_node["children"][0];
+        assert_eq!(room_node["name"], "room");
+        assert_eq!(room_node["undeletable"], true);
+        assert_eq!(room_node["acceptsChildren"], false);
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn the_public_schedule_keeps_each_room_path_inside_its_event(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         db::query!("UPDATE event SET publication_time = '2020-01-01 00:00:00' WHERE slug = 'ours'")
@@ -956,6 +1192,41 @@ mod panel {
         Ok(())
     }
 
+    #[laravel::test(app = panel_app)]
+    async fn the_occupancy_map_keeps_empty_rooms_and_counts_only_active_placements(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let quiet = insert_space(events.ours, "quiet").await?;
+        let busy = insert_space(events.ours, "busy").await?;
+        insert_space(events.ours, "empty").await?;
+        insert_space(events.sibling, "elsewhere").await?;
+        place(insert_accepted_session(events.ours, "one").await?, quiet).await?;
+        place(insert_accepted_session(events.ours, "two").await?, busy).await?;
+        place(insert_accepted_session(events.ours, "three").await?, busy).await?;
+
+        let response = app
+            .get("/panel/event/ours/timetable/overview/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        response.assert_ok();
+        let page = response.assert_inertia();
+        assert_eq!(
+            page.prop("roomNames"),
+            Some(&serde_json::json!(["busy", "empty", "quiet"]))
+        );
+        let days = page.prop("days").expect("occupancy days");
+        let empty = serde_json::json!(["empty", "empty", "empty"]);
+        assert_eq!(days[0]["rows"][1]["cells"], empty);
+        assert_eq!(
+            days[0]["rows"][2]["cells"],
+            serde_json::json!(["conflict", "empty", "scheduled"])
+        );
+        assert_eq!(days[0]["rows"][3]["cells"], empty, "placements end at this boundary");
+        assert_eq!(days[1]["rows"][2]["cells"], empty);
+        Ok(())
+    }
+
     fn placement(session: i64, space: i64) -> [(&'static str, String); 4] {
         [
             ("session_pk", session.to_string()),
@@ -963,6 +1234,29 @@ mod panel {
             ("start_time", "2030-05-01T12:00:00Z".to_owned()),
             ("end_time", "2030-05-01T13:00:00Z".to_owned()),
         ]
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn an_empty_track_has_no_conflicts_even_when_other_sessions_overlap(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let empty = insert_track(events.ours, "empty").await?;
+        let busy = insert_track(events.ours, "busy").await?;
+        let room = insert_space(events.ours, "hall").await?;
+        for slug in ["first", "second"] {
+            let session = insert_accepted_session(events.ours, slug).await?;
+            place(session, room).await?;
+            db::query!("INSERT INTO session_tracks (session_id, track_id) VALUES ({session}, {busy})")
+                .insert()
+                .await?;
+        }
+        for (track, count) in [(empty, 0), (busy, 1)] {
+            app.get(format!("/panel/event/ours/timetable/parts/conflicts/?track={track}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_ok()
+                .assert_json_count(count);
+        }
+        Ok(())
     }
 
     #[laravel::test(app = panel_app)]
@@ -1031,6 +1325,44 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn a_grid_refresh_can_include_the_same_conflicts_as_the_separate_panel(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let empty = insert_track(events.ours, "empty").await?;
+        let foreign = insert_track(events.sibling, "foreign").await?;
+        let room = insert_space(events.ours, "hall").await?;
+        for slug in ["first", "second"] {
+            place(insert_accepted_session(events.ours, slug).await?, room).await?;
+        }
+        let base = "/panel/event/ours/timetable/parts";
+        for (search, count) in [(String::new(), 1), (format!("track={empty}"), 0)] {
+            let grid = app
+                .get(format!("{base}/grid/?{search}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await;
+            grid.assert_ok().assert_json_missing_path("conflicts");
+            let conflicts = app
+                .get(format!("{base}/conflicts/?{search}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await;
+            conflicts.assert_ok().assert_json_count(count);
+            let mut expected = grid.json();
+            expected["conflicts"] = conflicts.json();
+            app.get(format!("{base}/grid/?include_conflicts=1&{search}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await
+                .assert_ok()
+                .assert_exact_json(expected);
+        }
+        app.get(format!("{base}/grid/?include_conflicts=1&track={foreign}"))
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn the_activity_log_reverts_only_this_events_changes(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let theirs = insert_accepted_session(events.sibling, "theirs").await?;
@@ -1061,10 +1393,47 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn reordering_siblings_keeps_the_last_position_and_skips_unrelated_spaces(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let first = insert_space(events.ours, "first").await?;
+        let second = insert_space(events.ours, "second").await?;
+        let child = insert_space(events.ours, "child").await?;
+        let theirs = insert_space(events.sibling, "theirs").await?;
+        db::query!("UPDATE space SET parent_id = {first} WHERE id = {child}")
+            .update()
+            .await?;
+
+        let mut ids = vec![first, child, second, theirs];
+        ids.extend([first; 100]);
+        app.post("/panel/event/ours/venues/do/reorder")
+            .cookie("sessionid", SESSION_KEY)
+            .json(serde_json::json!({ "space_ids": ids }))
+            .await
+            .assert_status(200);
+        let position = r#"SELECT "order" FROM space WHERE id = $1"#;
+        assert_eq!(
+            count(position, first).await?,
+            103,
+            "the repeated id takes its last position, even across batches"
+        );
+        assert_eq!(
+            count(position, second).await?,
+            2,
+            "skipped ids still count toward the position"
+        );
+        assert_eq!(count(position, child).await?, 0, "another parent's child stays put");
+        assert_eq!(count(position, theirs).await?, 0, "another event's space stays put");
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn the_programme_order_takes_only_this_events_scheduled_rooms(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let first = insert_space(events.ours, "first").await?;
         let second = insert_space(events.ours, "second").await?;
+        let spare = insert_space(events.ours, "unused").await?;
         place(insert_accepted_session(events.ours, "early").await?, first).await?;
         place(insert_accepted_session(events.ours, "late").await?, second).await?;
         let theirs = insert_space(events.sibling, "annex").await?;
@@ -1089,6 +1458,8 @@ mod panel {
             .assert_status(200);
         let moved = count("SELECT programme_order FROM space WHERE id = $1", first).await?;
         assert_eq!(moved, 1, "the first room now comes second");
+        let after = count("SELECT programme_order FROM space WHERE id = $1", spare).await?;
+        assert_eq!(after, 2, "unscheduled rooms follow the scheduled rooms");
         Ok(())
     }
 
@@ -1792,6 +2163,38 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn proposal_list_distinguishes_an_empty_event_from_an_empty_filter(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        insert_accepted_session(events.sibling, "sibling").await?;
+        let empty = app
+            .get("/panel/event/ours/proposals/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        assert_eq!(
+            empty.assert_inertia().prop("hasProposals"),
+            Some(&serde_json::json!(false))
+        );
+
+        insert_accepted_session(events.ours, "accepted").await?;
+        for (status, expected) in [("pending", 0), ("accepted", 1)] {
+            let page = app
+                .get(format!("/panel/event/ours/proposals/?status={status}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await;
+            let props = page.assert_inertia();
+            assert_eq!(props.prop("hasProposals"), Some(&serde_json::json!(true)));
+            assert_eq!(
+                props
+                    .prop("proposals")
+                    .and_then(serde_json::Value::as_array)
+                    .map(Vec::len),
+                Some(expected)
+            );
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn an_export_column_of_another_event_is_not_read(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         let sibling = events.sibling;
@@ -2487,6 +2890,56 @@ mod panel {
     }
 
     #[laravel::test(app = panel_app)]
+    async fn proposal_cards_keep_the_times_offered_by_each_presenter(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let event = events.ours;
+        let own = insert_presented_session(event, "own", Some(1)).await?;
+        let other = insert_presented_session(event, "other", None).await?;
+        db::query!(
+            "UPDATE event SET publication_time = '2000-01-01', proposal_start_time = '2000-01-01',
+                    proposal_end_time = '2999-01-01' WHERE id = {event}"
+        )
+        .update()
+        .await?;
+        db::query!(
+            "INSERT INTO session_availability (session_id, day, part)
+             VALUES ({own}, '2030-05-02', 'morning'), ({other}, '2030-05-03', 'evening')"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO time_slot (id, start_time, end_time, event_id)
+             VALUES (1, '2030-05-01 08:00:00', '2030-05-01 09:00:00', {event})"
+        )
+        .insert()
+        .await?;
+        db::query!("INSERT INTO session_time_slots (session_id, timeslot_id) VALUES ({own}, 1)")
+            .insert()
+            .await?;
+
+        let review = app.get("/event/ours/").cookie("sessionid", SESSION_KEY).await;
+        let review = review.assert_inertia();
+        let queue = &review.page().props["reviewQueue"]["cards"];
+        assert_eq!(queue[0]["id"], other);
+        assert!(queue[0]["firstOffer"].as_str().is_some_and(|text| !text.is_empty()));
+        assert_eq!(queue[1]["id"], own);
+
+        db::query!("DELETE FROM sphere_managers WHERE user_id = 1")
+            .delete()
+            .await?;
+        let author = app.get("/event/ours/").cookie("sessionid", SESSION_KEY).await;
+        let author = author.assert_inertia();
+        let cards = &author.page().props["ownProposals"]["cards"];
+        assert_eq!(cards.as_array().map(Vec::len), Some(1));
+        assert_eq!(cards[0]["id"], own);
+        assert!(cards[0]["firstOffer"].as_str().is_some_and(|text| text.contains('–')));
+        assert_eq!(cards[0]["moreOffers"].as_array().map(Vec::len), Some(1));
+        assert_eq!(cards[0]["firstOffer"], queue[1]["firstOffer"]);
+        assert_eq!(cards[0]["moreOffers"], queue[1]["moreOffers"]);
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
     async fn a_presenter_edits_only_their_own_session_in_the_event_named(app: Application) -> laravel::Result<()> {
         let events = seed().await?;
         db::query!("UPDATE event SET allow_facilitator_session_edit = TRUE")
@@ -2782,6 +3235,7 @@ mod panel {
         app: Application,
     ) -> laravel::Result<()> {
         seed().await?;
+        insert_person(2, "Friend", "active", None).await?;
         db::query!("UPDATE sphere SET encounters_policy = 'everyone' WHERE id = 1")
             .update()
             .await?;
@@ -2792,7 +3246,7 @@ mod panel {
                 ("title", "Board night"),
                 ("start_time", "2030-06-01T18:30"),
                 ("place", "Club"),
-                ("invitees", "guest@example.com\nfriend@example.com"),
+                ("invitees", "guest@example.com\nfriend@other.test"),
             ])
             .await
             .assert_status(302);
@@ -2811,6 +3265,17 @@ mod panel {
                 .iter()
                 .any(|invite| invite.contains("To: guest@example.com") && invite.contains("PARTSTAT=NEEDS-ACTION")),
             "an invitee is asked"
+        );
+        assert!(
+            invites
+                .iter()
+                .any(|invite| invite.contains("To: friend@other.test") && invite.contains("ATTENDEE;CN=\"Friend\";")),
+            "an account address matches regardless of case"
+        );
+        assert!(
+            invites.iter().any(|invite| invite.contains("To: guest@example.com")
+                && invite.contains("ATTENDEE;CN=\"guest@example.com\";")),
+            "unregistered guests keep their address"
         );
         let mailings = count(
             "SELECT COALESCE(SUM(count), 0) FROM encounter_invite_mailing WHERE creator_id = $1",
@@ -2937,6 +3402,37 @@ mod panel {
         let invited = "SELECT COUNT(*) FROM encounter_invitee WHERE encounter_id = $1 AND status = 'invited'";
         assert_eq!(count(invited, id).await?, 2, "the list is the one the form sent");
 
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn calendar_updates_use_the_language_of_each_guest_address(app: Application) -> laravel::Result<()> {
+        let (id, code) = board_night(&app).await?;
+        insert_person(2, "Friend", "active", None).await?;
+        db::query!("UPDATE \"user\" SET email = 'Friend@example.com', language = 'pl' WHERE id = 2")
+            .update()
+            .await?;
+
+        app.post(format!("/encounters/{id}/edit/"))
+            .cookie("sessionid", SESSION_KEY)
+            .form([
+                ("title", "Board night"),
+                ("start_time", "2030-06-01T19:00"),
+                ("place", "Club"),
+                ("invitees", "friend@example.com, guest@example.com"),
+            ])
+            .await
+            .assert_redirect_to(format!("/e/{code}/"));
+        app::jobs::run_due("test", laravel::now().timestamp()).await?;
+        let mails = mailed().await?;
+        assert_eq!(
+            subjects_to(&mails, "friend@example.com"),
+            ["Subject: Zmiana: Board night"]
+        );
+        assert_eq!(
+            subjects_to(&mails, "guest@example.com"),
+            ["Subject: Updated: Board night"]
+        );
         Ok(())
     }
 
@@ -3640,8 +4136,13 @@ mod panel {
         seed().await?;
         insert_person(3, "waiting", "active", None).await?;
         insert_person(4, "declined", "active", None).await?;
+        insert_person(5, "waiting-pl", "active", None).await?;
+        db::query!("UPDATE \"user\" SET language = 'pl' WHERE id = 5")
+            .update()
+            .await?;
         let own = insert_listing(1).await?;
         insert_response(own, 3).await?;
+        insert_response(own, 5).await?;
         let declined = insert_response(own, 4).await?;
         db::query!("UPDATE listing_response SET status = 'declined' WHERE id = {declined}")
             .update()
@@ -3675,8 +4176,11 @@ mod panel {
             .assert_redirect_to(format!("/board/{own}/"));
         assert_eq!(count(rung, 3).await?, 1, "the waiting responder hears");
         assert_eq!(count(rung, 4).await?, 0, "a declined responder does not");
-        let title = "SELECT COUNT(*) FROM notification WHERE title = 'Table for four has changed' AND $1 = 1";
-        assert_eq!(count(title, 1).await?, 1);
+        let english =
+            "SELECT COUNT(*) FROM notification WHERE title = 'Table for four has changed' AND recipient_id = $1";
+        let polish = "SELECT COUNT(*) FROM notification WHERE title = 'Ogłoszenie zmienione: Table for four' AND recipient_id = $1";
+        assert_eq!(count(english, 3).await?, 1);
+        assert_eq!(count(polish, 5).await?, 1);
         Ok(())
     }
 

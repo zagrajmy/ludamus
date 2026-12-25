@@ -73,6 +73,38 @@ empty database gets and a database Django built only records; the second
 makes the job queue, `rust_job`. Run `zagrajmy-rust migrate --force` before a
 server starts; the e2e harness does.
 
+### Recovering the job queue index
+
+The `rust_job_claim_order` migration builds the index concurrently on Postgres.
+Workers can keep writing while it builds. SQLite already has the index it needs.
+Allow only one migrator at a time. If the migration stops after building the
+index, rerun `zagrajmy-rust migrate --force` to record it.
+
+An interrupted build can leave an invalid index. If the retry refuses to record
+it, use the application's database and schema to check the build status and
+index definition.
+
+```sql
+SELECT pid, phase FROM pg_stat_progress_create_index
+WHERE relid = 'rust_job'::regclass;
+
+SELECT indisvalid, indisready, pg_get_indexdef(indexrelid)
+FROM pg_index
+WHERE indexrelid = to_regclass('rust_job_claim_order')
+  AND indrelid = 'rust_job'::regclass;
+```
+
+Wait for any active build to finish and check again. If the index matches
+this migration's `(run_at, id)` index over pending and running jobs and either
+flag is false, run the following in autocommit mode.
+
+```sql
+DROP INDEX CONCURRENTLY rust_job_claim_order;
+```
+
+Then rerun `zagrajmy-rust migrate --force`. Leave a valid index in place. If
+the definition or table differs, investigate the name collision before retrying.
+
 ## End-to-end suite
 
 `harness/e2e.ts` runs the repository's Playwright specs (`tests/e2e`,

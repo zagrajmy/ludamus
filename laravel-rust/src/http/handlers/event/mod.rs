@@ -241,6 +241,22 @@ async fn windows_holding_passes(context: &Context, event_id: i64, windows: &[Win
 async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programme> {
     let windows = windows(event_id).await?;
     let mut rows = session_rows(event_id, &context.now_stored(), None).await?;
+    let passes = windows_holding_passes(context, event_id, &windows);
+    if rows.is_empty() {
+        let mask = Mask::for_viewer(context, event_id).await?;
+        return Ok(Programme {
+            rows,
+            masked: HashSet::new(),
+            access: access(&windows, context.now, &passes.await?),
+            held: Held::default(),
+            compact: false,
+            locations: HashMap::new(),
+            values: Vec::new(),
+            seats: HashMap::new(),
+            flags: mask.flags,
+            guilds: HashMap::new(),
+        });
+    }
     let mut held = match &context.viewer {
         Some(viewer) => held(event_id, viewer.id).await?,
         None => Held::default(),
@@ -266,11 +282,7 @@ async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programm
     Ok(Programme {
         rows,
         masked,
-        access: access(
-            &windows,
-            context.now,
-            &windows_holding_passes(context, event_id, &windows).await?,
-        ),
+        access: access(&windows, context.now, &passes.await?),
         held,
         compact,
         locations: location_map(locations(event_id).await?),

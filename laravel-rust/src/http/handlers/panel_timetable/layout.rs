@@ -364,8 +364,9 @@ pub(crate) async fn build_grid(
     let all = load_items(event_id, &ItemScope::default()).await?;
     let hours = hours_of(&event, &all, &context.zone, (query.earlier, query.later)).or_abort(500)?;
     let warnings = warnings(context, event_id, track, &all, &spaces).await?;
+    let spaceless = query.spaces.is_empty() && (!event.require_space || all.iter().any(|item| item.space_id.is_none()));
     let shown = if query.facilitators.is_empty() {
-        all.clone()
+        all
     } else {
         load_items(
             event_id,
@@ -376,7 +377,6 @@ pub(crate) async fn build_grid(
         )
         .await?
     };
-    let spaceless = query.spaces.is_empty() && (!event.require_space || all.iter().any(|item| item.space_id.is_none()));
     let chosen = date_choice(&hours.dates, &query.date);
     let block_states = states(&warnings);
     let days: Vec<GridDay> = hours

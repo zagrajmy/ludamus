@@ -159,6 +159,12 @@ pub(super) async fn host_enroll_url(viewer_id: i64, slug: &str, session_id: i64)
     })
 }
 
+#[derive(db::FromRow)]
+struct FooterViewer {
+    status: Option<String>,
+    discord: String,
+}
+
 pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> laravel::Result<Option<Footer>> {
     let Some(viewer) = context.viewer.as_ref() else {
         return Ok(None);
@@ -171,15 +177,18 @@ pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> la
     let configured = passes(session.event_id, &viewer.email, &now).await? > 0;
     let policy = Policy::for_actor(&windows, configured);
     let (enrolled, _) = counts(session.id).await?;
-    let status = statuses(session.id, &[viewer.id]).await?.remove(&viewer.id);
     let viewer_id = viewer.id;
-    let discord = db::query!("SELECT discord_username FROM \"user\" WHERE id = {viewer_id}")
-        .scalar::<String>()
-        .await?
-        .unwrap_or_default();
+    let FooterViewer { status, discord } = db::query!(
+        "SELECT (SELECT status FROM session_participant
+                  WHERE session_id = {session_id} AND user_id = {viewer_id}) AS status,
+                COALESCE((SELECT discord_username FROM \"user\" WHERE id = {viewer_id}), '') AS discord"
+    )
+    .select_one_as()
+    .await?
+    .ok_or_else(|| laravel::Error::msg("Missing enrollment footer viewer row"))?;
     let viewer_face = viewer_seat(context, viewer, discord);
     let hosting =
-        host_ids(&session).await?.contains(&viewer.id) && !matches!(status.as_deref(), Some("confirmed" | "waiting"));
+        !matches!(status.as_deref(), Some("confirmed" | "waiting")) && host_ids(&session).await?.contains(&viewer_id);
     let hosting = if !hosting {
         None
     } else if policy.can_enroll() {

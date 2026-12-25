@@ -43,8 +43,11 @@ const layoutConflict = (cells: PositionedCell[]): void => {
     assigned.push({ cell, lane: resolvedLane });
   }
   for (const { cell, lane } of assigned) {
-    cell.dataset.tileLane = String(lane);
-    cell.dataset.tileLanes = String(laneEnds.length);
+    if (cell.dataset.tileLane !== String(lane)) cell.dataset.tileLane = String(lane);
+    if (cell.dataset.tileLanes !== String(laneEnds.length)) {
+      releaseTiles([cell]);
+      cell.dataset.tileLanes = String(laneEnds.length);
+    }
     cell.style.width = `calc(100% / ${laneEnds.length})`;
     cell.style.transform = `translateX(${lane * 100}%)`;
   }
@@ -88,7 +91,7 @@ const layoutVisibleConflicts = (cells: HTMLElement[]): void => {
   }
 };
 
-const collapseEmptyTracks = (lanes: HTMLElement): void => {
+const collapseEmptyTracks = (lanes: HTMLElement): string => {
   const rowCount = Number(lanes.dataset.rows);
   const roomCount = Number(lanes.dataset.rooms);
   const tileRows = new Set<number>();
@@ -124,7 +127,8 @@ const collapseEmptyTracks = (lanes: HTMLElement): void => {
     const visible = cell.querySelector("[data-session-wrapper]:not([hidden])") !== null;
     const row = Number(cell.dataset.tileRow);
     const folded = foldedDays.has(dayOfRow.get(row) ?? -1);
-    cell.hidden = !visible || folded;
+    const hidden = !visible || folded;
+    if (cell.hidden !== hidden) cell.hidden = hidden;
     for (let offset = 0; offset < Number(cell.dataset.tileSpan); offset += 1) {
       tileRows.add(row + offset);
       if (visible) liveRows.add(row + offset);
@@ -179,8 +183,9 @@ const collapseEmptyTracks = (lanes: HTMLElement): void => {
   for (let col = 1; col <= roomCount; col += 1) {
     columns.push(liveCols.has(col) ? "var(--col-track)" : "0");
   }
+  const template = columns.join(" ");
   for (const grid of lanes.querySelectorAll<HTMLElement>(".room-lanes-grid")) {
-    grid.style.gridTemplateColumns = columns.join(" ");
+    grid.style.gridTemplateColumns = template;
   }
   // The grid's min width is calc(--axis-w + --live-rooms * --col-min); the
   // surviving columns are what it must now fit. --rooms is the server's input
@@ -202,6 +207,7 @@ const collapseEmptyTracks = (lanes: HTMLElement): void => {
     ).join(" ");
   }
   lanes.hidden = liveCols.size === 0;
+  return template;
 };
 
 const dayCell = (from: ParentNode, field: string): HTMLElement | null =>
@@ -378,18 +384,20 @@ const measureTiles = (cells: readonly HTMLElement[]): void => {
   }
 };
 
-const containRoomTiles = (lanes: HTMLElement, signal: AbortSignal): (() => void) => {
+const containRoomTiles = (lanes: HTMLElement, signal: AbortSignal) => {
   let cancel = (): void => {};
   const cells = (): HTMLElement[] => [
     ...lanes.querySelectorAll<HTMLElement>("[data-room-lanes-cell]"),
   ];
-  const remeasure = (): void => {
+  const remeasure = (reset: boolean): void => {
     cancel();
-    releaseTiles(cells());
+    if (reset) releaseTiles(cells());
     cancel = whenIdle(() => {
       void document.fonts.ready.then(() => {
         if (signal.aborted) return;
-        measureTiles(cells().filter((cell) => !cell.hidden));
+        measureTiles(
+          cells().filter((cell) => !cell.hidden && !cell.hasAttribute("data-tile-block-size")),
+        );
       });
     });
   };
@@ -401,7 +409,8 @@ const containRoomTiles = (lanes: HTMLElement, signal: AbortSignal): (() => void)
     },
     { once: true },
   );
-  remeasure();
+  remeasure(true);
+  globalThis.addEventListener("resize", () => remeasure(true), { signal });
   return remeasure;
 };
 
@@ -490,17 +499,19 @@ export const mountRoomLanes = (root: HTMLElement): (() => void) => {
     // this instance of .room-lanes, so it goes out with the shared controller
     // instead of collapsing tracks in a detached tree.
     if (lanes) {
-      collapseEmptyTracks(lanes);
+      let columns = collapseEmptyTracks(lanes);
       const remeasureTiles = containRoomTiles(lanes, signal);
       document.addEventListener(
         "schedule:filtered",
         () => {
-          collapseEmptyTracks(lanes);
-          remeasureTiles();
+          // A filter changes tile widths only when columns collapse or conflicts repack.
+          // Repacked tiles have already dropped their size in layoutConflict.
+          const next = collapseEmptyTracks(lanes);
+          remeasureTiles(next !== columns);
+          columns = next;
         },
         { signal },
       );
-      globalThis.addEventListener("resize", remeasureTiles, { signal });
     }
     // The strip's offset; room-lanes.css has the mechanism. Where its scroll
     // timeline resolves the animation owns this property and the write is

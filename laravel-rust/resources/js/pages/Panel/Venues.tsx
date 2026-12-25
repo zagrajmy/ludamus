@@ -1,5 +1,5 @@
 import { router } from "@inertiajs/react";
-import { useState } from "react";
+import { memo, useMemo, useState } from "react";
 
 import type { ProgrammeSpace } from "../../generated/ProgrammeSpace";
 import type { VenueNode as Node } from "../../generated/VenueNode";
@@ -277,6 +277,22 @@ function SpaceNode({
   );
 }
 
+// Announcements and drop-target feedback should only update the list being reordered.
+const VenueRows = memo(function VenueRows({ tree, ...context }: TreeContext & { tree: Node[] }) {
+  return (
+    <SiblingList
+      api={context.api}
+      parent={null}
+      nodes={tree}
+      id="space-root-list"
+      className="block"
+      render={(node, handle) => (
+        <SpaceNode key={node.id} node={node} handle={handle} context={context} />
+      )}
+    />
+  );
+});
+
 /** Django's `panel/spaces.html`, the Physical layout tab: the event's spaces as a tree. */
 export default function Venues({
   shell,
@@ -295,7 +311,7 @@ export default function Venues({
   programme: ProgrammeSpace[];
   preview: string[] | null;
 }) {
-  const t = translator(shell.locale);
+  const t = useMemo(() => translator(shell.locale), [shell.locale]);
   const base = `/panel/event/${chrome.event.slug}/venues`;
   const [doomed, setDoomed] = useState<Node | null>(null);
   const create = (
@@ -314,14 +330,6 @@ export default function Venues({
   ];
   const { api, announcement, dropTarget } = useTreeApi(t, base);
   const nested = tree.some((node) => node.children.length > 0);
-  const context: TreeContext = {
-    api,
-    base,
-    canCopy: chrome.events.length > 1,
-    noChildrenReason,
-    onDelete: setDoomed,
-    t,
-  };
   return (
     <PanelLayout
       shell={shell}
@@ -369,15 +377,14 @@ export default function Venues({
             <div role="alert" className="sr-only">
               {announcement}
             </div>
-            <SiblingList
+            <VenueRows
+              tree={tree}
               api={api}
-              parent={null}
-              nodes={tree}
-              id="space-root-list"
-              className="block"
-              render={(node, handle) => (
-                <SpaceNode key={node.id} node={node} handle={handle} context={context} />
-              )}
+              base={base}
+              canCopy={chrome.events.length > 1}
+              noChildrenReason={noChildrenReason}
+              onDelete={setDoomed}
+              t={t}
             />
           </>
         ) : (
