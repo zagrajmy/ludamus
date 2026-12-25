@@ -840,8 +840,9 @@ pub(crate) async fn party_listings(
         "SELECT l.id AS id, l.title AS title, l.author_id AS author_id
            FROM listing l
           WHERE l.status <> 'draft'
-            AND (l.party_id = {party_id}
-                 OR EXISTS (SELECT 1 FROM listing_response r WHERE r.listing_id = l.id AND r.party_id = {party_id}))
+            AND l.id IN (SELECT id FROM listing WHERE party_id = {party_id}
+                         UNION ALL
+                         SELECT listing_id FROM listing_response WHERE party_id = {party_id})
           ORDER BY l.opened_at DESC"
     )
     .select_as()
