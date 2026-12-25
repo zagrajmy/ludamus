@@ -1,5 +1,4 @@
-// The scripts start only once the page has loaded (assets.rs), and another script may change
-// the server-rendered page before they hydrate it: one that adds a node would make React
+// Another script may change the server-rendered page before hydration. Adding a node would make React
 // discard the whole page and draw it again, losing what that script added, the scroll position
 // and any focus. The page's head script (app.html) notes such nodes; they leave the page for
 // the hydration and come back, with the scroll positions they held, once it is done. The

@@ -69,6 +69,7 @@ function RowMenu({
 }) {
   return (
     <ActionDropdown
+      deferItems
       label={fill(t.t("More actions for %(name)s"), { name: node.name })}
       haspopup
       look={{
@@ -352,6 +353,8 @@ export default function Venues({
           <ProgrammeOrder rows={programme} base={base} t={t.t} />
         ) : tree.length > 0 ? (
           <>
+            {/* JSON reorder clients read the token even before a row menu has opened. */}
+            <CsrfField />
             {nested && (
               <div
                 id={ROOT_DROP_TARGET}
