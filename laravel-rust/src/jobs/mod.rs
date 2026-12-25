@@ -230,11 +230,16 @@ async fn claim(worker: &str, now: Timestamp) -> laravel::Result<Option<Claimed>>
         .update_returning_as::<Claimed>()
         .await;
     }
+    // SQLite can merge two ordered scans of rust_job_due and stop at the first job.
+    // A single OR makes it sort the whole backlog again for each claim.
     db::query!(
         "UPDATE rust_job SET state = 'running', attempts = attempts + 1, locked_by = {worker}, locked_until = {until}
-          WHERE id = (SELECT id FROM rust_job
-                       WHERE (state = 'pending' AND run_at <= {at}) OR (state = 'running' AND locked_until <= {at})
-                       ORDER BY run_at, id LIMIT 1)
+          WHERE id = (SELECT id FROM (
+                          SELECT id, run_at FROM rust_job WHERE state = 'pending' AND run_at <= {at}
+                          UNION ALL
+                          SELECT id, run_at FROM rust_job WHERE state = 'running' AND locked_until <= {at}
+                          ORDER BY run_at, id LIMIT 1
+                      ) AS due)
             AND ((state = 'pending' AND run_at <= {at}) OR (state = 'running' AND locked_until <= {at}))
           RETURNING id, payload, attempts"
     )

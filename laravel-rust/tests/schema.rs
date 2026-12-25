@@ -143,4 +143,52 @@ mod schema {
         .await?;
         Ok(())
     }
+
+    #[laravel::test(app = schema_app)]
+    async fn a_job_index_retry_rejects_an_unfinished_build(_app: Application) -> laravel::Result<()> {
+        if db::default_connection()?.driver() != db::Driver::Postgres {
+            return Ok(());
+        }
+        crate::support::build_schema().await?;
+
+        // A failed unique build leaves the same invalid pg_index entry as an interrupted build.
+        db::query!(
+            "DELETE FROM migrations WHERE migration = '2026_12_24_000003_index_job_claim_order';
+             DROP INDEX rust_job_claim_order;
+             INSERT INTO rust_job (kind, payload, run_at, created_at)
+             VALUES ('mail', '{{}}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+                    ('mail', '{{}}', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
+        )
+        .unprepared()
+        .await?;
+        let failed = db::query!("CREATE UNIQUE INDEX CONCURRENTLY rust_job_claim_order ON rust_job (kind)")
+            .unprepared()
+            .await;
+        assert!(failed.is_err(), "duplicate kinds prevent the concurrent build");
+        assert!(
+            crate::support::build_schema().await.is_err(),
+            "a retry refuses to record a broken index"
+        );
+
+        db::query!("DROP INDEX CONCURRENTLY rust_job_claim_order")
+            .unprepared()
+            .await?;
+        crate::support::build_schema().await?;
+        let index = "SELECT indexrelid::bigint FROM pg_index WHERE indexrelid = 'rust_job_claim_order'::regclass
+                      AND indrelid = 'rust_job'::regclass AND indisvalid AND indisready";
+        let built = db::default_connection()?.query(index).scalar::<i64>().await?;
+        assert!(built.is_some(), "retry built a usable index");
+
+        // A crash between a successful build and recording the migration needs no repair.
+        db::query!("DELETE FROM migrations WHERE migration = '2026_12_24_000003_index_job_claim_order'")
+            .delete()
+            .await?;
+        crate::support::build_schema().await?;
+        assert_eq!(
+            db::default_connection()?.query(index).scalar::<i64>().await?,
+            built,
+            "the valid index is reused"
+        );
+        Ok(())
+    }
 }
