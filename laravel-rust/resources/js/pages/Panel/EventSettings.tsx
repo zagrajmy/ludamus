@@ -191,7 +191,7 @@ function Visibility({
             </FieldScope>
           </fieldset>
         </div>
-        <div className="hidden group-has-[input[value=scheduled]:checked]/visibility:block">
+        <div className="hidden when-scheduled:block">
           <Field
             name="publication_time"
             label={t("Publish at")}
