@@ -223,16 +223,30 @@ struct PickedTag {
     name: String,
 }
 
-/// The tags picked on the sphere's listings, or on one of them, each listing's by name.
-async fn picked_tags(sphere_id: i64, listing_id: Option<i64>) -> laravel::Result<BTreeMap<i64, Vec<String>>> {
-    let rows: Vec<PickedTag> = db::query!(
-        "SELECT p.listing_id AS listing_id, t.name AS name
-           FROM listing_picked_tags p
-           JOIN tag t ON t.id = p.tag_id
-           JOIN listing l ON l.id = p.listing_id
-          WHERE l.sphere_id = {sphere_id} AND ({listing_id} IS NULL OR l.id = {listing_id})
-          ORDER BY t.name, t.id"
-    )
+/// Card labels by name for the given listings, or for the whole sphere when unbounded.
+async fn picked_tags(sphere_id: i64, listing_ids: Option<&[i64]>) -> laravel::Result<BTreeMap<i64, Vec<String>>> {
+    let rows: Vec<PickedTag> = if let Some(ids) = listing_ids {
+        if ids.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        db::query!(
+            "SELECT p.listing_id AS listing_id, t.name AS name
+               FROM listing_picked_tags p
+               JOIN tag t ON t.id = p.tag_id
+               JOIN listing l ON l.id = p.listing_id
+              WHERE l.sphere_id = {sphere_id} AND p.listing_id IN ({...ids})
+              ORDER BY t.name, t.id"
+        )
+    } else {
+        db::query!(
+            "SELECT p.listing_id AS listing_id, t.name AS name
+               FROM listing_picked_tags p
+               JOIN tag t ON t.id = p.tag_id
+               JOIN listing l ON l.id = p.listing_id
+              WHERE l.sphere_id = {sphere_id}
+              ORDER BY t.name, t.id"
+        )
+    }
     .select_as()
     .await?;
     let mut tags: BTreeMap<i64, Vec<String>> = BTreeMap::new();
@@ -443,7 +457,7 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         })
         .map(|row| row.id)
         .collect();
-    let found = board_facets::search(sphere_id, &searched, &tag_ids).await?;
+    let found = board_facets::search(sphere_id, closed, &searched, &tag_ids).await?;
     let by_id: BTreeMap<i64, &ListingRow> = rows.iter().map(|row| (row.id, row)).collect();
     let matching: Vec<&ListingRow> = found
         .listing_ids
@@ -452,13 +466,14 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
         .collect();
     let total = i64::try_from(matching.len()).unwrap_or(i64::MAX);
     let pages = pages(&pairs, total);
-    let mut tags = picked_tags(sphere_id, None).await?;
-    let listings: Vec<ListingCard> = matching
+    let page: Vec<_> = matching
         .into_iter()
         .skip(usize::try_from(pages.offset()).unwrap_or_default())
         .take(usize::try_from(pages.per_page()).unwrap_or_default())
-        .map(|row| card(&context, row, &mut tags))
         .collect();
+    let ids: Vec<i64> = page.iter().map(|row| row.id).collect();
+    let mut tags = picked_tags(sphere_id, Some(&ids)).await?;
+    let listings: Vec<ListingCard> = page.into_iter().map(|row| card(&context, row, &mut tags)).collect();
     let filtered = seeking.is_some() || !q.is_empty() || closed || !tag_ids.is_empty();
     let facets = found.facets;
     let filters = BoardFilters {
@@ -848,7 +863,7 @@ pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::
     let party_members = board_responses::party_members(row.party_id).await?;
     let header_image_url = media_url(&row.header_image);
     let listing = ListingDetail {
-        card: card(&context, &row, &mut picked_tags(context.sphere.id, Some(id)).await?),
+        card: card(&context, &row, &mut picked_tags(context.sphere.id, Some(&[id])).await?),
         header_image_url: header_image_url.clone(),
         description: crate::markdown::to_html(&row.description),
         seats: row.seats,
