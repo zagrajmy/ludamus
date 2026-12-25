@@ -92,12 +92,6 @@ mod rollout {
         Ok(())
     }
 
-    fn free_port() -> u16 {
-        TcpListener::bind("127.0.0.1:0")
-            .and_then(|listener| listener.local_addr())
-            .map_or_else(|error| panic!("{error}"), |address| address.port())
-    }
-
     /// One request as a stand-in server read it.
     #[derive(Debug, Clone, Default)]
     struct Seen {
@@ -782,9 +776,12 @@ mod rollout {
         let database = database();
         let dir = workdir("rollout-down");
         migrate_and_seed(&dir, &database).await?;
+        // Reserve the upstream's address without listening so every connection is refused.
+        let down = tokio::net::TcpSocket::new_v4()?;
+        down.bind(([127, 0, 0, 1], 0).into())?;
         let mut command = command(&dir, &database);
         command.envs([
-            ("DJANGO_UPSTREAM", format!("http://127.0.0.1:{}", free_port())),
+            ("DJANGO_UPSTREAM", format!("http://{}", down.local_addr()?)),
             ("ROLLOUT_FORCE", "django".to_owned()),
             ("ROLLOUT_SWEEPS", "rust".to_owned()),
         ]);
