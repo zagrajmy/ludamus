@@ -124,12 +124,11 @@ export class ParleyInboxAgent extends Agent<Env> {
           ${input.authorName}, ${snippet(input.body)}, ${now})
         ON CONFLICT(room_id, message_id) DO NOTHING`;
     }
-    // One's own message is never news, but says nothing of those before it: the
-    // chat also sends what waited for a room that is not open. Those stay the
-    // latest to read, so reading them is enough.
+    // One's own message is never news, and says nothing of the others: the chat
+    // also sends what waited for a room that is not open, and an earlier message
+    // may be recorded after it. So it counts neither as latest nor as read.
     const own = input.authorId === this.name;
-    const caughtUp = this.caughtUpWith(input.roomId);
-    const latest = own && !caughtUp ? 0 : input.latestMessageId;
+    const latest = own ? 0 : input.latestMessageId;
     void this.sql`INSERT INTO room_activity (room_id, latest_message_id, updated_at)
       VALUES (${input.roomId}, ${latest}, ${now})
       ON CONFLICT(room_id) DO UPDATE SET
@@ -145,7 +144,8 @@ export class ParleyInboxAgent extends Agent<Env> {
       type: "room.activity",
       v: 1,
     });
-    if (own && caughtUp) this.read(input.roomId, input.latestMessageId);
+    // NOTE: the browser takes any activity for news until told otherwise.
+    if (own && this.caughtUpWith(input.roomId)) this.emitRead(input.roomId);
     if (mentioned && this.env.PARLEY_MENTIONS_SECRET) {
       await this.schedule(new Date(now + MAIL_AFTER_MS), "mailMentions", undefined, {
         idempotent: true,
@@ -235,6 +235,10 @@ export class ParleyInboxAgent extends Agent<Env> {
       WHERE room_id = ${roomId}`;
     void this
       .sql`DELETE FROM unread_mentions WHERE room_id = ${roomId} AND message_id <= ${messageId}`;
+    this.emitRead(roomId);
+  }
+
+  private emitRead(roomId: string): void {
     this.emit({ payload: { roomId, unread: false }, type: "unread.changed", v: 1 });
   }
 

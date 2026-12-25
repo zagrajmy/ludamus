@@ -1,4 +1,9 @@
+import { getAgentByName } from "agents";
+import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
+
+import type { ParleyInboxAgent } from "../src/inbox-agent";
+import type { Env } from "../src/room-agent";
 
 import { MEMBERSHIP_AUDIENCE, verifyCapability, verifyMembership } from "../src/auth";
 import { now, open, pass, post, settle, sign } from "./support";
@@ -358,4 +363,44 @@ describe("a mention", () => {
     });
     for (const socket of [author, mentioned, inbox]) socket.socket.close();
   }, 20_000);
+
+  it.each([
+    { before: "nothing", seen: 0 },
+    { before: "a conversation already read", seen: 1 },
+  ])(
+    "keeps a mention that comes late, after $before",
+    async ({ seen }) => {
+      const roomId = `conversation:${conversationId()}`;
+      const user = `late-${seen}`;
+      const agent = await getAgentByName<Env, ParleyInboxAgent>(
+        (env as unknown as Env).ParleyInboxAgent,
+        user,
+      );
+      const inbox = await open(`parley-inbox-agent/${user}`, await direct(user));
+      const activity = { authorName: "Someone", body: "Hello", mentions: [], roomId };
+      if (seen > 0) {
+        await agent.recordActivity({ ...activity, authorId: "47", latestMessageId: seen });
+        await inbox.call("markRead", { messageId: seen, roomId });
+      }
+
+      // The room does not wait for one message to be recorded before the next.
+      await agent.recordActivity({ ...activity, authorId: user, latestMessageId: seen + 2 });
+      expect((await inbox.call<Activity>("getActivity")).value[roomId]).toMatchObject({
+        unread: false,
+      });
+      await agent.recordActivity({
+        ...activity,
+        authorId: "47",
+        latestMessageId: seen + 1,
+        mentions: [user],
+      });
+      await agent.recordActivity({ ...activity, authorId: user, latestMessageId: seen + 3 });
+      expect((await inbox.call<Activity>("getActivity")).value[roomId]).toMatchObject({
+        mentionedBy: ["47"],
+        unread: true,
+      });
+      inbox.socket.close();
+    },
+    20_000,
+  );
 });
