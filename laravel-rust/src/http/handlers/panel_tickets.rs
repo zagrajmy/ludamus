@@ -149,7 +149,7 @@ fn when(panel: &Panel, stored: &str) -> String {
 async fn orders(panel: &Panel) -> laravel::Result<(Vec<OrderRow>, bool)> {
     let event_id = panel.event.id;
     let limit = ORDERS_SHOWN.saturating_add(1);
-    let found: Vec<OrderFound> = db::query!(
+    let mut found: Vec<OrderFound> = db::query!(
         "SELECT o.id AS id, u.name AS buyer_name, o.email AS email, o.status AS status,
                 o.currency AS currency, o.total AS total, o.creation_time AS creation_time
            FROM ticket_order o LEFT JOIN \"user\" u ON u.id = o.buyer_id
@@ -159,20 +159,26 @@ async fn orders(panel: &Panel) -> laravel::Result<(Vec<OrderRow>, bool)> {
     )
     .select_as()
     .await?;
+    if found.is_empty() {
+        return Ok((Vec::new(), false));
+    }
+    // The extra order only signals that there are more. Read lines for the displayed orders alone.
+    let shown = usize::try_from(ORDERS_SHOWN).unwrap_or(usize::MAX);
+    let more = found.len() > shown;
+    found.truncate(shown);
+    let ids: Vec<i64> = found.iter().map(|order| order.id).collect();
     let lines: Vec<LineFound> = db::query!(
         "SELECT l.order_id AS order_id, l.quantity AS quantity, t.name AS name
            FROM ticket_order_line l
            JOIN ticket_order o ON o.id = l.order_id
            JOIN ticket_type t ON t.id = l.ticket_type_id
-          WHERE o.event_id = {event_id} ORDER BY l.id"
+          WHERE o.event_id = {event_id} AND l.order_id IN ({...ids}) ORDER BY l.id"
     )
     .select_as()
     .await?;
-    let more = found.len() > usize::try_from(ORDERS_SHOWN).unwrap_or(usize::MAX);
     let locale = panel.context.locale;
     let rows = found
         .into_iter()
-        .take(usize::try_from(ORDERS_SHOWN).unwrap_or(usize::MAX))
         .filter_map(|order| {
             let status = LedgerStatus::parse(&order.status)?;
             let iso = panel
