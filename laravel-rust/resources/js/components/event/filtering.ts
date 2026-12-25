@@ -437,6 +437,10 @@ const haystackOf = (session: Session) => {
   return haystack;
 };
 
+// Keep the grid and its track layout stable when a keystroke leaves the same sessions visible.
+// The schedule array owns just its last result, never a history of search terms.
+const lastVisible = new WeakMap<Session[], Set<number>>();
+
 /** The ids of the sessions every filter and every typed word lets through. */
 /** `endedSince`: sessions the page's clock has seen end since it was served (schedule-now.ts). */
 export function visibleSessions(
@@ -445,7 +449,7 @@ export function visibleSessions(
   endedSince: ReadonlySet<number> = new Set(),
 ): Set<number> {
   const tokens = normalizeText(filters.q).split(/\s+/).filter(Boolean);
-  return new Set(
+  const visible = new Set(
     sessions
       .filter(
         (session) =>
@@ -455,6 +459,12 @@ export function visibleSessions(
       )
       .map((session) => session.id),
   );
+  const previous = lastVisible.get(sessions);
+  if (previous?.size === visible.size && [...visible].every((id) => previous.has(id))) {
+    return previous;
+  }
+  lastVisible.set(sessions, visible);
+  return visible;
 }
 
 export type Chip = { key: string; label: string; clear: (filters: Filters) => Filters };
