@@ -8,7 +8,13 @@
 {% block body %}
     <div class="mx-auto w-full max-w-7xl space-y-10 py-8">
         <h1 class="text-4xl font-extrabold tracking-tight text-foreground">{% translate "Pricing" %}</h1>
-        {% translate "Ask about event setup" as event_label %}
+        {% if self_serve_spheres_enabled %}
+            {% url 'sphere-setup' as event_url %}
+            {% translate "Create event" as event_label %}
+        {% else %}
+            {% firstof contact_url as event_url %}
+            {% translate "Ask about event setup" as event_label %}
+        {% endif %}
         <div class="grid gap-4 md:grid-cols-3">
             <section aria-labelledby="free-events"
                      class="card flex min-w-0 flex-col gap-5 p-6">
@@ -25,7 +31,7 @@
                     <li>{% translate "Free Zagrajmy support" %}</li>
                     <li>{% translate "Dedicated Discord channel" %}</li>
                 </ul>
-                <div class="mt-auto pt-3">{% tessera_button event_label href=contact_url variant="secondary" full_width_mobile=True %}</div>
+                <div class="mt-auto pt-3">{% tessera_button event_label href=event_url variant="secondary" full_width_mobile=True %}</div>
             </section>
             <section aria-labelledby="paid-events"
                      class="card flex min-w-0 flex-col gap-5 p-6">
@@ -47,7 +53,7 @@
                            class="underline underline-offset-4">{% translate "All Free features" %}</a></li>
                     <li>{% translate "Sell tickets through Zagrajmy" %}</li>
                 </ul>
-                <div class="mt-auto pt-3">{% tessera_button event_label href=contact_url full_width_mobile=True %}</div>
+                <div class="mt-auto pt-3">{% tessera_button event_label href=event_url full_width_mobile=True %}</div>
             </section>
             <section aria-labelledby="technical-partner"
                      class="flex min-w-0 flex-col gap-5 rounded-2xl bg-warm-900 p-6 text-warm-50">

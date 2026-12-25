@@ -2,7 +2,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from secrets import token_urlsafe
-from unittest.mock import patch
+from unittest.mock import ANY, patch
+from urllib.parse import urlencode
 
 import pytest
 from django.contrib import messages
@@ -11,7 +12,7 @@ from django.urls import reverse
 from django.utils.text import slugify
 
 from ludamus.links.db.django.models import User
-from ludamus.pacts.user import MAX_AVATAR_URL_LENGTH
+from ludamus.pacts.user import MAX_AVATAR_URL_LENGTH, UserType
 from tests.integration.utils import assert_response, confirm_signup_age
 
 EMAIL_CONFLICT_WARNING = (
@@ -82,8 +83,11 @@ class TestAuth0LoginCallbackActionView:
         assert_response(
             response,
             HTTPStatus.OK,
-            template_name="user/signup_continue.html",
-            context_data={"redirect_to": "https://www.testserver/a/b/c"},
+            template_name="components/continue_page.html",
+            context_data={
+                "redirect_to": "https://www.testserver/a/b/c",
+                "heading": "Your account is ready.",
+            },
         )
         assert User.objects.get().username == f"auth0|{sub}"
 
@@ -155,27 +159,64 @@ class TestAuth0LoginCallbackActionView:
         authorize_access_token_mock.return_value = {"userinfo": {"sub": sub}}
         username = f"auth0|{sub}"
         complete_user_factory(username=username, slug=slugify(username), name="")
-        state_token = self._setup_valid_state("/a/b/c")
+        setup_url = reverse("sphere-setup")
+        state_token = self._setup_valid_state(setup_url)
+        profile_url = f"/crowd/profile/?{urlencode({'next': setup_url})}"
 
         response = client.get(self.URL, {"state": state_token})
 
         assert_response(
             response,
             HTTPStatus.FOUND,
-            url="http://testserver/crowd/profile/?next=%2F",
+            url=f"http://testserver{profile_url}",
             messages=[(messages.SUCCESS, "Please complete your profile.")],
+        )
+        client.get(profile_url)
+        response = client.post(
+            profile_url, {"name": "Dice Club Organizer", "user_type": UserType.ACTIVE}
+        )
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            url=setup_url,
+            messages=[(messages.SUCCESS, "Profile updated successfully!")],
+        )
+
+    @patch("ludamus.gates.web.django.user.auth.oauth.auth0.authorize_access_token")
+    def test_new_organizer_resumes_sphere_setup_after_signup(
+        self, authorize_access_token_mock, client, settings
+    ):
+        settings.SELF_SERVE_SPHERES_ENABLED = True
+        setup_url = reverse("sphere-setup")
+        assert_response(
+            client.get(setup_url),
+            HTTPStatus.FOUND,
+            url=f"/crowd/login-required/?next={setup_url}",
+        )
+        authorize_access_token_mock.return_value = {"userinfo": {"sub": "organizer"}}
+        state_token = self._setup_valid_state(setup_url)
+
+        client.get(self.URL, {"state": state_token})
+        response = confirm_signup_age(client)
+
+        assert_response(response, HTTPStatus.FOUND, url=setup_url)
+        assert_response(
+            client.get(setup_url),
+            HTTPStatus.OK,
+            template_name="sphere/setup.html",
+            context_data={"form": ANY, "root_domain": "testserver"},
         )
 
     @pytest.mark.parametrize(
         ("redirect_to", "profile_url"),
         (
             (
-                "https://sphere.testserver/a/b/c",
-                "https://sphere.testserver/crowd/profile/?next=%2F",
+                "https://sphere.testserver/a/b/c?step=2",
+                "https://sphere.testserver/crowd/profile/?next=%2Fa%2Fb%2Fc%3Fstep%3D2",
             ),
             (
                 "//sphere.testserver/a/b/c",
-                "http://sphere.testserver/crowd/profile/?next=%2F",
+                "http://sphere.testserver/crowd/profile/?next=%2Fa%2Fb%2Fc",
             ),
         ),
     )
