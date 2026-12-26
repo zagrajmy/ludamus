@@ -84,8 +84,7 @@ jobs:
         run: aube install
       - working-directory: laravel-rust
         run: npm ci
-      # The Tessera lint parses the pages with the parser npm ci installs.
-      - name: Lint (Tessera, rustfmt, Clippy, generated types)
+      - name: Lint (React policies, rustfmt, Clippy, generated types)
         working-directory: laravel-rust
         run: bash scripts/lint.sh
       - name: Build (catalog, client, SSR)
