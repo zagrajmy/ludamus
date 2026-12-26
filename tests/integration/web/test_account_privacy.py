@@ -5,8 +5,8 @@ import pytest
 from django.core.management import call_command
 from django.urls import reverse
 
-from ludamus.links.db.django.models import Notification, SphereSubscription, User
-from tests.integration.conftest import EventFactory
+from ludamus.links.db.django.models import Notification, NotificationSubscription, User
+from tests.integration.conftest import EmailSubscriptionFactory, EventFactory
 from tests.integration.utils import assert_response
 
 
@@ -39,7 +39,9 @@ class TestRestrictedOptionalProcessing:
         )
 
         assert_response(response, HTTPStatus.FORBIDDEN)
-        assert not SphereSubscription.objects.filter(user=active_user).exists()
+        assert not NotificationSubscription.objects.filter(
+            user=active_user, sphere=non_root_sphere
+        ).exists()
 
     def test_existing_subscription_sends_no_marketing(
         self,
@@ -50,7 +52,7 @@ class TestRestrictedOptionalProcessing:
         age_band,
     ):
         User.objects.filter(pk=active_user.pk).update(age_band=age_band)
-        SphereSubscription.objects.create(user=active_user, sphere=non_root_sphere)
+        EmailSubscriptionFactory(user=active_user, sphere=non_root_sphere)
         start = datetime.now(UTC) + timedelta(days=3)
         EventFactory(
             sphere=non_root_sphere,

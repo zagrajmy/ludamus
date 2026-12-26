@@ -255,8 +255,6 @@ const LINKS: &[Link] = &[
     link("sphere_managers", "sphere_id", "sphere", OnDelete::Cascade),
     link("sphere_managers", "user_id", "user", OnDelete::Cascade),
     link("sphere_plan", "sphere_id", "sphere", OnDelete::Cascade),
-    link("sphere_subscription", "sphere_id", "sphere", OnDelete::Cascade),
-    link("sphere_subscription", "user_id", "user", OnDelete::Cascade),
     link("statement_of_reasons", "case_id", "moderation_case", OnDelete::SetNull),
     link("statement_of_reasons", "user_id", "user", OnDelete::SetNull),
     link("tag", "category_id", "tag_category", OnDelete::Protect),

@@ -2644,8 +2644,8 @@ mod panel {
                    encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
                    parley_events_enabled, parley_organizers_enabled, require_session_space)
              VALUES (3, 'Hidden', 3, FALSE, '', '', 'disabled', FALSE, 'private', FALSE, FALSE, FALSE, FALSE);
-             INSERT INTO sphere_subscription (creation_time, sphere_id, user_id)
-             VALUES ('2030-01-01 00:00:00.000000', 2, 2);"
+             INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id, email_consent_time)
+             VALUES (FALSE, 'dashboard', '2030-01-01 00:00:00', 2, 2, '2030-01-01 00:00:00');"
         )
         .unprepared()
         .await?;
@@ -2685,7 +2685,8 @@ mod panel {
             .await
             .assert_redirect_to("/dashboard/");
 
-        let mine = "SELECT COUNT(*) FROM sphere_subscription WHERE user_id = $1";
+        let mine = "SELECT COUNT(*) FROM notification_subscription
+                     WHERE user_id = $1 AND source = 'dashboard' AND NOT muted";
         assert_eq!(
             count(mine, 1).await?,
             0,
@@ -2708,6 +2709,43 @@ mod panel {
             .cookie("sessionid", SESSION_KEY)
             .await
             .assert_status(200);
+        Ok(())
+    }
+
+    /// Django's `SphereSubscribeActionView` and `SphereUnsubscribeActionView`: subscribing turns
+    /// the bell on, email only when asked for, and unsubscribing turns both off and keeps the row.
+    #[laravel::test(app = panel_app)]
+    async fn a_dashboard_subscription_switches_the_bell_and_email_apart(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("UPDATE \"user\" SET age_band = '16_plus' WHERE id = 1")
+            .update()
+            .await?;
+        let bell = "SELECT COUNT(*) FROM notification_subscription WHERE sphere_id = 2 AND user_id = $1 AND NOT muted";
+        let email = "SELECT COUNT(*) FROM notification_subscription
+                      WHERE sphere_id = 2 AND user_id = $1 AND email_consent_time IS NOT NULL";
+
+        app.post("/dashboard/spheres/2/do/subscribe")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/dashboard/");
+        assert_eq!(count(bell, 1).await?, 1, "subscribing turns the bell on");
+        assert_eq!(count(email, 1).await?, 0, "the bell alone is no consent to email");
+
+        app.post("/dashboard/spheres/2/do/subscribe")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("email", "on")])
+            .await
+            .assert_redirect_to("/dashboard/");
+        assert_eq!(count(email, 1).await?, 1, "email is its own yes");
+
+        app.post("/dashboard/spheres/2/do/unsubscribe")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/dashboard/");
+        assert_eq!(count(bell, 1).await?, 0, "unsubscribing turns the bell off");
+        assert_eq!(count(email, 1).await?, 0, "and the email");
+        let kept = "SELECT COUNT(*) FROM notification_subscription WHERE sphere_id = 2 AND user_id = $1";
+        assert_eq!(count(kept, 1).await?, 1, "the row stays for the profile list");
         Ok(())
     }
 

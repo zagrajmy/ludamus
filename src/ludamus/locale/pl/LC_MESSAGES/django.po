@@ -5764,19 +5764,20 @@ msgstr "Przedział wiekowy zapisany. Twoje zapisy pozostają bez zmian."
 
 #: src/ludamus/gates/web/django/user/age_range.py
 msgid ""
-"Age range saved. Your bookings are unchanged. Sphere announcement "
-"subscriptions were cleared; subscribe again from your dashboard."
+"Age range saved. Your bookings are unchanged. Emails about new sphere events "
+"were turned off; turn them on again from your dashboard."
 msgstr ""
-"Przedział wiekowy zapisany. Twoje zapisy pozostają bez zmian. Subskrypcje "
-"ogłoszeń sfer zostały usunięte; możesz je ponownie włączyć na pulpicie."
+"Przedział wiekowy zapisany. Twoje zapisy pozostają bez zmian. E-maile o "
+"nowych wydarzeniach sfer zostały wyłączone; możesz je ponownie włączyć na "
+"pulpicie."
 
 #: src/ludamus/gates/web/django/user/age_range.py
 msgid ""
-"Age range saved. Your bookings are unchanged. Sphere announcement "
-"subscriptions were cleared."
+"Age range saved. Your bookings are unchanged. Emails about new sphere events "
+"were turned off."
 msgstr ""
-"Przedział wiekowy zapisany. Twoje zapisy pozostają bez zmian. Subskrypcje "
-"ogłoszeń sfer zostały usunięte."
+"Przedział wiekowy zapisany. Twoje zapisy pozostają bez zmian. E-maile o "
+"nowych wydarzeniach sfer zostały wyłączone."
 
 #: src/ludamus/gates/web/django/user/auth.py
 msgid "Profile claimed — it is now your own account."
@@ -9159,16 +9160,49 @@ msgid "Subscribed"
 msgstr "Subskrybujesz"
 
 #: src/ludamus/templates/dashboard/_sphere.html
+#: src/ludamus/templates/user/user/notifications.html
+msgid "Emails on"
+msgstr "E-maile włączone"
+
+#: src/ludamus/templates/dashboard/_sphere.html
 #, python-format
 msgid ""
 "\n"
-"            We'll notify you whenever %(name)s publishes a new event. You "
-"can unsubscribe here any time.\n"
+"                    We'll email you whenever %(name)s publishes a new event. "
+"Every email has a link that stops them.\n"
+"                "
+msgstr ""
+"\n"
+"                    Wyślemy Ci e-mail, gdy %(name)s ogłosi nowe wydarzenie. "
+"W każdym e-mailu jest link, który je wyłącza.\n"
+"                "
+
+#: src/ludamus/templates/dashboard/_sphere.html
+#, python-format
+msgid ""
+"\n"
+"                    Get emails from %(name)s?\n"
+"                "
+msgstr ""
+"\n"
+"                    Włączyć e-maile od sfery %(name)s?\n"
+"                "
+
+#: src/ludamus/templates/dashboard/_sphere.html
+msgid "Get emails"
+msgstr "Włącz e-maile"
+
+#: src/ludamus/templates/dashboard/_sphere.html
+#, python-format
+msgid ""
+"\n"
+"            We'll notify you here whenever %(name)s publishes a new event or "
+"posts an announcement. You can unsubscribe here any time.\n"
 "        "
 msgstr ""
 "\n"
-"            Damy Ci znać, gdy %(name)s ogłosi nowe wydarzenie. Możesz "
-"zrezygnować tutaj w każdej chwili.\n"
+"            Damy Ci tutaj znać, gdy %(name)s ogłosi nowe wydarzenie lub doda "
+"ogłoszenie. Możesz zrezygnować tutaj w każdej chwili.\n"
 "        "
 
 #: src/ludamus/templates/dashboard/_sphere.html
@@ -9185,6 +9219,10 @@ msgstr ""
 #: src/ludamus/templates/dashboard/_sphere.html
 msgid "Subscribe"
 msgstr "Subskrybuj"
+
+#: src/ludamus/templates/dashboard/_sphere.html
+msgid "Also email me about new events"
+msgstr "Wysyłaj mi też e-maile o nowych wydarzeniach"
 
 #: src/ludamus/templates/dashboard/index.html
 msgid "Coming up"
@@ -17021,20 +17059,22 @@ msgstr "Obserwowane sfery"
 
 #: src/ludamus/templates/user/user/notifications.html
 msgid ""
-"Announcements from the spheres you follow ring the bell. Mute a subscription "
-"to stop its announcements; unmute it to get them again."
+"Announcements and new events from the spheres you follow ring the bell. Mute "
+"a subscription to silence its bell; unmute it to hear it again. Emails stop "
+"from the link in each email."
 msgstr ""
-"Ogłoszenia ze sfer, które obserwujesz, trafiają do dzwonka. Wycisz "
-"subskrypcję, aby zatrzymać jej ogłoszenia; wyłącz wyciszenie, aby znów je "
-"otrzymywać."
+"Ogłoszenia i nowe wydarzenia ze sfer, które obserwujesz, trafiają do "
+"dzwonka. Wycisz subskrypcję, aby wyłączyć jej dzwonek; wyłącz wyciszenie, "
+"aby znów go słyszeć. E-maile wyłączysz linkiem w każdym e-mailu."
 
 #: src/ludamus/templates/user/user/notifications.html
 msgid "Muted"
 msgstr "Wyciszona"
 
 #: src/ludamus/templates/user/user/notifications.html
-msgid "Subscriptions appear here when you visit a sphere."
-msgstr "Subskrypcje pojawią się tutaj, gdy odwiedzisz sferę."
+msgid "Subscriptions appear here when you visit a sphere or subscribe to one."
+msgstr ""
+"Subskrypcje pojawią się tutaj, gdy odwiedzisz sferę lub ją zasubskrybujesz."
 
 #: src/ludamus/templates/user/user/parties.html
 msgid "Your parties"

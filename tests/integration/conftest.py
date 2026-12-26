@@ -14,7 +14,7 @@ from django.core.cache import cache
 from django.urls import get_resolver
 from django.utils.module_loading import import_string
 from django.utils.timezone import get_current_timezone, localtime
-from factory import Faker, LazyAttribute, Sequence, SubFactory
+from factory import Faker, LazyAttribute, LazyFunction, Sequence, SubFactory
 from factory.django import DjangoModelFactory
 from pytest_factoryboy import register
 from zeal import zeal_context
@@ -28,6 +28,7 @@ from ludamus.links.db.django.models import (
     EnrollmentConfig,
     Event,
     Listing,
+    NotificationSubscription,
     Party,
     PartyMembership,
     ProposalCategory,
@@ -185,6 +186,20 @@ class UserFactory(DjangoModelFactory):
     is_active = True
     is_staff = False
     is_superuser = False
+
+
+class EmailSubscriptionFactory(DjangoModelFactory):
+    """A sphere followed with the bell on and its email agreed to."""
+
+    class Meta:
+        model = NotificationSubscription
+
+    source = "dashboard"
+    email_consent_time = LazyFunction(lambda: datetime.now(UTC))
+
+
+def email_subscriptions():
+    return NotificationSubscription.objects.filter(email_consent_time__isnull=False)
 
 
 class SiteFactory(DjangoModelFactory):

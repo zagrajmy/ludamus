@@ -742,8 +742,8 @@ mod runner {
         Ok(())
     }
 
-    /// Django's `sphere_announcements_tick`: a published public event rings each subscriber who
-    /// confirmed they are 16 or older and mails those with a proven address, with the
+    /// Django's `sphere_announcements_tick`: a published public event rings each follower who
+    /// confirmed they are 16 or older and mails those who agreed to email at a proven address, with the
     /// subscription footer and RFC 8058's one-click unsubscribe; an unlisted event is not
     /// announced, and a second run announces nothing again.
     #[laravel::test(app = jobs_app)]
@@ -756,8 +756,8 @@ mod runner {
         db::query!(
             "UPDATE \"user\" SET age_band = '16_plus' WHERE id IN (1, 2);
              UPDATE \"user\" SET email_verified = FALSE WHERE id = 2;
-             INSERT INTO sphere_subscription (creation_time, sphere_id, user_id)
-             VALUES ('2030-01-01 00:00:00', 1, 1), ('2030-01-01 00:00:00', 1, 2), ('2030-01-01 00:00:00', 1, 3);"
+             INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id, email_consent_time)
+             VALUES (FALSE, 'visit', '2030-01-01 00:00:00', 1, 1, '2030-01-01 00:00:00'), (FALSE, 'visit', '2030-01-01 00:00:00', 1, 2, '2030-01-01 00:00:00'), (FALSE, 'visit', '2030-01-01 00:00:00', 1, 3, '2030-01-01 00:00:00');"
         )
         .unprepared()
         .await?;
@@ -808,7 +808,7 @@ mod runner {
             .await
             .assert_status(404);
         assert_eq!(
-            rows("SELECT COUNT(*) FROM sphere_subscription").await?,
+            rows("SELECT COUNT(*) FROM notification_subscription WHERE email_consent_time IS NOT NULL").await?,
             3,
             "a forged link stops nothing"
         );
@@ -817,26 +817,66 @@ mod runner {
             .await
             .assert_status(200);
         assert_eq!(
-            rows("SELECT COUNT(*) FROM sphere_subscription WHERE user_id = 1").await?,
-            0,
-            "the one-click POST stops this sphere's mail"
+            rows("SELECT COUNT(*) FROM notification_subscription WHERE user_id = 1 AND NOT muted AND email_consent_time IS NULL")
+                .await?,
+            1,
+            "the one-click POST stops this sphere's mail and leaves its bell on"
         );
         assert_eq!(
-            rows("SELECT COUNT(*) FROM sphere_subscription").await?,
+            rows("SELECT COUNT(*) FROM notification_subscription WHERE email_consent_time IS NOT NULL").await?,
             2,
             "and nobody else's"
         );
         Ok(())
     }
 
-    /// Django's `_SphereSubscriptionMail._authorized` at send time: a mail queued for a
-    /// subscription deleted since is dropped, not sent and not retried.
+    /// The bell and the email of one subscription are switched apart: a muted one that agreed
+    /// to email is mailed and not rung, and one that never agreed is rung and not mailed.
+    #[laravel::test(app = jobs_app)]
+    async fn a_new_event_reaches_each_follower_by_the_mediums_they_keep_on(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        for id in 1..=2 {
+            insert_user(id, "en").await?;
+        }
+        db::query!(
+            "UPDATE \"user\" SET age_band = '16_plus' WHERE id IN (1, 2);
+             INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id, email_consent_time)
+             VALUES (TRUE, 'dashboard', '2030-01-01 00:00:00', 1, 1, '2030-01-01 00:00:00'),
+                    (FALSE, 'visit', '2030-01-01 00:00:00', 1, 2, NULL);"
+        )
+        .unprepared()
+        .await?;
+        insert_published_event(1, "public").await?;
+
+        run_sweep(Sweep::SphereAnnouncements, 0).await?;
+
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published' AND recipient_id = 2").await?,
+            1,
+            "the follower with the bell on is rung"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published' AND recipient_id = 1").await?,
+            0,
+            "the muted one is not"
+        );
+        let mails = mails().await?;
+        assert_eq!(mails.len(), 1, "only the one who agreed to email is mailed");
+        let mail = mails.first().map_or("", String::as_str);
+        assert!(mail.contains("To: user1@example.com"), "{mail}");
+        Ok(())
+    }
+
+    /// Django's `_SphereSubscriptionMail._authorized` at send time: a mail queued under a
+    /// consent that no longer stands is dropped, not sent and not retried.
     #[laravel::test(app = jobs_app)]
     async fn a_promotional_mail_for_a_withdrawn_subscription_is_not_sent(_app: Application) -> laravel::Result<()> {
         seed().await?;
         let job = Job::PromotionalMail {
             subscription_id: 404,
             user_id: 1,
+            consented_at: Stamp::at(at(0)),
             mail: Mail::new("user1@example.com".to_owned(), "Hi".to_owned(), "Body".to_owned()),
         };
         jobs::enqueue(&job, at(0)).await?;

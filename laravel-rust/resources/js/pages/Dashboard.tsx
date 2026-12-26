@@ -7,7 +7,13 @@ import type { DashboardSphere } from "../generated/DashboardSphere";
 
 import { CreateControl } from "../components/CreateControl";
 import { CsrfField } from "../components/CsrfField";
-import { bellAlertOutline, checkMini, megaphoneOutline } from "../components/icons";
+import { Icon } from "../components/Icon";
+import {
+  bellAlertOutline,
+  checkMini,
+  envelopeOutline,
+  megaphoneOutline,
+} from "../components/icons";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
@@ -119,7 +125,7 @@ function SphereCard({
 }: {
   sphere: DashboardSphere;
   optionalFeatures: boolean;
-  ask: (sphere: DashboardSphere) => void;
+  ask: (asking: Asking) => void;
 }) {
   const { t, n } = useT();
   return (
@@ -149,16 +155,33 @@ function SphereCard({
         </a>
       </div>
       {optionalFeatures && sphere.isSubscribed && (
-        <form
-          method="post"
-          action={`/dashboard/spheres/${sphere.id}/do/unsubscribe`}
-          className="mt-auto"
-        >
-          <CsrfField />
-          <Button variant="secondary" size="sm" fullWidthMobile={false} icon={checkMini}>
-            {t("Subscribed")}
-          </Button>
-        </form>
+        <div className="mt-auto flex flex-wrap items-center gap-2">
+          <form method="post" action={`/dashboard/spheres/${sphere.id}/do/unsubscribe`}>
+            <CsrfField />
+            <Button variant="secondary" size="sm" fullWidthMobile={false} icon={checkMini}>
+              {t("Subscribed")}
+            </Button>
+          </form>
+          {sphere.emails ? (
+            <p className="inline-flex items-center gap-1 text-xs text-foreground-muted">
+              <Icon icon={envelopeOutline} className="size-3.5" />
+              {t("Emails on")}
+            </p>
+          ) : (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              fullWidthMobile={false}
+              icon={envelopeOutline}
+              onClick={() => {
+                ask({ sphere, emailsOnly: true });
+              }}
+            >
+              {t("Get emails")}
+            </Button>
+          )}
+        </div>
       )}
       {optionalFeatures && !sphere.isSubscribed && (
         <div className="mt-auto">
@@ -167,7 +190,7 @@ function SphereCard({
             size="sm"
             fullWidthMobile={false}
             icon={bellAlertOutline}
-            onClick={() => ask(sphere)}
+            onClick={() => ask({ sphere, emailsOnly: false })}
           >
             {t("Subscribe")}
           </Button>
@@ -176,6 +199,8 @@ function SphereCard({
     </article>
   );
 }
+
+type Asking = { sphere: DashboardSphere; emailsOnly: boolean };
 
 const SECTION_HEADING = "mb-4 text-xl font-bold text-foreground";
 const TILE_GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3";
@@ -203,7 +228,10 @@ export default function Dashboard({
   createOptions: CreateOption[];
 }) {
   const { t, n } = translator(shell.locale);
-  const [asking, setAsking] = useState<DashboardSphere | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const [email, setEmail] = useState(false);
+  const name = asking?.sphere.name ?? "";
+  const emailsOnly = asking?.emailsOnly ?? false;
   return (
     <Shell shell={shell}>
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
@@ -309,7 +337,10 @@ export default function Dashboard({
                   key={sphere.id}
                   sphere={sphere}
                   optionalFeatures={optionalFeatures}
-                  ask={setAsking}
+                  ask={(next) => {
+                    setEmail(false);
+                    setAsking(next);
+                  }}
                 />
               ))}
             </div>
@@ -330,20 +361,38 @@ export default function Dashboard({
       )}
       <ConfirmDialog
         open={asking !== null}
-        message={t(
-          "We'll notify you whenever %(name)s publishes a new event. You can unsubscribe here any time.",
-          { name: asking?.name ?? "" },
-        )}
+        message={
+          emailsOnly
+            ? t(
+                "We'll email you whenever %(name)s publishes a new event. Every email has a link that stops them.",
+                { name },
+              )
+            : t(
+                "We'll notify you here whenever %(name)s publishes a new event or posts an announcement. You can unsubscribe here any time.",
+                { name },
+              )
+        }
         labels={{
-          title: t("Subscribe to %(name)s?", { name: asking?.name ?? "" }),
+          title: emailsOnly
+            ? t("Get emails from %(name)s?", { name })
+            : t("Subscribe to %(name)s?", { name }),
           cancel: t("Cancel"),
-          confirm: t("Subscribe"),
+          confirm: emailsOnly ? t("Get emails") : t("Subscribe"),
         }}
         variant="primary"
         icon="bell-alert"
+        option={
+          emailsOnly
+            ? undefined
+            : { label: t("Also email me about new events"), checked: email, onChange: setEmail }
+        }
         onClose={() => setAsking(null)}
         onConfirm={() => {
-          if (asking !== null) router.post(`/dashboard/spheres/${asking.id}/do/subscribe`);
+          if (asking === null) return;
+          router.post(
+            `/dashboard/spheres/${asking.sphere.id}/do/subscribe`,
+            emailsOnly || email ? { email: "on" } : {},
+          );
         }}
       />
     </Shell>

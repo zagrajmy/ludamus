@@ -55,7 +55,9 @@ class TestSubscribe:
 
 class TestListForUser:
     def test_returns_the_repository_rows(self):
-        subscription = SubscriptionDTO(pk=1, muted=False, sphere_name="Alpha")
+        subscription = SubscriptionDTO(
+            pk=1, muted=False, emails=False, sphere_name="Alpha"
+        )
         repo = FakeRepo(subscriptions_by_user={7: [subscription]})
         service = NotificationSubscriptionsService(FakeTransaction(), repo)
 

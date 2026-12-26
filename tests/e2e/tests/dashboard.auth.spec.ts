@@ -122,33 +122,55 @@ test.describe("Dashboard", () => {
     });
   }
 
-  test("subscribing to a sphere asks before it commits, and undoes", async ({ page }) => {
+  test("subscribing follows a sphere, and email is a separate yes, alone or with it", async ({
+    page,
+  }) => {
     await page.goto("/dashboard/");
 
     const card = page.locator("article").filter({ hasText: "Foreign Programme" });
-    await card.getByRole("button", { name: "Subscribe" }).click();
+    await card.getByRole("button", { name: "Subscribe", exact: true }).click();
 
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText("notify you");
     await expect(dialog.locator('[data-confirm-icon="bell-alert"]')).toBeVisible();
     await expect(dialog.locator('[data-confirm-icon="exclamation-triangle"]')).toBeHidden();
-    await dialog.getByRole("button", { name: "Subscribe" }).click();
+    await expect(
+      dialog.getByRole("checkbox", { name: "Also email me about new events" }),
+    ).not.toBeChecked();
+    await dialog.getByRole("button", { name: "Subscribe", exact: true }).click();
 
-    const subscribed = page
-      .locator("article")
-      .filter({ hasText: "Foreign Programme" })
-      .getByRole("button", { name: "Subscribed" });
-    await expect(subscribed).toBeVisible();
+    await expect(card.getByRole("button", { name: "Subscribed" })).toBeVisible();
+    await expect(card.getByText("Emails on")).toBeHidden();
+
+    await card.getByRole("button", { name: "Get emails" }).click();
+    await expect(dialog).toContainText("email you");
+    await expect(dialog.getByRole("checkbox")).toBeHidden();
+    await dialog.getByRole("button", { name: "Get emails" }).click();
+
+    await expect(card.getByText("Emails on")).toBeVisible();
+    await expect(card.getByRole("button", { name: "Get emails" })).toBeHidden();
+
+    await card.getByRole("button", { name: "Subscribed" }).click();
+    await expect(card.getByText("Emails on")).toBeHidden();
+
+    // The same two answers in one step: the dialog's own checkbox.
+    await card.getByRole("button", { name: "Subscribe", exact: true }).click();
+    await dialog.getByRole("checkbox", { name: "Also email me about new events" }).check();
+    await dialog.getByRole("button", { name: "Subscribe", exact: true }).click();
+
+    await expect(card.getByRole("button", { name: "Subscribed" })).toBeVisible();
+    await expect(card.getByText("Emails on")).toBeVisible();
+
+    await page.goto("/crowd/profile/notifications/");
+    await expect(
+      page.getByRole("paragraph").filter({ hasText: "Foreign Programme" }),
+    ).toContainText("Emails on");
 
     // Leave the account as it was found, so a re-run starts from the same
     // state the first one did.
-    await subscribed.click();
-    await expect(
-      page
-        .locator("article")
-        .filter({ hasText: "Foreign Programme" })
-        .getByRole("button", { name: "Subscribe" }),
-    ).toBeVisible();
+    await page.goto("/dashboard/");
+    await card.getByRole("button", { name: "Subscribed" }).click();
+    await expect(card.getByRole("button", { name: "Subscribe", exact: true })).toBeVisible();
   });
 
   test("has no critical or serious axe violations", async ({ page }) => {

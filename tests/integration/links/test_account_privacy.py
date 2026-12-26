@@ -2,7 +2,7 @@ import pytest
 from django.urls import reverse
 
 from ludamus.inits.services import Services
-from ludamus.links.db.django.models import Notification, SphereSubscription, User
+from ludamus.links.db.django.models import Notification, User
 from ludamus.links.db.django.notifications import DjangoUserNotifier
 from ludamus.links.signed_tokens import DjangoSphereUnsubscribeTokenCodec
 from ludamus.pacts.dashboard import (
@@ -11,16 +11,18 @@ from ludamus.pacts.dashboard import (
 )
 from ludamus.pacts.party import PartyInviteNotification
 from ludamus.pacts.user import AgeBand
-from tests.integration.conftest import UserFactory
+from tests.integration.conftest import UserFactory, email_subscriptions
 
 
 @pytest.fixture(name="subscription")
 def _subscription(sixteen_plus_user, non_root_sphere):
     Services().sphere_subscriptions.subscribe(
-        sphere_id=non_root_sphere.pk, user_id=sixteen_plus_user.pk
+        sphere_id=non_root_sphere.pk, user_id=sixteen_plus_user.pk, email=True
     )
-    return SphereSubscription.objects.select_related("user", "sphere").get(
-        user=sixteen_plus_user, sphere=non_root_sphere
+    return (
+        email_subscriptions()
+        .select_related("user", "sphere")
+        .get(user=sixteen_plus_user, sphere=non_root_sphere)
     )
 
 
@@ -28,6 +30,7 @@ def _promotion(subscription):
     return SphereEventPublishedNotification(
         subscription_id=subscription.pk,
         recipient_user_id=subscription.user_id,
+        email_consent_time=subscription.email_consent_time,
         event_name="Family Convention",
         event_slug="family-convention",
         sphere_name=subscription.sphere.name,
@@ -63,25 +66,25 @@ def test_marketing_notifier_cannot_bypass_current_age(
 
 
 @pytest.mark.parametrize("resubscribe", (False, True))
-def test_snapshot_does_not_survive_age_reset(
+def test_age_reset_revokes_the_mail_of_a_snapshot_and_not_the_bell(
     *, subscription, mailoutbox, django_capture_on_commit_callbacks, resubscribe
 ):
     promotion = _promotion(subscription)
     _reset_age(subscription.user)
     if resubscribe:
         Services().sphere_subscriptions.subscribe(
-            sphere_id=subscription.sphere_id, user_id=subscription.user_id
+            sphere_id=subscription.sphere_id, user_id=subscription.user_id, email=True
         )
 
     with django_capture_on_commit_callbacks(execute=True):
         DjangoUserNotifier().notify_sphere_event_published(promotion)
 
     assert mailoutbox == []
-    assert not Notification.objects.filter(recipient_id=subscription.user_id).exists()
+    assert Notification.objects.filter(recipient_id=subscription.user_id).count() == 1
 
 
 @pytest.mark.parametrize("resubscribe", (False, True))
-def test_snapshot_does_not_survive_signed_link_withdrawal(
+def test_signed_link_revokes_the_mail_of_a_snapshot_and_not_the_bell(
     *, subscription, client, mailoutbox, django_capture_on_commit_callbacks, resubscribe
 ):
     promotion = _promotion(subscription)
@@ -92,17 +95,17 @@ def test_snapshot_does_not_survive_signed_link_withdrawal(
         ),
         {"List-Unsubscribe": "One-Click"},
     )
-    assert not SphereSubscription.objects.filter(pk=subscription.pk).exists()
+    assert not email_subscriptions().filter(pk=subscription.pk).exists()
     if resubscribe:
         Services().sphere_subscriptions.subscribe(
-            sphere_id=subscription.sphere_id, user_id=subscription.user_id
+            sphere_id=subscription.sphere_id, user_id=subscription.user_id, email=True
         )
 
     with django_capture_on_commit_callbacks(execute=True):
         DjangoUserNotifier().notify_sphere_event_published(promotion)
 
     assert mailoutbox == []
-    assert not Notification.objects.filter(recipient_id=subscription.user_id).exists()
+    assert Notification.objects.filter(recipient_id=subscription.user_id).count() == 1
 
 
 @pytest.mark.parametrize("age_band", (AgeBand.UNKNOWN, AgeBand.THIRTEEN_TO_FIFTEEN))
@@ -126,7 +129,9 @@ def test_queued_marketing_does_not_survive_age_reset(
         _reset_age(subscription.user)
         if resubscribe:
             Services().sphere_subscriptions.subscribe(
-                sphere_id=subscription.sphere_id, user_id=subscription.user_id
+                sphere_id=subscription.sphere_id,
+                user_id=subscription.user_id,
+                email=True,
             )
 
     assert mailoutbox == []
@@ -147,10 +152,12 @@ def test_queued_marketing_does_not_survive_signed_link_withdrawal(
             ),
             {"List-Unsubscribe": "One-Click"},
         )
-        assert not SphereSubscription.objects.filter(pk=subscription.pk).exists()
+        assert not email_subscriptions().filter(pk=subscription.pk).exists()
         if resubscribe:
             Services().sphere_subscriptions.subscribe(
-                sphere_id=subscription.sphere_id, user_id=subscription.user_id
+                sphere_id=subscription.sphere_id,
+                user_id=subscription.user_id,
+                email=True,
             )
 
     assert mailoutbox == []
@@ -179,7 +186,7 @@ def test_changed_subscription_owner_revokes_queued_marketing(
 
     with django_capture_on_commit_callbacks(execute=True):
         DjangoUserNotifier().notify_sphere_event_published(_promotion(subscription))
-        SphereSubscription.objects.filter(pk=subscription.pk).update(user=other_user)
+        email_subscriptions().filter(pk=subscription.pk).update(user=other_user)
 
     assert mailoutbox == []
     assert Notification.objects.filter(recipient_id=subscription.user_id).count() == 1
@@ -203,3 +210,28 @@ def test_young_account_still_receives_service_notifications(
     assert mailoutbox[0].to == [active_user.email]
     assert "List-Unsubscribe" not in mailoutbox[0].extra_headers
     assert Notification.objects.filter(recipient=active_user).exists()
+
+
+def test_muted_subscription_with_consent_gets_the_mail_and_no_bell(
+    *, subscription, mailoutbox, django_capture_on_commit_callbacks
+):
+    email_subscriptions().filter(pk=subscription.pk).update(muted=True)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        DjangoUserNotifier().notify_sphere_event_published(_promotion(subscription))
+
+    assert [mail.to for mail in mailoutbox] == [[subscription.user.email]]
+    assert not Notification.objects.filter(recipient_id=subscription.user_id).exists()
+
+
+def test_subscription_without_consent_gets_the_bell_and_no_mail(
+    *, subscription, mailoutbox, django_capture_on_commit_callbacks
+):
+    email_subscriptions().filter(pk=subscription.pk).update(email_consent_time=None)
+    subscription.refresh_from_db()
+
+    with django_capture_on_commit_callbacks(execute=True):
+        DjangoUserNotifier().notify_sphere_event_published(_promotion(subscription))
+
+    assert mailoutbox == []
+    assert Notification.objects.filter(recipient_id=subscription.user_id).count() == 1

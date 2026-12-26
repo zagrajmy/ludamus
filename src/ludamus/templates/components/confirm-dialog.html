@@ -20,6 +20,14 @@
                data-confirm-message
                data-ph-mask
                class="mt-1 text-sm text-foreground-secondary whitespace-pre-line text-pretty"></p>
+            {# An extra the form offers with the action: [data-confirm-option] #}
+            {# is its label, [data-confirm-option-name] the field it posts. #}
+            <div data-confirm-option hidden>
+                <label class="mt-3 flex cursor-pointer items-start gap-2 text-sm text-foreground">
+                    {% include "components/checkbox-input.html" with id="confirm-dialog-option" size="mt-0.5 w-4 h-4" %}
+                    <span data-confirm-option-label data-ph-mask></span>
+                </label>
+            </div>
         </div>
     </div>
     <div class="modal-footer-lg flex justify-end gap-2 px-6">

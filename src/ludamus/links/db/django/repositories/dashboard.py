@@ -11,6 +11,7 @@ from __future__ import annotations
 from operator import attrgetter
 from typing import TYPE_CHECKING
 
+from django.conf import settings
 from django.db.models import Count, Q
 from django.urls import reverse
 
@@ -19,11 +20,11 @@ from ludamus.links.db.django.event_visibility import listed_events
 from ludamus.links.db.django.models import (
     Encounter,
     Event,
+    NotificationSubscription,
     Session,
     SessionParticipation,
     Sphere,
     SphereMembership,
-    SphereSubscription,
     suggested_spheres,
 )
 from ludamus.links.db.django.repositories.sessions import (
@@ -31,6 +32,7 @@ from ludamus.links.db.django.repositories.sessions import (
     sessions_run_by,
 )
 from ludamus.links.db.django.session_urls import session_popup_url
+from ludamus.links.db.django.sphere_subscriptions import FOLLOWED
 from ludamus.pacts.dashboard import (
     DashboardCardDTO,
     DashboardRepositoryProtocol,
@@ -296,10 +298,10 @@ class DashboardRepository(DashboardRepositoryProtocol):
             the button is a toggle, so a followed sphere stays on the list.
             The root sphere is the page's own home, never its own suggestion.
         """
-        subscribed = set(
-            SphereSubscription.objects.filter(user_id=user_id).values_list(
-                "sphere_id", flat=True
-            )
+        consent_by_sphere = dict(
+            NotificationSubscription.objects.filter(
+                FOLLOWED, user_id=user_id
+            ).values_list("sphere_id", "email_consent_time")
         )
         spheres = (
             Sphere.objects.select_related("site")
@@ -322,7 +324,8 @@ class DashboardRepository(DashboardRepositoryProtocol):
                 url=absolute_url("/", domain=sphere.site.domain),
                 logo_url=sphere.logo_url,
                 upcoming_count=sphere.upcoming,
-                is_subscribed=sphere.pk in subscribed,
+                is_subscribed=sphere.pk in consent_by_sphere,
+                emails=consent_by_sphere.get(sphere.pk) is not None,
             )
             for sphere in spheres
         ]
@@ -368,16 +371,16 @@ def _sphere_ids_with_ties(user_id: int) -> set[int]:
     )
     followed_or_held = (
         set(
-            SphereSubscription.objects.filter(user_id=user_id).values_list(
-                "sphere_id", flat=True
-            )
-        )
-        | set(
+            # The root sphere is the dashboard's own home: a visit there
+            # is no wish to hear from it.
+            NotificationSubscription.objects.filter(FOLLOWED, user_id=user_id)
+            .exclude(sphere__site_id=settings.SITE_ID)
+            .values_list("sphere_id", flat=True)
+        ) | set(
             Session.objects.filter(session_participations__user_id=user_id).values_list(
                 "event__sphere_id", flat=True
             )
-        )
-        | set(
+        ) | set(
             Encounter.objects.filter(
                 Q(creator_id=user_id) | Q(rsvps__user_id=user_id)
             ).values_list("sphere_id", flat=True)

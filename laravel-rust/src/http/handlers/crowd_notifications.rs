@@ -21,6 +21,7 @@ pub(crate) struct SphereSubscription {
     id: i64,
     sphere_name: String,
     muted: bool,
+    emails: bool,
 }
 
 pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
@@ -31,7 +32,8 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
     };
     let user_id = viewer.id;
     let subscriptions: Vec<SphereSubscription> = db::query!(
-        "SELECT n.id AS id, s.name AS sphere_name, n.muted AS muted
+        "SELECT n.id AS id, s.name AS sphere_name, n.muted AS muted,
+                n.email_consent_time IS NOT NULL AS emails
            FROM notification_subscription n JOIN sphere s ON s.id = n.sphere_id
           WHERE n.user_id = {user_id} ORDER BY LOWER(s.name), n.id"
     )

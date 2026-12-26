@@ -29,7 +29,6 @@ from ludamus.links.db.django.models import (
     NOTIFICATION_TITLE_MAX_LENGTH,
     NotificationSubscription,
     Session,
-    SphereSubscription,
 )
 from ludamus.links.db.django.notification_inbox import already_told
 from ludamus.links.db.django.recipients import Voice, speaking_to
@@ -38,6 +37,8 @@ from ludamus.pacts.notifications import NotificationKind, SubscriptionDTO
 from ludamus.pacts.user import EMAIL_LINK_MAX_AGE, AgeBand
 
 if TYPE_CHECKING:
+    from django.db.models import QuerySet
+
     from ludamus.links.db.django.recipients import Recipient
     from ludamus.pacts.dashboard import SphereEventPublishedNotification
     from ludamus.pacts.enrollment import OfferNotification, PromotionNotification
@@ -164,37 +165,43 @@ def _deliver(recipient: Recipient, bell: Bell) -> None:
 
 
 class _SphereSubscriptionMail:
-    """Promotional delivery authorized by the exact subscription selected.
+    """A sphere's news through each medium its subscription has on.
 
-    Deletion revokes queued mail even if the recipient becomes eligible again
-    or opts in through a replacement subscription before delivery.
+    The bell rings while the subscription's bell is on. The mail is
+    promotional, authorized by the exact consent selected: withdrawing it
+    revokes queued mail even if the recipient becomes eligible again or agrees
+    anew before delivery.
     """
 
-    def __init__(
-        self,
-        *,
-        subscription_id: int,
-        recipient_id: int,
-        sphere_name: str,
-        unsubscribe_token: str,
-    ) -> None:
-        self._subscription_id = subscription_id
-        self._recipient_id = recipient_id
-        self._sphere_name = sphere_name
-        self._token = unsubscribe_token
+    def __init__(self, notification: SphereEventPublishedNotification) -> None:
+        self._subscription_id = notification.subscription_id
+        self._recipient_id = notification.recipient_user_id
+        self._consent_time = notification.email_consent_time
+        self._sphere_name = notification.sphere_name
+        self._token = notification.unsubscribe_token
 
-    def _authorized(self) -> bool:
-        return SphereSubscription.objects.filter(
+    def _subscription(self) -> QuerySet[NotificationSubscription]:
+        return NotificationSubscription.objects.filter(
             pk=self._subscription_id,
             user_id=self._recipient_id,
             user__age_band=AgeBand.SIXTEEN_PLUS,
-        ).exists()
+        )
+
+    def _authorized(self) -> bool:
+        return (
+            self._subscription().filter(email_consent_time=self._consent_time).exists()
+        )
 
     def deliver(self, recipient: Recipient, bell: Bell) -> None:
-        if not self._authorized():
-            logger.info("Promotional notification skipped: consent is no longer valid")
+        if self._subscription().filter(muted=False).exists():
+            ring(recipient, bell)
+        # NOTE: checked first, because a None in the filter above would match
+        # every subscription that has no consent.
+        if self._consent_time is None:
             return
-        ring(recipient, bell)
+        if not self._authorized():
+            logger.info("Promotional email skipped: consent is no longer valid")
+            return
         if not recipient.can_mail:
             logger.info("No deliverable address for promotional notification")
             return
@@ -676,12 +683,7 @@ class DjangoUserNotifier:
                 "You subscribe to %(sphere)s. Its programme for %(event)s is up — "
                 "open it to see what is on and sign up."
             ) % {"sphere": notification.sphere_name, "event": notification.event_name}
-            _SphereSubscriptionMail(
-                subscription_id=notification.subscription_id,
-                recipient_id=notification.recipient_user_id,
-                sphere_name=notification.sphere_name,
-                unsubscribe_token=notification.unsubscribe_token,
-            ).deliver(
+            _SphereSubscriptionMail(notification).deliver(
                 recipient,
                 Bell(
                     kind=NotificationKind.SPHERE_EVENT_PUBLISHED,
@@ -830,7 +832,12 @@ class NotificationSubscriptionRepository:
     @staticmethod
     def list_for_user(user_id: int) -> list[SubscriptionDTO]:
         return [
-            SubscriptionDTO(pk=row.pk, muted=row.muted, sphere_name=row.sphere.name)
+            SubscriptionDTO(
+                pk=row.pk,
+                muted=row.muted,
+                emails=row.email_consent_time is not None,
+                sphere_name=row.sphere.name,
+            )
             for row in (
                 NotificationSubscription.objects.filter(user_id=user_id)
                 .select_related("sphere")

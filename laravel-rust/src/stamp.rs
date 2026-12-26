@@ -16,14 +16,14 @@ use laravel::db::{self, AnyRow, Decode, Value};
 
 use crate::dialect::on_postgres;
 use laravel::time::Timestamp;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Django's datetime text: UTC, a space between date and time, microseconds.
 const FORMAT: &str = "%Y-%m-%d %H:%M:%S%.6f";
 /// The same for a whole second, as Python's `str(datetime)` writes one.
 const WHOLE_SECOND: &str = "%Y-%m-%d %H:%M:%S";
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Stamp(String);
 
