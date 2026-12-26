@@ -52,8 +52,6 @@ export default function Tracks({
       actions={newTrack}
     >
       {tracks.length > 0 ? (
-        // NOTE: on a phone a row stacks: name beside its visibility, then its spaces and
-        // organizers, then the actions.
         <Table flush className="max-sm:block" role="table">
           <thead className="bg-bg-tertiary max-sm:sr-only" role="rowgroup">
             <tr role="row">

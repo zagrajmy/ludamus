@@ -6,7 +6,6 @@ import { cx } from "./cx";
 
 type Variant = "underline" | "segment";
 
-/** Django's `tabs.py` puts the variant in the context once; each `{% tab %}` reads it. */
 const VariantContext = createContext<Variant>("underline");
 
 const TAB = {

@@ -43,7 +43,6 @@ const SEARCH_DELAY_MS = 300;
 type ListQuery = { search: string; category: number | null; maxDuration: number | null };
 type Pending = { message: string; action: string | null; run: () => void };
 
-/** The page's own query string, with some keys replaced (`null` drops one). */
 function withQuery(base: string, search: string, changes: Record<string, string | null>) {
   const params = new URLSearchParams(search);
   for (const [key, value] of Object.entries(changes)) {
@@ -56,7 +55,6 @@ function withQuery(base: string, search: string, changes: Record<string, string 
 
 const currentSearch = () => (typeof window === "undefined" ? "" : window.location.search);
 
-/** The query for a link drawn during render: the server has no `window`, so it reads the page's address. */
 function useSearch(): string {
   const { url } = usePage();
   if (typeof window !== "undefined") {
@@ -126,8 +124,6 @@ function ConflictPanel({
                 const error = conflict.kind !== "capacity_exceeded";
                 return (
                   <div
-                    // NOTE: one session can clash twice with the same other one.
-                    // oxlint-disable-next-line react/no-array-index-key
                     key={index}
                     className={`border rounded-lg p-2 ${error ? "border-danger bg-danger-bg" : "border-warning bg-warning-bg"}`}
                   >
@@ -336,7 +332,7 @@ function FilterBar({
         <a
           href={print}
           target="_blank"
-          rel="noopener"
+          rel="noopener noreferrer"
           className="filter-toggle inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm font-semibold border border-border whitespace-nowrap cursor-pointer bg-bg-secondary text-foreground-muted"
         >
           <Icon icon={printerOutline} className="size-4" />
@@ -620,6 +616,16 @@ function DetailPane({
   );
 }
 
+function useRefreshable<T extends object>(initial: T) {
+  const [source, setSource] = useState(initial);
+  const [value, setValue] = useState(initial);
+  if (source !== initial) {
+    setSource(initial);
+    setValue(initial);
+  }
+  return [value, setValue] as const;
+}
+
 /** Django's `panel/timetable.html`: the grid, the sessions to assign, and the conflicts. */
 export default function Timetable({
   shell,
@@ -639,8 +645,8 @@ export default function Timetable({
   const base = `/panel/event/${slug}/timetable`;
   const token = (usePage().props.csrfToken ?? "") as string;
   const renderedSearch = useSearch();
-  const [grid, setGrid] = useState(firstGrid);
-  const [conflicts, setConflicts] = useState(firstConflicts);
+  const [grid, setGrid] = useRefreshable(firstGrid);
+  const [conflicts, setConflicts] = useRefreshable(firstConflicts);
   const [list, setList] = useState<SessionList | null>(null);
   const [query, setQuery] = useState<ListQuery>({
     search: filters.search,
@@ -650,14 +656,11 @@ export default function Timetable({
   const [opened, setOpened] = useState<number | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const firstOpen = useRef(firstConflicts.length > 0);
+  const [firstOpen] = useState(firstConflicts.length > 0);
   const gridRead = useRef(0);
   useEffect(() => {
     gridRead.current += 1;
-    setGrid(firstGrid);
   }, [firstGrid]);
-  useEffect(() => setConflicts(firstConflicts), [firstConflicts]);
-  // An answer to an earlier read must not replace what a later one showed.
   const listRead = useRef(0);
   const detailRead = useRef(0);
   const loadList = useCallback(async () => {
@@ -684,10 +687,13 @@ export default function Timetable({
     void loadList();
   }, [loadList]);
   useEffect(() => {
-    if (opened === null) setDetail(null);
-    else void loadDetail(opened);
+    if (opened !== null) void loadDetail(opened);
   }, [opened, loadDetail]);
-  // Django re-fetches the pane on every click, so reopening the shown session reloads it too.
+  const closeSession = useCallback(() => {
+    detailRead.current += 1;
+    setOpened(null);
+    setDetail(null);
+  }, []);
   const openSession = (id: number) => {
     if (id === opened) void loadDetail(id);
     else setOpened(id);
@@ -704,19 +710,20 @@ export default function Timetable({
       const found = await getJson<GridData & { conflicts?: Conflict[] }>(url);
       if (read !== gridRead.current) return;
       if (found !== null) setGrid(found);
-      // Older servers return just the grid during a rolling deploy.
       const clashes =
         found?.conflicts ?? (await getJson<Conflict[]>(`${base}/parts/conflicts/${search}`));
       if (read === gridRead.current && clashes !== null) setConflicts(clashes);
     };
-    const pane = () => setOpened(null);
-    document.body.addEventListener("timetableChanged", refresh);
-    document.body.addEventListener("timetablePane", pane);
-    return () => {
-      document.body.removeEventListener("timetableChanged", refresh);
-      document.body.removeEventListener("timetablePane", pane);
+    const onChange = () => {
+      void refresh();
     };
-  }, [base, loadList]);
+    document.body.addEventListener("timetableChanged", onChange);
+    document.body.addEventListener("timetablePane", closeSession);
+    return () => {
+      document.body.removeEventListener("timetableChanged", onChange);
+      document.body.removeEventListener("timetablePane", closeSession);
+    };
+  }, [base, loadList, closeSession, setGrid, setConflicts]);
   useEffect(
     () => install(token, (message, action, run) => setPending({ message, action, run })),
     [token],
@@ -746,11 +753,11 @@ export default function Timetable({
     return true;
   };
   const actions: DetailActions = {
-    back: () => setOpened(null),
+    back: closeSession,
     unassign: () => {
       if (detail === null) return;
       void post("unassign", { session_pk: String(detail.id) }).then((ok) => {
-        if (ok) setOpened(null);
+        if (ok) closeSession();
       });
     },
     confirm: (confirmed) => {
@@ -807,7 +814,7 @@ export default function Timetable({
                   onOpen={openSession}
                 />
               )}
-              <details id="conflicts-fold" className="card p-3" open={firstOpen.current}>
+              <details id="conflicts-fold" className="card p-3" open={firstOpen}>
                 <ConflictPanel conflicts={conflicts} t={t} n={n} onOpen={openSession} />
               </details>
             </div>

@@ -3,7 +3,6 @@ import type { FieldAnswer } from "../generated/FieldAnswer";
 import { FIELD_ICONS } from "./field-icons";
 import { Icon } from "./Icon";
 
-/** Django's `linebreaks`: a blank line starts a paragraph, a single newline breaks the line. */
 function Prose({ text }: { text: string }) {
   return (
     <div className="text-sm leading-relaxed text-foreground-muted">

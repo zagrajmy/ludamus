@@ -125,7 +125,6 @@ function Address({ hero }: { hero: Hero }) {
   );
 }
 
-/** Django's `event/_hero_tools.html`: over a photo each button needs its own background. */
 function HeroTools({ hero, horizontal }: { hero: Hero; horizontal: boolean }) {
   const { t } = useT();
   const size = "size-11 rounded-xl bg-bg-secondary";
@@ -170,8 +169,6 @@ export function EventHero({
       className="relative mb-6 bg-bg-secondary max-sm:breakout sm:mb-8 sm:rounded-3xl sm:shadow-(--shadow-elevated) print:mb-4 print:shadow-none print:bg-transparent"
       data-event-hero
     >
-      {/* NOTE: phones show the whole cover at its natural aspect ratio; from sm upward it
-          becomes a fixed-height banner and crops vertically. */}
       <div className="relative sm:h-72 print:hidden" data-event-cover>
         <img
           src={hero.cover.url}
@@ -210,7 +207,6 @@ export function EventHero({
             {hero.descriptionHtml !== "" && (
               <div
                 className="prose prose-lg dark:prose-invert max-w-2xl text-foreground-muted prose-p:text-foreground-muted prose-p:leading-normal prose-li:text-foreground-muted prose-headings:text-foreground-muted"
-                // SAFETY: the handler renders this from the organizer's Markdown with raw HTML escaped.
                 dangerouslySetInnerHTML={{ __html: hero.descriptionHtml }}
               />
             )}

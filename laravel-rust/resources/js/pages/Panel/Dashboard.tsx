@@ -18,7 +18,6 @@ const TONES = {
   yellow: ["bg-yellow-100 dark:bg-yellow-100/20", "text-yellow-600 dark:text-yellow-400"],
 } as const;
 
-/** Django's `components/dashboard_card.html`. */
 function DashboardCard({
   href,
   label,

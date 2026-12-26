@@ -1,4 +1,3 @@
-/** Django's `proposal_status_look`: accepted and on the timetable reads "Scheduled". */
 const pending: [string, string] = ["Pending", "bg-warning-bg text-warning-text"];
 const tones: Record<string, [string, string]> = {
   pending,

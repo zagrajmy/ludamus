@@ -21,7 +21,6 @@ export type WriteIn = {
   className: string;
 };
 
-/** A multi-value write-in as Django renders it, with the hint chips mode swaps in. */
 function chipsHtml(t: Translate, field: WriteIn): string {
   const customId = `id_${field.key}_custom`;
   const errorId = field.errors.length > 0 ? `${customId}_error` : "";
@@ -63,7 +62,6 @@ export function useWriteInChips(root: RefObject<HTMLElement | null>, step?: unkn
   useEffect(() => {
     const element = root.current;
     if (!element || !element.querySelector("input[data-write-in-chips]")) return;
-    // A separate file, so a write-in still works as plain text when it does not load.
     import("../write-in-chips").then(
       ({ initWriteInChips }) => initWriteInChips(element),
       () => undefined,

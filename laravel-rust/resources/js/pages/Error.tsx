@@ -25,7 +25,6 @@ interface Props {
 
 const NOT_FOUND = 404;
 const SERVER_ERROR = 500;
-/** Django's `SUPPORT_EMAIL`, which `500_dynamic.html` offers. */
 const SUPPORT_EMAIL = "support@zagrajmy.net";
 
 /**
@@ -95,7 +94,6 @@ export default function Error({ error, locale = "pl", shell }: Props) {
   );
   if (shell !== undefined) {
     return (
-      // NOTE: `404_dynamic.html` empties `header_section`, so no band sits above the body.
       <Shell shell={shell}>
         <div className="flex-1 flex items-center justify-center">{body}</div>
       </Shell>

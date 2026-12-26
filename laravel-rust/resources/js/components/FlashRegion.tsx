@@ -23,7 +23,6 @@ const ALERT_CLASS = {
   info: "alert-info",
 } as const;
 
-// NOTE: the numbers are Django's flash.ts, so a toast moves the same on both servers.
 const AUTO_DISMISS_MS = 5000;
 const EXIT_MS = 260;
 const STACK_GAP = 8;
@@ -105,13 +104,13 @@ export function FlashRegion() {
   const { t } = useT();
   const flash = usePage().flash as Flash;
   const region = useRef<HTMLDivElement>(null);
-  const nextId = useRef(0);
+  const nextId = useRef(LEVELS.length);
   const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
   const [expanded, setExpanded] = useState(false);
   const [toasts, setToasts] = useState<Toast[]>(() =>
-    LEVELS.flatMap((level) => {
+    LEVELS.flatMap((level, id) => {
       const text = flash[level];
-      return text ? [{ id: nextId.current++, level, text, mounted: false, closing: false }] : [];
+      return text ? [{ id, level, text, mounted: false, closing: false }] : [];
     }),
   );
   const seen = useRef(flash);
@@ -123,8 +122,6 @@ export function FlashRegion() {
       const text = flash[level];
       return text ? [{ id: nextId.current++, level, text, mounted: false, closing: false }] : [];
     });
-    // NOTE: Django renders a page's own messages only, so a visit that brings flashes replaces
-    // the toasts of the page before it instead of stacking a second copy of the same message.
     if (fresh.length === 0) return;
     for (const timer of timers.current.values()) clearTimeout(timer);
     timers.current.clear();

@@ -8,7 +8,6 @@ import { LEGACY_FIELD_LOOK } from "./Input";
 const LOOK =
   "w-full px-3 py-2 text-base sm:text-sm rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground disabled:opacity-50 disabled:cursor-not-allowed";
 
-/** A panel toolbar's select (a filter beside a list): smaller, with the focus ring. */
 const SMALL =
   "text-sm border border-border rounded-lg px-3 py-1.5 bg-bg-secondary text-foreground focus:outline-none focus:ring-2 focus:ring-primary";
 

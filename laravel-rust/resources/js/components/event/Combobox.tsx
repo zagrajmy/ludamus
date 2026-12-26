@@ -18,10 +18,6 @@ import { Icon } from "../Icon";
 import { checkMini, chevronUpDownMini } from "../icons";
 import { normalizeText } from "./schedule";
 
-// Django's tessera combobox (components/combobox.html and combobox.ts): a
-// multiple-choice ARIA combobox with list autocomplete. DOM focus stays on
-// the input and aria-activedescendant names the active row.
-
 const VISIBLE_ROWS = 6;
 const ROW_HEIGHT = 36;
 const GAP = 4;
@@ -72,8 +68,6 @@ export function Combobox({
     .filter(Boolean)
     .join(", ");
   const needle = normalizeText((query ?? "").trim());
-  // Keep each option in its original group when narrowing and widening the
-  // list, so matching rows retain their keys and DOM nodes across searches.
   const { groups, shown } = useMemo(() => {
     const groups = [];
     const shown: Option[] = [];
@@ -267,8 +261,6 @@ export function Combobox({
     return () => document.removeEventListener("click", outside);
   }, [open]);
 
-  // Measure the actual single-line option so zoom and larger default fonts
-  // also size the unmounted rows. Reset a narrowed list to its first match.
   useLayoutEffect(() => {
     const box = scroller.current;
     if (!box || !open) return;
@@ -421,8 +413,6 @@ export function Combobox({
               {groups.map(({ start, rows }, group) => {
                 const end = start + rows.length;
                 if (rows.length === 0) return null;
-                // Keep aria-activedescendant mounted even when the pointer scrolls
-                // away. Reserve the full scroll range without laying out every label.
                 const highlighted = active >= start && active < end;
                 if (
                   !highlighted &&
@@ -464,7 +454,6 @@ export function Combobox({
   );
 }
 
-// Stable groups keep the surrounding rows mounted while the highlight moves.
 const GROUP_SIZE = 32;
 
 const OptionGroup = memo(function OptionGroup({
@@ -498,7 +487,6 @@ const OptionGroup = memo(function OptionGroup({
         data-chosen={chosen ? "" : undefined}
         className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-foreground data-[active]:bg-bg-tertiary data-[chosen]:font-semibold"
       >
-        {/* Reserve the check and gap for unselected rows without an invisible SVG. */}
         <span
           data-combobox-option-label=""
           className={chosen ? "grow truncate" : "me-6 grow truncate"}

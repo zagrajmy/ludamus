@@ -36,7 +36,7 @@ export default function TimeSlotEdit({
       onFinish: () => setBusy(false),
     });
   };
-  const fields: [keyof Slot & string, string, string, "date" | "time"][] = [
+  const fields: [keyof Slot, string, string, "date" | "time"][] = [
     ["date", "date", t("Date"), "date"],
     ["endDate", "end_date", t("End Date"), "date"],
     ["startTime", "start_time", t("Start Time"), "time"],

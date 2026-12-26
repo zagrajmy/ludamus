@@ -23,6 +23,7 @@ import { Field, FieldError, FieldScope, HelpText } from "../../tessera/Field";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Label } from "../../tessera/Label";
 import { Select } from "../../tessera/Select";
+import { useHydrated } from "../../use-hydrated";
 
 const validColor = /^#[0-9a-f]{6}$/i;
 
@@ -37,7 +38,6 @@ function RowError({ id, error }: { id: string; error: string | undefined }) {
   );
 }
 
-/** Django's `components/icon-field.html`: the text input with the glyph it names. */
 function IconField({
   index,
   value,
@@ -87,8 +87,6 @@ function IconField({
   );
 }
 
-/** Django's `components/color-field.html`: a hex text input, with the native picker shown
- * once script runs. */
 function ColorField({
   index,
   value,
@@ -228,10 +226,9 @@ export default function KonwencikExport({
   const [iconValues, setIconValues] = useState(icons.map((row) => row.value));
   const [colorValues, setColorValues] = useState(colors.map((row) => row.value));
   const [iconClass, setIconClass] = useState<IconClass | null>(null);
-  const [scripted, setScripted] = useState(false);
+  const scripted = useHydrated();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    setScripted(true);
     if (integration === null) return;
     void import("../../konwencik/icons").then((module) => setIconClass(() => module.iconClass));
   }, [integration]);

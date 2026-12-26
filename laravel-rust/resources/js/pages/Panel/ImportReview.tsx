@@ -32,8 +32,6 @@ import { Stepper } from "../../tessera/Stepper";
 const NEW_FIELD = new Set(["personal-field", "session-field"]);
 const ENTITIES = new Set(["track", "category"]);
 
-/** Approximates the server's slugify for the live name → slug preview, as Django's
- * `import-recipe.ts` does. */
 function slugify(value: string) {
   return value
     .replaceAll("ł", "l")
@@ -46,7 +44,6 @@ function slugify(value: string) {
     .replace(/[\s-]+/g, "-");
 }
 
-/** A name with the slug it fills until the slug is typed into, as `[data-slug-scope]` does. */
 function NameSlug({
   names,
   initialName,
@@ -131,7 +128,6 @@ function NameSlug({
   );
 }
 
-/** A list of rows that always keeps one, emptied instead of removed. */
 function useRows<Row>(initial: Row[], blank: Row) {
   const [rows, setRows] = useState(initial.map((row, key) => ({ key, row })));
   const [next, setNext] = useState(initial.length);
@@ -238,7 +234,6 @@ function Overrides({ row, t }: { row: ImportRecipeRow; t: Translate["t"] }) {
   );
 }
 
-/** Django's `panel/parts/import-recipe-row.html`: one question's mapping editor. */
 function RecipeRow({
   row,
   sessionColumns,

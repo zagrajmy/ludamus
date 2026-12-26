@@ -47,7 +47,6 @@ export function ProgrammeOrder({ rows, base, t }: { rows: Row[]; base: string; t
   const dragged = useRef<number | null>(null);
   const movable = order.length > 1;
 
-  // One save at a time, in the order of the moves: the server keeps the last order it gets.
   const saving = useRef<Promise<void>>(Promise.resolve());
   const save = (next: Row[]) => {
     saving.current = saving.current.then(() => post(next));
@@ -69,8 +68,6 @@ export function ProgrammeOrder({ rows, base, t }: { rows: Row[]; base: string; t
     } catch (error) {
       console.warn("Programme order: the request did not reach the server.", error);
     }
-    // NOTE: a refused save leaves the new order on screen; the next move posts the whole
-    // order again, so it lands then.
     setStatus(t("Could not save the programme order. Reload the page to see the saved one."));
   };
 

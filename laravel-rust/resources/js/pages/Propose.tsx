@@ -115,9 +115,6 @@ const COVER_ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 const sectionHeading = "text-sm font-medium text-foreground-muted mb-2";
 const card = "border border-border rounded-2xl p-5";
 
-// HACK: Django names every box of a checkbox group alike; the form parser here keeps only the
-// last of a repeated name, so a group posts as `name[]`. Every wizard form with a multi-select
-// field needs it, the personal step as much as the details step.
 function postGroupsAsLists(form: HTMLFormElement) {
   for (const box of form.querySelectorAll<HTMLInputElement>("input[data-multi]")) {
     if (!box.name.endsWith("[]")) box.name = `${box.name}[]`;
@@ -138,7 +135,6 @@ function stepLabel(t: Translate, step: Step) {
   }
 }
 
-/** Django's `_stepper.html`: numbered dots joined by a line, the current one ringed. */
 function Stepper({ t, steps, current }: { t: Translate; steps: Step[]; current: Step }) {
   const at = steps.indexOf(current);
   return (
@@ -177,7 +173,6 @@ function Stepper({ t, steps, current }: { t: Translate; steps: Step[]; current: 
   );
 }
 
-/** Django's `_nav.html`: Continue submits the step; Back posts it back without saving. */
 function Nav({ t, isFirst, submit }: { t: Translate; isFirst: boolean; submit?: string }) {
   return (
     <div
@@ -205,7 +200,6 @@ function Nav({ t, isFirst, submit }: { t: Translate; isFirst: boolean; submit?: 
   );
 }
 
-/** Django's `_session_fact.html`: one fact of the session, named above it when it is a field. */
 function Fact({
   label,
   labelFor,
@@ -239,15 +233,12 @@ function Fact({
   );
 }
 
-/** Django's `_copy_from.html`: fill the step from an earlier session, and undo it. */
 function CopyFrom({ t, data }: { t: Translate; data: DetailsData }) {
   const [copied, setCopied] = useState(false);
   const snapshot = useRef<CopyValues | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const moved = useRef(false);
   const form = () => document.getElementById("propose-details-form");
-  // NOTE: as `propose-copy.ts`: focus goes to Undo after a copy, which closes the menu
-  // (`menu.ts` closes on focus leaving it), and back to the menu's button after an undo.
   useEffect(() => {
     if (!moved.current) return;
     moved.current = false;
@@ -328,7 +319,6 @@ function CopyFrom({ t, data }: { t: Translate; data: DetailsData }) {
   );
 }
 
-/** The session step: the session as its modal will read, written in place. */
 function DetailsStep({
   t,
   data,
@@ -897,8 +887,6 @@ export default function Propose(props: Props) {
       inner = (
         <>
           <ReviewStep t={translate} data={props.data as ReviewData} />
-          {/* NOTE: Django posts the proposal in the background (htmx) and leaves the review on
-              screen until the server answers with where to go; Back stays a page load. */}
           <form
             method="post"
             action={`/event/${props.event.slug}/session/propose/do/submit`}

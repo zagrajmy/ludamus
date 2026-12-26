@@ -41,7 +41,6 @@ type Props = {
   fullPath: string;
 };
 
-/** Django's `column_values`: a built-in column's text, or the answer to a `field_<pk>` column. */
 function cellText(proposal: Proposal, key: string): string {
   switch (key) {
     case "title":
@@ -80,10 +79,6 @@ export function proposalTabs(t: (msgid: string) => string, base: string, search 
   ];
 }
 
-/**
- * The query a filter change navigates to. A bare proposals URL means the pending backlog
- * and the organizer's own track, so status and track always ride along, empty or not.
- */
 function query(filters: Filters, fields: Record<string, string>) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(fields)) {
@@ -109,7 +104,6 @@ export default function Proposals(props: Props) {
   const { t } = translate;
   const base = `/panel/event/${chrome.event.slug}/proposals`;
   const [selected, setSelected] = useState<number[]>([]);
-  /** Django's `_proposal_cell.html`: a badge, a date, or the column's text. */
   const cellContent = (proposal: Proposal, key: string) => {
     if (key === "status") {
       return <StatusBadge t={t} status={proposal.status} isScheduled={proposal.isScheduled} />;
@@ -119,7 +113,6 @@ export default function Proposals(props: Props) {
   const [busy, setBusy] = useState(false);
   const toggle = (id: number, on: boolean) =>
     setSelected((current) => (on ? [...current, id] : current.filter((other) => other !== id)));
-  // NOTE: Django's `bulk-status.ts` form, sent as one request whatever the selection.
   const bulk = (action: string) =>
     router.post(
       `${base}/do/bulk-status`,
@@ -302,7 +295,6 @@ export default function Proposals(props: Props) {
                 >
                   {sessionField.name}
                 </Label>
-                {/* NOTE: only select fields are filterable, so every field here is one. */}
                 <Select
                   bare
                   id={`filter-field-${sessionField.id}`}
@@ -389,7 +381,6 @@ export default function Proposals(props: Props) {
                     />
                   </td>
                   {props.columns.map((column, index) => (
-                    // The first column carries the link, whichever column the organizer put there.
                     <td
                       key={column.key}
                       data-ph-block={column.personal ? "" : undefined}

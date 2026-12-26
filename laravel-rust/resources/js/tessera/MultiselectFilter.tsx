@@ -13,12 +13,10 @@ const DEBOUNCE_MS = 300;
 
 type DepthVar = CSSProperties & Record<"--depth", number>;
 
-/** filters.css indents an option row by its `--depth`, as Django's option rows. */
 function depthStyle(depth: number): DepthVar {
   return { "--depth": depth };
 }
 
-/** Django's `normalizeText`: case and diacritics do not decide a match. */
 const normalize = (text: string) =>
   text
     .normalize("NFD")
@@ -33,7 +31,6 @@ type Props = {
   options: Option[];
   picked: number[];
   clearUrl: string;
-  // Fetches the rows for each search; without it the whole list narrows in place.
   searchUrl?: string;
   t: Translate["t"];
 };
@@ -82,7 +79,6 @@ export function MultiselectFilter({
   }, [open]);
   useEffect(() => {
     if (searchUrl === undefined || query.trim() === "") return undefined;
-    // An answer to an earlier search must not replace the rows of a later one.
     let superseded = false;
     const timer = setTimeout(() => {
       const params = new URLSearchParams({ q: query.trim() });
@@ -103,7 +99,6 @@ export function MultiselectFilter({
       superseded = true;
       clearTimeout(timer);
     };
-    // NOTE: the ticks ride along with a search but do not start one.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [query, searchUrl, name]);
   const needle = normalize(query.trim());

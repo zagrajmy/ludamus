@@ -15,7 +15,6 @@ import { ConfirmDialog } from "../tessera/Dialog";
 
 const ROLE_LINE = "mt-1 text-xs font-semibold";
 
-/** Django's `dashboard/_role.html`: why the row is here, in one line. */
 function RoleLine({ card }: { card: DashboardCard }) {
   const { t, n } = useT();
   switch (card.role) {
@@ -70,7 +69,6 @@ const slugify = (url: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
-/** Django's `dashboard/_card.html`: one dated thing, linked to where it happens. */
 function Card({ card }: { card: DashboardCard }) {
   const { t } = useT();
   const titleId = card.claimUrl === null ? undefined : slugify(card.claimUrl);
@@ -78,7 +76,6 @@ function Card({ card }: { card: DashboardCard }) {
     <article className="card flex flex-col overflow-hidden">
       <a href={card.url} className="flex flex-1 flex-col hover:bg-bg-tertiary transition-colors">
         {card.coverUrl !== null && (
-          // NOTE: Keep the 6:1 limit for sponsor logos even when the browser skips the background.
           <div
             data-cover
             className="relative mx-1 mt-1 min-h-28 aspect-[6/1] [content-visibility:auto]"
@@ -115,7 +112,6 @@ function Card({ card }: { card: DashboardCard }) {
   );
 }
 
-/** Django's `dashboard/_sphere.html`: a sphere to follow, with its subscribe toggle. */
 function SphereCard({
   sphere,
   optionalFeatures,
@@ -219,8 +215,6 @@ export default function Dashboard({
           <CreateControl kinds={createOptions} t={t} />
         </div>
       </div>
-      {/* NOTE: one grid, not two column stacks, so each left section starts on the same line
-          as its right neighbour; the source order is the phone order. */}
       <div className="grid items-start gap-x-8 gap-y-12 lg:grid-cols-[19rem_minmax(0,1fr)]">
         <section
           className="lg:col-start-1 lg:row-start-1"

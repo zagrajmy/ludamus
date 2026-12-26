@@ -1,11 +1,3 @@
-// Django's `src/bottom-sheet.ts` and `bottom-sheet-head.html`: drag, dismiss and dialog
-// semantics for the profile's section. Below `lg` the element is a modal sheet; from `lg` up
-// it is a card and all of this stays idle. The page asks before discarding a half-filled form
-// through `confirmDiscard`, which the layout answers with its own dialog.
-//
-// NOTE: no `inert` on the page behind the sheet: the confirm dialog and the flash region live
-// there, and a modal inside an inert subtree stays inert.
-
 const TYPING_FIELD = 'input:not([type="radio"], [type="checkbox"], [type="hidden"]), textarea';
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled], [type="hidden"]),' +
@@ -36,9 +28,7 @@ const rememberSnap = (snap: Snap): void => {
   root().dataset.bottomSheetSnap = snap;
   try {
     globalThis.sessionStorage.setItem(snapKey(), snap);
-  } catch {
-    // Blocked storage only costs the height surviving a reload.
-  }
+  } catch {}
 };
 
 const isModal = (sheet: Sheet): boolean =>
@@ -105,8 +95,6 @@ const dismiss = (sheet: Sheet): void => {
   });
 };
 
-// A dialog that leaves focus behind it is a dialog only to the eye, so Tab wraps at the ends
-// rather than walking out into the page underneath.
 const onKey = (sheet: Sheet, event: KeyboardEvent): void => {
   const owns =
     sheet.el.getAttribute("aria-modal") === "true" &&
@@ -175,7 +163,6 @@ const wireDrag = (sheet: Sheet, listen: Listen): void => {
   };
   listen(handle, "pointerup", endDrag);
   listen(handle, "pointercancel", endDrag);
-  // A drag ends in a click too; only a tap or Enter toggles.
   listen(handle, "click", () => {
     if (!dragged) setSnap(sheet, currentSnap(sheet) === "full" ? "half" : "full");
     dragged = false;
@@ -183,7 +170,6 @@ const wireDrag = (sheet: Sheet, listen: Listen): void => {
 };
 
 const wireForm = (sheet: Sheet, listen: Listen): void => {
-  // Half a screen minus the keyboard leaves no room to see what is being typed.
   listen(sheet.el, "focusin", ({ target }: FocusEvent) => {
     if (isModal(sheet) && target instanceof Element && target.matches(TYPING_FIELD)) {
       setSnap(sheet, "full");
@@ -220,7 +206,6 @@ const wireViewport = (sheet: Sheet, listen: Listen): void => {
     if (sheet.el.matches(":target")) sheet.openedInThisDocument = true;
     syncModal(sheet);
   });
-  // Back-forward cache restores a sheet that left mid-close.
   listen(globalThis, "pageshow", () => syncModal(sheet));
   listen(sheetWidth(), "change", () => syncModal(sheet));
 };
@@ -238,9 +223,7 @@ export function wireBottomSheet(parts: SheetParts): () => void {
   try {
     const snap = globalThis.sessionStorage.getItem(snapKey());
     if (snap === "full" || snap === "half") html.dataset.bottomSheetSnap = snap;
-  } catch {
-    // Blocked storage: the sheet opens at its own height.
-  }
+  } catch {}
   listen(sheet.closeLink, "click", (event: MouseEvent) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();

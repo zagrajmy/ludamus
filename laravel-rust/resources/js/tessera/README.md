@@ -7,8 +7,8 @@ with the tag's arguments as props, emitting the classes and data attributes
 Django emits, so the stylesheets and keyframes in `resources/css` (copies of
 Django's) apply unchanged.
 
-Controls are written here and nowhere else. `scripts/tessera-lint.mjs` (part of
-`scripts/lint.sh`) fails on:
+Controls are written here and nowhere else. The `ludamus/tessera-controls`
+Oxlint rule (`npm run lint:policy`) fails on:
 
 - a raw `<button>`, `<input>`, `<select>`, `<textarea>` or `<dialog>` outside
   this folder, unless a comment directly above it reads
@@ -18,11 +18,7 @@ Controls are written here and nowhere else. `scripts/tessera-lint.mjs` (part of
   draw Tessera's button look by hand (`btn`, `btn-*`, `icon-btn`): use
   `Button`, `IconButton`, `TextAction` or `DragHandle`.
 
-Files not cleared yet are named in `scripts/tessera-allowlist.txt` (raw
-controls) and `scripts/tessera-hand-looks.txt` (hand-drawn button looks). Both
-only shrink: the lint fails on a line its base branch does not have
-(`TESSERA_LINT_BASE`, `origin/laravel-rust` unless given) and on a listed file
-with nothing left. `node scripts/tessera-lint.mjs --stats` counts per file the
+`npm run tessera:stats` counts per file the
 `bare` looks, the hand-drawn looks, the native one-offs with their reasons and
 the `@ui-sdk/react/*` imports outside this folder, then lists the **promotion
 candidates**: one class string that two or more files write.
@@ -44,8 +40,8 @@ candidates**: one class string that two or more files write.
    Markdown editor's mirror textarea, the write-in chips' input, a `Label`
    that a Django partial (not `label.html`) draws. A hand-written field is
    `look="legacy"`; a label only a screen reader reads is `visuallyHidden`; an
-   in-place field is `inplace`. `--stats` counts what `bare` is left; each is a
-   Django template that could use its Tessera tag.
+   in-place field is `inplace`. `npm run tessera:stats` counts the remaining
+   `bare` looks. Each is a Django template that could use its Tessera tag.
 
 `@ui-sdk/react` sits under the component where it renders Django's element; the
 native element where it cannot. The table says which, and the section after it
@@ -251,10 +247,7 @@ drifted; the known differences are pinned in `scripts/motion/scenarios.mjs`.
 
 ## Migrating a file
 
-State now: no raw control is left outside this folder (`tessera-lint: 0 raw
-controls`) and one native one-off is marked; `--stats` counts 171 `bare` looks
-and 40 hand-drawn button looks in the 24 files of
-`scripts/tessera-hand-looks.txt`. Read these first: `pages/Report.tsx` (`Field`,
+Start with `pages/Report.tsx` (`Field`,
 `FormErrors`, `CheckboxField`: Django's `{% tessera_form %}`),
 `pages/Board/Create.tsx` (`Field`, `ChoiceField`, `FileField`, and the one
 group its template writes by hand), and `pages/Panel/Tracks.tsx` (a panel
@@ -341,10 +334,9 @@ list); then a migrated page of the kind you are working on.
 
 ```sh
 cd laravel-rust
-# first delete the file's line from scripts/tessera-allowlist.txt or scripts/tessera-hand-looks.txt
-node scripts/tessera-lint.mjs
+npm run lint:policy
 # bare, hand looks, native one-offs, promotion candidates
-node scripts/tessera-lint.mjs --stats
+npm run tessera:stats
 npm run types:check
 npm run build:ssr
 npm run pixels -- --roles <role> --langs en,pl --viewports 1280x800,390x844 /the/page
@@ -357,11 +349,8 @@ mise run rust:e2e -- <specs>
 
 ### Left
 
-- The 24 files of `scripts/tessera-hand-looks.txt`: each `Pressable` there
-  becomes `Button`, `TextAction`, `IconButton` or `DragHandle` (the table
-  above).
 - The `bare` looks: most are Django's hand-written field (`look="legacy"`),
-  which `--stats` lists as the largest promotion candidates.
+  which `npm run tessera:stats` lists as the largest promotion candidates.
 - The components under "Not here yet".
 - `TesseraCombobox` takes no error: Django's `has_errors` and `described_by` on
   the listing's tag picker are not drawn.

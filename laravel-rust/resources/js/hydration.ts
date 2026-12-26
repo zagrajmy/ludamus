@@ -1,18 +1,8 @@
-// Another script may change the server-rendered page before hydration. Adding a node would make React
-// discard the whole page and draw it again, losing what that script added, the scroll position
-// and any focus. The page's head script (app.html) notes such nodes; they leave the page for
-// the hydration and come back, with the scroll positions they held, once it is done. The
-// hydration runs in one task (app.tsx), so no script can add a node while it is under way.
-//
-// Hydrating also puts every field back to the value the server sent. What a person typed or
-// picked before then is noted the same way and entered again once React listens.
-
 type Noted = { observer: MutationObserver; added: Node[] };
 type Aside = { node: Node; parent: Node; next: Node | null };
 
 declare global {
   interface Window {
-    // Set by app.html's head script.
     preHydrationNodes?: Noted;
     preHydrationFields?: Set<EventTarget>;
     earlyMenuPress?: Element | null;
@@ -59,7 +49,6 @@ export function restoreAddedNodes(): void {
   scrolled = [];
 }
 
-/** Sets a field as typing does: past React's own `value` property, so React sees a change. */
 const enter = (
   field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
   value: string,
@@ -96,12 +85,10 @@ export function keepEnteredFields(): () => void {
       ];
     }
     if (field instanceof HTMLInputElement && field.type === "file") {
-      // The picked file stays in the field; only what answers a pick has missed it.
       return [() => field.dispatchEvent(new Event("change", { bubbles: true }))];
     }
     if (field instanceof HTMLSelectElement) {
       const { value } = field;
-      // NOTE: also when hydrating kept the value, because a filter visits its page on `change`.
       return [() => enter(field, value)];
     }
     if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) {

@@ -7,7 +7,6 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import { Icon } from "../Icon";
 import { xMarkOutline } from "../icons";
 
-/** `import-recipe-row.html`'s hand-written field look, which no other template shares. */
 const FIELD =
   "rounded-lg border border-border bg-bg-secondary text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary";
 const FULL = "w-full px-3 py-2";

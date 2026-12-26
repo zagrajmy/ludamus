@@ -304,12 +304,22 @@ Controls come from `resources/js/tessera/`
 ([README](resources/js/tessera/README.md)), which builds them on
 `@ui-sdk/react`. A look that repeats is a Tessera component. A control that
 exists once is a small component beside its page, built on a ui-sdk primitive.
-`npm run lint:tessera` (in `scripts/lint.sh`) fails on a raw `<button>`,
+`npm run lint:policy` (in `scripts/lint.sh`) fails on a raw `<button>`,
 `<input>`, `<select>`, `<textarea>` or `<dialog>` outside `tessera/` unless a
 `tessera-lint: native` comment gives the reason, and on a ui-sdk button that
-carries hand-written button classes outside the files
-`scripts/tessera-hand-looks.txt` still lists; that list only shrinks.
-`node scripts/tessera-lint.mjs --stats` prints the counts.
+carries hand-written button classes. It also checks session replay masking
+and rejects `transition-all`. Run `npm run tessera:stats` to see repeated looks.
+
+`npm run lint` runs the full shared Oxlint config on the React sources, including
+better-tailwindcss against `resources/css/app.css`. Inertia loads page components
+by default export, so only `resources/js/pages/**/*.tsx` permits them.
+
+CI rejects errors and increases in warnings. Run `npm run lint:ci` to check the
+count locally. When warnings fall, lower `lint-warnings.json` to the new count
+in the same commit. CI compares the limit to the merge commit's first parent.
+
+Keep the TypeScript 6 override scoped to ts-api-utils: SonarJS uses compiler
+APIs missing from TypeScript 7, which the app still uses.
 
 ## Benchmark
 

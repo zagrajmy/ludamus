@@ -16,10 +16,6 @@ const ACCEPT = "image/jpeg,image/png,image/webp,image/avif";
 const send = (data: Record<string, string | File>) =>
   router.post("/crowd/profile/avatar/", data, { forceFormData: true, preserveScroll: true });
 
-/**
- * Django's `user/user/_avatar_choice.html`: one source as a card. The card is its radio's
- * label, stretched over the card, so a click anywhere picks it.
- */
 function Choice({
   source,
   avatar,
@@ -159,7 +155,7 @@ export default function Avatar({
               <a
                 href="https://gravatar.com"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
                 className="relative z-10 text-xs text-primary hover:underline"
               >
                 {t("Change it on gravatar.com")}

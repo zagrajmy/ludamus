@@ -134,7 +134,6 @@ function Keep({ page, tr }: { page: OrderPage; tr: Translate }) {
 export default function TicketOrder({ shell, page }: { shell: ShellProps; page: OrderPage }) {
   const tr = translator(shell.locale);
   const { t } = tr;
-  // While Stripe confirms a card or BLIK payment, the page re-reads itself every 3 s.
   useEffect(() => {
     if (page.state !== "confirming") return undefined;
     const timer = window.setInterval(() => router.reload({ only: ["page"] }), 3000);

@@ -21,7 +21,6 @@ import { Textarea } from "../../tessera/Textarea";
 
 type T = Translate["t"];
 
-/** Django's `board/_contact.html`. */
 function partyContact(contact: ListingPartyContact, t: T) {
   return contact.contact === "discord"
     ? t("Discord: %(address)s", { address: contact.address })
@@ -35,7 +34,6 @@ const post = (url: string, data: FormData, setBusy: (busy: boolean) => void) =>
     onFinish: () => setBusy(false),
   });
 
-/** One waiting responder: add them to a party, or tell them not this time. */
 function Answer({
   base,
   response,

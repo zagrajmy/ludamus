@@ -53,7 +53,6 @@ function fill(template: string, values: Record<string, string>) {
 const MENU_ITEM =
   "flex items-center px-4 py-2 text-sm text-foreground-secondary hover:bg-bg-tertiary";
 
-/** Django's `data-menu` row menu of `panel/_space_tree_node.html`. */
 function RowMenu({
   node,
   base,
@@ -278,7 +277,6 @@ function SpaceNode({
   );
 }
 
-// Announcements and drop-target feedback should only update the list being reordered.
 const VenueRows = memo(function VenueRows({ tree, ...context }: TreeContext & { tree: Node[] }) {
   return (
     <SiblingList
@@ -353,7 +351,6 @@ export default function Venues({
           <ProgrammeOrder rows={programme} base={base} t={t.t} />
         ) : tree.length > 0 ? (
           <>
-            {/* JSON reorder clients read the token even before a row menu has opened. */}
             <CsrfField />
             {nested && (
               <div

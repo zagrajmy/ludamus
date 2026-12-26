@@ -1,3 +1,0 @@
-# Files whose Pressable or ui-sdk Button still draws a Tessera button look (btn, btn-*, icon-btn)
-# by hand, named from resources/js/. scripts/tessera-lint.mjs reads this. The list only shrinks: use
-# Button, IconButton, TextAction or another Tessera part and delete the line. Never add one.

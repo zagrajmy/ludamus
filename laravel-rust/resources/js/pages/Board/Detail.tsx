@@ -16,7 +16,6 @@ import { Radio } from "../../tessera/Radio";
 import { Textarea } from "../../tessera/Textarea";
 import { StatusBadge, TagPill, seekingLabel } from "./Index";
 
-/** Django's `board/_respond.html`: the viewer's side of a listing they did not write. */
 function OwnResponseNote({ id, own, t }: { id: number; own: OwnResponse; t: Translate["t"] }) {
   const [busy, setBusy] = useState(false);
   const note = (text: string) => <p className="text-sm text-foreground-primary">{text}</p>;
@@ -78,7 +77,6 @@ function OwnResponseNote({ id, own, t }: { id: number; own: OwnResponse; t: Tran
   return note(t("The listing closed. You weren't chosen this time."));
 }
 
-/** Django's `ListingResponseForm`: a message and the channel the party reaches them on. */
 function RespondForm({ id, contacts, t }: { id: number; contacts: Choice[]; t: Translate["t"] }) {
   const errors = (usePage().props.errors ?? {}) as Record<string, string>;
   const [busy, setBusy] = useState(false);

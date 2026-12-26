@@ -38,23 +38,19 @@ export function Avatar({
   const image = useRef<HTMLImageElement>(null);
   const [failed, setFailed] = useState(false);
   const fail = () => {
-    // NOTE: no URL: it names the user at their avatar host.
     console.warn("Avatar image failed to load; falling back to the initials placeholder");
     setFailed(true);
   };
-  // NOTE: a server-rendered image can fail before hydration attaches onError.
   useEffect(() => {
     const element = image.current;
     if (element !== null && element.complete && element.naturalWidth === 0) {
       fail();
     }
   }, [url]);
-  // NOTE: a flagged avatar still renders: the warning badge must never be what goes missing.
   if (name === "" && url === null && !flagged) {
     return null;
   }
   const label = flagged ? t("%(name_value)s (flagged)").replace("%(name_value)s", name) : name;
-  // NOTE: data-ph-block, because session replay records the name in aria-label verbatim.
   return (
     <div className={`${size} shrink-0 relative`} role="img" data-ph-block="" aria-label={label}>
       <div

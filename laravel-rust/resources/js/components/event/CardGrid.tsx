@@ -223,7 +223,6 @@ export function CardGrid({
   const { folded, toggle } = useDayFolds(days);
   const allSlots = placedByDay(sessions, days).map(slotsOf);
   const proposable = isProposalActive && allSlots.flat().length > 1;
-  // While the event runs, "Now" marks the first slot still to play, page-wide.
   const upNext = allSlots
     .flat()
     .find((slot) => !slot.items.every((item) => item.session.ended))?.hour;

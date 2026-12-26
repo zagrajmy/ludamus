@@ -18,7 +18,6 @@ import { Table } from "../../tessera/Table";
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 const TITLE = "<strong>%(title)s</strong>";
 
-/** Django's blocktranslate of one change: the session's title in bold where the catalog puts it. */
 function Change({ erratum, translate: { t } }: { erratum: Erratum; translate: Translate }) {
   const noSpace = t("No space");
   const vars = {

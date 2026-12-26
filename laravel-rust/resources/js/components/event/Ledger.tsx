@@ -23,7 +23,6 @@ export const scheduleClock = {
   "data-day-starts-at": "6",
 };
 
-// Memoised: a keystroke in the search box flips `hidden` on the rows it changes, not all of them.
 const LedgerRow = memo(function LedgerRow({
   session,
   tile,
@@ -37,7 +36,6 @@ const LedgerRow = memo(function LedgerRow({
   hidden: boolean;
   onOpen: (session: Session) => void;
 }) {
-  // The row carries its own day: an overnight session has one row under each.
   const marks = useBookmark(session);
   return (
     <article
@@ -91,17 +89,9 @@ const LedgerRow = memo(function LedgerRow({
 });
 
 declare global {
-  // Set by app.html's head script.
   var fitScheduleRail: (rail: HTMLElement) => void;
 }
 
-/**
- * Django's `event-timeline.ts`: the rail is a slider and the phone's scrollbar. A pointer
- * pressed on it follows the pointer's height to the nearest hour marker until it lets go,
- * wherever it has strayed to. The markers thin to every 2nd, 3rd, … hour of a day until they
- * fit the screen, and the marker for the hour in view is marked active as the page scrolls.
- * `shape` changes whenever the rail's markers do, so the fit runs again.
- */
 function useRail(rail: React.RefObject<HTMLElement | null>, shape: string) {
   useEffect(() => {
     const element = rail.current;
@@ -128,8 +118,6 @@ function useRail(rail: React.RefObject<HTMLElement | null>, shape: string) {
       }
     };
 
-    // The rail owns its markers' visibility. React leaves out the hours a filter empties;
-    // the fit (app.html) thins the rest, first before the page has hydrated.
     let visibleLinks = hourLinks;
     const linkByHour = new Map<string, HTMLAnchorElement>();
     const fit = () => {
@@ -162,7 +150,6 @@ function useRail(rail: React.RefObject<HTMLElement | null>, shape: string) {
       setActive(link);
     };
 
-    // Scroll-spy: the hour whose section sits in the band 12% to 30% down the scroller.
     const sections = [
       ...document.querySelectorAll<HTMLElement>(".time-slot-section[data-slot-hour]"),
     ];
@@ -258,14 +245,12 @@ function useRail(rail: React.RefObject<HTMLElement | null>, shape: string) {
       }
       pointer = null;
       element.classList.remove("is-scrubbing");
-      // A real drag synthesizes one trailing click on the marker under the pointer.
       setTimeout(() => {
         swallow = false;
       }, 0);
     };
     globalThis.addEventListener("pointerup", end, { signal });
     globalThis.addEventListener("pointercancel", end, { signal });
-    // A long press must not open the current page in a new tab.
     element.addEventListener("contextmenu", (event) => event.preventDefault(), { signal });
     element.addEventListener(
       "click",
@@ -298,8 +283,6 @@ export function HourRail({
   const { t } = useT();
   const rail = useRef<HTMLElement>(null);
   useRail(rail, slots.map((day) => day.map((slot) => slot.hour).join(",")).join(";"));
-  // NOTE: overflow-hidden, not -auto, as Django's: the rail is a scrubber, never a scroll
-  // container. The fit thins the markers until they fit, and wheel input chains to the page.
   return (
     <nav
       ref={rail}
@@ -345,8 +328,6 @@ export function Ledger({
   onOpen: (session: Session) => void;
 }) {
   const { folded, toggle } = useDayFolds(days);
-  // Every row stays rendered and a filter hides what it leaves out, as Django's session-filters
-  // does: the clock's seam and the tests' row handles hold on to rows, not to positions.
   const allSlots = useMemo(() => placedByDay(sessions, days).map(slotsOf), [sessions, days]);
   const railSlots = allSlots.map((slots) =>
     slots.filter((slot) => slot.items.some(({ session }) => visible.has(session.id))),

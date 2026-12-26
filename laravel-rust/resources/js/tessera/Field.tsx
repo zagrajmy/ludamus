@@ -52,7 +52,6 @@ export function FieldScope({
 
 const HELP_LOOKS = {
   tessera: "text-xs mt-1 text-foreground-muted",
-  /** Django's pre-Tessera field: `<p class="mt-1 text-sm text-foreground-muted">`. */
   legacy: "mt-1 text-sm text-foreground-muted",
 } as const;
 
@@ -81,11 +80,8 @@ export function HelpText({
 }
 
 const ERROR_LOOKS = {
-  /** `render_errors`: what `{% tessera_field %}` prints. */
   tessera: "text-xs mt-1 text-danger",
-  /** `components/dynamic-field.html`'s error lines. */
   dynamic: "text-sm text-danger",
-  /** Django's pre-Tessera field: `<p class="mt-1 text-sm text-danger">`, written by hand. */
   legacy: "mt-1 text-sm text-danger",
 } as const;
 

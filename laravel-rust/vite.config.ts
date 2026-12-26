@@ -1,3 +1,4 @@
+import base, { ignorePatterns } from "@hasparus/oxlint-config";
 import inertia from "@inertiajs/vite";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
@@ -5,6 +6,8 @@ import laravel from "laravel-vite-plugin";
 import { readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig, lazyPlugins } from "vite-plus";
+
+import policy, { generated } from "./oxlint.policy.ts";
 
 /**
  * Django's cover designer is imported as it is; its `../modal` is Django's page-wide modal
@@ -60,14 +63,28 @@ export default defineConfig({
     __KONWENCIK_ICON_STYLES__: JSON.stringify(konwencikIconStyles),
   },
   lint: {
+    extends: [base, policy],
+    overrides: [
+      {
+        files: ["resources/js/pages/**/*.tsx"],
+        rules: { "import/no-default-export": "off" },
+      },
+    ],
+    settings: {
+      "better-tailwindcss": {
+        detectComponentClasses: true,
+        entryPoint: fileURLToPath(new URL("./resources/css/app.css", import.meta.url)),
+      },
+    },
     ignorePatterns: [
-      "resources/js/generated/**",
+      ...ignorePatterns,
+      ...generated,
       "public/**",
       "bootstrap/ssr/**",
       "storage/**",
       "target/**",
     ],
-    options: { denyWarnings: true, typeAware: true, typeCheck: true },
+    options: { typeAware: true, typeCheck: true },
   },
   fmt: {
     printWidth: 120,

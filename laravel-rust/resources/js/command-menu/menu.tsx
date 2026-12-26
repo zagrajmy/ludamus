@@ -1,7 +1,3 @@
-// Django's command-menu/menu.tsx: cmdk's listbox in cmdk's own dialog, styled after shadcn's
-// Command. Its rows come from the shell (command-menu.ts holds the latest); picking a link row
-// goes there, picking a button row runs it.
-
 import { Button } from "@ui-sdk/react/button";
 import { Command, defaultFilter } from "cmdk";
 import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -71,8 +67,6 @@ const run = (item: CommandItem): void => {
   else if (item.href !== undefined) globalThis.location.assign(item.href);
 };
 
-// cmdk's own matcher, with both sides folded like the page's other searches
-// so "jezyk" finds "Język".
 const foldedFilter = (value: string, search: string, keywords: string[] = []): number =>
   defaultFilter(normalizeText(value), normalizeText(search), keywords.map(normalizeText));
 
@@ -84,7 +78,6 @@ function Glyph({ glyph, className }: { glyph: IconData | string; className: stri
   );
 }
 
-/** The search field's way back from a submenu to the top list. */
 function BackButton({ label, onBack }: { label: string; onBack: () => void }) {
   return (
     <Button
@@ -121,7 +114,6 @@ function Palette({
   const [page, setPage] = useState<CommandSubmenu | null>(null);
   const [search, setSearch] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  // A click on a row or on Back takes focus with it; typing belongs here.
   useEffect(() => input.current?.focus(), [page]);
 
   const leave = (): void => {
@@ -129,8 +121,6 @@ function Palette({
     setSearch("");
   };
 
-  // NOTE: cmdk's dialog closes on Escape from a capture listener on the
-  // document, and offers no hook to refuse. One on the window runs first.
   useEffect(() => {
     if (!page) return undefined;
     const onEscape = (event: KeyboardEvent): void => {
@@ -143,7 +133,6 @@ function Palette({
     return () => globalThis.removeEventListener("keydown", onEscape, true);
   }, [page]);
 
-  // cmdk tells rows apart by value, and two rows may share a name.
   const taken = new Set<string>();
   const valueOf = (label: string, hint: string): string => {
     const base = hint ? `${label} ${hint}` : label;
@@ -153,9 +142,6 @@ function Palette({
     return value;
   };
 
-  // NOTE: a link row is a real link, so the browser's own gestures work on
-  // it: a modified click or a middle click opens another tab, and the context
-  // menu offers the address. A plain click or Enter goes through `run`.
   const besideThisTab = useRef(false);
 
   const itemRow = (item: CommandItem, keywords: string[]) => {
@@ -230,9 +216,6 @@ function Palette({
 
   return (
     <>
-      {/* NOTE: no focus ring. Focus never leaves this field while the menu is
-          open, so the caret says where typing goes; the row highlight below
-          says what Enter runs. */}
       <div className="m-1 mb-0 flex h-9 items-center gap-2 rounded-lg border border-border/60 bg-bg-tertiary px-2.5">
         {page ? (
           <BackButton label={copy.back} onBack={leave} />
@@ -258,7 +241,6 @@ function Palette({
           {fetched === "failed" && !page ? copy.entriesError : copy.empty}
         </Command.Empty>
         {page ? (
-          // No heading: the field above already names this list.
           <Command.Group className={GROUP}>
             {page.items.map((item) => itemRow(item, []))}
           </Command.Group>
@@ -271,7 +253,6 @@ function Palette({
                   "items" in row
                     ? [
                         submenuRow(row, group.heading),
-                        // Typing reaches into a submenu without opening it.
                         ...(search === ""
                           ? []
                           : row.items.map((item) =>
@@ -297,14 +278,9 @@ export function mountCommandMenu(
 ): { toggle: () => void } {
   let open = false;
   const listeners = new Set<() => void>();
-  // NOTE: a native modal dialog owns the top layer and makes the rest of the
-  // page inert, so the menu is a modal dialog too: the newest one is on top.
-  // It has no box of its own; cmdk's overlay and panel are fixed inside it.
   const host = document.createElement("dialog");
   host.className =
     "m-0 size-0 max-h-none max-w-none overflow-visible border-0 bg-transparent p-0 backdrop:bg-transparent";
-  // NOTE: cmdk's dialog hands focus back to a Radix trigger only, and it has
-  // none: the menu opens from a shortcut or a button outside its tree.
   let opener: Element | null = null;
   const setOpen = (next: boolean): void => {
     if (next === open) return;
@@ -338,14 +314,12 @@ export function mountCommandMenu(
         open={isOpen}
         overlayClassName="fixed inset-0 z-60 bg-neutral-950/40 transition-opacity duration-150 ease-out motion-reduce:transition-none starting:opacity-0"
       >
-        {/* Unmounted with the dialog, so each opening starts at the top level. */}
         <Palette close={() => setOpen(false)} data={data} fetched={fetched} />
       </Command.Dialog>
     );
   }
 
   host.addEventListener("cancel", (event) => event.preventDefault());
-  // The browser may close the dialog on a second Escape without asking.
   host.addEventListener("close", () => setOpen(false));
   document.body.append(host);
   createRoot(host).render(<Mounted />);

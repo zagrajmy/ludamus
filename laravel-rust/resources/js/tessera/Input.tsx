@@ -17,7 +17,6 @@ export const INPUT_LOOK =
  */
 export const LEGACY_FIELD_LOOK =
   "w-full border border-border aria-invalid:border-danger rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-primary";
-/** NOTE: iOS Safari sizes its native date and time controls to their text and ignores w-full. */
 const TEMPORAL = "min-w-0 max-w-full appearance-none";
 const TEMPORAL_TYPES = new Set(["date", "time", "datetime-local"]);
 

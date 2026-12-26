@@ -4,7 +4,6 @@ import {
   type PointerEvent,
   type ReactNode,
   useCallback,
-  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -30,7 +29,6 @@ const MESSAGES: Record<MessageType, string> = {
   cancel: "Move cancelled. {label} is back at position {position} of {total}.",
 };
 
-// NOTE: a press that moves less than this stays a click, which folds a branch.
 const DRAG_THRESHOLD = 4;
 
 export const ROOT_DROP_TARGET = "space-root-drop-target";
@@ -83,8 +81,6 @@ function isOver(element: Element | null, x: number, y: number): boolean {
   return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
 }
 
-// NOTE: the click that ends a drag lands on whatever is under the pointer; it must not
-// fold a branch there.
 function swallowNextClick() {
   const swallow = (event: MouseEvent) => {
     event.stopPropagation();
@@ -100,25 +96,14 @@ function handleOf(list: HTMLElement | null, key: number): HTMLElement | null {
   );
 }
 
-export function SiblingList({
-  api,
-  parent,
-  nodes,
-  id,
-  hidden,
-  className,
-  onBranchClick,
-  render,
-}: {
+type SiblingGroup = {
   api: TreeApi;
   parent: number | null;
   nodes: VenueNode[];
-  id: string;
-  hidden?: boolean;
-  className: string;
-  onBranchClick?: () => void;
-  render: (node: VenueNode, handle: RowHandle) => ReactNode;
-}) {
+};
+
+function useSiblingOrder({ api, parent, nodes }: SiblingGroup) {
+  const [orderedNodes, setOrderedNodes] = useState(nodes);
   const [order, setOrder] = useState(() => nodes.map((node) => node.id));
   const [draft, setDraft] = useState<Draft | null>(null);
   const draftRef = useRef<Draft | null>(null);
@@ -127,12 +112,11 @@ export function SiblingList({
   const nested = parent !== null;
   const names = new Map(nodes.map((node) => [node.id, node]));
 
-  useEffect(() => {
+  if (orderedNodes !== nodes) {
+    setOrderedNodes(nodes);
     setOrder(nodes.map((node) => node.id));
-  }, [nodes]);
+  }
 
-  // SAFETY: React moves rows in the DOM as the order changes, which takes focus from the
-  // handle being moved; it goes back to that handle.
   useLayoutEffect(() => {
     const key = focusKey.current;
     if (key === null) return;
@@ -200,7 +184,6 @@ export function SiblingList({
     }
   };
 
-  // NOTE: a button clicks when Space comes up; that click would fold the branch.
   const onKeyUp = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === " ") event.preventDefault();
   };
@@ -265,7 +248,33 @@ export function SiblingList({
     globalThis.addEventListener("pointercancel", cancel);
   };
 
-  const shown = draft?.order ?? order;
+  const handleFor = (key: number) => ({
+    grabbed: draft?.key === key,
+    dragging: draft?.key === key && draft.pointer,
+    onKeyDown: onKeyDown(key),
+    onKeyUp,
+    onPointerDown: onPointerDown(key),
+  });
+  return { list, names, shown: draft?.order ?? order, handleFor };
+}
+
+export function SiblingList({
+  api,
+  parent,
+  nodes,
+  id,
+  hidden,
+  className,
+  onBranchClick,
+  render,
+}: SiblingGroup & {
+  id: string;
+  hidden?: boolean;
+  className: string;
+  onBranchClick?: () => void;
+  render: (node: VenueNode, handle: RowHandle) => ReactNode;
+}) {
+  const { list, names, shown, handleFor } = useSiblingOrder({ api, parent, nodes });
   return (
     <ul
       id={id}
@@ -274,7 +283,6 @@ export function SiblingList({
       hidden={hidden}
       className={className}
       onClick={(event) => {
-        // The branch's guide line, the list's first 16px, folds the branch.
         if (onBranchClick === undefined || event.target !== event.currentTarget) return;
         const { left } = event.currentTarget.getBoundingClientRect();
         if (event.clientX - left > 16) return;
@@ -284,16 +292,7 @@ export function SiblingList({
     >
       {shown.flatMap((key) => {
         const node = names.get(key);
-        if (node === undefined) return [];
-        return [
-          render(node, {
-            grabbed: draft?.key === key,
-            dragging: draft?.key === key && draft.pointer,
-            onKeyDown: onKeyDown(key),
-            onKeyUp,
-            onPointerDown: onPointerDown(key),
-          }),
-        ];
+        return node === undefined ? [] : [render(node, handleFor(key))];
       })}
     </ul>
   );

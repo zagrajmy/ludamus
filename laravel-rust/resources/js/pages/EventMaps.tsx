@@ -34,7 +34,6 @@ type T = Translate["t"];
 
 const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3";
 
-/** Posts a dialog's form as multipart through Inertia, every chosen page kept in order. */
 const postMultipart = (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -43,7 +42,6 @@ const postMultipart = (event: FormEvent<HTMLFormElement>) => {
   });
 };
 
-/** Django's `create_event_map_form` in a `<dialog>`: the name and the pages. */
 function MapDialog({
   dialogKey,
   value,
@@ -67,16 +65,16 @@ function MapDialog({
   imageAccept: string;
   t: T;
 }) {
-  const dialog = useUrlDialog(dialogKey, value);
+  const { ref, onClose } = useUrlDialog(dialogKey, value);
   const { tc } = useT();
   const id = `${dialogKey}-${value}`;
   return (
     <Dialog
-      ref={dialog.ref}
+      ref={ref}
       id={`${id}-modal`}
       size="md"
       labelledBy={`${id}-modal-title`}
-      onClose={dialog.onClose}
+      onClose={onClose}
     >
       <form
         method="post"
@@ -127,7 +125,6 @@ function MapDialog({
 const descendants = (node: VenueChoice): number[] =>
   node.children.flatMap((child) => [child.id, ...descendants(child)]);
 
-/** Django's `components/_checkbox-tree-node.html` with `checkbox-tree.ts`. */
 function ChoiceNode({
   node,
   picked,
@@ -182,7 +179,6 @@ function ChoiceNode({
   );
 }
 
-/** Django's attach dialog: the event's venue tree as a checklist. */
 function AttachDialog({
   map,
   action,
@@ -197,7 +193,7 @@ function AttachDialog({
   t: T;
 }) {
   const value = String(map.id);
-  const dialog = useUrlDialog("attach", value);
+  const { ref, onClose } = useUrlDialog("attach", value);
   const [picked, setPicked] = useState(() => new Set(echo?.spaceIds ?? map.spaceIds));
   const id = `attach-${map.id}`;
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -206,11 +202,11 @@ function AttachDialog({
   };
   return (
     <Dialog
-      ref={dialog.ref}
+      ref={ref}
       id={`${id}-modal`}
       size="md"
       labelledBy={`${id}-modal-title`}
-      onClose={dialog.onClose}
+      onClose={onClose}
     >
       <form method="post" action={`${action}?attach=${value}`} onSubmit={submit}>
         <div className="px-6 pt-5 pb-4">
@@ -271,7 +267,6 @@ function AttachDialog({
   );
 }
 
-/** Django's `event/_map_tree_node.html`: an attached venue links into the filtered schedule. */
 function TreeNode({ node, scheduleUrl }: { node: MapTreeNode; scheduleUrl: string }) {
   return (
     <li>
@@ -310,7 +305,6 @@ type Editing = {
   onDelete: (map: EventMap) => void;
 };
 
-/** Django's `event/_map_card.html`; `editing` is there for the event's organizers. */
 function MapCard({
   map,
   first,
@@ -476,8 +470,6 @@ export default function EventMaps({
           }),
       }
     : null;
-  // NOTE: the path is spelled out: a refused post renders this page at the action's
-  // address, and a bare "?add-map=1" would then resolve against that path.
   const addLink = (extra?: string) => (
     <Button
       href={`${mapsUrl}?add-map=1`}

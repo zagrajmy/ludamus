@@ -17,14 +17,9 @@ import { takeEarlyMenuPress } from "../hydration";
 import { DANGER_CONFIRM } from "./Button";
 import { cx } from "./cx";
 
-/** Django's `components/menu_surface.html`: hidden-state motion that settles on `data-menu-visible`. */
 const surfaceMotion =
   "opacity-0 scale-[0.98] translate-y-1 blur-[1px] transition-[opacity,scale,translate,filter] duration-160 ease-out data-[menu-visible]:opacity-100 data-[menu-visible]:scale-100 data-[menu-visible]:translate-y-0 data-[menu-visible]:blur-none data-[menu-visible]:duration-210 data-[menu-visible]:ease-spring-a-bit motion-reduce:scale-100 motion-reduce:translate-y-0";
 
-/**
- * Django's own `menu.ts` on the rendered menu, for as long as it is mounted. An open menu
- * closes when an Inertia visit starts, as a page load closes it in Django.
- */
 function useMenu() {
   const rootRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -130,7 +125,6 @@ export function ActionDropdown({
   const { rootRef, buttonRef, panelRef } = useMenu();
   const [opened, setOpened] = useState(false);
   const pending = deferItems && !hover && !opened;
-  // The native menu listener measures the panel and moves focus during this same click.
   const mountItems = () => flushSync(() => setOpened(true));
   return (
     <div
@@ -252,7 +246,6 @@ export function ActionDropdownItem({
     onClick?: (event: ReactMouseEvent<HTMLElement>) => void;
   }) {
   const classes = cx(ITEM, TONES[tone]);
-  // SAFETY: a browser agent does not press a danger item; the person does (agent.ts).
   const guarded = tone === "danger" ? { "data-agent-confirm": DANGER_CONFIRM } : undefined;
   if (href !== undefined) {
     return (
@@ -262,7 +255,7 @@ export function ActionDropdownItem({
         onClick={onClick}
         className={classes}
         target={external ? "_blank" : undefined}
-        rel={external ? "noopener" : undefined}
+        rel={external ? "noopener noreferrer" : undefined}
       >
         <ItemBody icon={icon} detail={detail}>
           {children}

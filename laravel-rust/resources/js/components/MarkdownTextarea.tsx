@@ -1,8 +1,9 @@
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { markdownKey } from "../markdown-editor";
 import { highlightMarkdown, type MarkdownPiece } from "../markdown-highlight";
 import { Textarea } from "../tessera/Textarea";
+import { useHydrated } from "../use-hydrated";
 
 const LOOK =
   "w-full px-3 py-2 rounded-lg border border-border aria-invalid:border-danger bg-bg-secondary text-foreground placeholder:text-foreground-muted disabled:opacity-50 disabled:cursor-not-allowed text-base sm:text-sm leading-relaxed";
@@ -41,8 +42,7 @@ export function MarkdownTextarea({
   published = false,
 }: { defaultValue: string } & FieldProps) {
   const [text, setText] = useState(defaultValue);
-  const [ready, setReady] = useState(false);
-  useEffect(() => setReady(true), []);
+  const ready = useHydrated();
   return (
     <div className="group/markdown grid grid-cols-1" data-ready={ready ? "" : undefined}>
       <Textarea
@@ -60,8 +60,6 @@ export function MarkdownTextarea({
       <pre
         aria-hidden="true"
         translate="no"
-        // SAFETY: recordings show only published text; the painted copy of anything else is
-        // masked like the input it mirrors.
         data-ph-mask={published ? undefined : ""}
         className={`${look} ${MIRROR}`}
       >
