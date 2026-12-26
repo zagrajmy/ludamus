@@ -8,9 +8,13 @@ from django.contrib.auth.hashers import make_password
 from django.db import connection, transaction
 
 from ludamus.inits.services import Services
-from ludamus.links.db.django.models import SphereSubscription, User
+from ludamus.links.db.django.models import User
 from ludamus.pacts.user import AgeBand, UserType
-from tests.integration.conftest import UserFactory
+from tests.integration.conftest import (
+    EmailSubscriptionFactory,
+    UserFactory,
+    email_subscriptions,
+)
 
 
 def _complete(claim_token):
@@ -84,7 +88,7 @@ class TestSignupIdentityRaces:
                     _reject()
                 else:
                     result = _complete(claim_token)
-                    SphereSubscription.objects.create(
+                    EmailSubscriptionFactory(
                         user_id=result.user.pk, sphere=non_root_sphere
                     )
                 future = pool.submit(
@@ -103,7 +107,7 @@ class TestSignupIdentityRaces:
         assert user.is_active is False
         assert user.age_band == "unknown"
         assert not user.has_usable_password()
-        assert not SphereSubscription.objects.filter(user=user).exists()
+        assert not email_subscriptions().filter(user=user).exists()
         if reject_first:
             assert completed.user.pk == user.pk
             assert completed.user.is_active is False

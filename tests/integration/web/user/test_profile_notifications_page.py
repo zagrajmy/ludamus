@@ -15,6 +15,7 @@ def _dto(subscription: NotificationSubscription) -> SubscriptionDTO:
     return SubscriptionDTO(
         pk=subscription.pk,
         muted=subscription.muted,
+        emails=subscription.email_consent_time is not None,
         sphere_name=subscription.sphere.name,
     )
 

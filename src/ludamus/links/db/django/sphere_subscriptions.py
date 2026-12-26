@@ -8,23 +8,25 @@ stamps `subscribers_announced_at` so each event goes out once.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from datetime import UTC, datetime
 
 from django.conf import settings
+from django.db.models import Q
 
 from ludamus.links.db.django.event_visibility import listed_events
-from ludamus.links.db.django.models import Event, Sphere, SphereSubscription, User
+from ludamus.links.db.django.models import Event, NotificationSubscription, Sphere, User
 from ludamus.pacts.dashboard import (
     SphereEventAnnouncementDTO,
     SphereSubscriptionRepositoryProtocol,
     SubscriptionRecipientDTO,
 )
 from ludamus.pacts.errors import NotFoundError
+from ludamus.pacts.notifications import SubscriptionSource
 from ludamus.pacts.sphere import SphereVisibility
 from ludamus.pacts.user import AgeBand
 
-if TYPE_CHECKING:
-    from datetime import datetime
+# A sphere is followed while either medium is on.
+FOLLOWED = Q(muted=False) | Q(email_consent_time__isnull=False)
 
 
 class SphereSubscriptionRepository(SphereSubscriptionRepositoryProtocol):
@@ -37,7 +39,7 @@ class SphereSubscriptionRepository(SphereSubscriptionRepositoryProtocol):
         )
 
     @staticmethod
-    def subscribe(*, sphere_id: int, user_id: int) -> None:
+    def subscribe(*, sphere_id: int, user_id: int, email: bool) -> None:
         # The id comes off a URL, so it is checked before it reaches a write.
         # The root sphere is nobody's subscription: it is the page's own home
         # and everyone signed in already sees it. A private sphere's news is
@@ -49,16 +51,44 @@ class SphereSubscriptionRepository(SphereSubscriptionRepositoryProtocol):
             .exists()
         ):
             raise NotFoundError
-        SphereSubscription.objects.get_or_create(sphere_id=sphere_id, user_id=user_id)
+        NotificationSubscription.objects.bulk_create(
+            [
+                NotificationSubscription(
+                    sphere_id=sphere_id,
+                    user_id=user_id,
+                    source=SubscriptionSource.DASHBOARD.value,
+                )
+            ],
+            ignore_conflicts=True,
+        )
+        rows = NotificationSubscription.objects.filter(
+            sphere_id=sphere_id, user_id=user_id
+        )
+        rows.update(muted=False)
+        if email:
+            # A consent already given keeps its time: mail queued under it
+            # must still leave.
+            rows.filter(email_consent_time__isnull=True).update(
+                email_consent_time=datetime.now(UTC)
+            )
 
     @staticmethod
     def unsubscribe(*, sphere_id: int, user_id: int) -> None:
-        SphereSubscription.objects.filter(sphere_id=sphere_id, user_id=user_id).delete()
+        NotificationSubscription.objects.filter(
+            sphere_id=sphere_id, user_id=user_id
+        ).update(muted=True, email_consent_time=None)
 
     @staticmethod
-    def unsubscribe_everywhere(user_id: int) -> int:
-        deleted, _ = SphereSubscription.objects.filter(user_id=user_id).delete()
-        return deleted
+    def stop_email(*, sphere_id: int, user_id: int) -> None:
+        NotificationSubscription.objects.filter(
+            sphere_id=sphere_id, user_id=user_id
+        ).update(email_consent_time=None)
+
+    @staticmethod
+    def stop_email_everywhere(user_id: int) -> int:
+        return NotificationSubscription.objects.filter(
+            user_id=user_id, email_consent_time__isnull=False
+        ).update(email_consent_time=None)
 
     @staticmethod
     def list_recipients(sphere_id: int) -> list[SubscriptionRecipientDTO]:
@@ -68,11 +98,18 @@ class SphereSubscriptionRepository(SphereSubscriptionRepositoryProtocol):
                 user_id=user_id,
                 email=email,
                 age_band=AgeBand(age_band),
+                email_consent_time=email_consent_time,
             )
-            for subscription_id, user_id, email, age_band in (
-                SphereSubscription.objects.filter(sphere_id=sphere_id).values_list(
-                    "pk", "user_id", "user__email", "user__age_band"
-                )
+            for (
+                subscription_id,
+                user_id,
+                email,
+                age_band,
+                email_consent_time,
+            ) in NotificationSubscription.objects.filter(
+                FOLLOWED, sphere_id=sphere_id
+            ).values_list(
+                "pk", "user_id", "user__email", "user__age_band", "email_consent_time"
             )
         ]
 

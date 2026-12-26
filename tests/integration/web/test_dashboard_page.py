@@ -9,9 +9,9 @@ from ludamus.gates.web.django.create_options import encounter_option
 from ludamus.links.db.django.event_deletion import EventDeletionRepository
 from ludamus.links.db.django.models import (
     Facilitator,
+    NotificationSubscription,
     SessionBookmark,
     SessionParticipation,
-    SphereSubscription,
 )
 from ludamus.pacts.dashboard import DASHBOARD_PAST_EVENTS, DashboardDTO, DashboardRole
 from ludamus.pacts.encounter import EncountersPolicy
@@ -19,6 +19,7 @@ from ludamus.pacts.enrollment import SessionParticipationStatus
 from ludamus.pacts.sphere import SphereVisibility
 from tests.integration.conftest import (
     AgendaItemFactory,
+    EmailSubscriptionFactory,
     EncounterFactory,
     EncounterRSVPFactory,
     EventFactory,
@@ -417,10 +418,38 @@ class TestDashboardPageView:
         assert suggestion.upcoming_count == 1
         assert suggestion.is_subscribed is False
 
-        SphereSubscription.objects.create(sphere=non_root_sphere, user=active_user)
+        EmailSubscriptionFactory(sphere=non_root_sphere, user=active_user)
         response = authenticated_client.get(DASHBOARD_URL)
         [suggestion] = response.context_data["dashboard"].discover
         assert suggestion.is_subscribed is True
+        assert suggestion.emails is True
+
+    def test_a_visited_sphere_is_followed_without_email(
+        self, authenticated_client, active_user, non_root_sphere
+    ):
+        EventFactory(sphere=non_root_sphere)
+        NotificationSubscription.objects.create(
+            sphere=non_root_sphere, user=active_user, source="visit"
+        )
+
+        response = authenticated_client.get(DASHBOARD_URL)
+
+        [suggestion] = response.context_data["dashboard"].discover
+        assert suggestion.is_subscribed is True
+        assert suggestion.emails is False
+
+    def test_a_muted_sphere_without_email_is_not_followed(
+        self, authenticated_client, active_user, non_root_sphere
+    ):
+        EventFactory(sphere=non_root_sphere)
+        NotificationSubscription.objects.create(
+            sphere=non_root_sphere, user=active_user, muted=True, source="visit"
+        )
+
+        response = authenticated_client.get(DASHBOARD_URL)
+
+        [suggestion] = response.context_data["dashboard"].discover
+        assert suggestion.is_subscribed is False
 
     def test_a_private_sphere_stays_off_a_stranger_s_dashboard(
         self, authenticated_client, active_user, non_root_sphere
@@ -429,7 +458,7 @@ class TestDashboardPageView:
         non_root_sphere.encounters_policy = EncountersPolicy.EVERYONE
         non_root_sphere.save()
         # A subscription from before the sphere went private is no key to it.
-        SphereSubscription.objects.create(sphere=non_root_sphere, user=active_user)
+        EmailSubscriptionFactory(sphere=non_root_sphere, user=active_user)
         EventFactory(sphere=non_root_sphere)
         EncounterFactory(sphere=non_root_sphere, is_public=True)
 
@@ -592,37 +621,67 @@ class TestSphereSubscriptionActions:
     def subscribe_url_fixture(self, non_root_sphere):
         return reverse("web:sphere-subscribe", kwargs={"pk": non_root_sphere.pk})
 
-    def test_subscribe_then_unsubscribe(
+    def test_subscribing_follows_with_the_bell_and_no_email(
         self, authenticated_client, active_user, non_root_sphere, subscribe_url
     ):
         response = authenticated_client.post(subscribe_url)
 
         assert_response(response, HTTPStatus.FOUND, url=DASHBOARD_URL)
-        assert SphereSubscription.objects.filter(
+        subscription = NotificationSubscription.objects.get(
             sphere=non_root_sphere, user=active_user
-        ).exists()
+        )
+        assert not subscription.muted
+        assert subscription.email_consent_time is None
+
+    def test_subscribing_with_email_then_unsubscribing_turns_both_off(
+        self, authenticated_client, active_user, non_root_sphere, subscribe_url
+    ):
+        response = authenticated_client.post(subscribe_url, {"email": "on"})
+
+        assert_response(response, HTTPStatus.FOUND, url=DASHBOARD_URL)
+        subscription = NotificationSubscription.objects.get(
+            sphere=non_root_sphere, user=active_user
+        )
+        assert not subscription.muted
+        assert subscription.email_consent_time is not None
 
         response = authenticated_client.post(
             reverse("web:sphere-unsubscribe", kwargs={"pk": non_root_sphere.pk})
         )
 
         assert_response(response, HTTPStatus.FOUND, url=DASHBOARD_URL)
-        assert not SphereSubscription.objects.filter(
-            sphere=non_root_sphere, user=active_user
-        ).exists()
+        subscription.refresh_from_db()
+        assert subscription.muted
+        assert subscription.email_consent_time is None
 
-    def test_subscribing_twice_is_harmless(
+    def test_asking_for_email_on_a_muted_sphere_turns_the_bell_back_on(
         self, authenticated_client, active_user, non_root_sphere, subscribe_url
     ):
-        authenticated_client.post(subscribe_url)
-        authenticated_client.post(subscribe_url)
-
-        assert (
-            SphereSubscription.objects.filter(
-                sphere=non_root_sphere, user=active_user
-            ).count()
-            == 1
+        subscription = NotificationSubscription.objects.create(
+            sphere=non_root_sphere, user=active_user, muted=True, source="visit"
         )
+
+        authenticated_client.post(subscribe_url, {"email": "on"})
+
+        subscription.refresh_from_db()
+        assert not subscription.muted
+        assert subscription.email_consent_time is not None
+
+    def test_subscribing_twice_keeps_one_subscription_and_its_first_consent(
+        self, authenticated_client, active_user, non_root_sphere, subscribe_url
+    ):
+        authenticated_client.post(subscribe_url, {"email": "on"})
+        first = NotificationSubscription.objects.get(
+            sphere=non_root_sphere, user=active_user
+        )
+
+        authenticated_client.post(subscribe_url, {"email": "on"})
+
+        again = NotificationSubscription.objects.get(
+            sphere=non_root_sphere, user=active_user
+        )
+        assert again.pk == first.pk
+        assert again.email_consent_time == first.email_consent_time
 
     def test_a_sphere_id_that_names_nothing_is_a_404(self, authenticated_client):
         response = authenticated_client.post(
@@ -630,7 +689,7 @@ class TestSphereSubscriptionActions:
         )
 
         assert_response_404(response)
-        assert not SphereSubscription.objects.exists()
+        assert not NotificationSubscription.objects.exclude(source="visit").exists()
 
     def test_the_root_sphere_is_nobody_s_subscription(
         self, authenticated_client, sphere
@@ -642,7 +701,7 @@ class TestSphereSubscriptionActions:
         )
 
         assert_response_404(response)
-        assert not SphereSubscription.objects.exists()
+        assert not NotificationSubscription.objects.exclude(source="visit").exists()
 
     def test_a_private_sphere_is_a_404(self, authenticated_client, non_root_sphere):
         non_root_sphere.visibility = SphereVisibility.PRIVATE
@@ -653,7 +712,7 @@ class TestSphereSubscriptionActions:
         )
 
         assert_response_404(response)
-        assert not SphereSubscription.objects.exists()
+        assert not NotificationSubscription.objects.exclude(source="visit").exists()
 
 
 class TestOfferClaimAction:

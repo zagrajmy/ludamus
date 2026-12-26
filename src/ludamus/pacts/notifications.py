@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict
 
 class SubscriptionSource(StrEnum):
     VISIT = auto()
+    DASHBOARD = auto()
 
 
 class NotificationDTO(BaseModel):
@@ -58,6 +59,7 @@ class NotificationsServiceProtocol(Protocol):
 class SubscriptionDTO(BaseModel):
     pk: int
     muted: bool
+    emails: bool
     sphere_name: str
 
 

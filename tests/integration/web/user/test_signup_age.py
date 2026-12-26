@@ -12,10 +12,15 @@ from django.test import Client
 from django.urls import reverse
 
 from ludamus.inits.services import Services
-from ludamus.links.db.django.models import SphereSubscription, User
+from ludamus.links.db.django.models import User
 from ludamus.pacts.services import DatabaseConstraintError
 from ludamus.pacts.user import AgeBand, AgeBandRequiredError, UserType
-from tests.integration.conftest import SessionParticipationFactory, UserFactory
+from tests.integration.conftest import (
+    EmailSubscriptionFactory,
+    SessionParticipationFactory,
+    UserFactory,
+    email_subscriptions,
+)
 from tests.integration.utils import (
     FormErrorsMatcher,
     assert_login_required,
@@ -193,7 +198,7 @@ class TestSignupAgeGate:
         _reach_gate(other, sub)
         _answer(other, "16_plus")
         user = User.objects.get(username=f"auth0|{sub}")
-        SphereSubscription.objects.create(user=user, sphere=non_root_sphere)
+        EmailSubscriptionFactory(user=user, sphere=non_root_sphere)
 
         response = _answer(client, "under_13")
 
@@ -206,7 +211,7 @@ class TestSignupAgeGate:
         user.refresh_from_db()
         assert user.is_active is False
         assert user.age_band == "unknown"
-        assert not SphereSubscription.objects.filter(user=user).exists()
+        assert not email_subscriptions().filter(user=user).exists()
 
     def test_rejected_identity_cannot_be_reactivated_by_a_stale_eligible_answer(
         self, client, faker
@@ -459,7 +464,7 @@ class TestProfileAgeRange:
     def test_confirming_unknown_age_does_not_reactivate_old_marketing(
         self, authenticated_client, active_user, non_root_sphere
     ):
-        SphereSubscription.objects.create(user=active_user, sphere=non_root_sphere)
+        EmailSubscriptionFactory(user=active_user, sphere=non_root_sphere)
 
         response = _update(authenticated_client, "16_plus")
 
@@ -470,15 +475,15 @@ class TestProfileAgeRange:
             messages=[(
                 messages.SUCCESS,
                 (
-                    "Age range saved. Your bookings are unchanged. Sphere "
-                    "announcement subscriptions were cleared; subscribe again "
-                    "from your dashboard."
+                    "Age range saved. Your bookings are unchanged. Emails about "
+                    "new sphere events were turned off; turn them on again from "
+                    "your dashboard."
                 ),
             )],
         )
         active_user.refresh_from_db()
         assert active_user.age_band == "16_plus"
-        assert not SphereSubscription.objects.filter(user=active_user).exists()
+        assert not email_subscriptions().filter(user=active_user).exists()
 
     def test_a_16_plus_account_reconfirming_keeps_consent_and_subscriptions(
         self, authenticated_client, active_user, non_root_sphere
@@ -486,7 +491,7 @@ class TestProfileAgeRange:
         User.objects.filter(pk=active_user.pk).update(age_band="16_plus")
         active_user.refresh_from_db()
         revision = active_user.privacy_revision
-        SphereSubscription.objects.create(user=active_user, sphere=non_root_sphere)
+        EmailSubscriptionFactory(user=active_user, sphere=non_root_sphere)
 
         response = _update(authenticated_client, "16_plus")
 
@@ -500,7 +505,7 @@ class TestProfileAgeRange:
         )
         active_user.refresh_from_db()
         assert active_user.privacy_revision == revision
-        assert SphereSubscription.objects.filter(user=active_user).exists()
+        assert email_subscriptions().filter(user=active_user).exists()
 
     def test_reconfirming_a_range_below_16_drops_subscriptions_and_keeps_consent(
         self, authenticated_client, active_user, non_root_sphere
@@ -508,7 +513,7 @@ class TestProfileAgeRange:
         User.objects.filter(pk=active_user.pk).update(age_band="13_15")
         active_user.refresh_from_db()
         revision = active_user.privacy_revision
-        SphereSubscription.objects.create(user=active_user, sphere=non_root_sphere)
+        EmailSubscriptionFactory(user=active_user, sphere=non_root_sphere)
 
         response = _update(authenticated_client, "13_15")
 
@@ -519,14 +524,14 @@ class TestProfileAgeRange:
             messages=[(
                 messages.SUCCESS,
                 (
-                    "Age range saved. Your bookings are unchanged. Sphere "
-                    "announcement subscriptions were cleared."
+                    "Age range saved. Your bookings are unchanged. Emails about "
+                    "new sphere events were turned off."
                 ),
             )],
         )
         active_user.refresh_from_db()
         assert active_user.privacy_revision == revision
-        assert not SphereSubscription.objects.filter(user=active_user).exists()
+        assert not email_subscriptions().filter(user=active_user).exists()
 
     def test_a_different_range_asks_the_browser_for_consent_again(
         self, authenticated_client, active_user
@@ -577,7 +582,7 @@ class TestProfileAgeRange:
     def test_existing_account_can_confirm_age_without_losing_bookings(
         self, authenticated_client, active_user, non_root_sphere
     ):
-        SphereSubscription.objects.create(user=active_user, sphere=non_root_sphere)
+        EmailSubscriptionFactory(user=active_user, sphere=non_root_sphere)
         booking = SessionParticipationFactory(user=active_user, status="confirmed")
 
         response = _update(authenticated_client, "13_15")
@@ -589,8 +594,8 @@ class TestProfileAgeRange:
             messages=[(
                 messages.SUCCESS,
                 (
-                    "Age range saved. Your bookings are unchanged. Sphere "
-                    "announcement subscriptions were cleared."
+                    "Age range saved. Your bookings are unchanged. Emails about "
+                    "new sphere events were turned off."
                 ),
             )],
         )
@@ -599,4 +604,4 @@ class TestProfileAgeRange:
         booking.refresh_from_db()
         assert booking.user_id == active_user.pk
         assert booking.status == "confirmed"
-        assert not SphereSubscription.objects.filter(user=active_user).exists()
+        assert not email_subscriptions().filter(user=active_user).exists()

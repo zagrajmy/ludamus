@@ -93,12 +93,14 @@ class SphereSubscriptionService(SphereSubscriptionServiceProtocol):
         self._notifier = notifier
         self._tokens = tokens
 
-    def subscribe(self, *, sphere_id: int, user_id: int) -> None:
+    def subscribe(self, *, sphere_id: int, user_id: int, email: bool) -> None:
         with self._transaction.atomic():
             age_band = self._subscriptions.lock_subscriber_age_band(user_id)
             if not age_band.allows_optional_features:
                 raise SubscriptionAgeRestrictedError
-            self._subscriptions.subscribe(sphere_id=sphere_id, user_id=user_id)
+            self._subscriptions.subscribe(
+                sphere_id=sphere_id, user_id=user_id, email=email
+            )
 
     def unsubscribe(self, *, sphere_id: int, user_id: int) -> None:
         with self._transaction.atomic():
@@ -112,7 +114,10 @@ class SphereSubscriptionService(SphereSubscriptionServiceProtocol):
     def unsubscribe_by_token(self, token: str) -> SphereUnsubscribeTokenPayload | None:
         if (payload := self._tokens.loads(token)) is None:
             return None
-        self.unsubscribe(sphere_id=payload.sphere_id, user_id=payload.user_id)
+        with self._transaction.atomic():
+            self._subscriptions.stop_email(
+                sphere_id=payload.sphere_id, user_id=payload.user_id
+            )
         return payload
 
     def announce_published_events(self, *, now: datetime) -> int:
@@ -132,15 +137,15 @@ class SphereSubscriptionService(SphereSubscriptionServiceProtocol):
                 self._subscriptions.mark_announced(announcement.event_pk, at=now)
                 recipients = self._subscriptions.list_recipients(announcement.sphere_id)
                 for recipient in recipients:
-                    # NOTE: subscriptions made before age ranges existed belong
-                    # to UNKNOWN accounts. They are kept, unsent, until the
-                    # account confirms a range, which drops them.
+                    # NOTE: a subscription whose account has no 16+ range
+                    # is kept and hears nothing about new events.
                     if not recipient.age_band.allows_optional_features:
                         continue
                     self._notifier.notify_sphere_event_published(
                         SphereEventPublishedNotification(
                             subscription_id=recipient.subscription_id,
                             recipient_user_id=recipient.user_id,
+                            email_consent_time=recipient.email_consent_time,
                             event_name=announcement.event_name,
                             event_slug=announcement.event_slug,
                             sphere_name=announcement.sphere_name,
