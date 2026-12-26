@@ -598,6 +598,7 @@ function Footer({
               />
             )}
             <a href={shell.links.about}>{t("About Zagrajmy")}</a>
+            <a href={shell.links.pricing}>{t("Pricing")}</a>
             <a href="/brand/">{t("Brand")}</a>
             <a href={`mailto:${shell.supportEmail}`}>{t("Contact")}</a>
             <a href="/privacy-policy/">{t("Privacy Policy")}</a>

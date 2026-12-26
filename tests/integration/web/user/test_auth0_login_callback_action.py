@@ -184,9 +184,8 @@ class TestAuth0LoginCallbackActionView:
 
     @patch("ludamus.gates.web.django.user.auth.oauth.auth0.authorize_access_token")
     def test_new_organizer_resumes_sphere_setup_after_signup(
-        self, authorize_access_token_mock, client, settings
+        self, authorize_access_token_mock, client
     ):
-        settings.SELF_SERVE_SPHERES_ENABLED = True
         setup_url = reverse("sphere-setup")
         assert_response(
             client.get(setup_url),
@@ -298,10 +297,12 @@ class TestAuth0LoginCallbackActionView:
             response,
             HTTPStatus.FOUND,
             url="http://testserver/",
-            messages=[(
-                messages.ERROR,
-                "Invalid authentication request: missing state parameter",
-            )],
+            messages=[
+                (
+                    messages.ERROR,
+                    "Invalid authentication request: missing state parameter",
+                )
+            ],
         )
 
     def test_error_invalid_state(self, client):

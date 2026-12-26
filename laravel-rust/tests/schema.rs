@@ -83,6 +83,72 @@ mod schema {
         Ok(())
     }
 
+    async fn before_sphere_provisioning() -> laravel::Result<()> {
+        db::query!(
+            r#"CREATE TABLE django_migrations (app varchar(255), name varchar(255));
+               CREATE TABLE notification (id bigint PRIMARY KEY, recipient_id bigint, creation_time timestamp);
+               CREATE TABLE "user" (id bigint PRIMARY KEY);
+               CREATE TABLE sphere (id bigint PRIMARY KEY);
+               INSERT INTO "user" (id) VALUES (7);
+               INSERT INTO sphere (id) VALUES (1), (2)"#
+        )
+        .unprepared()
+        .await?;
+        Ok(())
+    }
+
+    #[laravel::test(app = schema_app)]
+    async fn an_older_rust_database_keeps_spheres_and_limits_provisioning(_app: Application) -> laravel::Result<()> {
+        before_sphere_provisioning().await?;
+        crate::support::build_schema().await?;
+
+        assert_eq!(
+            db::query!("SELECT COUNT(*) FROM sphere WHERE provisioned_by_id IS NULL")
+                .scalar::<i64>()
+                .await?,
+            Some(2),
+            "existing spheres have no provisioner"
+        );
+        db::query!("UPDATE sphere SET provisioned_by_id = 7 WHERE id = 1")
+            .update()
+            .await?;
+        assert!(
+            db::query!("UPDATE sphere SET provisioned_by_id = 7 WHERE id = 2")
+                .update()
+                .await
+                .is_err(),
+            "one account cannot provision two spheres"
+        );
+        assert!(
+            db::query!("UPDATE sphere SET provisioned_by_id = 8 WHERE id = 2")
+                .update()
+                .await
+                .is_err(),
+            "the provisioner must be an existing account"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = schema_app)]
+    async fn a_shared_database_must_apply_django_0212_first(_app: Application) -> laravel::Result<()> {
+        before_sphere_provisioning().await?;
+        db::query!("INSERT INTO django_migrations (app, name) VALUES ('db_main', '0211_session_space_optional')")
+            .insert()
+            .await?;
+        assert!(
+            crate::support::build_schema().await.is_err(),
+            "Rust cannot run on a stale Django schema"
+        );
+        assert!(
+            !db::default_connection()?
+                .schema()
+                .has_column("sphere", "provisioned_by_id")
+                .await?,
+            "Django can still apply 0212"
+        );
+        Ok(())
+    }
+
     #[laravel::test(app = schema_app)]
     async fn a_built_index_can_be_recorded_after_an_interrupted_migration(_app: Application) -> laravel::Result<()> {
         crate::support::build_schema().await?;

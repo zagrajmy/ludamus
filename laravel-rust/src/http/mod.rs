@@ -95,6 +95,7 @@ pub(crate) mod handlers {
     pub(crate) mod parley;
     pub(crate) mod parley_api;
     pub(crate) mod parley_mentions;
+    pub(crate) mod pricing;
     pub(crate) mod print;
     pub(crate) mod propose;
     pub(crate) mod report;
@@ -106,6 +107,7 @@ pub(crate) mod handlers {
     pub(crate) mod sphere_guilds;
     pub(crate) mod sphere_mail;
     pub(crate) mod sphere_settings;
+    pub(crate) mod sphere_setup;
     pub(crate) mod sphere_team;
     pub(crate) mod staff_cases;
     pub(crate) mod staff_mail;

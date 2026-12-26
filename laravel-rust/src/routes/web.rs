@@ -9,7 +9,7 @@ use crate::http::handlers::{
     panel_event_settings as event_settings, panel_facilitator_list as facilitator_list,
     panel_facilitators as facilitators, panel_personal_data as personal_data, panel_proposal_form as proposal_form,
     panel_proposal_settings as proposal_settings, panel_proposals as proposals, panel_session_fields as session_fields,
-    panel_time_slots as time_slots, panel_venues as venues, print, propose, sphere_settings,
+    panel_time_slots as time_slots, panel_venues as venues, pricing, print, propose, sphere_settings, sphere_setup,
 };
 use crate::http::handlers::{panel_columns as columns, panel_facilitator_merge as merge, panel_tracks as tracks};
 
@@ -49,6 +49,9 @@ async fn home(request: Request) -> laravel::Result<Page> {
 pub(crate) fn routes(route: &mut Router) {
     route.get("/", home);
     route.get("/about/", about::show);
+    route.get("/pricing/", pricing::show);
+    route.get("/organize/setup/", sphere_setup::handle);
+    route.post("/organize/setup/", sphere_setup::handle);
     route.get("/crowd/login-required/", crate::http::handlers::login_required::show);
     route.get("/auth-error/", crate::http::handlers::login_required::auth_error);
     route.get("/privacy-policy/", content::privacy);

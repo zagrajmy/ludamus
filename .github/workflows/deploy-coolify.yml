@@ -77,7 +77,6 @@ jobs:
           USE_POSTGRES: ${{ vars.USE_POSTGRES }}
           ALLOWED_HOSTS: ${{ vars.ALLOWED_HOSTS }}
           ROOT_DOMAIN: ${{ vars.ROOT_DOMAIN }}
-          SELF_SERVE_SPHERES_ENABLED: ${{ vars.SELF_SERVE_SPHERES_ENABLED || 'false' }}
           SESSION_COOKIE_DOMAIN: ${{ vars.SESSION_COOKIE_DOMAIN }}
           DB_HOST: ${{ vars.DB_HOST }}
           DB_PORT: ${{ vars.DB_PORT }}
