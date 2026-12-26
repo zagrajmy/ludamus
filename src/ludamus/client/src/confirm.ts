@@ -1,5 +1,10 @@
 import { closeModal, openModal } from "./modal";
 
+declare const takeHeldSubmit: () => {
+  form: HTMLFormElement;
+  submitter: HTMLElement | null;
+} | null;
+
 const CONFIRM_DIALOG_ID = "confirm-dialog";
 
 let pendingConfirm: (() => void) | null = null;
@@ -141,3 +146,6 @@ document.addEventListener("click", (event) => {
 getConfirmDialog()?.addEventListener("close", () => {
   pendingConfirm = null;
 });
+
+const heldSubmit = takeHeldSubmit();
+heldSubmit?.form.requestSubmit(heldSubmit.submitter);
