@@ -1,0 +1,23 @@
+{
+  "name": "@ludamus/coolify",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "plan": "alchemy plan",
+    "test": "node --test rust.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@lachieh/alchemy-coolify": "https://codeload.github.com/lachieh/alchemy-coolify/tar.gz/95c32037b23ec969deb296e0c5abb96b3d831111",
+    "alchemy": "2.0.0-beta.88",
+    "effect": "4.2.1"
+  },
+  "devDependencies": {
+    "@effect/platform-node": "4.2.1",
+    "@types/node": "24.10.1",
+    "typescript": "6.0.3"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
