@@ -1,8 +1,6 @@
 import {
-  Agent,
   callable,
   getAgentByName,
-  getCurrentAgent,
   type AgentContext,
   type AgentNamespace,
   type Connection,
@@ -14,11 +12,20 @@ import type { ParleyInboxAgent } from "./inbox-agent";
 import type { ParleyEventAgent, ParleyOrganizersAgent, ParleySessionAgent } from "./session-agent";
 import type { ParleySphereAgent } from "./sphere-agent";
 
-import { canModerate, canRead, canWrite, parseRoom, type Room, type RoomKind } from "./access";
+import {
+  canModerate,
+  canRead,
+  canWrite,
+  forRoom,
+  parseRoom,
+  type Room,
+  type RoomKind,
+} from "./access";
 import { isEmoji } from "./emoji";
 import { DAY_MS, integer, MESSAGE_LIFETIME_MS, normalizeMessage } from "./limits";
 import { mentionsIn } from "./mentions";
-import { admittedPass, closeRevokedIn, passOf, sendWhere } from "./passes";
+import { PassAgent } from "./pass-agent";
+import { admittedPass, closeRevokedIn, sendWhere } from "./passes";
 import {
   NOT_A_MEMBER,
   PASS_EXPIRED,
@@ -101,7 +108,7 @@ function reactionsOf(rows: ReactionRow[]): { reactions: Reactions; reactors: Rea
   };
 }
 
-export abstract class RoomAgent extends Agent<Env> {
+export abstract class RoomAgent extends PassAgent {
   protected readonly agentContext: AgentContext;
   protected readonly workerEnv: Env;
   protected abstract readonly roomPrefix: RoomKind;
@@ -173,16 +180,18 @@ export abstract class RoomAgent extends Agent<Env> {
       reaches: (pass) => room !== null && canRead(pass, room),
       request: context.request,
     });
-    if (capability === null) return;
-    // SAFETY: state goes on before the deny-list is asked, so a revocation
-    // landing while it answers still finds this socket to close.
-    connection.setState({ admitted: false, capability });
+    if (capability === null || room === null) return;
+    // SAFETY: revocation must find the socket during both admission and storage.
+    const { sub, iat } = capability;
+    connection.setState({ admitted: false, capability: { sub, iat } });
     if (!(await this.admits(capability))) {
       connection.close(this.refusal(), "Access revoked");
       return;
     }
     if (connection.readyState !== WebSocket.OPEN) return;
-    connection.setState({ admitted: true, capability });
+    const socketPass = await this.socketPass(connection, forRoom(capability, room));
+    if (socketPass === null || connection.readyState !== WebSocket.OPEN) return;
+    connection.setState({ admitted: true, capability: socketPass });
     this.emit({ type: "presence.changed", v: 1, payload: { count: this.presentUsers() } });
   }
 
@@ -484,12 +493,6 @@ export abstract class RoomAgent extends Agent<Env> {
     void this.sql`DELETE FROM reactions WHERE message_id = ${messageId}`;
     void this.sql`DELETE FROM mentions WHERE message_id = ${messageId}`;
     this.afterDelete(messageId, mentions);
-  }
-
-  protected currentCapability(): Capability {
-    return passOf(
-      getCurrentAgent<RoomAgent>().connection as Connection<ConnectionState> | undefined,
-    );
   }
 
   protected moderates(capability: Capability): boolean {

@@ -1,7 +1,6 @@
-import { Agent, callable, getCurrentAgent, type Connection, type ConnectionContext } from "agents";
+import { callable, type Connection, type ConnectionContext } from "agents";
 
-import type { Env } from "./room-agent";
-
+import { forFeed } from "./access";
 import { retentionCutoff } from "./limits";
 import {
   askToMail,
@@ -12,9 +11,9 @@ import {
   snippet,
   type UnreadMention,
 } from "./mention-mail";
-import { admittedPass, passOf, sendWhere } from "./passes";
+import { PassAgent } from "./pass-agent";
+import { admittedPass, sendWhere } from "./passes";
 import {
-  type Capability,
   type ConnectionState,
   type RoomActivity,
   type RpcResult,
@@ -39,7 +38,7 @@ type MentionRow = {
 
 // One person's view across their conversations: which have news, and what
 // they have read. Named by user id; nobody else opens it.
-export class ParleyInboxAgent extends Agent<Env> {
+export class ParleyInboxAgent extends PassAgent {
   async onStart(): Promise<void> {
     void this.sql`CREATE TABLE IF NOT EXISTS room_activity (
       room_id TEXT PRIMARY KEY,
@@ -59,6 +58,15 @@ export class ParleyInboxAgent extends Agent<Env> {
     )`;
   }
 
+  // Only internal Durable Object RPCs. Neither operation is @callable.
+  storeToken(token: string, exp: number): Promise<string> {
+    return this.rememberPass(token, exp);
+  }
+
+  tokenFor(handle: string): string | null {
+    return this.recallPass(handle);
+  }
+
   async onConnect(
     connection: Connection<ConnectionState>,
     context: ConnectionContext,
@@ -66,11 +74,14 @@ export class ParleyInboxAgent extends Agent<Env> {
     const capability = await admittedPass({
       connection,
       env: this.env,
+      local: this,
       reaches: (pass) => pass.sub === this.name,
       request: context.request,
     });
     if (capability === null) return;
-    connection.setState({ admitted: true, capability });
+    const socketPass = await this.socketPass(connection, forFeed(capability));
+    if (socketPass === null) return;
+    connection.setState({ admitted: true, capability: socketPass });
   }
 
   @callable()
@@ -240,10 +251,6 @@ export class ParleyInboxAgent extends Agent<Env> {
 
   private emitRead(roomId: string): void {
     this.emit({ payload: { roomId, unread: false }, type: "unread.changed", v: 1 });
-  }
-
-  private currentCapability(): Capability {
-    return passOf(getCurrentAgent<ParleyInboxAgent>().connection as Connection<ConnectionState>);
   }
 
   private emit(event: ServerEvent): void {

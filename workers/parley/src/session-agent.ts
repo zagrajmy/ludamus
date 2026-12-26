@@ -69,7 +69,7 @@ abstract class ScheduledRoomAgent extends SphereRoomAgent {
     context: ConnectionContext,
   ): Promise<void> {
     await super.onConnect(connection, context);
-    if (connection.state?.admitted) this.syncLifecycle(connection.state.capability);
+    if (connection.state?.admitted) this.syncLifecycle(this.currentCapability());
   }
 
   protected writeError(
