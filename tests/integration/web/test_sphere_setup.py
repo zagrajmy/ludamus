@@ -35,12 +35,6 @@ def _assert_handoff(response, url):
     )
 
 
-@pytest.fixture(name="setup_enabled")
-def setup_enabled_fixture(settings):
-    settings.SELF_SERVE_SPHERES_ENABLED = True
-
-
-@pytest.mark.usefixtures("setup_enabled")
 def test_setup_requires_login(client):
     url = f"/crowd/login-required/?next={_SETUP_URL}"
     assert_response(client.get(_SETUP_URL), HTTPStatus.FOUND, url=url)
@@ -48,14 +42,6 @@ def test_setup_requires_login(client):
     assert not Site.objects.filter(domain=_HOST).exists()
 
 
-def test_setup_is_unavailable_when_disabled(client, settings, user):
-    settings.SELF_SERVE_SPHERES_ENABLED = False
-    client.force_login(user)
-    assert_response_404(client.post(_SETUP_URL, _FORM))
-    assert not Site.objects.filter(domain=_HOST).exists()
-
-
-@pytest.mark.usefixtures("setup_enabled")
 def test_setup_requires_csrf_for_creation(user):
     client = Client(enforce_csrf_checks=True)
     client.force_login(user)
@@ -63,7 +49,6 @@ def test_setup_requires_csrf_for_creation(user):
     assert not Site.objects.filter(domain=_HOST).exists()
 
 
-@pytest.mark.usefixtures("setup_enabled")
 def test_setup_creates_one_sphere_and_opens_its_event_panel(client, user):
     client.force_login(user)
     _assert_form(client.get(_SETUP_URL))
@@ -106,7 +91,6 @@ def test_setup_creates_one_sphere_and_opens_its_event_panel(client, user):
     assert Event.objects.get(sphere=sphere, slug="dice-day").publication_time is None
 
 
-@pytest.mark.usefixtures("setup_enabled")
 @pytest.mark.parametrize("subdomain", ("www", "two.labels", "-oops", "another"))
 def test_setup_does_not_claim_invalid_or_existing_domains(client, user, subdomain):
     client.force_login(user)
@@ -117,7 +101,6 @@ def test_setup_does_not_claim_invalid_or_existing_domains(client, user, subdomai
     assert not SphereMembership.objects.filter(user=user).exists()
 
 
-@pytest.mark.usefixtures("setup_enabled")
 def test_setup_cannot_claim_a_new_address_after_manager_role_is_removed(client, user):
     client.force_login(user)
     _assert_handoff(client.post(_SETUP_URL, _FORM), f"http://{_HOST}{_EDITOR_URL}")
@@ -137,7 +120,6 @@ def test_setup_cannot_claim_a_new_address_after_manager_role_is_removed(client, 
     assert not SphereMembership.objects.filter(user=user).exists()
 
 
-@pytest.mark.usefixtures("setup_enabled")
 def test_setup_cannot_be_submitted_on_another_sphere(client, user, settings):
     client.force_login(user)
     site = Site.objects.create(

@@ -15516,10 +15516,6 @@ msgid "Turn off mention emails"
 msgstr "Wyłącz emaile o wzmiankach"
 
 #: src/ludamus/templates/pricing.html
-msgid "Ask about event setup"
-msgstr "Zapytaj o uruchomienie wydarzenia"
-
-#: src/ludamus/templates/pricing.html
 msgid "Free events"
 msgstr "Bezpłatne wydarzenia"
 
