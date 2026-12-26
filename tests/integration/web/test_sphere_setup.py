@@ -82,12 +82,10 @@ def test_setup_creates_one_sphere_and_opens_its_event_panel(client, user):
     assert_response(
         response,
         HTTPStatus.FOUND,
-        messages=[
-            (
-                messages.SUCCESS,
-                "Created Dice Day. It stays hidden until you publish it.",
-            )
-        ],
+        messages=[(
+            messages.SUCCESS,
+            "Created Dice Day. It stays hidden until you publish it.",
+        )],
         url=reverse("panel:event-index", kwargs={"slug": "dice-day"}),
     )
     assert Event.objects.get(sphere=sphere, slug="dice-day").publication_time is None
