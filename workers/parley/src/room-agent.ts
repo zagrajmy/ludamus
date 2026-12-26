@@ -1,6 +1,7 @@
 import {
   callable,
   getAgentByName,
+  getCurrentAgent,
   type AgentContext,
   type AgentNamespace,
   type Connection,
