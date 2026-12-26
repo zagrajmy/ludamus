@@ -50,10 +50,7 @@ def _event_editor(request: RootRequest, domain: str) -> HttpResponse:
 @require_http_methods(["GET", "POST"])
 def sphere_setup_page(request: RootRequest) -> HttpResponse:
     context = request.context
-    if (
-        not settings.SELF_SERVE_SPHERES_ENABLED
-        or context.current_sphere_id != context.root_sphere_id
-    ):
+    if context.current_sphere_id != context.root_sphere_id:
         raise Http404
     if (user_id := context.current_user_id) is None:
         return redirect_to_login(reverse("sphere-setup"))

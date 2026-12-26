@@ -26,7 +26,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 env = environ.Env(
     ALLOWED_HOSTS=(list, ["localhost"]),
     ROOT_DOMAIN=(str, ""),
-    SELF_SERVE_SPHERES_ENABLED=(bool, False),
     SESSION_COOKIE_DOMAIN=(str, None),
     SITE_ID=(int, 1),
     VITE_PORT=(int, 5173),
@@ -447,7 +446,6 @@ AUTH_USER_MODEL = "db_main.User"
 LOGIN_URL = "/crowd/login-required/"
 
 ROOT_DOMAIN = env("ROOT_DOMAIN")
-SELF_SERVE_SPHERES_ENABLED = env("SELF_SERVE_SPHERES_ENABLED")
 # The conventions the landing and about pages show, in this order.
 LANDING_CONVENTION_DOMAINS: tuple[str, ...] = tuple(
     f"{subdomain}.{ROOT_DOMAIN}" for subdomain in ("kapitularz", "bachanalia", "o2f")

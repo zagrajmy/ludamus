@@ -4,7 +4,6 @@ from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django import forms
-from django.conf import settings
 from django.http import HttpResponsePermanentRedirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
@@ -75,6 +74,5 @@ def pricing_page(request: RootRequest) -> HttpResponse:
             "estimate": estimate,
             "rates": plan.standard_ticket_rates(),
             "contact_url": f"mailto:{CONTACT_EMAIL}",
-            "self_serve_spheres_enabled": settings.SELF_SERVE_SPHERES_ENABLED,
         },
     )

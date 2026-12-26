@@ -272,12 +272,54 @@ mod production {
         assert_eq!(props["shell"]["sphereName"], "Convention");
         assert_eq!(props["shell"]["links"]["sphereHome"], "https://con.root.test/");
         assert_eq!(props["shell"]["links"]["home"], "https://root.test/");
+        assert_eq!(props["shell"]["links"]["pricing"], "https://root.test/pricing/");
+        app.get("/pricing/")
+            .header("host", "con.root.test")
+            .header("x-forwarded-proto", "https")
+            .await
+            .assert_status(301)
+            .assert_redirect_to("https://root.test/pricing/");
 
         app.get("/")
             .header("host", "empty.root.test")
             .header("x-forwarded-proto", "https")
             .await
             .assert_status(404);
+        Ok(())
+    }
+
+    #[laravel::test(app = django_env_file_app)]
+    async fn pricing_estimates_paid_orders_and_rejects_invalid_input(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let pricing = |url| {
+            app.get(url)
+                .header("host", HOST)
+                .header("x-forwarded-proto", "https")
+                .header("accept-language", "en")
+        };
+        let example = pricing("/pricing/").await;
+        let example = example.assert_inertia();
+        assert_eq!(example.page().component, "Pricing");
+        assert_eq!(example.page().props["estimate"]["orders"], 50);
+        assert_eq!(example.page().props["estimate"]["net"], "1,857.00\u{a0}zł");
+
+        let partial = pricing("/pricing/?price=2.07&tickets=5&per_order=2").await;
+        let partial = partial.assert_inertia();
+        assert_eq!(partial.page().props["estimate"]["orders"], 3);
+        assert_eq!(partial.page().props["estimate"]["platform_fee"], "0.35\u{a0}zł");
+        assert_eq!(partial.page().props["estimate"]["net"], "8.80\u{a0}zł");
+
+        let free = pricing("/pricing/?price=0&tickets=10&per_order=1").await;
+        let free = free.assert_inertia();
+        assert_eq!(free.page().props["estimate"]["orders"], 0);
+        assert_eq!(free.page().props["estimate"]["stripe_fee"], "0.00\u{a0}zł");
+
+        let invalid = pricing("/pricing/?price=1.99&tickets=1000001&per_order=0").await;
+        let invalid = invalid.assert_inertia();
+        assert!(invalid.page().props["estimate"].is_null());
+        for field in ["price", "tickets", "per_order"] {
+            assert!(invalid.page().props["field_errors"][field].is_string(), "{field}");
+        }
         Ok(())
     }
 

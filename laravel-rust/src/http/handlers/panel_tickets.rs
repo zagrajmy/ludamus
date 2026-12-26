@@ -15,12 +15,13 @@ use ts_rs::TS;
 
 use crate::dates;
 use crate::http::context::Locale;
-use crate::http::forms::{above_maximum, below_minimum, too_long};
+use crate::http::forms::{below_minimum, bounded_integer, ticket_price, too_long};
 use crate::http::panel::{Panel, panel};
 use crate::stamp::Stamp;
 use crate::ticket_checkout::{self, RefundOutcome};
 use crate::tickets::{
-    counted_types, estimated_net, estimated_stripe_fees, fee_bps, fee_percent, holds_after, money, payout_status,
+    MAX_QUANTITY, MIN_PRICE, counted_types, estimated_net, estimated_stripe_fees, fee_bps, fee_percent, holds_after,
+    money, payout_status,
 };
 use crate::wide_event::annotate;
 
@@ -28,9 +29,6 @@ use crate::wide_event::annotate;
 const ORDERS_SHOWN: i64 = 100;
 const NAME_MAX: usize = 120;
 const DESCRIPTION_MAX: usize = 500;
-const MIN_PRICE: i64 = 200;
-const MAX_PRICE: i64 = 9_999_999;
-const MAX_QUANTITY: i64 = 1_000_000;
 
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -418,28 +416,11 @@ pub(crate) async fn archive_type(event_id: i64, type_id: i64, archived: bool, no
     Ok(changed > 0)
 }
 
-/// Django's `MoneyField`: złoty with two places at most, kept in grosze.
 fn clean_price(panel: &Panel, typed: &str) -> Result<i64, String> {
-    if typed.is_empty() {
-        return Err(panel.t("This field is required."));
-    }
-    let (whole, places) = typed.split_once('.').unwrap_or((typed, ""));
-    let digits = |part: &str| part.chars().all(|character| character.is_ascii_digit());
-    if whole.is_empty() && places.is_empty() || !digits(whole) || !digits(places) {
-        return Err(panel.t("Enter a number."));
-    }
-    if places.len() > 2 {
-        return Err(panel.t("Ensure that there are no more than 2 decimal places."));
-    }
-    let units: i64 =
-        if whole.is_empty() { Ok(0) } else { whole.parse() }.map_err(|_unparsed| panel.t("Enter a number."))?;
-    let cents: i64 = format!("{places:0<2}").parse().unwrap_or(0);
-    let minor = units.saturating_mul(100).saturating_add(cents);
+    let locale = panel.context.locale;
+    let minor = ticket_price(locale, typed)?;
     if minor < MIN_PRICE {
-        return Err(below_minimum(panel.context.locale, "2.00"));
-    }
-    if minor > MAX_PRICE {
-        return Err(above_maximum(panel.context.locale, "99999.99"));
+        return Err(below_minimum(locale, "2.00"));
     }
     Ok(minor)
 }
@@ -448,14 +429,7 @@ fn clean_quantity(panel: &Panel, typed: &str) -> Result<Option<i64>, String> {
     if typed.is_empty() {
         return Ok(None);
     }
-    let quantity: i64 = typed.parse().map_err(|_unparsed| panel.t("Enter a whole number."))?;
-    if quantity < 1 {
-        return Err(below_minimum(panel.context.locale, 1));
-    }
-    if quantity > MAX_QUANTITY {
-        return Err(above_maximum(panel.context.locale, MAX_QUANTITY));
-    }
-    Ok(Some(quantity))
+    bounded_integer(panel.context.locale, typed, 1, MAX_QUANTITY).map(Some)
 }
 
 /// Django's `TicketTypeForm`.

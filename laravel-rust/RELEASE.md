@@ -321,6 +321,11 @@ covers offers by their deadline either way.
 
 ### Before the first deploy
 
+On a shared database, deploy Django through `db_main.0212_sphere_provisioning`
+before starting Rust. Verify wildcard DNS, TLS and ingress for new sphere
+hosts and a shared session cookie. Test the handoff from `/pricing/` to the
+new subdomain’s event editor before routing public traffic to Rust.
+
 Nothing here was run against Coolify, PostHog or GitHub Environments. A
 person creates, once per environment (`staging`, `production-coolify`):
 

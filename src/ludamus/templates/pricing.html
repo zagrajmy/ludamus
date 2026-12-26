@@ -8,13 +8,8 @@
 {% block body %}
     <div class="mx-auto w-full max-w-7xl space-y-10 py-8">
         <h1 class="text-4xl font-extrabold tracking-tight text-foreground">{% translate "Pricing" %}</h1>
-        {% if self_serve_spheres_enabled %}
-            {% url 'sphere-setup' as event_url %}
-            {% translate "Create event" as event_label %}
-        {% else %}
-            {% firstof contact_url as event_url %}
-            {% translate "Ask about event setup" as event_label %}
-        {% endif %}
+        {% url 'sphere-setup' as event_url %}
+        {% translate "Create event" as event_label %}
         <div class="grid gap-4 md:grid-cols-3">
             <section aria-labelledby="free-events"
                      class="card flex min-w-0 flex-col gap-5 p-6">
