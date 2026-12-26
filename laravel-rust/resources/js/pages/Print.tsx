@@ -21,7 +21,6 @@ type Props = {
   document: PrintDocument;
 };
 
-/** Django's `print.html` sheet: one A4 page on screen and on paper. */
 const SHEET =
   "relative box-border shrink-0 snap-start w-[210mm] max-w-full min-h-[297mm] rounded-sm bg-white p-[14mm] font-sans text-[10pt] text-neutral-900 shadow-[0_1px_10px_rgba(0,0,0,0.18)] [&_a]:text-inherit print:m-0 print:max-w-none print:min-h-0 print:w-auto print:rounded-none print:p-[14mm] print:shadow-none print:[print-color-adjust:exact] print:break-after-page last:print:break-after-auto";
 
@@ -43,7 +42,6 @@ const controlValue = (control: Control): string =>
       : ""
     : control.value;
 
-/** Django's `print-controls.ts`: a control rewrites its own query parameter and reloads. */
 const apply = (control: Control): void => {
   const params = new URLSearchParams(globalThis.location.search);
   const value = controlValue(control);
@@ -72,8 +70,6 @@ function usePrintControls() {
       apply(control);
     };
     controls?.addEventListener("change", onChange);
-    // A control changed before hydration fired its change event into the void: apply the
-    // first such edit now (applying one navigates, which re-renders everything anyway).
     for (const control of controls?.querySelectorAll<Control>("select[name], input[name]") ?? []) {
       if (editedBeforeLoad(control)) {
         apply(control);
@@ -172,8 +168,6 @@ function SelectField({
 function Controls({ controls }: { controls: PrintControls }) {
   const { t } = useT();
   return (
-    // Not a form: each control rewrites its own query parameter and reloads, so there is
-    // nothing to submit or apply.
     <div id="print-controls" className="flex flex-col gap-4">
       <SelectField
         id="id_material"
@@ -303,7 +297,6 @@ function Contents({ document }: { document: PrintDocument }) {
   }
 }
 
-/** Django's nonced per-sheet `<style>`: tiles are placed by their data attributes. */
 function gridRules(id: string, page: TimetableSheet): string {
   const unique = (values: number[]) => [...new Set(values)].sort((left, right) => left - right);
   const scope = `#${id}`;
@@ -356,7 +349,6 @@ function TimetablePage({
         <SheetNumber sheet={page.sheet} />
       </h2>
       <style>{gridRules(id, page)}</style>
-      {/* A visual layout, not a data table: the heading names the day and every tile its time. */}
       <div className="timetable-grid grid border-t border-l border-neutral-900 text-[7pt]">
         <div className="row-start-1 col-start-1 border-b-2 border-r border-neutral-900 p-[1mm] font-bold">
           {t("Time")}
@@ -458,7 +450,6 @@ function Sheets({
           </section>
         );
       }
-      // One A4 page per card: a card hangs on a door for one day, or a numbered run of them.
       return document.cards.map((card, index) => {
         const id = `door-card-${index + 1}`;
         return (
@@ -554,7 +545,6 @@ function Sheets({
           </Empty>
         );
       }
-      // One sheet per day, or a numbered run of sheets for a busy one.
       return document.pages.map((page, index) => {
         const id = `session-list-day-${index + 1}`;
         return (
@@ -638,8 +628,6 @@ function PrintBody({ controls, header, document }: Props) {
         </nav>
       </aside>
       <div className="min-w-0 overflow-hidden print:block print:overflow-visible">
-        {/* tabindex: the sheets scroll sideways and hold nothing focusable, so the region
-            itself is the keyboard's pan handle. */}
         <div
           role="region"
           aria-label={t("Print preview")}

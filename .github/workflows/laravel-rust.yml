@@ -59,6 +59,8 @@ jobs:
           --health-retries 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/share/aube/store
@@ -84,7 +86,9 @@ jobs:
         run: aube install
       - working-directory: laravel-rust
         run: npm ci
-      - name: Lint (React policies, rustfmt, Clippy, generated types)
+      - name: Lint (Oxlint, React policies, rustfmt, Clippy, generated types)
+        env:
+          LINT_BASE: HEAD^1
         working-directory: laravel-rust
         run: bash scripts/lint.sh
       - name: Build (catalog, client, SSR)

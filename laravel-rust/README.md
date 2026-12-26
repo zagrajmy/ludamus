@@ -311,11 +311,15 @@ carries hand-written button classes. It also checks session replay masking
 and rejects `transition-all`. Run `npm run tessera:stats` to see repeated looks.
 
 `npm run lint` runs the full shared Oxlint config on the React sources, including
-better-tailwindcss against `resources/css/app.css`. It reports existing issues
-and exits nonzero until they are fixed. CI runs only the policy checks above
-and their fixtures (`npm run check:policy`). Both configs use the same local
-plugin. Keep the TypeScript 6 override scoped to ts-api-utils: SonarJS uses
-compiler APIs missing from TypeScript 7, which the app still uses.
+better-tailwindcss against `resources/css/app.css`. Inertia loads page components
+by default export, so only `resources/js/pages/**/*.tsx` permits them.
+
+CI rejects errors and increases in warnings. Run `npm run lint:ci` to check the
+count locally. When warnings fall, lower `lint-warnings.json` to the new count
+in the same commit. CI compares the limit to the merge commit's first parent.
+
+Keep the TypeScript 6 override scoped to ts-api-utils: SonarJS uses compiler
+APIs missing from TypeScript 7, which the app still uses.
 
 ## Benchmark
 

@@ -33,7 +33,6 @@ import {
 import { Bookmark } from "./Bookmark";
 import { Location } from "./Location";
 
-/** Faces the roster button stacks before the count. */
 const STACKED_FACES = 4;
 
 const ROSTER_ROW = "flex items-center justify-between p-3 rounded-xl";
@@ -45,7 +44,6 @@ function You() {
   return <span className="text-xs font-medium text-coral-600">{t("You")}</span>;
 }
 
-/** Django's `_roster_confirmed_row.html`. */
 function ConfirmedRow({ seat }: { seat: RosterSeat }) {
   return (
     <div className={`${ROSTER_ROW} ${seat.me ? OWN_ROW : OTHER_ROW}`}>
@@ -63,7 +61,6 @@ function ConfirmedRow({ seat }: { seat: RosterSeat }) {
   );
 }
 
-/** Django's `_roster_waiting_row.html`: the place in the queue, and when the person took it. */
 function WaitingRow({ seat, position }: { seat: RosterSeat; position: number }) {
   const { t } = useT();
   return (
@@ -87,7 +84,6 @@ function WaitingRow({ seat, position }: { seat: RosterSeat; position: number }) 
   );
 }
 
-/** Django's `_session_roster.html`: the stacked faces and seat count, the full list behind them. */
 /** The seats as last answered, or as the viewer's click is about to make them. */
 export type Live = Omit<Sync, "error" | "notice" | "session">;
 
@@ -244,7 +240,6 @@ function About({ session, roster }: { session: Session; roster: Roster | null })
             <div
               className="prose prose-sm dark:prose-invert max-w-none text-foreground prose-p:text-foreground prose-p:leading-5 prose-li:leading-5"
               data-session-description
-              // SAFETY: the handler renders this from the host's Markdown with raw HTML escaped.
               dangerouslySetInnerHTML={{ __html: roster.descriptionHtml }}
             />
           )}
@@ -379,23 +374,20 @@ function Body({
           <Facts session={session} slug={slug} mapId={roster?.mapId ?? null} />
           <About session={session} roster={roster} />
         </div>
-        {roster?.footer &&
-          !roster.footer.available &&
-          roster.footer.ended && (
-            // NOTE: only where the footer shows no badge (past sessions), so the two never repeat.
-            <>
-              {live.status === "confirmed" && (
-                <p className="text-sm text-foreground-secondary">
-                  {t("You are enrolled in this session")}
-                </p>
-              )}
-              {live.status === "waiting" && (
-                <p className="text-sm text-foreground-secondary">
-                  {t("You are on the waiting list")}
-                </p>
-              )}
-            </>
-          )}
+        {roster?.footer && !roster.footer.available && roster.footer.ended && (
+          <>
+            {live.status === "confirmed" && (
+              <p className="text-sm text-foreground-secondary">
+                {t("You are enrolled in this session")}
+              </p>
+            )}
+            {live.status === "waiting" && (
+              <p className="text-sm text-foreground-secondary">
+                {t("You are on the waiting list")}
+              </p>
+            )}
+          </>
+        )}
         <p className="mt-6 text-xs text-foreground-muted">
           <a
             href={roster?.reportUrl ?? `/report/?url=${encodeURIComponent(sessionUrl)}`}
@@ -454,13 +446,11 @@ export function SessionDialog({
     queue: loaded?.waiting ?? [],
   });
   const [live, setLive] = useState<Live>(fromProps);
-  // Another roster (another session, or a fresh read) replaces whatever the clicks left.
   const [shown, setShown] = useState(loaded);
   if (shown !== loaded) {
     setShown(loaded);
     setLive(fromProps());
   }
-  // Django's inline edit form, swapped in for the body and footer while the presenter edits.
   const [editing, setEditing] = useState<Editor | null>(null);
   const [editFailed, setEditFailed] = useState(false);
   if (editing !== null && (selected === null || editing.form.sessionId !== selected.id)) {
@@ -469,14 +459,11 @@ export function SessionDialog({
 
   useLayoutEffect(() => {
     const element = dialog.current;
-    // NOTE: a script can take the dialog out of the page; the page then opens a fresh one.
     if (element === null || !element.isConnected) {
       return;
     }
     if (open && !element.open) {
       element.showModal();
-      // NOTE: Chrome makes an overflowing scroller focusable, and the dialog's body scroller
-      // precedes its own Close button, which Django's dialog focuses on open.
       element.querySelector<HTMLElement>("[data-modal-close]")?.focus();
       resetScroll(element);
       suppressCard(session.id);
@@ -520,7 +507,6 @@ export function SessionDialog({
     >
       {editing !== null ? (
         <>
-          {/* The title on screen is the field in the form; this one, unseen, names the dialog. */}
           <h3 id={titleId} hidden>
             {session.title}
           </h3>
@@ -633,8 +619,6 @@ export function SessionDialog({
 
 type Editor = { form: SessionEditForm; fields: typeof import("./SessionEditFields") };
 
-/** Django's `session-edit-form.html` in the dialog: a save answers `204` with the
- * `session-saved` trigger, which the event page turns into a closed dialog and fresh cards. */
 function EditPane({
   editor: {
     form,
@@ -724,7 +708,6 @@ const withoutViewer = (faces: RosterSeat[]) => {
   return at === -1 ? faces : [...faces.slice(0, at), ...faces.slice(at + 1)];
 };
 
-/** What the viewer's click will do to the seats, shown before the server answers. */
 function optimistic(live: Live, value: string, viewer: RosterSeat): Live {
   if (value === "enroll") {
     return { ...live, enrolled: live.enrolled + 1, confirmed: [...live.confirmed, viewer] };
@@ -744,7 +727,6 @@ const isSync = (value: unknown): value is Sync =>
   typeof (value as Sync).enrolled === "number" &&
   Array.isArray((value as Sync).confirmed);
 
-/** Django's `enroll_opens_at`: the way in drawn where it will appear, shut, beside the date. */
 function OpensLater({ sessionId, label }: { sessionId: number; label: string }) {
   const { t } = useT();
   const id = `enroll-opens-${sessionId}`;
@@ -767,7 +749,6 @@ function OpensLater({ sessionId, label }: { sessionId: number; label: string }) 
   );
 }
 
-/** Django's `session-enroll-actions.html`: one click in or out, the group page beside it. */
 function EnrollFooter({
   session,
   slug,
@@ -786,7 +767,6 @@ function EnrollFooter({
   const { t } = useT();
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  // One click, one post: a second click while the first is on its way does nothing.
   const busy = useRef(false);
   const url = `/event/${slug}/session/${session.id}/enrollment/`;
   const enrolled = live.status === "confirmed";
@@ -831,7 +811,6 @@ function EnrollFooter({
     );
   }
   if (!footer.available && (footer.ended || !(enrolled || waiting))) {
-    // Django's `notice`: an action that leaves the viewer holding nothing still says so.
     return notice === "" && opensLabel === null ? null : (
       <div
         className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0 bg-bg-secondary"
@@ -875,7 +854,6 @@ function EnrollFooter({
         body: new URLSearchParams({ [`user_${footer.viewerId}`]: value }),
       });
       if (response.redirected) {
-        // A sign-in that lapsed or a refusal answers with a page, not seats: show that page.
         globalThis.location.assign(url);
         return;
       }

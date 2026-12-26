@@ -69,7 +69,6 @@ function slugsQuery(basket: Candidate[]) {
   return basket.map((item) => `facilitator_slugs=${encodeURIComponent(item.slug)}`).join("&");
 }
 
-/** The reconcile step: the target and what the selection disagrees on, then the merge. */
 function ConfirmForm({ props, confirm }: { props: Props; confirm: MergeConfirm }) {
   const { t } = translator(props.shell.locale);
   const base = `/panel/event/${props.chrome.event.slug}/facilitators/merge/`;
@@ -90,8 +89,6 @@ function ConfirmForm({ props, confirm }: { props: Props; confirm: MergeConfirm }
     });
     setAsking(true);
   };
-  // NOTE: the choices default to the target's own answers, so picking another target
-  // fetches them again.
   const retarget = (slug: string) =>
     router.visit(
       `${base}?confirm=1&${slugsQuery(props.basket)}&target_slug=${encodeURIComponent(slug)}`,
@@ -165,13 +162,11 @@ function ConfirmForm({ props, confirm }: { props: Props; confirm: MergeConfirm }
   );
 }
 
-/** The collect step: a basket built by searching, as a plain GET form like Django's. */
 function SearchForm({ props }: { props: Props }) {
   const { t } = translator(props.shell.locale);
   const linked = t("Linked");
   return (
     <form method="get" className="max-w-2xl space-y-6">
-      {/* NOTE: first in the form, so Enter in the search box searches rather than removes. */}
       <HiddenSubmit>{t("Search")}</HiddenSubmit>
       <Card>
         <h3 className="text-lg font-semibold text-foreground mb-2">

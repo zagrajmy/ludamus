@@ -59,7 +59,6 @@ type Props = {
   parleyRoom: string;
 };
 
-/** Django's "You're signed up for N sessions!" box, each title opening its dialog. */
 const EnrolledBanner = memo(function EnrolledBanner({
   sessions,
   onOpen,
@@ -123,10 +122,6 @@ const viewOf = (search: string): View =>
 
 const EDITING_TAGS = new Set(["INPUT", "SELECT", "TEXTAREA"]);
 
-/**
- * Django's `event-print.ts`: Ctrl/Cmd+P goes to the print-ready schedule, since the
- * interactive page prints badly. Not while the visitor types, which would drop the input.
- */
 function usePrintShortcut(printUrl: string) {
   useEffect(() => {
     const onKeydown = (event: KeyboardEvent) => {
@@ -181,13 +176,12 @@ export default function Event({
   ownProposals,
   parleyRoom,
 }: Props) {
-  const { t } = translator(shell.locale);
+  const { t } = useMemo(() => translator(shell.locale), [shell.locale]);
   const page = usePage<Props>();
   const initialSearch = searchOf(page.url);
-  const allRooms = t("all rooms");
   const choices = useMemo(
-    () => choicesOf(sessions, tagFields, allRooms),
-    [sessions, tagFields, allRooms],
+    () => choicesOf(sessions, tagFields, t("all rooms")),
+    [sessions, tagFields, t],
   );
   const [filters, setRawFilters] = useState<Filters>(() =>
     sanitize(readFilters(initialSearch), choices),
@@ -195,14 +189,10 @@ export default function Event({
   const setFilters = (update: (current: Filters) => Filters) =>
     setRawFilters((current) => sanitize(update(current), choices));
   const [view, setView] = useState<View>(() => viewOf(initialSearch));
-  // The tab answers the click at once; the grid it names renders behind it, interruptibly, so
-  // mounting the rooms grid is not part of the click's frame.
   const shownView = useDeferredValue(view);
   const [selected, setSelected] = useState<Session | null>(
     () => sessions.find((session) => session.id === roster?.sessionId) ?? null,
   );
-  // Django's modal.ts keeps one dialog per session it has opened, addressable by id before it
-  // opens. A dialog a script took out of the page is drawn afresh under a new generation.
   const [dialogs, setDialogs] = useState<{ session: Session; generation: number }[]>(() =>
     selected === null ? [] : [{ session: selected, generation: 0 }],
   );
@@ -218,8 +208,6 @@ export default function Event({
     return matches.size > 0 ? matches : NO_MATCHES;
   }, [sessions, filters, endedSince, bookmarksVersion]);
 
-  // The clock runs on the rendered schedule (schedule-now.ts); what it sees end feeds the
-  // hide-ended filter, and every re-filter tells it to place the seam again.
   const nowLabel = t("Now");
   useEffect(() => {
     if (!compact) return undefined;
@@ -243,19 +231,21 @@ export default function Event({
     document.dispatchEvent(new CustomEvent("schedule:filtered"));
   }, [visible, shownView]);
 
-  // Debounced as Django's mirror is, which also lets Inertia record its first
-  // history entry before the canonical query replaces it.
   useEffect(() => {
     const timer = setTimeout(() => writeFilters(filters), URL_SYNC_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [filters]);
+
+  const closeSession = useCallback(() => {
+    setSelected(null);
+    pushParam("session", null);
+  }, []);
 
   useEffect(() => {
     const restore = () => {
       setRawFilters(sanitize(readFilters(globalThis.location.search), choices));
       setView(viewOf(globalThis.location.search));
     };
-    // Django's same-page filter links (`?enrollment=1#schedule-region`) apply in place.
     const applyLink = (event: MouseEvent) => {
       if (
         event.defaultPrevented ||
@@ -298,7 +288,7 @@ export default function Event({
       globalThis.removeEventListener("popstate", restore);
       document.removeEventListener("click", applyLink);
     };
-  }, [choices, tagFields]);
+  }, [choices, tagFields, closeSession]);
 
   const openSession = useCallback((session: Session) => {
     const drawn = dialogNodes.current.get(session.id);
@@ -314,7 +304,6 @@ export default function Event({
     );
     const named = () =>
       new URLSearchParams(globalThis.location.search).get("session") === String(session.id);
-    // The dialog is on screen when the transition's new state is captured.
     const present = () =>
       openSessionDialog(
         session.id,
@@ -326,13 +315,8 @@ export default function Event({
           }
         },
       );
-    // The address names the open session at once, as Django's modal does, not when the roster
-    // the reload fetches arrives.
     pushParam("session", String(session.id));
     const data = Object.fromEntries(new URLSearchParams(globalThis.location.search));
-    // Django's modal.ts shows a dialog it has not drawn yet only once its fetch brings the whole
-    // of it, enroll footer included, so whatever the open dialog offers is the viewer's real
-    // standing. One whose roster is here already opens at once and refreshes behind.
     const drawnAlready = rosterSession.current === session.id;
     if (drawnAlready) {
       present();
@@ -341,8 +325,6 @@ export default function Event({
       data: { ...data, session: String(session.id) },
       only: ["roster"],
       replace: true,
-      // A failed read still opens the dialog, without its footer; a session opened or closed
-      // since then does not.
       onFinish: () => {
         if (!drawnAlready && named()) {
           present();
@@ -351,21 +333,12 @@ export default function Event({
     });
   }, []);
 
-  // A card clicked before the page hydrated opens now (session-early.ts).
   useEffect(() => {
     const id = takeEarlySessionClick();
     const session = sessions.find((candidate) => candidate.id === id);
     if (session !== undefined) queueMicrotask(() => openSession(session));
   }, []);
 
-  const closeSession = useCallback(() => {
-    setSelected(null);
-    pushParam("session", null);
-  }, []);
-
-  // Back or Forward between a session's address and the page's: the dialog follows.
-  const sessionsNow = useRef(sessions);
-  sessionsNow.current = sessions;
   useEffect(
     () =>
       onDialogTraverse("session", () => {
@@ -373,18 +346,16 @@ export default function Event({
         for (const [id, dialog] of dialogNodes.current) {
           if (dialog.open && String(id) !== named) closeSessionDialog(dialog);
         }
-        const session = sessionsNow.current.find((candidate) => String(candidate.id) === named);
+        const session = sessions.find((candidate) => String(candidate.id) === named);
         if (session === undefined) {
           setSelected(null);
         } else {
           openSession(session);
         }
       }),
-    [openSession],
+    [openSession, sessions],
   );
 
-  // Django's `session-saved` (session-edit.ts): close the saved session's dialog, take it out of
-  // the page so the next open reads it fresh, then refresh the schedule it changed.
   useEffect(() => {
     const saved = (event: Event) => {
       const id = String((event as CustomEvent<{ id?: number }>).detail?.id ?? "");
@@ -409,7 +380,6 @@ export default function Event({
     return () => document.body.removeEventListener("session-saved", saved);
   }, []);
 
-  // A view switch is a new history entry, as Django's boosted tab link is.
   const switchView = (next: View) => {
     setView(next);
     const url = filtersUrl(filters, globalThis.location.href);
@@ -425,15 +395,12 @@ export default function Event({
     () => sessions.filter((session) => session.data["data-user-enrolled"] === "true"),
     [sessions],
   );
-  // A typo should not tear down every ledger row and lose the reader's day folds.
-  // An empty result on first load still skips rendering the ledger altogether.
   const listing = compact && shownView === "list" && sessions.length > 0;
   const [keepLedger, setKeepLedger] = useState(listing && visible.size > 0);
-  useEffect(() => {
-    if (!listing || visible.size > 0) setKeepLedger(listing);
-  }, [listing, visible.size]);
+  if (keepLedger !== listing && (!listing || visible.size > 0)) {
+    setKeepLedger(listing);
+  }
   const eventUrl = `${shell.links.sphereHome}event/${hero.slug}/`;
-  // The schedule is the page's bulk: opening a session or the filter panel must not re-render it.
   const layout = useMemo(() => {
     if (!compact) {
       return (
@@ -452,7 +419,17 @@ export default function Event({
       return <RoomLanes sessions={sessions} days={days} visible={visible} onOpen={openSession} />;
     }
     return <Ledger sessions={sessions} days={days} visible={visible} onOpen={openSession} />;
-  }, [compact, shownView, sessions, days, visible, hero.slug, hero.isProposalActive, openSession]);
+  }, [
+    compact,
+    shownView,
+    sessions,
+    days,
+    visible,
+    hero.slug,
+    hero.isProposalActive,
+    hero.pills,
+    openSession,
+  ]);
 
   return (
     <Shell
@@ -522,7 +499,6 @@ export default function Event({
       {hero.isProposalActive && <ProposeCta slug={hero.slug} />}
       {reviewQueue !== null && <ReviewQueue queue={reviewQueue} />}
       {dialogs.map(({ session, generation }) => (
-        // A wrapper of its own, so a dialog a script replaced is dropped with it.
         <div key={`${session.id}-${generation}`} className="contents">
           <SessionDialog
             session={session}

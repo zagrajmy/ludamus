@@ -120,7 +120,6 @@ function TextField({
   rows?: number;
   maxLength?: number;
   required?: boolean;
-  /** Django's `MarkdownTextarea` widget. */
   markdown?: boolean;
 }) {
   return (
@@ -154,8 +153,6 @@ function DateField({
   );
 }
 
-/** Django's Visibility card: the time belongs to "Publish at" alone, so it shows only while
- * that one is picked. */
 function Visibility({
   props,
   errors,
@@ -167,8 +164,6 @@ function Visibility({
 }) {
   return (
     <Card title={t("Visibility")}>
-      {/* NOTE: as Django's `group/visibility`: the time field is always in the form and CSS
-          shows it while "Publish at" is picked, so a typed time survives a change of mind. */}
       <div className="group/visibility space-y-6">
         <div className="flex gap-y-0.5 not-last:mb-4 flex-col">
           <fieldset>
@@ -281,7 +276,6 @@ function Basics({
             />
           }
         />
-        {/* How the designer made the cover, posted beside it; kept for the next edition. */}
         <HiddenInput name="cover_design" />
         <HiddenFileInput name="cover_design_assets" accept={props.coverAccept} multiple />
         <TextField
@@ -414,8 +408,6 @@ function Defaults({
   );
 }
 
-/** Django's `panel/settings.html`, the General tab. */
-/** Django's `panel/parts/_event_deletion.html`: the ballot the sphere's managers fill in. */
 function DeletionCard({
   ballot,
   eventName,
@@ -549,8 +541,6 @@ export default function EventSettings(props: Props) {
   const { t, n, tc } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Errors;
   const [cover, setCover] = useState<Picked>(UNPICKED);
-  // Django reloads the page after a save; remounting the fields drops what the last save sent
-  // (and the cover designer's hold on the old file input) the same way.
   const [saves, setSaves] = useState(0);
   const [logo, setLogo] = useState<Picked>(UNPICKED);
   const [busy, setBusy] = useState(false);

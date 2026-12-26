@@ -16,7 +16,6 @@ export function EyeIcon({ className = "w-3 h-3" }: { className?: string }) {
   );
 }
 
-/** Django's `components/icon-lock-closed.html`. */
 function LockIcon({ className = "w-3 h-3" }: { className?: string }) {
   return <Icon icon={lockClosedMini} className={className} />;
 }

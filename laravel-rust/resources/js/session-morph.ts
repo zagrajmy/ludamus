@@ -1,8 +1,3 @@
-/**
- * Django's `modal.ts` for session dialogs: the card grows into the dialog and back. The card and
- * the dialog carry `data-morph` groups; this names them for the lifetime of one view transition.
- */
-
 const MORPH_NAME = "session-morph";
 const CARD_SUPPRESSED = "session-suppressed";
 const ROOT_PAGE_LIVE = "vt-page-live";
@@ -13,13 +8,10 @@ const opening = new Set<string>();
 const prefersReducedMotion = (): boolean =>
   globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-// iPadOS reports itself as a Mac, hence the touch-point check behind the UA match.
 const isAppleTouchDevice = (): boolean =>
   /iPhone|iPad|iPod/.test(navigator.userAgent) ||
   (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-// Apple touch devices close with no transition: its capture alone holds every tap for about a
-// second in WebKit.
 const closesWithoutTransition = (): boolean => prefersReducedMotion() || isAppleTouchDevice();
 
 const hasViewTransitions = (): boolean => typeof document.startViewTransition === "function";

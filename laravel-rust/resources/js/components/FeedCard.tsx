@@ -281,8 +281,6 @@ export function FeedGrid({
   className?: string;
 }) {
   return (
-    // Keep the first row eager. The later covers reserve their aspect ratio while the browser
-    // can skip painting (and fetching) the background inside each offscreen frame.
     <div
       className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 [&>:nth-child(n+4)_[data-cover]]:[content-visibility:auto] ${className}`}
     >

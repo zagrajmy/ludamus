@@ -32,7 +32,6 @@ import { Dialog } from "../tessera/Dialog";
 
 type T = Translate["t"];
 
-/** Django's `encounter/_organizer_actions.html`: the share menu with its QR dialog, edit and delete. */
 function OrganizerShare({
   encounter,
   t,
@@ -92,13 +91,11 @@ function OrganizerShare({
           </Button>
         </form>
       </div>
-      {/* NOTE: the dialog sits outside card-body, whose space-y-2 spaces every child but the last. */}
       {confirm.dialog}
     </div>
   );
 }
 
-/** Django's organizer-only invitee list with each address's answer. */
 function Invitees({ encounter, t }: { encounter: EncounterDetail; t: T }) {
   if (encounter.invitees.length === 0) return null;
   const label = { invited: t("No answer yet"), accepted: t("Going"), declined: t("Declined") };
@@ -128,7 +125,6 @@ function Invitees({ encounter, t }: { encounter: EncounterDetail; t: T }) {
   );
 }
 
-/** Django's `encounter/_calendar_inline.html`: Google, Outlook or a file, behind one button. */
 function CalendarMenu({
   encounter,
   t,
@@ -176,13 +172,8 @@ function CalendarMenu({
   );
 }
 
-/** Django's `encounter-detail.ts`: a picked calendar collapses the save prompt this much later. */
 const SAVE_COLLAPSE_DELAY_MS = 300;
 
-/**
- * Django's `encounter/_rsvp_copy_details.html`: the encounter's lines on the clipboard. `onDone`
- * runs when the "Copied!" bubble goes, so never after a failed copy.
- */
 function CopyDetails({
   encounter,
   t,
@@ -204,10 +195,6 @@ const pad = (value: number) => String(value).padStart(2, "0");
 
 const STARTED = -1;
 
-/**
- * Django's countdown card (`encounter-detail.ts` `startCountdown`), checked each frame. The
- * state holds whole seconds, so a frame within the same second renders nothing.
- */
 function Countdown({ startUtc, t }: { startUtc: string; t: T }) {
   const [left, setLeft] = useState<number | null>(null);
   useEffect(() => {
@@ -264,7 +251,6 @@ function Countdown({ startUtc, t }: { startUtc: string; t: T }) {
   );
 }
 
-/** Who the page speaks to, and the title: printed over the cover when the encounter has one. */
 function Heading({ encounter, t }: { encounter: EncounterDetail; t: T }) {
   const covered = encounter.headerImageUrl !== null;
   const lead = (
@@ -322,7 +308,6 @@ function Heading({ encounter, t }: { encounter: EncounterDetail; t: T }) {
 
 const post = (url: string) => router.post(url, {}, { preserveScroll: true });
 
-/** Django's `encounter/_rsvp_inline.html`. */
 function SignedUp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
   const [saved, setSaved] = useState(false);
   const save = () => setSaved(true);
@@ -415,11 +400,8 @@ function Fact({
   icon: typeof calendarMini;
   label: string;
   children: React.ReactNode;
-  /** The tile's background. */
   tone?: string;
-  /** The icon's colour. */
   ink?: string;
-  /** The value's weight and colour. */
   value?: string;
 }) {
   return (
@@ -508,8 +490,6 @@ export default function Encounter({
               {spots}
             </Fact>
           </div>
-          {/* NOTE: Django draws the actions twice, here for phones and in the side column for
-              wide screens, so on a phone they come before the description. */}
           {actions("lg:hidden")}
           {encounter.descriptionHtml !== "" && (
             <>
@@ -577,7 +557,6 @@ export default function Encounter({
             </div>
           </div>
           <Countdown startUtc={encounter.startUtc} t={t} />
-          {/* NOTE: last in the column, as Django's, so space-y-4 keeps the countdown's margin. */}
           {encounter.standing === "creator" && (
             <Dialog
               id="qr-modal"

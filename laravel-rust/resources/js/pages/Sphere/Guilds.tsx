@@ -43,8 +43,6 @@ export default function Guilds({
       {t("New guild")}
     </Button>
   );
-  // NOTE: the Edit link is the keyboard's way in; a click anywhere else on the row
-  // follows it too, as Django's hoverable rows do.
   const openRow = (event: MouseEvent<HTMLTableRowElement>, id: number) => {
     if ((event.target as HTMLElement).closest("a, button")) return;
     router.visit(`/multiverse/panel/guilds/${id}/edit/`);

@@ -22,7 +22,6 @@ const LOOKS = {
   primary: { classes: "btn btn-primary", sizes: SIZES, icon: "", stretches: true },
   secondary: { classes: "btn btn-secondary", sizes: SIZES, icon: "", stretches: true },
   danger: { classes: "btn btn-danger", sizes: SIZES, icon: "", stretches: true },
-  /** `encounter/_organizer_actions.html`'s delete: `.btn` with the danger text and a danger wash on hover. */
   "danger-quiet": {
     classes: "btn text-danger hover:bg-danger-bg",
     sizes: SIZES,
@@ -138,7 +137,6 @@ export function Button({
       {children !== undefined && <span className="btn-label">{children}</span>}
     </>
   );
-  // SAFETY: a browser agent does not press a danger button; the person does (agent.ts).
   const guarded = variant.startsWith("danger")
     ? { "data-agent-confirm": DANGER_CONFIRM }
     : undefined;
@@ -199,7 +197,6 @@ const TEXT_TONES = {
   secondary: "text-foreground-secondary hover:text-foreground",
   primary: "text-primary hover:underline",
   danger: "text-danger hover:text-danger/80",
-  /** Muted until pointed at, then the danger colour: a quiet way out ("Cancel signup"). */
   "muted-danger": "text-foreground-secondary hover:text-danger transition-colors",
 } as const;
 const TEXT_SIZES = { inherit: "", xs: "text-xs", sm: "text-sm" } as const;

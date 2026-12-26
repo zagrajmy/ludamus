@@ -8,7 +8,6 @@ import { type Chrome, PanelLayout, TabShell } from "../layouts/Panel";
 
 export type ImportTab = "proposal" | "review" | "json" | "run" | "log";
 
-/** Django's `panel/_import_tabs.html`. */
 function importTabs(base: string, active: ImportTab, t: (msgid: string) => string) {
   return (
     [

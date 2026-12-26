@@ -1,6 +1,3 @@
-// The event page's session data as the Rust handler serves it, and the
-// day and slot grouping the layouts share. Filtering is in filtering.ts.
-
 import type { Crumb } from "../../generated/Crumb";
 import type { Day } from "../../generated/Day";
 import type { EnrollFooterState } from "../../generated/EnrollFooterState";

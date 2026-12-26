@@ -1,7 +1,3 @@
-// Django's session-filters.ts, ported from the rendered cards to the same
-// data-* map each session carries: the URL codecs, the options the panel
-// offers, the matching, and the chips.
-
 import { normalizeText, type Session, sessionAttributes, type TagField } from "./schedule";
 
 export type Filters = {
@@ -232,7 +228,6 @@ function compareOrder(left: OrderStep[], right: OrderStep[]): number {
   return left.length - right.length;
 }
 
-/** Distinct values of one data attribute, first-seen label kept. */
 function distinct(sessions: Session[], key: string, labelKey = key): Map<string, string> {
   const values = new Map<string, string>();
   for (const session of sessions) {
@@ -247,7 +242,6 @@ function distinct(sessions: Session[], key: string, labelKey = key): Map<string,
 const asOptions = (entries: Iterable<[string, string]>): Option[] =>
   [...entries].map(([value, label]) => ({ value, label }));
 
-/** The tag values the cards use, per field slug, read off data-tag-categories. */
 function usedTags(sessions: Session[]): Map<string, Set<string>> {
   const used = new Map<string, Set<string>>();
   for (const session of sessions) {
@@ -441,11 +435,8 @@ const haystackOf = (session: Session) => {
   return haystack;
 };
 
-// Keep the grid and its track layout stable when a keystroke leaves the same sessions visible.
-// The schedule array owns just its last result, never a history of search terms.
 const lastVisible = new WeakMap<Session[], Set<number>>();
 
-/** The ids of the sessions every filter and every typed word lets through. */
 /** `endedSince`: sessions the page's clock has seen end since it was served (schedule-now.ts). */
 export function visibleSessions(
   sessions: Session[],

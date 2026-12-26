@@ -14,7 +14,6 @@ import { Button } from "../../tessera/Button";
 const PROFILE_URL = "/crowd/profile/";
 const ADDRESS = "<strong>%(address)s</strong>";
 
-/** A translated sentence with the address set in bold where the catalog puts it. */
 function WithAddress({ sentence, address }: { sentence: string; address: string }) {
   const [before, after = ""] = sentence.split(ADDRESS);
   return (

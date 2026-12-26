@@ -1,8 +1,3 @@
-// Django's `schedule-now.ts`: the "this is now" rule across both compact layouts, and the
-// dimming of what it has passed. It works on the rendered DOM, as Django's does, because the
-// ledger's seam moves between rows React owns: the seam itself is made here, outside React, and
-// only ever sits after a row, never in place of one.
-
 const MINUTE_MS = 60_000;
 
 export const eventTimeZone = (): string | undefined =>
@@ -11,7 +6,6 @@ export const eventTimeZone = (): string | undefined =>
 export const programmeDayStartHour = (): number =>
   Number(document.querySelector<HTMLElement>("[data-day-starts-at]")?.dataset.dayStartsAt ?? 0);
 
-// Django's `programmeDate`: the programme day holding an instant, read off the zone's wall clock.
 export const programmeDate = (
   at: number,
   timeZone: string | undefined,
@@ -61,8 +55,6 @@ export const nowPill = (label: string, placement: string): HTMLSpanElement => {
   return pill;
 };
 
-// The rooms grid: the line belongs to the row whose band contains now, at the share of that
-// band the minutes have run through.
 const placeInGrid = (at: number): void => {
   const marker = document.querySelector<HTMLElement>("[data-room-lanes-now]");
   if (!marker) return;
@@ -83,8 +75,6 @@ const placeInGrid = (at: number): void => {
   marker.hidden = true;
 };
 
-// A row a filter took out is gone or [hidden]; a folded day hides its panel and still counts:
-// the programme has begun whether or not yesterday is open on screen.
 const shownRows = (): HTMLElement[] =>
   [...document.querySelectorAll<HTMLElement>(".session-grid [data-session-wrapper]")].filter(
     (row) => !row.closest("[hidden]:not([data-day-panel])"),
@@ -93,8 +83,6 @@ const shownRows = (): HTMLElement[] =>
 const rowInstant = (row: HTMLElement, field: "end" | "start"): number =>
   Date.parse(row.querySelector<HTMLElement>(".session")?.dataset[field] ?? "");
 
-// The ledger: the seam sits between what has started and what has not, in the programme day
-// holding now.
 const placeInList = (seam: HTMLElement, at: number): void => {
   const rows = shownRows();
   const started = rows.filter((row) => rowInstant(row, "start") <= at);
@@ -117,7 +105,6 @@ const placeInList = (seam: HTMLElement, at: number): void => {
   seam.hidden = false;
 };
 
-// What is over reads as over; only ever marks, so the served state is the floor.
 const markEnded = (at: number): void => {
   let marked = false;
   for (const session of document.querySelectorAll<HTMLElement>(
@@ -129,8 +116,6 @@ const markEnded = (at: number): void => {
     session.dataset.status = "ended";
     marked = true;
   }
-  // SAFETY: the page answers schedule:ended with a re-filter, which fires schedule:filtered and
-  // re-enters place(); firing on a mark-nothing pass would loop.
   if (marked) document.dispatchEvent(new CustomEvent("schedule:ended"));
 };
 
@@ -180,7 +165,6 @@ export const mountScheduleNow = (label: string): (() => void) => {
   };
 
   start();
-  // A page restored from the back/forward cache resumes with the clock it was frozen with.
   globalThis.addEventListener("pageshow", start, { signal });
   document.addEventListener(
     "visibilitychange",

@@ -63,7 +63,6 @@ function NavLink({
   );
 }
 
-/** Django's `_profile_sidebar.html`: who is signed in and the profile's sections. */
 function Sidebar({ sidebar }: { sidebar: ProfileSidebar }) {
   const { t } = useT();
   const active = sidebar.active;
@@ -194,8 +193,6 @@ export function useUrlDialog(
   const onClose = () => {
     if (new URLSearchParams(window.location.search).get(key) === value) pushParam(key, null);
   };
-  // NOTE: each page Inertia lands on (a refused form renders at its own address) says
-  // again whether the dialog is open, even when it lands on the same address.
   const landed = usePage();
   useEffect(() => {
     const sync = () => {

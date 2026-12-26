@@ -25,7 +25,6 @@ export function NotificationLink({
     if (item.hasUrl || event.metaKey || event.ctrlKey || event.shiftKey) return;
     event.preventDefault();
     window.dispatchEvent(new CustomEvent<Notification>(OPEN_EVENT, { detail: item }));
-    // NOTE: the open action marks it read; its redirect back is not needed here.
     void fetch(href, { credentials: "same-origin", redirect: "manual" }).catch(() => undefined);
   };
   return (

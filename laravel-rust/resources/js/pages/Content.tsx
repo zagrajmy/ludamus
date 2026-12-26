@@ -12,7 +12,6 @@ export default function Content({ shell, document }: { shell: ShellProps; docume
         <div className="card">
           <div
             className="card-body prose max-w-none text-foreground"
-            // NOTE: the server renders the file and sanitizes it, as Django's filter does.
             dangerouslySetInnerHTML={{ __html: document }}
           />
         </div>

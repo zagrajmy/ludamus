@@ -19,7 +19,6 @@ import { Label } from "../../tessera/Label";
 import { ChoiceField } from "../../tessera/Radio";
 import { Select } from "../../tessera/Select";
 
-/** Django's `board/_form.html` names the "When" group and the tag pickers by hand. */
 const OWN_LABEL = "text-sm font-medium text-foreground-primary";
 
 /** Django's `board/create.html` and `board/edit.html`. */
@@ -34,7 +33,6 @@ export default function Create({
 }: {
   shell: ShellProps;
   contacts: Choice[];
-  // The parties the author leads; empty hides the party field, as Django's form does.
   parties: Choice[];
   tagCategories: ListingTagCategory[];
   hasContact: boolean;
@@ -55,7 +53,6 @@ export default function Create({
     for (const [key, value] of data) {
       if (typeof value === "string" && key !== "tags") payload[key] = value;
     }
-    // The picked tags post as one repeated field.
     payload.tags = data.getAll("tags").filter((tag): tag is string => typeof tag === "string");
     if (header.file) payload.header_image = header.file;
     else if (header.clear) payload["header_image-clear"] = "on";

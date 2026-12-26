@@ -27,7 +27,6 @@ import { Textarea } from "../../tessera/Textarea";
 const th = "px-6 py-3 text-left text-xs font-medium text-foreground-muted uppercase tracking-wider";
 type T = (msgid: string) => string;
 
-/** Django's assign dialog: the `DiscountForm` for one facilitator without a discount. */
 function AssignDialog({
   open,
   row,
@@ -114,7 +113,6 @@ export default function Discounts({
   const [assigning, setAssigning] = useState<DiscountRow | null>(
     () => rows.find((row) => row.facilitatorId === assign && !row.discount) ?? null,
   );
-  // NOTE: the dialog keeps the last row while it leaves; its exit motion snapshots it.
   const [assigned, setAssigned] = useState(assigning);
   if (assigning !== null && assigning !== assigned) {
     setAssigned(assigning);

@@ -63,9 +63,12 @@ export function usePick({
   const [src, setSrc] = useState(initialUrl);
   const [name, setName] = useState(initialName);
   const [size, setSize] = useState("");
-  const [serverError, setServerError] = useState(error);
+  const [dismissedError, setDismissedError] = useState<string>();
+  if (dismissedError !== undefined && dismissedError !== error) {
+    setDismissedError(undefined);
+  }
+  const serverError = error === dismissedError ? undefined : error;
   const blob = useRef<string | null>(null);
-  useEffect(() => setServerError(error), [error]);
   const revoke = () => {
     if (blob.current) URL.revokeObjectURL(blob.current);
     blob.current = null;
@@ -73,12 +76,11 @@ export function usePick({
   useEffect(() => revoke, []);
 
   const onChange = () => {
-    setServerError(undefined);
+    setDismissedError(error);
     const chosen = [...(input.current?.files ?? [])];
     const [file] = chosen;
     revoke();
     if (!file) {
-      // The picker was cancelled and the input holds no file: the form must not post the earlier one.
       onPick?.({ file: null, clear: false, files: [] });
       setSrc("");
       setState("empty");
@@ -104,11 +106,10 @@ export function usePick({
     revoke();
     setSrc("");
     setState("empty");
-    setServerError(undefined);
+    setDismissedError(error);
     onPick?.({ file: null, clear: true, files: [] });
   };
   const [dragging, setDragging] = useState(false);
-  /** For an area around the input: a file dropped anywhere in it is the input's. */
   const area = {
     "data-dragging": dragging ? "" : undefined,
     onDragOver: (event: DragEvent<HTMLElement>) => {
@@ -186,7 +187,7 @@ export function Dropzone({
   const field = useContext(FieldContext);
   const { t } = useT();
   const controlId = id ?? field?.id ?? `id_${name ?? ""}`;
-  const pick = usePick({
+  const { input, ...pick } = usePick({
     accept,
     initialUrl,
     initialName,
@@ -213,7 +214,7 @@ export function Dropzone({
         )}
       >
         <input
-          ref={pick.input}
+          ref={input}
           type="file"
           id={controlId}
           name={name ?? field?.name}
@@ -302,7 +303,6 @@ export function Dropzone({
           </div>
         </div>
       </label>
-      {/* Outside the label: a dropzone showing its file hides its empty state, and the error must show in both. */}
       {invalid && (
         <p id={errorId(controlId)} data-dropzone-error="" className="text-xs mt-1 text-danger">
           {pick.serverError}
@@ -339,7 +339,7 @@ export function AvatarDropzone({
   error?: string | undefined;
   onPick?: (picked: Picked) => void;
 }) {
-  const pick = usePick({ accept, initialUrl, initialName, error, onPick });
+  const { input, ...pick } = usePick({ accept, initialUrl, initialName, error, onPick });
   const invalid = error !== undefined;
   return (
     <>
@@ -350,7 +350,7 @@ export function AvatarDropzone({
         className="group relative block size-20 shrink-0 cursor-pointer overflow-hidden rounded-full border border-dashed border-border bg-bg-tertiary transition-colors duration-150 hover:duration-0 hover:border-primary/40 hover:bg-bg-secondary data-[state=image]:border-solid has-[input[aria-invalid=true]]:border-danger has-focus-visible:ring-2 has-focus-visible:ring-primary/50 has-focus-visible:ring-offset-2"
       >
         <input
-          ref={pick.input}
+          ref={input}
           type="file"
           id={id}
           name={name}

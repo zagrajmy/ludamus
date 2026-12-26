@@ -35,7 +35,6 @@ type Props = {
   busy: Record<string, [string, string][]>;
 };
 
-/** The wall clock `minutes` later, read as UTC so the browser's own offset never enters. */
 function addMinutes(wallClock: string, minutes: number): string {
   const at = new Date(`${wallClock}:00Z`);
   at.setUTCMinutes(at.getUTCMinutes() + minutes);
@@ -122,7 +121,6 @@ export default function Accept(props: Props) {
                 </h3>
                 <div
                   className="prose prose-sm dark:prose-invert max-w-none text-foreground prose-p:text-foreground prose-p:leading-5 prose-li:leading-5"
-                  // NOTE: the server renders and sanitizes the markdown, as Django's filter does.
                   dangerouslySetInnerHTML={{ __html: proposal.description }}
                 />
               </div>

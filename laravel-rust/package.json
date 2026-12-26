@@ -13,6 +13,7 @@
         "pixels": "node --no-warnings scripts/pixels.mjs",
         "motion": "node --no-warnings scripts/motion.mjs",
         "lint": "vp lint --threads=2 resources/js",
+        "lint:ci": "npm run catalog && node scripts/lint-budget.mjs",
         "lint:policy": "oxlint -c oxlint.policy.ts --quiet resources/js",
         "check:policy": "node scripts/check-react-lint.mjs",
         "tessera:stats": "node scripts/tessera-stats.mjs",

@@ -29,7 +29,6 @@ export function durationLabel(iso: string): string {
   return [hours ? `${hours}h` : "", minutes ? `${minutes}min` : ""].filter(Boolean).join(" ");
 }
 
-/** Django's `build_duration`: minutes carried into hours, nothing for a zero length. */
 function buildDuration(hours: number, minutes: number): string {
   const total = hours * 60 + minutes;
   if (!Number.isFinite(total) || total <= 0) return "";
@@ -97,10 +96,6 @@ export function WaitingList({
   );
 }
 
-/**
- * One part of a new duration (`cfp-edit.html`'s `#duration-hours`, `#duration-minutes`): a whole
- * number the arrow keys step and a commit clamps to `max`.
- */
 function DurationPart({
   id,
   label,
@@ -138,7 +133,6 @@ function DurationPart({
   );
 }
 
-/** `duration-item.html`'s ×, which takes one length off the list. */
 function RemoveDuration({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
     <Press
@@ -151,7 +145,6 @@ function RemoveDuration({ label, onRemove }: { label: string; onRemove: () => vo
   );
 }
 
-/** `field-picker.ts`'s up and down arrows on a chosen field. */
 function MoveButton({
   icon,
   label,
@@ -186,7 +179,6 @@ const PICK = {
   },
 } as const;
 
-/** `field-picker.ts`'s + on an available field and × on a chosen one. */
 function FieldPickButton({
   kind,
   label,
@@ -203,10 +195,6 @@ function FieldPickButton({
   );
 }
 
-/**
- * The select `field-picker.ts` keeps out of sight for each field: what posts its requirement.
- * The visible controls drive it.
- */
 function RequirementSelect({
   field,
   value,

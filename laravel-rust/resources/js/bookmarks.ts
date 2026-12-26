@@ -27,7 +27,6 @@ const markOf = (session: Session): Mark => marks.get(session.id) ?? seed(session
 
 function paint(session: Session, mark: Mark) {
   marks.set(session.id, mark);
-  // The filters read the session's attributes; the flag follows the click.
   sessionAttributes(session)["data-bookmarked"] = String(mark.bookmarked);
   version += 1;
   for (const listener of listeners) {
@@ -78,8 +77,6 @@ export async function toggleBookmark(session: Session): Promise<void> {
       method: "POST",
       signal: AbortSignal.timeout(8000),
     });
-    // Only a signed-in page renders the toggle, so a 401 means the session ended after it
-    // loaded: sign in again and come back to this page.
     if (response.status === 401) {
       paint(session, previous);
       const next = encodeURIComponent(globalThis.location.pathname + globalThis.location.search);

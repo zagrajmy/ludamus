@@ -5,7 +5,6 @@ import { useT } from "../../i18n";
 const CORAL = "text-coral-600 dark:text-coral-400";
 const TEAL = "text-teal-700 dark:text-teal-400";
 
-/** Django's `seats_label`: what is free once someone holds a seat, the cap before that. */
 function SeatCount({ session, className = "" }: { session: Session; className?: string }) {
   const { n } = useT();
   const label =

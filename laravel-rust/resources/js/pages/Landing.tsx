@@ -18,8 +18,6 @@ type Props = {
   encountersEnabled: boolean;
 };
 
-/** Django's `landing/_convention_cards.html`. */
-/** The state a CSS-only toggle reads with `:checked`; its labels are the controls people see. */
 function StateRadio(props: Omit<ComponentProps<"input">, "type" | "className">) {
   return (
     // tessera-lint: native — the checked radio is the state the landing page's CSS reads with :has(); labels draw the controls
@@ -81,7 +79,6 @@ function OpenEncounters({ encounters }: { encounters: FeedItem[] }) {
 
 const PLAYER_HASHES = new Set(["#gracze", "#g-conventions-heading"]);
 
-/** Django's landing.ts: `#gracze` opens the player view, and the view chosen is kept in the hash. */
 function useAudienceHash() {
   useEffect(() => {
     const org = document.getElementById("aud-org") as HTMLInputElement | null;
@@ -117,11 +114,6 @@ function useAudienceHash() {
   }, []);
 }
 
-/**
- * Django's landing.ts, the rest of it: the intro latches `.ld-done` once its animation has run,
- * the digits 1 to 6 jump to an act of the walkthrough, and the walkthrough moves on to the next
- * act every 6 s while it is in view, until the reader picks an act.
- */
 function useWalkthrough() {
   useEffect(() => {
     const landing = document.querySelector(".landing");
@@ -130,8 +122,6 @@ function useWalkthrough() {
     const { signal } = abort;
     const steps = [...document.querySelectorAll<HTMLInputElement>('input[name="landing-krok"]')];
     const scena = document.querySelector(".sc");
-    // Bound to the section, not to `.sc`: the radios are `.sc`'s siblings, so a keypress on one
-    // never reaches it. Scoped there so digits stay typeable everywhere else.
     document.getElementById("scena")?.addEventListener(
       "keydown",
       (event) => {
@@ -264,7 +254,7 @@ export default function Landing({
                 className="btn btn-secondary"
                 href="https://kapitularz.zagrajmy.net/"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
               >
                 {t("See a real event's page")}
               </a>

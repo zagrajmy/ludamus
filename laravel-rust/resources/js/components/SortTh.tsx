@@ -1,6 +1,5 @@
 import { Link } from "@inertiajs/react";
 
-/** Django's `querystring sort=… page=None`: this address sorted another way, from its first page. */
 const sortedHref = (path: string, sort: string): string => {
   const url = new URL(path, "http://localhost");
   url.searchParams.set("sort", sort);

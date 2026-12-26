@@ -13,8 +13,6 @@ import { HiddenInput, Input } from "../../tessera/Input";
 import { Legend } from "../../tessera/Label";
 import { ChoiceButtons } from "../../tessera/Switcher";
 
-/** Django's `components/language_switcher.html`: a plain post, so the whole page reloads in
- * the chosen language. */
 function LanguageSwitcher({ shell, t }: { shell: ShellProps; t: (msgid: string) => string }) {
   const languages = [
     { code: "pl", name: "Polski", flag: "🇵🇱" },
@@ -52,10 +50,9 @@ function LanguageSwitcher({ shell, t }: { shell: ShellProps; t: (msgid: string) 
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 
-/** Django's `_email_verify_modal.html`: where the link went and how to find it. */
 function VerifyDialog({
   verification,
-  dialog,
+  dialog: { ref, onClose },
 }: {
   verification: Verification;
   dialog: ReturnType<typeof useUrlDialog>;
@@ -64,11 +61,11 @@ function VerifyDialog({
   const subject = t("Confirm your email address");
   return (
     <Dialog
-      ref={dialog.ref}
+      ref={ref}
       id="verify-email-modal"
       size="md"
       labelledBy="verify-email-modal-title"
-      onClose={dialog.onClose}
+      onClose={onClose}
     >
       <div className="px-6 pt-5 pb-4">
         <h2 id="verify-email-modal-title" className="font-semibold text-foreground">
@@ -124,7 +121,7 @@ function VerifyDialog({
             variant="secondary"
             fullWidthMobile={false}
             onClick={() => {
-              if (dialog.ref.current !== null) dismissDialog(dialog.ref.current);
+              if (ref.current !== null) dismissDialog(ref.current);
             }}
           >
             {t("Close")}
@@ -163,7 +160,6 @@ export default function Edit({
     next === null ? "/crowd/profile/" : `/crowd/profile/?next=${encodeURIComponent(next)}`;
   return (
     <ProfileLayout
-      // Django's `user/user/edit.html` blanks the email nag: this is the page it sends people to.
       shell={{ ...shell, emailNag: null }}
       sidebar={sidebar}
       title={t("Personal Information")}

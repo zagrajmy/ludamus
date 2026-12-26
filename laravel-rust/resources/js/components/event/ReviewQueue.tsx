@@ -12,7 +12,6 @@ import { CoverHeading } from "./SessionDialog";
 
 export type { ProposalCard, ReviewQueueProps };
 
-/** Django's `_proposal_slot.html`: the earliest time offered, then a count of the rest. */
 function OfferedSlot({ card }: { card: ProposalCard }) {
   const { t, n } = useT();
   if (card.firstOffer === "") {
@@ -165,7 +164,6 @@ export const ReviewQueue = memo(function ReviewQueue({ queue }: { queue: ReviewQ
         </span>
       </div>
       <div className="session-grid grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-        {/* The first row can be visible on an event without a schedule, up to three cards wide. */}
         {queue.cards.map((card, index) => (
           <Proposal key={card.id} card={card} own={own} lazyCover={index >= 3} />
         ))}

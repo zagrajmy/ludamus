@@ -1,13 +1,8 @@
-// Django's `markdown-editor.ts` keys for a Markdown textarea: Ctrl/Cmd+B and Ctrl/Cmd+I wrap
-// the selection (markdown-actions' toggleBold and toggleItalic), and Enter on a list item
-// starts the next one.
-
 const LIST_ITEM = /^(\s*)([-*+]|(\d+)([.)]))(\s+)(.*)$/;
 const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const CODE_INDENT = 4;
 
-/** Typed through the browser's editing, so undo keeps it and React hears the input. */
 const insertText = (textarea: HTMLTextAreaElement, text: string): void => {
   if (document.execCommand("insertText", false, text)) return;
   textarea.setRangeText(text, textarea.selectionStart, textarea.selectionEnd, "end");
@@ -29,8 +24,6 @@ const insideFence = (text: string): boolean => {
 
 const leadingSpaces = (line: string): number => line.length - line.trimStart().length;
 
-// NOTE: four spaces of indent start an indented code block, unless the line
-// sits inside a list item above it, as a nested item does.
 const nestsInList = (above: string[], indent: number): boolean => {
   let shallowest = indent;
   for (let index = above.length - 1; index >= 0; index -= 1) {
@@ -62,8 +55,6 @@ const continueList = (textarea: HTMLTextAreaElement): boolean => {
   }
   const rest = line.slice(selectionStart - lineStart);
   if (!content.trim() && !rest.trim()) {
-    // NOTE: a blank line ends the list; without it Markdown reads the next
-    // line as more of the last item.
     textarea.setSelectionRange(lineStart, selectionStart);
     insertText(textarea, "\n");
     return true;
@@ -73,7 +64,6 @@ const continueList = (textarea: HTMLTextAreaElement): boolean => {
   return true;
 };
 
-/** markdown-actions' toggle: wrap the selection, or unwrap it when the marks surround it. */
 const toggleWrap = (textarea: HTMLTextAreaElement, mark: string): void => {
   const { selectionEnd, selectionStart, value } = textarea;
   const before = value.slice(selectionStart - mark.length, selectionStart);
@@ -100,8 +90,6 @@ const plainEnter = (event: KeyboardEvent): boolean =>
 
 /** Handles one key in a Markdown textarea; true when it did, so the browser's own is cancelled. */
 export function markdownKey(textarea: HTMLTextAreaElement, event: KeyboardEvent): boolean {
-  // NOTE: WebKit can deliver the Enter that commits an IME candidate with
-  // isComposing false; its key is still "Process".
   if (event.isComposing || event.key === "Process") return false;
   if (shortcut(event, "b")) {
     toggleWrap(textarea, "**");

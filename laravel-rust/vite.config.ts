@@ -64,6 +64,12 @@ export default defineConfig({
   },
   lint: {
     extends: [base, policy],
+    overrides: [
+      {
+        files: ["resources/js/pages/**/*.tsx"],
+        rules: { "import/no-default-export": "off" },
+      },
+    ],
     settings: {
       "better-tailwindcss": {
         detectComponentClasses: true,
@@ -78,7 +84,7 @@ export default defineConfig({
       "storage/**",
       "target/**",
     ],
-    options: { denyWarnings: true, typeAware: true, typeCheck: true },
+    options: { typeAware: true, typeCheck: true },
   },
   fmt: {
     printWidth: 120,

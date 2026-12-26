@@ -1,6 +1,13 @@
 import { router } from "@inertiajs/react";
 import { Button as Press } from "@ui-sdk/react/button";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import type { CommandData, CommandItem, EntryGroups } from "../command-menu/menu";
 import type { ShellProps } from "../generated/ShellProps";
@@ -68,7 +75,6 @@ function Notifications({
   path: string;
 }) {
   const { t } = useT();
-  // NOTE: Django's `components/notifications.html` composes the label from two msgids.
   const label =
     notifications.unread > 0
       ? `${t("Notifications")} (${notifications.unread} ${t("unread")})`
@@ -139,7 +145,6 @@ function AccountMenu({ shell }: { shell: ShellProps }) {
       look={{
         trigger:
           "relative w-9 h-9 rounded-full flex items-center justify-center cursor-pointer transition-shadow duration-150 ring-2 ring-transparent hover:ring-coral-500/30 focus:outline-none focus:ring-coral-500/50 before:absolute before:-inset-1 before:content-['']",
-        // NOTE: grows out of the avatar: the w-48 surface less half the 2.25rem button, at its bottom edge.
         origin: "origin-[10.875rem_-0.5rem]",
         surface: "w-48 rounded-lg shadow-lg border bg-bg-secondary border-border",
         elevated: true,
@@ -196,7 +201,6 @@ function AccountMenu({ shell }: { shell: ShellProps }) {
   );
 }
 
-/** Django's `command-menu-entries.html`: the fetched entries as the menu's groups. */
 const entryGroups =
   ({ t }: Translate): EntryGroups =>
   ({ create, events, encounters }) => {
@@ -234,7 +238,6 @@ const entryGroups =
     return groups;
   };
 
-/** Django's `command-menu.html`: what the menu offers, as links and the settings it runs. */
 function commandData(
   shell: ShellProps,
   translate: Translate,
@@ -264,7 +267,6 @@ function commandData(
     glyph: flag,
     lang: code,
     checked: shell.locale === code,
-    // The new language's catalog arrives before the page re-renders in it.
     run: () =>
       void loadCatalog(code).then(() =>
         router.post("/language/", { language: code, next: shell.path }),
@@ -291,8 +293,6 @@ function commandData(
         heading: t("Settings"),
         rows: [
           {
-            // Findable by "language" in every language: whoever needs the switch may not read
-            // the one on screen.
             label: t("Language"),
             glyph: languageMini,
             keywords: ["language", "język"],
@@ -314,7 +314,6 @@ function commandData(
   };
 }
 
-/** `components/notifications.html`'s quiet submit in the bell's header. */
 function MarkAllRead({ children }: { children: ReactNode }) {
   return (
     <Press
@@ -326,18 +325,30 @@ function MarkAllRead({ children }: { children: ReactNode }) {
   );
 }
 
+const noSubscribe = () => () => undefined;
+
+export function useBrowserPreference<T>(read: () => T, fallback: T) {
+  const [value, setValue] = useState(() => (import.meta.env.SSR ? fallback : read()));
+  const preference = useSyncExternalStore(
+    noSubscribe,
+    () => value,
+    () => fallback,
+  );
+  return [preference, setValue] as const;
+}
+
 function CommandMenuButton() {
   const { t } = useT();
-  const [shortcut, setShortcut] = useState("Ctrl K");
-  useEffect(() => {
-    if (/Mac|iPhone|iPad/.test(navigator.userAgent)) setShortcut("⌘K");
-  }, []);
+  const shortcut = useSyncExternalStore(
+    noSubscribe,
+    () => (/Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘K" : "Ctrl K"),
+    () => "Ctrl K",
+  );
   return (
     <Press
       aria-haspopup="dialog"
       aria-keyshortcuts="Control+K Meta+K"
       onClick={toggleCommandMenu}
-      // A pointer or focus on the button is a likely opening: start loading.
       onPointerEnter={() => void loadCommandMenu()}
       onFocus={() => void loadCommandMenu()}
       className="size-9 justify-center rounded-full flex items-center cursor-pointer transition-colors duration-150 hover:bg-bg-tertiary focus:outline-none focus-visible:bg-bg-tertiary text-foreground-secondary hover:text-foreground-primary md:w-42 md:mr-1 md:justify-start md:gap-2 md:ps-2.75 md:pe-2 md:rounded-[10px] md:bg-foreground/6 md:text-foreground-muted md:hover:bg-foreground/10 md:focus-visible:bg-foreground/10"
@@ -422,7 +433,6 @@ type Theme = "system" | "light" | "dark";
 
 const themes: Theme[] = ["system", "light", "dark"];
 
-// Literal calls, so scripts/catalog.mjs finds the msgids.
 const themeTitles = ({ t }: Translate): Record<Theme, string> => ({
   system: t("System theme"),
   light: t("Light theme"),
@@ -459,8 +469,6 @@ function readTheme(): Theme {
   }
 }
 
-// Django's theme script: transitions pause while the colours swap, and the pause lifts two
-// frames later so the swap paints under it without a synchronous style pass.
 function pauseTransitions() {
   const pause = document.createElement("style");
   pause.textContent = "*,*::before,*::after{transition:none!important}";
@@ -538,11 +546,8 @@ function ThemeSwitcher({ theme, setTheme }: { theme: Theme; setTheme: (theme: Th
 
 function SoundToggle() {
   const { t } = useT();
-  const [on, setOn] = useState(true);
-  useEffect(() => {
-    setOn(isSoundEnabled());
-    return installSound();
-  }, []);
+  const [on, setOn] = useBrowserPreference(isSoundEnabled, true);
+  useEffect(installSound, []);
   const toggle = () => {
     setSoundEnabled(!on);
     setOn(!on);
@@ -613,7 +618,6 @@ function Footer({
   );
 }
 
-/** Django's chat root from `base.html`, with its launcher; `parley.ts` mounts the chat from it. */
 function ParleyRoot({ pageRoom }: { pageRoom: string }) {
   const { t } = useT();
   const root = useRef<HTMLDivElement>(null);
@@ -682,12 +686,9 @@ export function Shell({
   /** Django's `description` block: what the band says below the header. */
   description?: ReactNode;
 }) {
-  const [theme, setThemeState] = useState<Theme>("system");
+  const [theme, setThemeState] = useBrowserPreference(readTheme, "system");
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // Django's `app-scroll.ts`: a full-bleed child spans this scroller, not 100vw, which ignores
-    // the stable scrollbar gutter both the viewport and this element reserve. The gutter, not the
-    // width, so CSS alone follows a resize and no frame shows the old width.
     const root = scroller.current;
     if (!root) return undefined;
     const observer = new ResizeObserver(() => {
@@ -697,7 +698,6 @@ export function Shell({
     return () => observer.disconnect();
   }, []);
   useEffect(() => {
-    setThemeState(readTheme());
     const system = window.matchMedia("(prefers-color-scheme: dark)");
     const followSystem = () => {
       if (readTheme() === "system") {
@@ -717,7 +717,7 @@ export function Shell({
       system.removeEventListener("change", followSystem);
       window.removeEventListener("storage", followOtherTabs);
     };
-  }, []);
+  }, [setThemeState]);
   const setTheme = (next: Theme) => {
     try {
       if (next === "system") {
@@ -725,9 +725,7 @@ export function Shell({
       } else {
         window.localStorage.setItem("theme", next);
       }
-    } catch {
-      // NOTE: private windows refuse storage; the theme then lasts for this page only.
-    }
+    } catch {}
     applyTheme(next);
     setThemeState(next);
   };

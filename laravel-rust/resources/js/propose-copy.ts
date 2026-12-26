@@ -1,7 +1,3 @@
-// Django's `propose-copy.ts`: fill the session step's form from an earlier session, and put
-// back what was there. The form's controls are uncontrolled, so this writes to the DOM as the
-// proposer would, and a write-in kept as chips is reset through its mirror's event.
-
 export type CopyValue = string[] | boolean | string | null;
 export type CopyValues = Record<string, CopyValue>;
 
@@ -26,7 +22,7 @@ const controls = (form: HTMLFormElement, name: string): Control[] =>
 
 export const readControls = (form: HTMLFormElement, names: string[]): CopyValues =>
   Object.fromEntries(
-    names.map((name) => {
+    names.map((name): [string, CopyValue] => {
       const els = controls(form, name);
       const boxes = els.filter(
         (el): el is HTMLInputElement =>

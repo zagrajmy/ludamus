@@ -1,23 +1,14 @@
-// Top-edge loading bar for the panel: appears once a navigation or htmx
-// request outlives a short delay, trickles toward 90%, and completes when the
-// response lands. Full-page navigations never report "done"; the bar dies with
-// the document the new page replaces.
-
 import { type Locale, translator } from "./i18n";
 
 const pageLocale = (): Locale => (document.documentElement.lang === "en" ? "en" : "pl");
 
-const SHOW_DELAY_MS = 180; // fast responses never see the bar
+const SHOW_DELAY_MS = 180;
 const TRICKLE_MS = 250;
-// A cancelled navigation (dialog dismissed, download, htmx error path that
-// skips afterRequest) never completes; don't let the bar run forever.
 const FAILSAFE_MS = 30_000;
 
 const reducedMotion = (): boolean =>
   globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// Elements htmx drives itself — they report through htmx:beforeRequest, so
-// the click/submit listeners must not also start the bar for them.
 const HX_DRIVEN = "[hx-get],[hx-post],[hx-put],[hx-patch],[hx-delete],[hx-boost]";
 
 let bar: HTMLElement | null = null;
@@ -33,8 +24,6 @@ const render = (): void => {
 
 const show = (): void => {
   bar = document.createElement("div");
-  // An indeterminate progressbar (no aria-valuenow): assistive tech learns
-  // the page is loading instead of the bar hiding as decoration.
   bar.setAttribute("role", "progressbar");
   bar.setAttribute("aria-label", translator(pageLocale()).t("Page loading"));
   Object.assign(bar.style, {
@@ -46,11 +35,9 @@ const show = (): void => {
     transform: "scaleX(0)",
     transformOrigin: "left",
     transition: reducedMotion() ? "opacity 200ms ease" : "transform 200ms ease, opacity 200ms ease",
-    // Above the panel sidebar (z-50) and any sticky header.
     zIndex: "9999",
   });
   document.body.append(bar);
-  // Reduced motion still deserves feedback: a static partial bar, no trickle.
   progress = reducedMotion() ? 0.7 : 0.15;
   requestAnimationFrame(render);
   if (!reducedMotion()) {
@@ -72,7 +59,6 @@ const reset = (): void => {
 };
 
 const start = (): void => {
-  // The bar is the panel's: its shell is marked from the server render on.
   if (!document.querySelector(".panel-shell")) return;
   pending += 1;
   if (pending > 1) return;
@@ -83,10 +69,6 @@ const start = (): void => {
 const done = (): void => {
   pending = Math.max(0, pending - 1);
   if (pending > 0) return;
-  // Detach the finished bar before the fade so a navigation that starts
-  // mid-fade gets a fresh bar instead of having its own removed from under
-  // it. The fade timers are local closures over the detached element — a
-  // later reset() clearing module timers must not cancel its cleanup.
   const finished = bar;
   bar = null;
   reset();
@@ -98,9 +80,6 @@ const done = (): void => {
   }, 150);
 };
 
-// Full-page navigations: same-origin left-clicks and plain form submits.
-// Bubble phase so anything that intercepts first (confirm dialogs, htmx,
-// modal openers) has already called preventDefault by the time we look.
 const onClick = (event: MouseEvent): void => {
   if (event.defaultPrevented || event.button !== 0) return;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -127,14 +106,10 @@ const onSubmit = (event: SubmitEvent): void => {
   start();
 };
 
-// A bfcache restore brings the old DOM back, running bar included.
 const onPageShow = (event: PageTransitionEvent): void => {
   if (event.persisted) reset();
 };
 
-// htmx swaps (timetable panes, live filters). Requests wired to a local
-// hx-indicator spinner already show feedback next to the control; the top bar
-// covers the rest.
 const htmxSource = (event: Event): Element | null => {
   const { detail } = event as CustomEvent<{ elt?: unknown }>;
   return detail?.elt instanceof Element ? detail.elt : null;

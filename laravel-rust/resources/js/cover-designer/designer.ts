@@ -1,9 +1,3 @@
-/**
- * The cover designer, loaded on demand: Django's module as it is, mounted from
- * the dialog Django renders (dialog.<language>.html, written by
- * scripts/cover-designer-markup.py). The page names the file input and, where
- * it keeps designs with the cover, the URL that lists the earlier ones.
- */
 import { openDesigner } from "../../../../src/ludamus/client/src/cover-designer/designer";
 import english from "./dialog.en.html?raw";
 import polish from "./dialog.pl.html?raw";
@@ -11,7 +5,6 @@ import polish from "./dialog.pl.html?raw";
 /** Which way the cover is cut: the designer's crop guide matches the dropzone's. */
 export type Crop = "card" | "edges" | "top-and-bottom";
 
-/** Django's `_GUIDE_TOP`: the top of the safe zone, as a share of the cover's height. */
 const GUIDE_TOP: Record<Crop, string> = { card: "0.21", edges: "0.36", "top-and-bottom": "0.36" };
 
 export type DesignerOptions = {
@@ -24,7 +17,6 @@ export type DesignerOptions = {
 
 const DESIGN_ATTRIBUTES = ["data-designs-url", "data-design-field", "data-design-images-field"];
 
-/** Django's `<template data-cover-designer-template>`, put in the page once per input. */
 const ensureTemplate = ({ inputId, crop, locale, designsUrl }: DesignerOptions): void => {
   const selector = `template[data-cover-designer-template="${CSS.escape(inputId)}"]`;
   if (document.querySelector(selector)) return;
