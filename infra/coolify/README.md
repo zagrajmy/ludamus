@@ -1,10 +1,15 @@
 # Rust applications on Coolify
 
-This stack creates a **stopped Docker Image application** on port 8000 and a
-persistent session volume. Use one stack per GitHub Environment. It does not
-move traffic, set application secrets, pin an image tag or start a release.
-[GitHub Actions](../../.github/workflows/deploy-rust-coolify.yml) owns those
-release settings. Keep public domains on Django until cutover.
+Two Alchemy stacks manage Rust independently of Django:
+
+- `alchemy.run.ts` provisions a stopped Docker Image app on port 8000 and a
+  session volume. Its encrypted state protects those resources across runs.
+- `release.run.ts` builds and pushes an image, syncs the runtime settings,
+  pins the tag, deploys and checks health. It looks up the provisioned app
+  without adopting it. Each dispatch uses fresh in-memory state, so even
+  the same SHA picks up configuration changes and redeploys.
+
+Neither stack changes public domains. Leave them on Django until cutover.
 
 ## Check without credentials
 
@@ -18,8 +23,10 @@ npm test
 
 The tests run the Alchemy CLI against a loopback Coolify simulation with
 throwaway state. They check creation, repeat applies, drift detection and
-repair, replacement protection and refusal to adopt an existing app.
-They do not establish compatibility with a particular live Coolify version.
+repair, replacement protection and refusal to adopt an existing app. Release
+tests use real Git commits, Varlock and a fake Docker CLI. They exercise
+rollback, same-SHA redeploys, routing overrides, failure and target checks.
+They do not push an image or establish compatibility with live Coolify.
 
 The [provider](https://github.com/lachieh/alchemy-coolify/tree/95c32037b23ec969deb296e0c5abb96b3d831111)
 ships compiled JavaScript. The lockfile pins the archive and its integrity.
@@ -86,3 +93,29 @@ In particular:
   uses disk media, attach its existing volume at `/app/media` separately.
   The provider prefixes named volumes with the app UUID, so a second volume
   called `media` would not share Django's files.
+
+## Release and rollback
+
+Dispatch **Deploy the Rust server to staging** or **Deploy the Rust server to
+production** from a trusted ref. GitHub enforces the environment and
+concurrency rules, checks out the selected image source separately, and
+provides GHCR authentication and Buildx. The release token needs Coolify
+read, write and deploy permissions. No provisioning state or passphrase is
+needed on the runner.
+
+Alchemy checks the full commit SHA, app UUID, stage-specific name and image
+repository before publishing. It validates the workflow ref's `.env.schema`
+with Varlock. The release action sends literal non-preview values in one
+bulk request without storing them as resource inputs. Empty settings leave
+existing values alone, except the routing keys: removing `ROLLOUT_FORCE`,
+for example, clears the override.
+
+A successful run requires a finished Coolify deployment and
+`running:healthy` with the requested tag. If the trigger times out, check
+Coolify before retrying: the deployment may already be running. A failed
+run can leave updated settings or a pinned tag. Do not redeploy from the
+Coolify UI without checking them.
+
+To roll back, dispatch the same workflow with the full previous commit SHA.
+This rebuilds the old code with **current** runtime settings. It does not
+undo database migrations, restore old secrets or move public traffic.

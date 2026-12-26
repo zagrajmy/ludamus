@@ -11,6 +11,8 @@ const Placement = Schema.Struct({
   destinationUuid: Required,
 });
 
+export const image = "ghcr.io/zagrajmy/ludamus-rust";
+export const appName = (stage: typeof Stage.Type) => `ludamus-rust-${stage}`;
 export const stageName = Schema.decodeUnknownSync(Stage);
 export const placement = Schema.decodeUnknownSync(Schema.fromJsonString(Placement), {
   onExcessProperty: "error",
@@ -18,11 +20,10 @@ export const placement = Schema.decodeUnknownSync(Schema.fromJsonString(Placemen
 
 export const rustServer = (stage: typeof Stage.Type, target: typeof Placement.Type) =>
   Effect.gen(function* () {
-    // NOTE: deploy-rust-coolify.yml owns the tag, environment variables and deployment.
     const app = yield* Coolify.Application("Rust", {
       ...target,
-      name: `ludamus-rust-${stage}`,
-      image: "ghcr.io/zagrajmy/ludamus-rust",
+      name: appName(stage),
+      image,
       port: 8000,
     }).pipe(RemovalPolicy.protect());
 

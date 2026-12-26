@@ -6,6 +6,9 @@ on:
     paths:
       - "infra/coolify/**"
       - ".github/workflows/coolify.yml"
+      - ".github/workflows/deploy-rust-*.yml"
+      - ".env.schema"
+      - ".env.production"
 
 permissions:
   contents: read

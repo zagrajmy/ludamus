@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: Commit SHA to deploy (the dispatched ref's head when empty)
+        description: Full commit SHA to deploy (the dispatched ref's head when empty)
         required: false
 
 permissions:

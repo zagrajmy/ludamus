@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       sha:
-        description: Commit SHA to deploy (the dispatched ref's head when empty)
+        description: Full commit SHA to deploy (the dispatched ref's head when empty)
         required: false
 
 permissions:
@@ -29,5 +29,4 @@ jobs:
       environment: staging
       environment_url: https://test.zagrajmy.net
       sha: ${{ inputs.sha || github.sha }}
-      is_staging: true
     secrets: inherit

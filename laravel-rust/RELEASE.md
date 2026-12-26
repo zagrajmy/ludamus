@@ -326,15 +326,14 @@ before starting Rust. Verify wildcard DNS, TLS and ingress for new sphere
 hosts and a shared session cookie. Test the handoff from `/pricing/` to the
 new subdomain’s event editor before routing public traffic to Rust.
 
-Nothing here was run against Coolify, PostHog or GitHub Environments. A
-person creates, once per environment (`staging`, `production-coolify`):
+Complete these steps once per environment, `staging` first and
+`production-coolify` after verification:
 
-1. **Coolify.** A second application from the registry image
-   `ghcr.io/<owner>/<repo>-rust` (GHCR credentials as Django's app has),
-   port 8000, health check from the image, restart policy `unless-stopped`,
-   stop grace 30 s. Persistent storage on
-   `/app/laravel-rust/storage/framework/sessions`; with disk media, Django's
-   media volume on `/app/media` too. One instance (row 10).
+1. **Coolify.** [Provision with Alchemy](../infra/coolify/README.md).
+   It creates a separate Rust Docker Image app on port 8000 with persistent
+   session storage. Verify GHCR credentials, the Docker image health check,
+   restart policy `unless-stopped`, stop grace 30 s and one instance (row 10).
+   With disk media, mount Django's existing media volume on `/app/media` too.
 2. **Networking.** The two apps on one Coolify network, so this server
    reaches Django by its internal name: that URL is `DJANGO_UPSTREAM`
    (`http://<django-app-name>:8000`). Keep Django's public domains where
@@ -352,11 +351,14 @@ person creates, once per environment (`staging`, `production-coolify`):
    `-rust` package; give the Coolify host's pull token access to it.
 
 `deploy-rust-staging.yml` and `deploy-rust-production.yml` are
-`workflow_dispatch` only. Each builds `docker/rust.Dockerfile`, pushes
-`ghcr.io/<owner>/<repo>-rust:sha-<sha>`, syncs the varlock-validated env to
-the app `RUST_APP_UUID` names (with `RUN_MIGRATIONS=1`, so the container
-records the baseline and creates `rust_job` before it serves), pins the tag
-and waits for Coolify. They refuse to start without `RUST_APP_UUID`.
+`workflow_dispatch` only. They run the [Alchemy release stack](../infra/coolify/release.run.ts)
+against `RUST_APP_UUID`. It validates settings with Varlock, builds
+`docker/rust.Dockerfile`, pushes `ghcr.io/zagrajmy/ludamus-rust:sha-<sha>`,
+syncs the runtime environment, pins the tag and waits for deployment and
+Docker health. With `RUN_MIGRATIONS=1`, the container records the baseline
+and creates `rust_job` before it serves. For rollback, dispatch with the
+previous full SHA. This changes code, not the current environment settings
+or database schema. Django has its own workflows.
 
 ### Stages
 
