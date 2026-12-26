@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from http import HTTPStatus
 
 from django.contrib import messages
@@ -79,6 +80,29 @@ class TestProfileNotificationsPageView:
         # mute alone, so the request renders the muted branch of the tab.
         subscription = NotificationSubscription.objects.create(
             user=active_user, sphere=sphere, muted=True, source="visit"
+        )
+
+        response = authenticated_client.get(URL)
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            context_data={
+                "subscriptions": [_dto(subscription)],
+                "mention_mail_enabled": True,
+                "profile_active_tab": "notifications",
+            },
+            template_name="user/user/notifications.html",
+        )
+
+    def test_get_lists_a_subscription_with_emails_on(
+        self, authenticated_client, active_user, sphere
+    ):
+        subscription = NotificationSubscription.objects.create(
+            user=active_user,
+            sphere=sphere,
+            email_consent_time=datetime.now(tz=UTC),
+            source="visit",
         )
 
         response = authenticated_client.get(URL)

@@ -408,7 +408,7 @@ class TestDashboardPageView:
         assert already_mine.title not in _titles(dashboard.open_encounters)
 
     def test_discover_offers_other_spheres_and_says_which_you_follow(
-        self, authenticated_client, active_user, non_root_sphere
+        self, authenticated_client, sixteen_plus_user, non_root_sphere
     ):
         EventFactory(sphere=non_root_sphere)
 
@@ -418,18 +418,18 @@ class TestDashboardPageView:
         assert suggestion.upcoming_count == 1
         assert suggestion.is_subscribed is False
 
-        EmailSubscriptionFactory(sphere=non_root_sphere, user=active_user)
+        EmailSubscriptionFactory(sphere=non_root_sphere, user=sixteen_plus_user)
         response = authenticated_client.get(DASHBOARD_URL)
         [suggestion] = response.context_data["dashboard"].discover
         assert suggestion.is_subscribed is True
         assert suggestion.emails is True
 
     def test_a_visited_sphere_is_followed_without_email(
-        self, authenticated_client, active_user, non_root_sphere
+        self, authenticated_client, sixteen_plus_user, non_root_sphere
     ):
         EventFactory(sphere=non_root_sphere)
         NotificationSubscription.objects.create(
-            sphere=non_root_sphere, user=active_user, source="visit"
+            sphere=non_root_sphere, user=sixteen_plus_user, source="visit"
         )
 
         response = authenticated_client.get(DASHBOARD_URL)
@@ -439,11 +439,11 @@ class TestDashboardPageView:
         assert suggestion.emails is False
 
     def test_a_muted_sphere_without_email_is_not_followed(
-        self, authenticated_client, active_user, non_root_sphere
+        self, authenticated_client, sixteen_plus_user, non_root_sphere
     ):
         EventFactory(sphere=non_root_sphere)
         NotificationSubscription.objects.create(
-            sphere=non_root_sphere, user=active_user, muted=True, source="visit"
+            sphere=non_root_sphere, user=sixteen_plus_user, muted=True, source="visit"
         )
 
         response = authenticated_client.get(DASHBOARD_URL)
