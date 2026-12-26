@@ -70,6 +70,7 @@
               type="image/x-icon"
               href="{% static 'favicon.ico' %}">
         {% include "components/theme_init.html" %}
+        {% include "components/confirm-init.html" %}
         {% vite_hmr_client %}
         {% vite_asset 'src/django-hmr.ts' %}
         {% vite_asset 'src/menu.ts' %}
