@@ -128,8 +128,8 @@ async fn unique_slug(name: &str) -> laravel::Result<String> {
     .ok_or_else(|| laravel::abort(500))
 }
 
-/// Django's `_set_age_band`: a changed range gets a new privacy revision, and a subscription
-/// made under one range is no consent under another, so only 16+ kept as 16+ keeps them.
+/// Django's `_set_age_band`: a changed range gets a new privacy revision, and consent to email
+/// given under one range is no consent under another, so only 16+ kept as 16+ keeps it.
 async fn set_age_band(tx: &mut db::AnyTransaction<'_>, user_id: i64, band: &str) -> laravel::Result<()> {
     let previous = db::query!(tx, "SELECT age_band FROM \"user\" WHERE id = {user_id}")
         .scalar::<String>()
@@ -145,9 +145,13 @@ async fn set_age_band(tx: &mut db::AnyTransaction<'_>, user_id: i64, band: &str)
         .await?;
     }
     if !(previous == SIXTEEN_PLUS && band == SIXTEEN_PLUS) {
-        db::query!(tx, "DELETE FROM sphere_subscription WHERE user_id = {user_id}")
-            .delete()
-            .await?;
+        db::query!(
+            tx,
+            "UPDATE notification_subscription SET email_consent_time = NULL
+              WHERE user_id = {user_id} AND email_consent_time IS NOT NULL"
+        )
+        .update()
+        .await?;
     }
     Ok(())
 }

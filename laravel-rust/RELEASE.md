@@ -321,9 +321,10 @@ covers offers by their deadline either way.
 
 ### Before the first deploy
 
-On a shared database, deploy Django through `db_main.0212_sphere_provisioning`
-before starting Rust. Verify wildcard DNS, TLS and ingress for new sphere
-hosts and a shared session cookie. Test the handoff from `/pricing/` to the
+On a shared database, deploy Django through
+`db_main.0214_delete_spheresubscription` before starting Rust. Verify
+wildcard DNS, TLS and ingress for new sphere hosts and a shared session
+cookie. Test the handoff from `/pricing/` to the
 new subdomain’s event editor before routing public traffic to Rust.
 
 Complete these steps once per environment, `staging` first and
