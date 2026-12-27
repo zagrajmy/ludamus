@@ -139,8 +139,15 @@ class SessionPlacementService(SessionPlacementServiceProtocol):
         event_pk: int,
         user_pk: int,
     ) -> None:
-        """Place a session and accept it where it is still pending."""
+        """Place a session and accept it where it is still pending.
+
+        The caller answers for the space: an acceptance offers the session's
+        own space options, not every room of the event.
+        """
         with self._transaction.atomic():
+            require_session_in_event(
+                sessions=self._repos.sessions, session_pk=session_pk, event_pk=event_pk
+            )
             self._repos.sessions.lock(session_pk)
             self._place(
                 _Request(session_pk, event_pk, user_pk, placement), accepting=True
