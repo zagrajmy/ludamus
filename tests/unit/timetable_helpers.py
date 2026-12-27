@@ -41,13 +41,8 @@ def _timetable_repos(uow) -> TimetableRepos:
 
 
 def timetable_service(uow, *, categories=None) -> TimetableService:
-    transaction = MagicMock()
-    transaction.atomic = uow.atomic
     return TimetableService(
-        transaction,
-        _timetable_repos(uow),
-        categories=categories or MagicMock(),
-        spheres=uow.spheres,
+        _timetable_repos(uow), categories=categories or MagicMock(), spheres=uow.spheres
     )
 
 
@@ -146,7 +141,6 @@ class FakeAgendaItems:
         self.event_pk = 1
         self.by_track: dict[int, list[AgendaItemDTO]] = {}
         self.facilitators_by_session: dict[int, set[int]] = {}
-        self.created: list[dict] = []
         self.reads: list[tuple[int, set[int] | None]] = []
 
     def list_by_event(self, event_pk, facilitator_pks=None):
@@ -169,12 +163,6 @@ class FakeAgendaItems:
         return next(
             (item for item in self.rows.values() if item.session_id == session_pk), None
         )
-
-    def create(self, data):
-        self.created.append(data)
-
-    def delete(self, pk):
-        del self.rows[pk]
 
 
 START = datetime(2026, 1, 1, 10, 0, tzinfo=UTC)

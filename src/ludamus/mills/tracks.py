@@ -18,7 +18,12 @@ from ludamus.pacts.tracks import (
 if TYPE_CHECKING:
     from ludamus.pacts.services import TransactionProtocol
     from ludamus.pacts.sphere import SphereRepositoryProtocol
-    from ludamus.pacts.tracks import TrackDTO, TrackListItemDTO, TrackRepositoryProtocol
+    from ludamus.pacts.tracks import (
+        TrackDTO,
+        TrackHidingDTO,
+        TrackListItemDTO,
+        TrackRepositoryProtocol,
+    )
     from ludamus.pacts.venues import SpaceRepositoryProtocol
 
 
@@ -132,13 +137,29 @@ class TracksPanelService(TracksPanelServiceProtocol):
                 return found
 
     def update(
-        self, *, event_pk: int, sphere_id: int, track_slug: str, data: TrackFormData
-    ) -> None:
+        self,
+        *,
+        event_pk: int,
+        sphere_id: int,
+        track_slug: str,
+        data: TrackFormData,
+        confirmed_hiding: bool = False,
+    ) -> TrackHidingDTO | None:
+        """Save the track, unless that hides scheduled sessions unconfirmed.
+
+        Returns:
+            What the save would hide, when it was refused for lack of
+            confirmation and nothing was written; None once saved.
+        """
         with self._transaction.atomic():
             # NotFoundError from the event-scoped read surfaces to the caller,
             # so a foreign track slug 404s without side effects.
             track = self._tracks.read_by_slug(event_pk, track_slug)
             scoped = self._scoped(event_pk=event_pk, sphere_id=sphere_id, data=data)
+            if track.is_public and not scoped["is_public"] and not confirmed_hiding:
+                hiding = self._tracks.hiding_impact(track.pk)
+                if hiding.sessions:
+                    return hiding
             self._tracks.update(
                 track.pk,
                 TrackFormData(
@@ -148,6 +169,7 @@ class TracksPanelService(TracksPanelServiceProtocol):
                     manager_pks=scoped["manager_pks"],
                 ),
             )
+        return None
 
     def delete(self, *, event_pk: int, track_slug: str) -> None:
         with self._transaction.atomic():

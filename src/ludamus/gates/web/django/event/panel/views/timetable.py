@@ -477,7 +477,7 @@ class TimetableAssignView(EventPanelMixin, View):
             return HttpResponse(status=422)
 
         try:
-            self.request.services.timetable.assign_session(
+            self.request.services.session_placement.assign_session(
                 session_pk=session_pk,
                 placement=placement,
                 event_pk=self.current_event.pk,
@@ -505,7 +505,7 @@ class TimetableUnassignView(EventPanelMixin, View):
             return HttpResponse(status=422)
 
         try:
-            self.request.services.timetable.unassign_session(
+            self.request.services.session_placement.unassign_session(
                 session_pk=session_pk,
                 event_pk=self.current_event.pk,
                 user_pk=self.request.user.pk,
@@ -631,7 +631,7 @@ class TimetableRevertView(EventPanelMixin, View):
             return HttpResponse(status=422)
 
         try:
-            self.request.services.timetable.revert_change(
+            self.request.services.session_placement.revert_change(
                 log_pk=log_pk,
                 event_pk=self.current_event.pk,
                 user_pk=self.request.user.pk,
