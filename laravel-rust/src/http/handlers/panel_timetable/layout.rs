@@ -350,8 +350,12 @@ pub(super) fn date_choice(dates: &[Date], raw: &str) -> Option<Date> {
     }
 }
 
-/// Django's `TimetableService.build_grid`, with the warnings it marks the blocks by.
-pub(crate) async fn build_grid(panel: &Panel, query: &Query, track: Option<i64>) -> laravel::Result<(Grid, Warnings)> {
+/// Django's `TimetableService.build_grid`, with its warnings and the full space list for the room filter.
+pub(crate) async fn build_grid(
+    panel: &Panel,
+    query: &Query,
+    track: Option<i64>,
+) -> laravel::Result<(Grid, Warnings, Vec<Space>)> {
     let context = &panel.context;
     let event_id = panel.event.id;
     let event = event_row(event_id).await?.or_abort(404)?;
@@ -360,8 +364,9 @@ pub(crate) async fn build_grid(panel: &Panel, query: &Query, track: Option<i64>)
     let all = load_items(event_id, &ItemScope::default()).await?;
     let hours = hours_of(&event, &all, &context.zone, (query.earlier, query.later)).or_abort(500)?;
     let warnings = warnings(context, event_id, track, &all, &spaces).await?;
+    let spaceless = query.spaces.is_empty() && (!event.require_space || all.iter().any(|item| item.space_id.is_none()));
     let shown = if query.facilitators.is_empty() {
-        all.clone()
+        all
     } else {
         load_items(
             event_id,
@@ -372,7 +377,6 @@ pub(crate) async fn build_grid(panel: &Panel, query: &Query, track: Option<i64>)
         )
         .await?
     };
-    let spaceless = query.spaces.is_empty() && (!event.require_space || all.iter().any(|item| item.space_id.is_none()));
     let chosen = date_choice(&hours.dates, &query.date);
     let block_states = states(&warnings);
     let days: Vec<GridDay> = hours
@@ -415,5 +419,5 @@ pub(crate) async fn build_grid(panel: &Panel, query: &Query, track: Option<i64>)
         date: chosen.map_or_else(|| "all".to_owned(), |day| day.to_string()),
         days,
     };
-    Ok((grid, warnings))
+    Ok((grid, warnings, spaces))
 }

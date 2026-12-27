@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 import type { Day } from "./schedule";
@@ -6,6 +6,7 @@ import type { Day } from "./schedule";
 import { DayFoldToggle } from "../../tessera/DayFoldToggle";
 
 const DAY_SECONDS = 24 * 60 * 60;
+const noSubscribe = () => () => undefined;
 
 /**
  * Which days are folded: Django's schedule-fold.ts rule, days before the event's
@@ -17,21 +18,26 @@ export function useDayFolds(days: Day[]) {
   const [folded, setFolded] = useState<Set<string>>(
     () => new Set(days.filter((day) => day.folded).map((day) => day.key)),
   );
-  useEffect(() => {
-    const now = Date.now() / 1000;
-    const past = days.filter((day) => day.start + DAY_SECONDS <= now);
-    if (days.length < 2 || past.length === days.length) {
-      return;
+  const lastPastStart = useSyncExternalStore(
+    noSubscribe,
+    () => {
+      const now = Date.now() / 1000;
+      let latest = -Infinity;
+      for (const day of days) {
+        if (day.start + DAY_SECONDS <= now) latest = Math.max(latest, day.start);
+      }
+      return latest;
+    },
+    () => null,
+  );
+  const [checkedDays, setCheckedDays] = useState<Day[] | null>(null);
+  if (lastPastStart !== null && days !== checkedDays) {
+    setCheckedDays(days);
+    const past = days.filter((day) => day.start <= lastPastStart);
+    if (days.length > 1 && past.length < days.length) {
+      setFolded(new Set(past.map((day) => day.key)));
     }
-    const keys = past.map((day) => day.key);
-    setFolded((current) =>
-      keys.length === current.size && keys.every((key) => current.has(key))
-        ? current
-        : new Set(keys),
-    );
-  }, [days]);
-  // A jump to an hour (the rail's) announces its target first; a folded day opens, and is laid
-  // out, before the scroll that follows.
+  }
   useEffect(() => {
     const unfold = (event: Event) => {
       const section =

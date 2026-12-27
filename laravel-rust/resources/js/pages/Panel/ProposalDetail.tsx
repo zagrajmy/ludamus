@@ -30,7 +30,6 @@ type Props = {
 
 function Card({
   title,
-  // NOTE: Django's Facilitators card sits its list further under the heading.
   spaced = false,
   children,
 }: {
@@ -57,7 +56,6 @@ const CHANGE_TONE: Record<ProposalChange["action"], string> = {
   other: "",
 };
 
-/** One line of the "Schedule changes" card: when, what, between which rooms, by whom. */
 function ChangeLine({ change, label }: { change: ProposalChange; label: string }) {
   return (
     <li className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -73,7 +71,6 @@ function ChangeLine({ change, label }: { change: ProposalChange; label: string }
 
 type Action = "pending" | "accept" | "hold" | "reject";
 
-/** Django's `parts/proposal-actions.html`: the likely next status, the rest under More. */
 function statusActions(status: string): { primary: Action | null; more: Action[] } {
   if (status === "pending") return { primary: "accept", more: ["hold", "reject"] };
   if (status === "on_hold") return { primary: "accept", more: ["pending", "reject"] };
@@ -339,7 +336,6 @@ export default function ProposalDetail({
               )}
             </p>
           </div>
-          {/* Django's delete `<form>`: a block, so the flex column does not stretch the button. */}
           <div>
             <Button
               type="button"

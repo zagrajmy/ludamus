@@ -1,6 +1,3 @@
-// Django's `parley/index.ts`, adapted to a shell that React redraws on each Inertia visit:
-// the chat mounts once per document, into a copy of the server-rendered root kept outside
-// the React tree, because `mountParley` hands back no way to unmount it.
 let host: HTMLElement | undefined;
 let clickedEarly = false;
 
@@ -28,8 +25,6 @@ export const parleyLive = (): boolean => host !== undefined;
 export function adoptParley(rendered: HTMLElement): void {
   if (host !== undefined) return;
   const root = rendered.cloneNode(true) as HTMLElement;
-  // NOTE: emptied, not only hidden: the chat finds its launcher as the first
-  // `[aria-controls="parley-panel"]` in the document.
   rendered.hidden = true;
   rendered.replaceChildren();
   document.body.append(root);

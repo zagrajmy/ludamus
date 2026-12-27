@@ -73,6 +73,38 @@ empty database gets and a database Django built only records; the second
 makes the job queue, `rust_job`. Run `zagrajmy-rust migrate --force` before a
 server starts; the e2e harness does.
 
+### Recovering the job queue index
+
+The `rust_job_claim_order` migration builds the index concurrently on Postgres.
+Workers can keep writing while it builds. SQLite already has the index it needs.
+Allow only one migrator at a time. If the migration stops after building the
+index, rerun `zagrajmy-rust migrate --force` to record it.
+
+An interrupted build can leave an invalid index. If the retry refuses to record
+it, use the application's database and schema to check the build status and
+index definition.
+
+```sql
+SELECT pid, phase FROM pg_stat_progress_create_index
+WHERE relid = 'rust_job'::regclass;
+
+SELECT indisvalid, indisready, pg_get_indexdef(indexrelid)
+FROM pg_index
+WHERE indexrelid = to_regclass('rust_job_claim_order')
+  AND indrelid = 'rust_job'::regclass;
+```
+
+Wait for any active build to finish and check again. If the index matches
+this migration's `(run_at, id)` index over pending and running jobs and either
+flag is false, run the following in autocommit mode.
+
+```sql
+DROP INDEX CONCURRENTLY rust_job_claim_order;
+```
+
+Then rerun `zagrajmy-rust migrate --force`. Leave a valid index in place. If
+the definition or table differs, investigate the name collision before retrying.
+
 ## End-to-end suite
 
 `harness/e2e.ts` runs the repository's Playwright specs (`tests/e2e`,
@@ -272,12 +304,22 @@ Controls come from `resources/js/tessera/`
 ([README](resources/js/tessera/README.md)), which builds them on
 `@ui-sdk/react`. A look that repeats is a Tessera component. A control that
 exists once is a small component beside its page, built on a ui-sdk primitive.
-`npm run lint:tessera` (in `scripts/lint.sh`) fails on a raw `<button>`,
+`npm run lint:policy` (in `scripts/lint.sh`) fails on a raw `<button>`,
 `<input>`, `<select>`, `<textarea>` or `<dialog>` outside `tessera/` unless a
 `tessera-lint: native` comment gives the reason, and on a ui-sdk button that
-carries hand-written button classes outside the files
-`scripts/tessera-hand-looks.txt` still lists; that list only shrinks.
-`node scripts/tessera-lint.mjs --stats` prints the counts.
+carries hand-written button classes. It also checks session replay masking
+and rejects `transition-all`. Run `npm run tessera:stats` to see repeated looks.
+
+`npm run lint` runs the full shared Oxlint config on the React sources, including
+better-tailwindcss against `resources/css/app.css`. Inertia loads page components
+by default export, so only `resources/js/pages/**/*.tsx` permits them.
+
+CI rejects errors and increases in warnings. Run `npm run lint:ci` to check the
+count locally. When warnings fall, lower `lint-warnings.json` to the new count
+in the same commit. CI compares the limit to the merge commit's first parent.
+
+Keep the TypeScript 6 override scoped to ts-api-utils: SonarJS uses compiler
+APIs missing from TypeScript 7, which the app still uses.
 
 ## Benchmark
 

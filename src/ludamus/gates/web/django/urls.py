@@ -22,7 +22,9 @@ from ludamus.gates.web.django.mcp.oauth import (
 )
 from ludamus.gates.web.django.mcp.views import McpEndpointView, McpOrganizerEndpointView
 from ludamus.gates.web.django.pages import PAGES, content_page
+from ludamus.gates.web.django.pricing import pricing_page
 from ludamus.gates.web.django.report import ReportPageView
+from ludamus.gates.web.django.sphere.setup import sphere_setup_page
 from ludamus.gates.web.django.sphere.urls import multiverse_urlpatterns
 from ludamus.gates.web.django.stripe_hooks import (
     StripeBillingEndpointView,
@@ -130,6 +132,8 @@ urlpatterns: list[URLResolver | URLPattern] = [
     path("parley/", include("ludamus.gates.web.django.parley.urls")),
     path("admin/", admin.site.urls),
     path("about/", about_page, name="about"),
+    path("pricing/", pricing_page, name="pricing"),
+    path("organize/setup/", sphere_setup_page, name="sphere-setup"),
     path("language/", set_language, name="set_language"),
     path("report/", ReportPageView.as_view(), name="report"),
     *(path(f"{slug}/", content_page, {"slug": slug}, name=slug) for slug in PAGES),

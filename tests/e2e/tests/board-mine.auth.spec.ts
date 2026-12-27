@@ -27,6 +27,7 @@ test("an author finds their draft under My listings, and the board leaves it out
   await expect(page.getByRole("heading", { name: title })).toBeVisible();
 
   await page.goBack();
+  await expect(card).toBeVisible();
   await attachArtifacts(testInfo, {
     name: "board-mine",
     region: page.getByRole("main"),

@@ -54,7 +54,6 @@ const ageBandLabel = (band: CaseChatReport["authorAgeBand"], t: T): string =>
 const statusLabel = (status: CaseStatus, t: T): string =>
   ({ open: t("Open"), waiting: t("Waiting"), closed: t("Closed") })[status];
 
-/** Posts a form as fields through Inertia, so the flash and the page arrive together. */
 const post = (event: FormEvent<HTMLFormElement>) => {
   event.preventDefault();
   const form = event.currentTarget;
@@ -145,7 +144,6 @@ function CaseList({
   );
 }
 
-/** Django's decision form: the choices re-word the statement preview as they change. */
 function DecisionForm({ detail, t }: { detail: CaseDetail; t: T }) {
   const form = detail.form;
   const [decision, setDecision] = useState(form.decision);

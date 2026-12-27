@@ -35,8 +35,6 @@ export default function PartyJoin({
             <p className="text-sm text-foreground-muted mt-1">
               {t("%(leader)s invited you to their party", { leader })}
             </p>
-            {/* NOTE: the page serves GET and POST, so the form posts to itself and the token
-                stays out of the markup. */}
             <form method="post" className="mt-6">
               <CsrfField />
               <Button size="btn" className="w-full">

@@ -30,7 +30,6 @@ const interpolate = (message: string, vars: Vars = {}) =>
     return Object.hasOwn(vars, name) ? String(vars[name]) : token;
   });
 
-/** Polish has four plural forms; the catalog's Plural-Forms header picks them this way. */
 const polishForm = (n: number) => {
   if (n === 1) {
     return 0;

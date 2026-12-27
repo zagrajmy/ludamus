@@ -2,7 +2,6 @@ import { bind, play, setEnabled as setEngineEnabled, type SoundName, sounds } fr
 
 export const STORAGE_KEY = "sound.enabled";
 const TAP_SELECTOR = 'a[href], button, [role="button"], summary';
-/** Elements that make their own sound, so press shouldn't pile on. */
 const OWN_SOUND_SELECTOR =
   "[data-sound-play], [data-sound-toggle], [data-cuelume-hover]," +
   " [data-cuelume-press], [data-cuelume-release], [data-cuelume-toggle]";
@@ -31,13 +30,10 @@ const applyPreference = (): void => {
 export const setEnabled = (on: boolean): void => {
   try {
     localStorage.setItem(STORAGE_KEY, on ? "1" : "0");
-  } catch {
-    // NOTE: private windows refuse storage; the choice then lasts for this page only.
-  }
+  } catch {}
   setEngineEnabled(on);
 };
 
-/** Plays a cue even when sound is off, for the design page chips. */
 const preview = (name: SoundName): void => {
   setEngineEnabled(true);
   play(name);
@@ -61,7 +57,6 @@ const onSubmit = ({ target }: SubmitEvent): void => {
   if (target instanceof HTMLFormElement) play("release");
 };
 
-/** The sound toggle updates the pref in its own handler first, so turning sound on is audible. */
 const onChange = ({ target }: Event): void => {
   if (!(target instanceof HTMLInputElement)) return;
   if (target.type === "radio" || target.type === "checkbox") play("toggle");

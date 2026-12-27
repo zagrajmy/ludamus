@@ -18,8 +18,6 @@ type Props = {
   encountersEnabled: boolean;
 };
 
-/** Django's `landing/_convention_cards.html`. */
-/** The state a CSS-only toggle reads with `:checked`; its labels are the controls people see. */
 function StateRadio(props: Omit<ComponentProps<"input">, "type" | "className">) {
   return (
     // tessera-lint: native — the checked radio is the state the landing page's CSS reads with :has(); labels draw the controls
@@ -81,7 +79,6 @@ function OpenEncounters({ encounters }: { encounters: FeedItem[] }) {
 
 const PLAYER_HASHES = new Set(["#gracze", "#g-conventions-heading"]);
 
-/** Django's landing.ts: `#gracze` opens the player view, and the view chosen is kept in the hash. */
 function useAudienceHash() {
   useEffect(() => {
     const org = document.getElementById("aud-org") as HTMLInputElement | null;
@@ -117,11 +114,6 @@ function useAudienceHash() {
   }, []);
 }
 
-/**
- * Django's landing.ts, the rest of it: the intro latches `.ld-done` once its animation has run,
- * the digits 1 to 6 jump to an act of the walkthrough, and the walkthrough moves on to the next
- * act every 6 s while it is in view, until the reader picks an act.
- */
 function useWalkthrough() {
   useEffect(() => {
     const landing = document.querySelector(".landing");
@@ -130,8 +122,6 @@ function useWalkthrough() {
     const { signal } = abort;
     const steps = [...document.querySelectorAll<HTMLInputElement>('input[name="landing-krok"]')];
     const scena = document.querySelector(".sc");
-    // Bound to the section, not to `.sc`: the radios are `.sc`'s siblings, so a keypress on one
-    // never reaches it. Scoped there so digits stay typeable everywhere else.
     document.getElementById("scena")?.addEventListener(
       "keydown",
       (event) => {
@@ -204,7 +194,7 @@ export default function Landing({
         <StateRadio name="landing-aud" id="aud-org" defaultChecked />{" "}
         <StateRadio name="landing-aud" id="aud-gracz" />
         <section
-          className="pt-10 pb-[4.5rem] max-[30rem]:pt-6 group-has-[#aud-gracz:checked]/aud:hidden"
+          className="pt-10 pb-[4.5rem] max-[30rem]:pt-6 player-view:hidden"
           aria-labelledby="landing-hero-heading"
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
@@ -216,13 +206,13 @@ export default function Landing({
               >
                 <label
                   htmlFor="aud-org"
-                  className="cursor-pointer select-none text-[0.86rem] font-semibold text-foreground-secondary px-[0.85rem] py-[0.32rem] rounded-full transition-colors hover:text-foreground group-has-[#aud-org:checked]/aud:bg-bg-secondary group-has-[#aud-org:checked]/aud:text-foreground group-has-[#aud-org:checked]/aud:shadow-sm group-has-[#aud-org:focus-visible]/aud:outline-2 group-has-[#aud-org:focus-visible]/aud:outline-primary group-has-[#aud-org:focus-visible]/aud:outline-offset-2"
+                  className="cursor-pointer select-none text-[0.86rem] font-semibold text-foreground-secondary px-[0.85rem] py-[0.32rem] rounded-full transition-colors hover:text-foreground organizer-view:bg-bg-secondary organizer-view:text-foreground organizer-view:shadow-sm organizer-focus:outline-2 organizer-focus:outline-primary organizer-focus:outline-offset-2"
                 >
                   {t("For organizers")}
                 </label>{" "}
                 <label
                   htmlFor="aud-gracz"
-                  className="cursor-pointer select-none text-[0.86rem] font-semibold text-foreground-secondary px-[0.85rem] py-[0.32rem] rounded-full transition-colors hover:text-foreground group-has-[#aud-gracz:checked]/aud:bg-bg-secondary group-has-[#aud-gracz:checked]/aud:text-foreground group-has-[#aud-gracz:checked]/aud:shadow-sm group-has-[#aud-gracz:focus-visible]/aud:outline-2 group-has-[#aud-gracz:focus-visible]/aud:outline-primary group-has-[#aud-gracz:focus-visible]/aud:outline-offset-2"
+                  className="cursor-pointer select-none text-[0.86rem] font-semibold text-foreground-secondary px-[0.85rem] py-[0.32rem] rounded-full transition-colors hover:text-foreground player-view:bg-bg-secondary player-view:text-foreground player-view:shadow-sm player-focus:outline-2 player-focus:outline-primary player-focus:outline-offset-2"
                 >
                   {t("For players")}
                 </label>
@@ -264,7 +254,7 @@ export default function Landing({
                 className="btn btn-secondary"
                 href="https://kapitularz.zagrajmy.net/"
                 target="_blank"
-                rel="noopener"
+                rel="noopener noreferrer"
               >
                 {t("See a real event's page")}
               </a>
@@ -477,10 +467,7 @@ export default function Landing({
             </div>
           </div>
         </section>
-        <section
-          className="pb-[4.5rem] group-has-[#aud-gracz:checked]/aud:hidden"
-          aria-labelledby="org-proof-heading"
-        >
+        <section className="pb-[4.5rem] player-view:hidden" aria-labelledby="org-proof-heading">
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
             <h2
               id="org-proof-heading"
@@ -515,7 +502,7 @@ export default function Landing({
           </div>
         </section>
         <section
-          className="bg-bg-secondary border-y border-border py-12 group-has-[#aud-gracz:checked]/aud:hidden"
+          className="bg-bg-secondary border-y border-border py-12 player-view:hidden"
           aria-labelledby="landing-problem-heading"
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
@@ -555,7 +542,7 @@ export default function Landing({
           </div>
         </section>
         <section
-          className="pt-[clamp(2.5rem,6vh,4.5rem)] pb-[clamp(3.5rem,8vh,6rem)] group-has-[#aud-gracz:checked]/aud:hidden"
+          className="pt-[clamp(2.5rem,6vh,4.5rem)] pb-[clamp(3.5rem,8vh,6rem)] player-view:hidden"
           id="scena"
           aria-labelledby="scena-heading"
         >
@@ -694,7 +681,7 @@ export default function Landing({
                     </div>
                     <article className="chip cA">
                       <span className="ct">{t("Opening talk")}</span>{" "}
-                      <span className="hidden group-has-[#k2:checked]/krok:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
+                      <span className="hidden walkthrough-2:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
                         {t("Accepted")}
                       </span>
                     </article>
@@ -703,13 +690,13 @@ export default function Landing({
                       <span className="ca text-[0.66em] font-medium text-foreground-muted">
                         {"Piotrek"}
                       </span>{" "}
-                      <span className="hidden group-has-[#k2:checked]/krok:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
+                      <span className="hidden walkthrough-2:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
                         {t("Accepted")}
                       </span>
                     </article>
                     <article className="chip cC">
                       <span className="ct">{t("Two decades of convention mishaps")}</span>{" "}
-                      <span className="hidden group-has-[#k2:checked]/krok:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-warning-bg text-warning-text border-warning-light">
+                      <span className="hidden walkthrough-2:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-warning-bg text-warning-text border-warning-light">
                         {t("On hold")}
                       </span>
                     </article>
@@ -718,22 +705,22 @@ export default function Landing({
                       <span className="ca text-[0.66em] font-medium text-foreground-muted">
                         {"Radowit"}
                       </span>{" "}
-                      <span className="cw hidden group-has-[#k5:checked]/krok:inline text-[0.6em] font-semibold text-secondary-hover underline underline-offset-2">
+                      <span className="cw hidden walkthrough-5:inline text-[0.6em] font-semibold text-secondary-hover underline underline-offset-2">
                         {t("Join the waiting list")}
                       </span>{" "}
-                      <span className="hidden group-has-[#k2:checked]/krok:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
+                      <span className="hidden walkthrough-2:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
                         {t("Accepted")}
                       </span>{" "}
-                      <span className="hidden group-has-[#k5:checked]/krok:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.62em] font-bold px-[0.8em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-warning-bg text-warning-text border-warning-light">
+                      <span className="hidden walkthrough-5:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.62em] font-bold px-[0.8em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-warning-bg text-warning-text border-warning-light">
                         {t("Full · 12/12")}
                       </span>
                     </article>
                     <article className="chip cE">
                       <span className="ct">{t("Painting miniatures for beginners")}</span>{" "}
-                      <span className="hidden group-has-[#k2:checked]/krok:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
+                      <span className="hidden walkthrough-2:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
                         {t("Accepted")}
                       </span>{" "}
-                      <span className="hidden group-has-[#k5:checked]/krok:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.62em] font-bold px-[0.8em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
+                      <span className="hidden walkthrough-5:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.62em] font-bold px-[0.8em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
                         {t("3 spots free")}
                       </span>
                     </article>
@@ -742,11 +729,11 @@ export default function Landing({
                       <span className="ca text-[0.66em] font-medium text-foreground-muted">
                         {"Wytwórnia Wyobraźni"}
                       </span>{" "}
-                      <span className="hidden group-has-[#k2:checked]/krok:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
+                      <span className="hidden walkthrough-2:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-success-bg text-success-text border-success-light">
                         {t("Accepted")}
                       </span>{" "}
                       <span
-                        className="hidden group-has-[#k3:checked]/krok:block absolute top-[0.6em] right-[0.65em] w-[1.5em] h-[1.5em] rounded-full bg-danger text-white text-[0.68em] font-extrabold leading-[1.5em] text-center"
+                        className="hidden walkthrough-3:block absolute top-[0.6em] right-[0.65em] w-[1.5em] h-[1.5em] rounded-full bg-danger text-white text-[0.68em] font-extrabold leading-[1.5em] text-center"
                         aria-hidden="true"
                       >
                         {"!"}
@@ -754,11 +741,11 @@ export default function Landing({
                     </article>
                     <article className="chip cG">
                       <span className="ct">{t("Community meetup")}</span>{" "}
-                      <span className="hidden group-has-[#k2:checked]/krok:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-info-bg text-info-text border-info-light">
+                      <span className="hidden walkthrough-2:inline-flex mt-auto self-end translate-x-[calc(0.58em_-_1px)] translate-y-[calc(0.42em_-_1px)] text-[0.6em] font-bold tracking-[0.04em] uppercase px-[0.83em] h-[2em] items-center text-box-trim-both rounded-full border whitespace-nowrap bg-info-bg text-info-text border-info-light">
                         {tc("landing scena status", "New")}
                       </span>{" "}
                       <span
-                        className="hidden group-has-[#k3:checked]/krok:block absolute top-[0.6em] right-[0.65em] w-[1.5em] h-[1.5em] rounded-full bg-danger text-white text-[0.68em] font-extrabold leading-[1.5em] text-center"
+                        className="hidden walkthrough-3:block absolute top-[0.6em] right-[0.65em] w-[1.5em] h-[1.5em] rounded-full bg-danger text-white text-[0.68em] font-extrabold leading-[1.5em] text-center"
                         aria-hidden="true"
                       >
                         {"!"}
@@ -778,7 +765,7 @@ export default function Landing({
                   </div>
                 </div>
                 <div className="mt-[1.4rem] min-h-[6.5rem]">
-                  <div className="hidden group-has-[#k1:checked]/krok:block max-w-[56ch]">
+                  <div className="hidden walkthrough-1:block max-w-[56ch]">
                     <h3 className="font-bold text-[1.05rem] tracking-[-0.01em]">
                       <b className="text-primary-hover tabular-nums mr-[0.4rem]">{"01"}</b>
                       {t("Proposals")}
@@ -789,7 +776,7 @@ export default function Landing({
                       )}
                     </p>
                   </div>
-                  <div className="hidden group-has-[#k2:checked]/krok:block max-w-[56ch]">
+                  <div className="hidden walkthrough-2:block max-w-[56ch]">
                     <h3 className="font-bold text-[1.05rem] tracking-[-0.01em]">
                       <b className="text-primary-hover tabular-nums mr-[0.4rem]">{"02"}</b>
                       {tc("landing walkthrough step", "Review")}
@@ -800,7 +787,7 @@ export default function Landing({
                       )}
                     </p>
                   </div>
-                  <div className="hidden group-has-[#k3:checked]/krok:block max-w-[56ch]">
+                  <div className="hidden walkthrough-3:block max-w-[56ch]">
                     <h3 className="font-bold text-[1.05rem] tracking-[-0.01em]">
                       <b className="text-primary-hover tabular-nums mr-[0.4rem]">{"03"}</b>
                       {t("Schedule")}
@@ -811,7 +798,7 @@ export default function Landing({
                       )}
                     </p>
                   </div>
-                  <div className="hidden group-has-[#k4:checked]/krok:block max-w-[56ch]">
+                  <div className="hidden walkthrough-4:block max-w-[56ch]">
                     <h3 className="font-bold text-[1.05rem] tracking-[-0.01em]">
                       <b className="text-primary-hover tabular-nums mr-[0.4rem]">{"04"}</b>
                       {tc("landing walkthrough step", "Publish")}
@@ -822,7 +809,7 @@ export default function Landing({
                       )}
                     </p>
                   </div>
-                  <div className="hidden group-has-[#k5:checked]/krok:block max-w-[56ch]">
+                  <div className="hidden walkthrough-5:block max-w-[56ch]">
                     <h3 className="font-bold text-[1.05rem] tracking-[-0.01em]">
                       <b className="text-primary-hover tabular-nums mr-[0.4rem]">{"05"}</b>
                       {t("Enrollment")}
@@ -833,7 +820,7 @@ export default function Landing({
                       )}
                     </p>
                   </div>
-                  <div className="hidden group-has-[#k6:checked]/krok:block max-w-[56ch]">
+                  <div className="hidden walkthrough-6:block max-w-[56ch]">
                     <h3 className="font-bold text-[1.05rem] tracking-[-0.01em]">
                       <b className="text-primary-hover tabular-nums mr-[0.4rem]">{"06"}</b>
                       {tc("landing walkthrough step", "Print")}
@@ -850,7 +837,7 @@ export default function Landing({
           </div>
         </section>
         <section
-          className="pb-[clamp(3rem,7vh,5rem)] group-has-[#aud-gracz:checked]/aud:hidden"
+          className="pb-[clamp(3rem,7vh,5rem)] player-view:hidden"
           aria-label={t("Who is it for")}
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
@@ -885,7 +872,7 @@ export default function Landing({
           </div>
         </section>
         <section
-          className="pb-[clamp(3rem,7vh,5rem)] group-has-[#aud-gracz:checked]/aud:hidden"
+          className="pb-[clamp(3rem,7vh,5rem)] player-view:hidden"
           aria-label={t("Write to us")}
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8 text-center">
@@ -904,7 +891,7 @@ export default function Landing({
           </div>
         </section>
         <section
-          className="bg-background text-foreground group-has-[#aud-gracz:checked]/aud:hidden"
+          className="bg-background text-foreground player-view:hidden"
           id="zapisy-grupowe"
           aria-labelledby="p1-heading"
         >
@@ -1108,7 +1095,7 @@ export default function Landing({
           </div>
         </section>
         <section
-          className="py-[clamp(3.5rem,8vh,6rem)] bg-bg-tertiary border-y border-border group-has-[#aud-gracz:checked]/aud:hidden"
+          className="py-[clamp(3.5rem,8vh,6rem)] bg-bg-tertiary border-y border-border player-view:hidden"
           aria-labelledby="pr-heading"
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8 grid grid-cols-[minmax(0,26rem)_minmax(0,1fr)] gap-12 items-center max-[56rem]:grid-cols-1">
@@ -1198,7 +1185,7 @@ export default function Landing({
           </div>
         </section>
         <section
-          className="bg-bg-secondary border-y border-border py-16 group-has-[#aud-gracz:checked]/aud:hidden"
+          className="bg-bg-secondary border-y border-border py-16 player-view:hidden"
           aria-labelledby="objections-heading"
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
@@ -1259,10 +1246,7 @@ export default function Landing({
             </div>
           </div>
         </section>
-        <section
-          className="py-16 group-has-[#aud-gracz:checked]/aud:hidden"
-          aria-labelledby="quotes-heading"
-        >
+        <section className="py-16 player-view:hidden" aria-labelledby="quotes-heading">
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
             <h2
               id="quotes-heading"
@@ -1383,10 +1367,7 @@ export default function Landing({
             </div>
           </div>
         </section>
-        <section
-          className="pt-16 pb-4 group-has-[#aud-gracz:checked]/aud:hidden"
-          aria-labelledby="final-heading"
-        >
+        <section className="pt-16 pb-4 player-view:hidden" aria-labelledby="final-heading">
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
             <div className="dark reveal bg-warm-900 text-warm-50 rounded-3xl px-4 py-10 text-left sm:px-8 sm:py-14 sm:text-center [&_:focus-visible]:outline-[#fdfcfb] print:bg-transparent print:border print:border-border print:text-foreground">
               <h2
@@ -1409,7 +1390,7 @@ export default function Landing({
           </div>
         </section>
         <section
-          className="hidden group-has-[#aud-gracz:checked]/aud:block pt-10 pb-[4.5rem] max-[30rem]:pt-6"
+          className="hidden player-view:block pt-10 pb-[4.5rem] max-[30rem]:pt-6"
           aria-labelledby="g-hero-heading"
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
@@ -1421,13 +1402,13 @@ export default function Landing({
               >
                 <label
                   htmlFor="aud-org"
-                  className="cursor-pointer select-none text-[0.86rem] font-semibold text-foreground-secondary px-[0.85rem] py-[0.32rem] rounded-full transition-colors hover:text-foreground group-has-[#aud-org:checked]/aud:bg-bg-secondary group-has-[#aud-org:checked]/aud:text-foreground group-has-[#aud-org:checked]/aud:shadow-sm group-has-[#aud-org:focus-visible]/aud:outline-2 group-has-[#aud-org:focus-visible]/aud:outline-primary group-has-[#aud-org:focus-visible]/aud:outline-offset-2"
+                  className="cursor-pointer select-none text-[0.86rem] font-semibold text-foreground-secondary px-[0.85rem] py-[0.32rem] rounded-full transition-colors hover:text-foreground organizer-view:bg-bg-secondary organizer-view:text-foreground organizer-view:shadow-sm organizer-focus:outline-2 organizer-focus:outline-primary organizer-focus:outline-offset-2"
                 >
                   {t("For organizers")}
                 </label>{" "}
                 <label
                   htmlFor="aud-gracz"
-                  className="cursor-pointer select-none text-[0.86rem] font-semibold text-foreground-secondary px-[0.85rem] py-[0.32rem] rounded-full transition-colors hover:text-foreground group-has-[#aud-gracz:checked]/aud:bg-bg-secondary group-has-[#aud-gracz:checked]/aud:text-foreground group-has-[#aud-gracz:checked]/aud:shadow-sm group-has-[#aud-gracz:focus-visible]/aud:outline-2 group-has-[#aud-gracz:focus-visible]/aud:outline-primary group-has-[#aud-gracz:focus-visible]/aud:outline-offset-2"
+                  className="cursor-pointer select-none text-[0.86rem] font-semibold text-foreground-secondary px-[0.85rem] py-[0.32rem] rounded-full transition-colors hover:text-foreground player-view:bg-bg-secondary player-view:text-foreground player-view:shadow-sm player-focus:outline-2 player-focus:outline-primary player-focus:outline-offset-2"
                 >
                   {t("For players")}
                 </label>
@@ -1464,7 +1445,7 @@ export default function Landing({
           </div>
         </section>
         <section
-          className="hidden group-has-[#aud-gracz:checked]/aud:block pt-[clamp(2.5rem,6vh,4.5rem)] pb-[clamp(3.5rem,8vh,6rem)]"
+          className="hidden player-view:block pt-[clamp(2.5rem,6vh,4.5rem)] pb-[clamp(3.5rem,8vh,6rem)]"
           aria-labelledby="g-feed-heading"
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8 grid grid-cols-[minmax(0,6fr)_minmax(0,5fr)] gap-12 items-center max-[900px]:grid-cols-1 max-[900px]:gap-8">
@@ -1848,7 +1829,7 @@ export default function Landing({
           </div>
         </section>
         <section
-          className="hidden group-has-[#aud-gracz:checked]/aud:block bg-background text-foreground px-5 py-[4.5rem] max-[620px]:px-4 max-[620px]:py-12"
+          className="hidden player-view:block bg-background text-foreground px-5 py-[4.5rem] max-[620px]:px-4 max-[620px]:py-12"
           aria-labelledby="e1-heading"
         >
           <div className="max-w-[1080px] mx-auto grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-12 items-center max-[900px]:grid-cols-1 max-[900px]:gap-8">
@@ -2097,10 +2078,7 @@ export default function Landing({
             </div>
           </div>
         </section>
-        <section
-          className="hidden group-has-[#aud-gracz:checked]/aud:block pt-16 pb-4"
-          aria-labelledby="g-final-heading"
-        >
+        <section className="hidden player-view:block pt-16 pb-4" aria-labelledby="g-final-heading">
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">
             <div className="reveal bg-warm-900 text-warm-50 rounded-3xl px-8 py-14 text-center [&_:focus-visible]:outline-[#fdfcfb] print:bg-transparent print:border print:border-border print:text-foreground">
               <h2
@@ -2145,7 +2123,7 @@ export default function Landing({
           </div>
         </section>
         <section
-          className="hidden group-has-[#aud-gracz:checked]/aud:block pt-12 pb-16"
+          className="hidden player-view:block pt-12 pb-16"
           aria-labelledby="g-conventions-heading"
         >
           <div className="max-w-7xl mx-auto px-4 md:px-6 lg:px-8">

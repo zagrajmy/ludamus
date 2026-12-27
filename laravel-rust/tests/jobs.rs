@@ -432,6 +432,47 @@ mod runner {
     }
 
     #[laravel::test(app = jobs_app)]
+    async fn pending_and_lapsed_jobs_share_one_order(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        db::query!(
+            "INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
+             VALUES (FALSE, 'visit', '2030-01-01 00:00:00', 1, 1)"
+        )
+        .insert()
+        .await?;
+        // The middle job's lease lapsed. It ties on run_at with the last job.
+        for (announcement_id, title, minute) in [(1, "Middle", 1), (2, "Last", 1), (3, "First", 0)] {
+            db::query!(
+                "INSERT INTO announcement (id, title, content, is_published, creation_time, modification_time, sphere_id)
+                 VALUES ({announcement_id}, {title}, '', TRUE, '2030-01-01 00:00:00', '2030-01-01 00:00:00', 1)"
+            )
+            .insert()
+            .await?;
+            jobs::enqueue(&Job::AnnouncementFanout { announcement_id }, at(minute)).await?;
+        }
+        db::query!(
+            "UPDATE rust_job SET state = 'running', attempts = 1, locked_by = 'dead-worker',
+                    locked_until = '2030-03-17 17:51:40.000000'
+              WHERE id = (SELECT MIN(id) FROM rust_job)"
+        )
+        .update()
+        .await?;
+
+        assert_eq!(jobs::run_due("worker", at(6)).await?, 3, "every job ran");
+        let titles = db::query!("SELECT title FROM notification ORDER BY id")
+            .select_as::<(String,)>()
+            .await?;
+        assert_eq!(
+            titles.iter().map(|(title,)| title.as_str()).collect::<Vec<_>>(),
+            ["First", "Middle", "Last"],
+            "the original schedule wins, then the lowest id, across both states"
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = jobs_app)]
     async fn a_fanout_rings_each_unmuted_subscriber_once(_app: Application) -> laravel::Result<()> {
         seed().await?;
         insert_sphere().await?;
@@ -889,6 +930,12 @@ mod runner {
 
     #[laravel::test(app = jobs_app)]
     async fn a_stale_listing_closes_and_its_waiters_hear_so(_app: Application) -> laravel::Result<()> {
+        #[derive(db::FromRow)]
+        struct Notice {
+            recipient_id: i64,
+            creation_time: Stamp,
+        }
+
         seed().await?;
         insert_sphere().await?;
         insert_user(1, "en").await?;
@@ -908,6 +955,17 @@ mod runner {
         )
         .unprepared()
         .await?;
+        // Many more responders, with response order different from account order.
+        for id in 3..=132 {
+            insert_user(id, "pl").await?;
+        }
+        db::query!(
+            "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id, user_id)
+             SELECT 'Interested', 'email', 'waiting', '', '2030-01-02 00:00:00', 3, id
+               FROM \"user\" WHERE id >= 3 ORDER BY id DESC"
+        )
+        .insert()
+        .await?;
         jobs::enqueue(
             &Job::Sweep {
                 sweep: Sweep::CloseStaleListings,
@@ -924,14 +982,33 @@ mod runner {
         );
         assert_eq!(
             rows("SELECT COUNT(*) FROM listing_response WHERE status = 'not_chosen' AND listing_id = 3").await?,
-            1,
-            "its waiting response is not chosen"
+            131,
+            "all its waiting responses are marked not chosen"
         );
         assert_eq!(
             rows("SELECT COUNT(*) FROM notification WHERE kind = 'listing_not_chosen' AND recipient_id = 2 AND title = 'Old campaign has closed'").await?,
             1,
             "and its responder hears it in the bell"
         );
+        let notices: Vec<Notice> = db::query!(
+            "SELECT recipient_id, creation_time FROM notification
+              WHERE kind = 'listing_not_chosen' AND url = 'https://jobs.test/board/3/' AND read_at IS NULL
+              ORDER BY id"
+        )
+        .select_as()
+        .await?;
+        assert!(
+            notices
+                .iter()
+                .map(|n| n.recipient_id)
+                .eq(std::iter::once(2).chain((3..=132).rev()))
+        );
+        assert!(
+            notices
+                .windows(2)
+                .all(|pair| pair[0].creation_time == pair[1].creation_time)
+        );
+        assert_eq!(rows("SELECT COUNT(*) FROM notification").await?, 131);
         Ok(())
     }
 

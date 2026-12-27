@@ -1,5 +1,4 @@
 import {
-  Agent,
   callable,
   getAgentByName,
   getCurrentAgent,
@@ -14,13 +13,23 @@ import type { ParleyInboxAgent } from "./inbox-agent";
 import type { ParleyEventAgent, ParleyOrganizersAgent, ParleySessionAgent } from "./session-agent";
 import type { ParleySphereAgent } from "./sphere-agent";
 
-import { canModerate, canRead, canWrite, parseRoom, type Room, type RoomKind } from "./access";
+import {
+  canModerate,
+  canRead,
+  canWrite,
+  forRoom,
+  parseRoom,
+  type Room,
+  type RoomKind,
+} from "./access";
 import { isEmoji } from "./emoji";
 import { DAY_MS, integer, MESSAGE_LIFETIME_MS, normalizeMessage } from "./limits";
 import { mentionsIn } from "./mentions";
-import { admittedPass, closeRevokedIn, passOf, sendWhere } from "./passes";
+import { PassAgent } from "./pass-agent";
+import { admittedPass, closeRevokedIn, sendWhere } from "./passes";
 import {
   NOT_A_MEMBER,
+  PASS_EXPIRED,
   PASS_REVOKED,
   type Capability,
   type ConnectionState,
@@ -100,7 +109,7 @@ function reactionsOf(rows: ReactionRow[]): { reactions: Reactions; reactors: Rea
   };
 }
 
-export abstract class RoomAgent extends Agent<Env> {
+export abstract class RoomAgent extends PassAgent {
   protected readonly agentContext: AgentContext;
   protected readonly workerEnv: Env;
   protected abstract readonly roomPrefix: RoomKind;
@@ -172,16 +181,18 @@ export abstract class RoomAgent extends Agent<Env> {
       reaches: (pass) => room !== null && canRead(pass, room),
       request: context.request,
     });
-    if (capability === null) return;
-    // SAFETY: state goes on before the deny-list is asked, so a revocation
-    // landing while it answers still finds this socket to close.
-    connection.setState({ admitted: false, capability });
+    if (capability === null || room === null) return;
+    // SAFETY: revocation must find the socket during both admission and storage.
+    const { sub, iat } = capability;
+    connection.setState({ admitted: false, capability: { sub, iat } });
     if (!(await this.admits(capability))) {
       connection.close(this.refusal(), "Access revoked");
       return;
     }
     if (connection.readyState !== WebSocket.OPEN) return;
-    connection.setState({ admitted: true, capability });
+    const socketPass = await this.socketPass(connection, forRoom(capability, room));
+    if (socketPass === null || connection.readyState !== WebSocket.OPEN) return;
+    connection.setState({ admitted: true, capability: socketPass });
     this.emit({ type: "presence.changed", v: 1, payload: { count: this.presentUsers() } });
   }
 
@@ -211,8 +222,28 @@ export abstract class RoomAgent extends Agent<Env> {
   }
 
   @callable()
-  sendMessage(input: { body?: unknown; mentions?: unknown; nonce?: unknown }): RpcResult<Message> {
+  sendMessage(input: {
+    authorId?: unknown;
+    body?: unknown;
+    mentions?: unknown;
+    nonce?: unknown;
+  }): RpcResult<Message> {
     const capability = this.currentCapability();
+    // SAFETY: a tab left open may still hold one person's messages after
+    // another signed in, and it dials with the new person's cookie. Closed
+    // like an expired pass, it finds out who is signed in now.
+    // NOTE: pages loaded before this shipped name no author.
+    if (input?.authorId !== undefined && input.authorId !== capability.sub) {
+      getCurrentAgent<RoomAgent>().connection?.close(PASS_EXPIRED, "Pass of another account");
+      return { ok: false, code: "wrong_account" };
+    }
+    this.purgeExpiredMessages();
+    // NOTE: before any rule on writing. Sent again because its answer was lost,
+    // a message already here would otherwise be refused: as the second one on a
+    // request, or for a mute that came after it.
+    const existing =
+      typeof input?.nonce === "string" ? this.sentMessage(capability.sub, input.nonce) : null;
+    if (existing !== null) return { ok: true, value: existing };
     const writeError = this.writeError(capability);
     if (writeError !== null) return writeError;
     const body = normalizeMessage(input?.body);
@@ -224,9 +255,6 @@ export abstract class RoomAgent extends Agent<Env> {
     ) {
       return { ok: false, code: "invalid" };
     }
-    this.purgeExpiredMessages();
-    const existing = this.sentMessage(capability.sub, input.nonce);
-    if (existing !== null) return { ok: true, value: existing };
     if (
       !this.consumeRate(capability.sub, "message", 5, 10_000) ||
       !this.consumeRate(capability.sub, "message-minute", 30, 60_000)
@@ -466,12 +494,6 @@ export abstract class RoomAgent extends Agent<Env> {
     void this.sql`DELETE FROM reactions WHERE message_id = ${messageId}`;
     void this.sql`DELETE FROM mentions WHERE message_id = ${messageId}`;
     this.afterDelete(messageId, mentions);
-  }
-
-  protected currentCapability(): Capability {
-    return passOf(
-      getCurrentAgent<RoomAgent>().connection as Connection<ConnectionState> | undefined,
-    );
   }
 
   protected moderates(capability: Capability): boolean {

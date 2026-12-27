@@ -3,7 +3,6 @@ import type { Translate } from "../i18n";
 
 import { Select } from "../tessera/Select";
 
-/** Django's `querystring` tag: this page's address with some parameters replaced. */
 const withQuery = (path: string, changes: Record<string, number>): string => {
   const url = new URL(path, "http://localhost");
   for (const [name, value] of Object.entries(changes)) url.searchParams.set(name, String(value));

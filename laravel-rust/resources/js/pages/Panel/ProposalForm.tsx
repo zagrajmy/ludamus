@@ -58,7 +58,6 @@ type Props = {
 type Errors = Record<string, string | undefined>;
 type T = Translate["t"];
 
-/** A labelled `Stepper`, as `parts/proposal-duration.html` stacks them. */
 function StepperField({
   name,
   label,
@@ -82,7 +81,6 @@ function StepperField({
   );
 }
 
-/** Django's `parts/proposal-session-fields.html`, re-rendered whenever the category changes. */
 function SessionFields({
   category,
   answers,
@@ -213,7 +211,6 @@ function SessionFields({
   );
 }
 
-/** Django's `parts/facilitator-picker.html`: search-first, the ticked rows always shown. */
 function FacilitatorPicker({
   facilitators,
   initial,
@@ -276,7 +273,6 @@ function formData(form: HTMLFormElement): Record<string, string | string[]> {
   const data: Record<string, string | string[]> = { facilitator_ids: [], track_ids: [] };
   for (const [key, value] of new FormData(form)) {
     if (typeof value !== "string") continue;
-    // A checkbox group posts `name[]`; it travels as a list under `name`.
     const name = key.endsWith("[]") ? key.slice(0, -2) : key;
     const before = data[name];
     if (LIST_KEYS.has(key) || name !== key) {
@@ -288,7 +284,6 @@ function formData(form: HTMLFormElement): Record<string, string | string[]> {
   return data;
 }
 
-/** Django's `panel/parts/availability-picker.html`: one toggle per time the event offers. */
 function AvailabilityPicker({ days, t }: { days: AvailabilityDay[]; t: T }) {
   return (
     <div className="card">
@@ -328,7 +323,6 @@ function AvailabilityPicker({ days, t }: { days: AvailabilityDay[]; t: T }) {
   );
 }
 
-/** Django's "Facilitator personal data" card: the event's questions, once per facilitator. */
 function PersonalData({
   cards,
   errors,

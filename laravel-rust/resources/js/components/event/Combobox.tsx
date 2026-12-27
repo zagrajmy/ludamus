@@ -1,8 +1,10 @@
 import {
   type KeyboardEvent,
   type PointerEvent,
+  memo,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -15,10 +17,6 @@ import { Input } from "../../tessera/Input";
 import { Icon } from "../Icon";
 import { checkMini, chevronUpDownMini } from "../icons";
 import { normalizeText } from "./schedule";
-
-// Django's tessera combobox (components/combobox.html and combobox.ts): a
-// multiple-choice ARIA combobox with list autocomplete. DOM focus stays on
-// the input and aria-activedescendant names the active row.
 
 const VISIBLE_ROWS = 6;
 const ROW_HEIGHT = 36;
@@ -58,15 +56,31 @@ export function Combobox({
   const [query, setQuery] = useState<string | null>(null);
   const [active, setActive] = useState(-1);
 
-  const labels = new Map(options.map((option) => [option.value, option.label]));
+  const [firstVisible, setFirstVisible] = useState(0);
+  const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
+
+  const labels = useMemo(
+    () => new Map(options.map((option) => [option.value, option.label])),
+    [options],
+  );
   const selectedLabel = values
     .map((value) => labels.get(value) ?? "")
     .filter(Boolean)
     .join(", ");
   const needle = normalizeText((query ?? "").trim());
-  const shown = needle
-    ? options.filter((option) => normalizeText(option.label).includes(needle))
-    : options;
+  const { groups, shown } = useMemo(() => {
+    const groups = [];
+    const shown: Option[] = [];
+    for (let i = 0; i < options.length; i += GROUP_SIZE) {
+      const slice = options.slice(i, i + GROUP_SIZE);
+      const rows = needle
+        ? slice.filter((option) => normalizeText(option.label).includes(needle))
+        : slice;
+      groups.push({ start: shown.length, rows });
+      shown.push(...rows);
+    }
+    return { groups, shown };
+  }, [options, needle]);
 
   const close = () => {
     setOpen(false);
@@ -247,12 +261,29 @@ export function Combobox({
     return () => document.removeEventListener("click", outside);
   }, [open]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const box = scroller.current;
+    if (!box || !open) return;
+    box.scrollTop = 0;
+    setFirstVisible(0);
+    const row = box.querySelector<HTMLElement>("[role=option]");
+    if (!row) return;
+    const measure = () => {
+      const height = row.getBoundingClientRect().height;
+      if (height > 0) setRowHeight(height);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [open, needle, shown.length]);
+
+  useLayoutEffect(() => {
     const row = scroller.current?.querySelector<HTMLElement>(
       `#${CSS.escape(`${id}-option-${active}`)}`,
     );
     row?.scrollIntoView({ block: "nearest" });
-  }, [active, id]);
+  }, [active, id, rowHeight, needle]);
 
   const rowAt = (target: EventTarget) => {
     const element = (target as Element).closest<HTMLElement>("[role=option]");
@@ -347,7 +378,16 @@ export function Combobox({
           hidden={!open}
           className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-xl border border-border bg-bg-secondary shadow-xl"
         >
-          <div ref={scroller} data-combobox-scroller="" className="max-h-56 overflow-y-auto">
+          <div
+            ref={scroller}
+            data-combobox-scroller=""
+            className="max-h-56 overflow-y-auto"
+            onScroll={(event) => {
+              if (shown.length > GROUP_SIZE) {
+                setFirstVisible(Math.floor(event.currentTarget.scrollTop / rowHeight));
+              }
+            }}
+          >
             <ul
               id={listboxId}
               role="listbox"
@@ -370,29 +410,32 @@ export function Combobox({
                 }
               }}
             >
-              {shown.map((option, index) => {
-                const chosen = values.includes(option.value);
-                return (
-                  <li
-                    key={option.value}
-                    id={`${id}-option-${index}`}
-                    role="option"
-                    aria-selected={chosen}
-                    aria-setsize={shown.length}
-                    aria-posinset={index + 1}
-                    data-index={index}
-                    data-active={index === active ? "" : undefined}
-                    data-chosen={chosen ? "" : undefined}
-                    className="group flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-foreground data-[active]:bg-bg-tertiary data-[chosen]:font-semibold"
-                  >
-                    <span data-combobox-option-label="" className="grow truncate">
-                      {option.label}
-                    </span>
-                    <Icon
-                      icon={checkMini}
-                      className="size-4 text-primary opacity-0 group-data-[chosen]:opacity-100"
+              {groups.map(({ start, rows }, group) => {
+                const end = start + rows.length;
+                if (rows.length === 0) return null;
+                const highlighted = active >= start && active < end;
+                if (
+                  !highlighted &&
+                  (end <= firstVisible - VISIBLE_ROWS || start >= firstVisible + VISIBLE_ROWS * 2)
+                ) {
+                  return (
+                    <li
+                      key={group}
+                      aria-hidden="true"
+                      style={{ height: rows.length * rowHeight }}
                     />
-                  </li>
+                  );
+                }
+                return (
+                  <OptionGroup
+                    key={group}
+                    start={start}
+                    id={id}
+                    rows={rows}
+                    size={shown.length}
+                    values={values}
+                    active={highlighted ? active : -1}
+                  />
                 );
               })}
             </ul>
@@ -410,3 +453,48 @@ export function Combobox({
     </div>
   );
 }
+
+const GROUP_SIZE = 32;
+
+const OptionGroup = memo(function OptionGroup({
+  id,
+  rows,
+  size,
+  values,
+  start,
+  active,
+}: {
+  id: string;
+  rows: Option[];
+  size: number;
+  values: string[];
+  start: number;
+  active: number;
+}) {
+  return rows.map((option, offset) => {
+    const index = start + offset;
+    const chosen = values.includes(option.value);
+    return (
+      <li
+        key={option.value}
+        id={`${id}-option-${index}`}
+        role="option"
+        aria-selected={chosen}
+        aria-setsize={size}
+        aria-posinset={index + 1}
+        data-index={index}
+        data-active={index === active ? "" : undefined}
+        data-chosen={chosen ? "" : undefined}
+        className="flex cursor-pointer items-center gap-2 px-3 py-2 text-sm text-foreground data-[active]:bg-bg-tertiary data-[chosen]:font-semibold"
+      >
+        <span
+          data-combobox-option-label=""
+          className={chosen ? "grow truncate" : "me-6 grow truncate"}
+        >
+          {option.label}
+        </span>
+        {chosen && <Icon icon={checkMini} className="size-4 text-primary" />}
+      </li>
+    );
+  });
+});

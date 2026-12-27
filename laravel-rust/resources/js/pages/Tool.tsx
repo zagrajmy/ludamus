@@ -22,8 +22,6 @@ export default function Tool({ shell, tool }: { shell: ShellProps; tool: ToolPro
           {t("Open in a new tab")}
         </Button>
       </div>
-      {/* SAFETY: the sandbox leaves out allow-top-navigation, so the tool cannot move this
-          window. */}
       <iframe
         src={tool.url}
         title={tool.name}

@@ -35,7 +35,6 @@ function Availability({ offer, tr }: { offer: ShopOffer; tr: Translate }) {
   return null;
 }
 
-/** Django's sentence wraps its link in markup inside the msgid; the link is drawn here. */
 function guestNote(tr: Translate, loginUrl: string) {
   const sentence = tr.t(
     'No account needed. <a href="%(login_url)s?next=%(next)s" class="underline underline-offset-4">Log in</a> first to save the tickets to yours.',

@@ -893,6 +893,15 @@ class Sphere(models.Model):
     name = models.CharField(max_length=255)
     site = models.OneToOneField(Site, on_delete=models.PROTECT, related_name="sphere")
     managers = models.ManyToManyField(User, through="SphereMembership")
+    provisioned_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        editable=False,
+        related_name="+",
+        db_index=False,
+    )
     # Branding fallback — used on printables when an event has no logo of its own
     logo = models.FileField(upload_to=unique_upload_to, blank=True)
     logo_original_name = models.CharField(
@@ -922,6 +931,11 @@ class Sphere(models.Model):
 
     class Meta:
         db_table = "sphere"
+        constraints = (
+            models.UniqueConstraint(
+                fields=("provisioned_by",), name="sphere_one_self_serve_per_account"
+            ),
+        )
 
     def __str__(self) -> str:
         return self.name

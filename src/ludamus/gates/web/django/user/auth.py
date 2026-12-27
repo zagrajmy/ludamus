@@ -267,8 +267,13 @@ def _finish_login(
     if not (user.name or "").strip():
         messages.success(request, _("Please complete your profile."))
         profile_path = reverse("web:crowd:profile")
-        onboarding = f"{profile_path}?{urlencode({'next': reverse('web:index')})}"
         parsed = urlparse(redirect_to)
+        next_path = parsed._replace(scheme="", netloc="").geturl()
+        if not next_path.startswith("/") or not url_has_allowed_host_and_scheme(
+            next_path, allowed_hosts=None
+        ):
+            next_path = reverse("web:index")
+        onboarding = f"{profile_path}?{urlencode({'next': next_path})}"
         if parsed.netloc:
             scheme = parsed.scheme or request.scheme
             return f"{scheme}://{parsed.netloc}{onboarding}"
@@ -517,7 +522,9 @@ class Auth0SignupAgePageView(View):
         # sphere's host, so a cross-host destination is reached from a page.
         if (host := urlparse(destination).netloc) and host != request.get_host():
             return TemplateResponse(
-                request, "user/signup_continue.html", {"redirect_to": destination}
+                request,
+                "components/continue_page.html",
+                {"redirect_to": destination, "heading": _("Your account is ready.")},
             )
         return redirect(destination)
 

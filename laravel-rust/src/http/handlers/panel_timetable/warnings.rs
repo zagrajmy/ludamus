@@ -155,6 +155,7 @@ pub(super) fn conflict(clash: Clash, attribution: &Attribution) -> Conflict {
 
 /// What the grid and the problems page warn about: clashes, and sessions placed outside
 /// the times they offered, both judged over the whole event.
+#[derive(Default)]
 pub(crate) struct Warnings {
     pub(crate) conflicts: Vec<Conflict>,
     pub(crate) violations: Vec<Violation>,
@@ -177,12 +178,6 @@ pub(crate) async fn warnings(
     items: &[Item],
     spaces: &[Space],
 ) -> laravel::Result<Warnings> {
-    let facilitators = load_facilitators(event_id).await?;
-    let scene = Scene {
-        items,
-        spaces,
-        facilitators: &facilitators,
-    };
     let subjects = match track {
         Some(_) => {
             load_items(
@@ -195,6 +190,15 @@ pub(crate) async fn warnings(
             .await?
         }
         None => items.to_vec(),
+    };
+    if subjects.is_empty() {
+        return Ok(Warnings::default());
+    }
+    let facilitators = load_facilitators(event_id).await?;
+    let scene = Scene {
+        items,
+        spaces,
+        facilitators: &facilitators,
     };
     let clashes = timetable::clashes(&subjects, &scene);
     let clashing = timetable::clashing_ids(&clashes);

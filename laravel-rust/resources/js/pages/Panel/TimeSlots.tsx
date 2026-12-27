@@ -83,8 +83,6 @@ export default function TimeSlots({
           setOpen(false);
         }
       },
-      // NOTE: Django answers a refused window at the address it was posted to; a reload of
-      // that address opens the list with an empty form, here as there.
       onError: () =>
         router.replace({ url: `${base}/create/`, preserveState: true, preserveScroll: true }),
     });

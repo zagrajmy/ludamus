@@ -24,6 +24,13 @@ distinct. Give a single valid choice a sensible default.
   table tags. Wrap strings in `{% translate %}` or `{% blocktranslate %}`.
   Run `mise run lint:ast-grep` and `mise run lint:impeccable`.
 
+## Visual exploration in Raylight
+
+For explicit Raylight requests, clickable prototypes, or substantial visual
+alternatives where canvas feedback would help, load the
+[raylight skill](../raylight/SKILL.md). Raylight is optional for routine fixes
+and never supersedes Tessera or the verification checklist.
+
 ## Verification checklist
 
 Check the parts the task affects. Report what you verified and any gaps.

@@ -209,6 +209,12 @@ Scopes: **L** = local, **D** = docker local, **P** = prod.
 - `ROOT_DOMAIN` — root domain for the site — P
 - `SESSION_COOKIE_DOMAIN` — cookie domain — P
 
+Organizers can create a sphere from `/pricing/`. Before deployment, reserve
+infrastructure hostnames and verify wildcard DNS, TLS and ingress for
+`*.ROOT_DOMAIN`. Include subdomains in `ALLOWED_HOSTS` and share the session
+cookie across them. Check that the organizer stays signed in when setup
+opens the event editor on a new subdomain.
+
 **Database:**
 
 - `USE_POSTGRES` — default `false` — L(opt) D P

@@ -270,6 +270,48 @@ mod seats {
         Ok(())
     }
 
+    #[laravel::test(app = seats_app)]
+    async fn the_roster_footer_uses_the_viewers_own_seat_and_discord_handle(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE event SET publication_time = '2000-01-01 00:00:00' WHERE id = 1;
+             UPDATE \"user\" SET discord_username = 'host-handle' WHERE id = 1;"
+        )
+        .unprepared()
+        .await?;
+        for (id, status, hosting) in [
+            (1, None, true),
+            (2, Some("confirmed"), false),
+            (3, Some("waiting"), false),
+            (4, Some("offered"), true),
+        ] {
+            insert_session(id, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+            db::query!("UPDATE session SET presenter_id = 1 WHERE id = {id}")
+                .update()
+                .await?;
+            insert_participant(id, 2, "confirmed").await?;
+            if let Some(status) = status {
+                insert_participant(id, 1, status).await?;
+            }
+            let response = app
+                .get(format!("/event/con/?session={id}"))
+                .cookie("sessionid", session_key(1))
+                .await;
+            let page = response.assert_inertia();
+            assert_eq!(
+                page.prop("roster.footer.viewer.discord"),
+                Some(&serde_json::json!("host-handle"))
+            );
+            assert_eq!(page.prop("roster.footer.status"), Some(&serde_json::json!(status)));
+            assert_eq!(
+                page.prop("roster.footer.hosting")
+                    .is_some_and(serde_json::Value::is_object),
+                hosting
+            );
+        }
+        Ok(())
+    }
+
     /// What the event page with session 1's dialog open tells `viewer`: the card's seats taken
     /// and its limit, the names in the dialog's seats, and what its footer offers (`None` when
     /// the dialog has no footer).
@@ -296,6 +338,29 @@ mod seats {
                 .and_then(serde_json::Value::as_str)
                 .map(str::to_owned),
         )
+    }
+
+    #[laravel::test(app = seats_app)]
+    async fn an_empty_programme_still_shows_the_enrollment_notice(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE event SET publication_time = '2000-01-01 00:00:00' WHERE id = 1;
+             UPDATE enrollment_config SET banner_text = 'Registration open' WHERE id = 1;"
+        )
+        .unprepared()
+        .await?;
+
+        for response in [
+            app.get("/event/con/").await,
+            app.get("/event/con/").cookie("sessionid", session_key(1)).await,
+        ] {
+            let page = response.assert_inertia();
+            for prop in ["sessions", "days", "tagFields"] {
+                assert_eq!(page.prop(prop), Some(&serde_json::json!([])), "{prop}");
+            }
+            assert_eq!(page.prop("notices"), Some(&serde_json::json!(["Registration open"])));
+        }
+        Ok(())
     }
 
     /// Django's `mask_session_card`: someone the presenter shadowbanned, and someone banned
@@ -406,6 +471,29 @@ mod seats {
         Ok(())
     }
 
+    #[laravel::test(app = seats_app)]
+    async fn enrollment_counts_offers_as_taken_and_waiters_separately_for_each_session(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 2, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 2, "2998-05-02 10:00:00", "2998-05-02 11:00:00").await?;
+        insert_participant(1, 2, "confirmed").await?;
+        insert_participant(1, 3, "offered").await?;
+        insert_participant(1, 4, "waiting").await?;
+
+        for (session, enrolled, waiting) in [(1, 2, 1), (2, 0, 0)] {
+            let response = app
+                .get(format!("/event/con/session/{session}/enrollment/"))
+                .cookie("sessionid", session_key(1))
+                .await;
+            let page = response.assert_inertia();
+            assert_eq!(page.prop("seats.enrolled"), Some(&serde_json::json!(enrolled)));
+            assert_eq!(page.prop("seats.waiting"), Some(&serde_json::json!(waiting)));
+        }
+        Ok(())
+    }
+
     /// A `status` row for `user_id` in `session_id`.
     async fn insert_participant(session_id: i64, user_id: i64, status: &str) -> laravel::Result<()> {
         db::query!(
@@ -414,6 +502,38 @@ mod seats {
         )
         .insert()
         .await?;
+        Ok(())
+    }
+
+    #[laravel::test(app = seats_app)]
+    async fn programme_marks_companion_seats_but_only_the_viewers_bookmarks(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_companions_with_one_pass(1).await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        insert_session(2, 5, "2998-05-01 11:00:00", "2998-05-01 12:00:00").await?;
+        insert_participant(1, 11, "confirmed").await?;
+        insert_participant(1, 1, "waiting").await?;
+        insert_participant(2, 2, "confirmed").await?;
+        db::query!(
+            "UPDATE event SET publication_time = '2000-01-01 00:00:00' WHERE id = 1;
+             INSERT INTO session_bookmark (creation_time, user_id, session_id)
+             VALUES ('2000-01-01 00:00:00', 1, 1), ('2000-01-01 00:00:00', 11, 2);"
+        )
+        .unprepared()
+        .await?;
+
+        let response = app.get("/event/con/").cookie("sessionid", session_key(1)).await;
+        let page = response.assert_inertia();
+        for mark in ["data-user-enrolled", "data-user-waiting", "data-bookmarked"] {
+            assert_eq!(
+                page.prop(&format!("sessions.0.data.{mark}")),
+                Some(&serde_json::json!("true"))
+            );
+            assert_eq!(
+                page.prop(&format!("sessions.1.data.{mark}")),
+                Some(&serde_json::json!("false"))
+            );
+        }
         Ok(())
     }
 
@@ -858,6 +978,42 @@ mod seats {
             statuses_of(1).await?.is_empty(),
             "nobody seated in an unscheduled session"
         );
+        Ok(())
+    }
+
+    #[laravel::test(app = seats_app)]
+    async fn party_history_lists_each_confirmed_session_once_for_its_party(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_party(1, &[(2, "accept_by_default"), (3, "accept_by_default")]).await?;
+        for id in 1..=3 {
+            insert_session(id, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        }
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (2, 'Rivals', '2000-01-01', 4, 'rival-token');
+             INSERT INTO session_participant (creation_time, modification_time, status, session_id, user_id, party_id, claim_token)
+             VALUES ('2000-01-01', '2000-01-01', 'confirmed', 1, 2, 1, ''),
+                    ('2000-01-01', '2000-01-01', 'confirmed', 1, 3, 1, ''),
+                    ('2000-01-01', '2000-01-01', 'waiting', 2, 2, 1, ''),
+                    ('2000-01-01', '2000-01-01', 'confirmed', 3, 4, 2, '');"
+        )
+        .unprepared()
+        .await?;
+
+        let page = app
+            .get("/crowd/profile/parties/1/")
+            .cookie("sessionid", session_key(1))
+            .await;
+        page.assert_status(200);
+        let props = page.assert_inertia().page().props.clone();
+        let history = &props["history"];
+        assert_eq!(history.as_array().map(Vec::len), Some(1));
+        assert_eq!(history[0]["cards"].as_array().map(Vec::len), Some(1));
+        assert_eq!(history[0]["cards"][0]["id"], 1);
+        app.get("/crowd/profile/parties/2/")
+            .cookie("sessionid", session_key(1))
+            .await
+            .assert_status(404);
         Ok(())
     }
 

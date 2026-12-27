@@ -541,6 +541,48 @@ mod tickets {
     }
 
     #[laravel::test(app = shop_app)]
+    async fn the_panel_lists_the_newest_hundred_orders_but_counts_all_sales(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "WITH RECURSIVE orders(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM orders WHERE id < 102)
+             INSERT INTO ticket_order (id, reference, email, guest_client, status, currency, total, platform_fee,
+                   stripe_account_id, stripe_checkout_session_id, stripe_payment_intent_id, hold_until,
+                   creation_time, modification_time, event_id)
+             SELECT id, 'order-' || id, 'buyer@example.com', '', CASE WHEN id = 102 THEN 'pending' ELSE 'paid' END,
+                    'pln', CASE WHEN id = 101 THEN 17000 ELSE 12000 END, 0, 'acct_fake', '', '',
+                    '2000-01-01', '2000-01-01', '2000-01-01', 1 FROM orders;
+             INSERT INTO ticket_order_line (quantity, unit_price, order_id, ticket_type_id) VALUES (1, 5000, 101, 2);
+             INSERT INTO ticket_order_line (quantity, unit_price, order_id, ticket_type_id)
+             SELECT 1, 12000, id, 1 FROM ticket_order;"
+        )
+        .unprepared()
+        .await?;
+
+        let page = app
+            .get("/panel/event/con/tickets/")
+            .header("host", HOST)
+            .cookie("sessionid", session_key(1))
+            .await;
+        page.assert_status(200);
+        let props = page.assert_inertia().page().props.clone();
+        let orders = props["orders"].as_array().expect("orders");
+        assert_eq!(orders.len(), 100);
+        assert_eq!(orders[0]["id"], 101);
+        assert_eq!(
+            orders[0]["lines"],
+            json!([
+                {"name": "Saturday only", "quantity": 1},
+                {"name": "Weekend pass", "quantity": 1}
+            ])
+        );
+        assert_eq!(orders[99]["id"], 2);
+        assert_eq!(orders[99]["lines"], json!([{"name": "Weekend pass", "quantity": 1}]));
+        assert_eq!(props["moreOrders"], true);
+        assert_eq!(props["summary"]["tickets"], 102);
+        Ok(())
+    }
+
+    #[laravel::test(app = shop_app)]
     async fn the_panel_refunds_a_paid_order_of_its_event_once(app: Application) -> laravel::Result<()> {
         seed().await?;
         let http = stripe();

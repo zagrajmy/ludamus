@@ -39,11 +39,6 @@ export type DynamicFieldData = {
   helpText?: string;
 };
 
-/** Django's `components/dynamic-field-label.html`: icon, name, required mark, badge, question. */
-/**
- * Django's `dynamic-field-label.html`: the field's name, then its question when that differs.
- * `questionOnly` is its checkbox include, which passes no name, so only the question shows.
- */
 function FieldLabel({
   field,
   badge,
@@ -83,7 +78,6 @@ function FieldLabel({
 const LABEL =
   "flex flex-wrap items-baseline justify-between gap-x-4 w-full text-sm font-medium text-foreground-secondary first-letter:uppercase";
 
-/** Django's help under the field: Markdown rendered to HTML, so a `<div>`, not `HelpText`'s `<p>`. */
 function DynamicHelp({ field }: { field: DynamicFieldData }) {
   const scope = useContext(FieldContext);
   const id = scope ? helpId(scope.id) : undefined;
@@ -103,7 +97,6 @@ function DynamicHelp({ field }: { field: DynamicFieldData }) {
   ) : null;
 }
 
-/** The checkbox group's `<fieldset>`, described by the field's help text and error. */
 function ChoiceGroup({ legend, children }: { legend: ReactNode; children: ReactNode }) {
   return (
     <fieldset aria-describedby={useDescribedBy()}>

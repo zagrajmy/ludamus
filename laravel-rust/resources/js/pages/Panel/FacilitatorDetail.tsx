@@ -80,8 +80,6 @@ export default function FacilitatorDetailPage({
             <span className="text-danger">
               {t("This facilitator is deleted — they show up nowhere in the program.")}
             </span>
-            {/* NOTE: a native POST, as Django's form is: the restore is a page load, so a
-                navigation right after the click cannot cancel it. */}
             <form method="post" action={`${here}/do/restore`}>
               <CsrfField />
               <Button variant="secondary" icon={arrowUturnLeftOutline}>

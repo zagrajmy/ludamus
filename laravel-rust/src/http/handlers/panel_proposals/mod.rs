@@ -13,7 +13,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Locale;
-use crate::http::panel::{Choice, Named, Panel, safe_next};
+use crate::http::panel::{Choice, Panel, safe_next};
 
 pub(crate) use changes::{bulk_status, destroy, restore, restore_deleted, set_facilitators, soft_delete, status};
 pub(crate) use detail::{show, value_text};
@@ -28,12 +28,7 @@ const STATUSES: [(&str, &str); 4] = [
 
 const SCHEDULED: &str = "scheduled";
 
-#[derive(db::FromRow)]
-struct Id {
-    id: i64,
-}
-
-#[derive(Serialize, TS)]
+#[derive(Serialize, TS, db::FromRow)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub(crate) struct TrackOption {
@@ -81,29 +76,14 @@ fn status_choices(panel: &Panel) -> Vec<Choice> {
 }
 
 pub(crate) async fn track_options(event_id: i64, user_id: i64) -> laravel::Result<Vec<TrackOption>> {
-    let mut tracks: Vec<TrackOption> = db::query!(
-        "SELECT t.id AS id, t.name AS name FROM track t WHERE t.event_id = {event_id} ORDER BY t.name, t.id"
-    )
-    .select_as::<Named>()
-    .await?
-    .into_iter()
-    .map(|track| TrackOption {
-        id: track.id,
-        name: track.name,
-        managed: false,
-    })
-    .collect();
-    let managed: Vec<Id> = db::query!(
-        "SELECT tm.track_id AS id FROM track_managers tm JOIN track t ON t.id = tm.track_id
-         WHERE t.event_id = {event_id} AND tm.user_id = {user_id}"
+    db::query!(
+        "SELECT t.id, t.name,
+                EXISTS (SELECT 1 FROM track_managers tm WHERE tm.track_id = t.id AND tm.user_id = {user_id}) AS managed
+           FROM track t WHERE t.event_id = {event_id}
+          ORDER BY managed DESC, t.name, t.id"
     )
     .select_as()
-    .await?;
-    for track in &mut tracks {
-        track.managed = managed.iter().any(|row| row.id == track.id);
-    }
-    tracks.sort_by_key(|track| !track.managed);
-    Ok(tracks)
+    .await
 }
 
 /// Django's `DATETIME_FORMAT` and `TIME_FORMAT` for the two languages the site speaks.

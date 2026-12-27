@@ -29,7 +29,6 @@ export function dismissDialog(dialog: HTMLDialogElement) {
   const root = document.documentElement;
   root.classList.add("vt-page-live");
   const transition = document.startViewTransition(() => dialog.close());
-  // NOTE: a skipped transition rejects both promises; the dialog is closed either way.
   void transition.ready.catch(() => null);
   void transition.finished.catch(() => null).finally(() => root.classList.remove("vt-page-live"));
 }
@@ -171,8 +170,6 @@ export function ConfirmDialog({
   icon?: keyof typeof ICONS;
 }) {
   const id = useId();
-  // NOTE: a page often derives the message from what is pending, which is gone in the render
-  // that closes the dialog; the words stay while it leaves.
   const [shown, setShown] = useState(message);
   if (open && shown !== message) {
     setShown(message);
@@ -203,8 +200,6 @@ export function ConfirmDialog({
           </p>
         </div>
       </div>
-      {/* SAFETY: a browser agent leaves the answer to the person (agent.ts). The message in
-          data-agent-confirm can name someone, and replay records attributes verbatim. */}
       <div
         className="modal-footer-lg flex justify-end gap-2 px-6"
         data-agent-confirm={shown}

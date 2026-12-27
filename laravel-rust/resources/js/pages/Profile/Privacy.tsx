@@ -12,7 +12,6 @@ import { ProfileLayout } from "../../layouts/Profile";
 import { useConsent } from "../../prologue";
 import { Button } from "../../tessera/Button";
 
-/** Django's `prologue.ts` purge: under 16 or unconfirmed, no analytics identity survives. */
 function purgeAnalytics() {
   for (const cookie of document.cookie.split(";")) {
     const name = cookie.split("=")[0]?.trim() ?? "";
@@ -24,12 +23,9 @@ function purgeAnalytics() {
     for (const key of Object.keys(window.localStorage)) {
       if (key.startsWith("ph_")) window.localStorage.removeItem(key);
     }
-  } catch {
-    // NOTE: private windows refuse storage; there is nothing stored to purge then.
-  }
+  } catch {}
 }
 
-/** The choice lives in this browser, not on the server, so only the browser can name it. */
 function ConsentState() {
   const { t } = useT();
   const { state } = useConsent();

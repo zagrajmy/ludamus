@@ -22,7 +22,6 @@ import { ConfirmDialog } from "../../tessera/Dialog";
 import { HiddenInput, Input } from "../../tessera/Input";
 import { Select } from "../../tessera/Select";
 
-/** Django's `panel/_column_key_picker.html`: chips for a set of sheet columns. */
 function ColumnKeyPicker({
   name,
   label,
@@ -109,7 +108,6 @@ function ColumnKeyPicker({
   );
 }
 
-/** One of the run tab's actions: what it does, and its button. */
 function ActionRow({
   title,
   help,
@@ -174,7 +172,6 @@ function RunTab({
   );
   return (
     <>
-      {/* NOTE: the dialog sits outside the stack, as its closed box would still take a gap. */}
       <div className="space-y-6">
         <form
           method="post"

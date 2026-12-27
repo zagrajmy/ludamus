@@ -20,6 +20,7 @@ pub(crate) struct Links {
     home: String,
     sphere_home: String,
     about: String,
+    pricing: String,
     dashboard: String,
     login: String,
     logout: &'static str,
@@ -47,6 +48,9 @@ pub(crate) struct Notification {
     is_read: bool,
     // Content notifications have no destination and open in the overlay.
     has_url: bool,
+    #[serde(skip)]
+    #[ts(skip)]
+    unread_total: i64,
 }
 
 #[derive(Serialize, TS)]
@@ -121,24 +125,18 @@ fn shell_viewer(viewer: &Viewer) -> ShellViewer {
     }
 }
 
-/// The viewer's newest notifications, newest first.
-pub(crate) async fn recent_notifications(user_id: i64, limit: i64) -> laravel::Result<Vec<Notification>> {
-    db::query!(
-        "SELECT id, title, body, (read_at IS NOT NULL) AS is_read, url <> '' AS has_url FROM notification
-         WHERE recipient_id = {user_id} ORDER BY creation_time DESC, id DESC
-         LIMIT {limit}"
+async fn notifications(user_id: i64) -> laravel::Result<Notifications> {
+    // Count across the whole inbox, independently of the limit on the dropdown.
+    let items: Vec<Notification> = db::query!(
+        "SELECT id, title, body, (read_at IS NOT NULL) AS is_read, url <> '' AS has_url,
+                (SELECT COUNT(*) FROM notification WHERE recipient_id = {user_id} AND read_at IS NULL) AS unread_total
+           FROM notification
+          WHERE recipient_id = {user_id} ORDER BY creation_time DESC, id DESC
+          LIMIT {NAVBAR_NOTIFICATION_LIMIT}"
     )
     .select_as()
-    .await
-}
-
-async fn notifications(user_id: i64) -> laravel::Result<Notifications> {
-    let items = recent_notifications(user_id, NAVBAR_NOTIFICATION_LIMIT).await?;
-    let unread = db::query!("SELECT COUNT(*) FROM notification WHERE recipient_id = {user_id} AND read_at IS NULL")
-        .scalar::<i64>()
-        .await?
-        .unwrap_or(0);
-
+    .await?;
+    let unread = items.first().map_or(0, |item| item.unread_total);
     Ok(Notifications { items, unread })
 }
 
@@ -161,6 +159,7 @@ pub(crate) async fn shell(context: &Context) -> laravel::Result<Shell> {
             home: format!("{root}/"),
             sphere_home: format!("{}/", context.sphere_origin()),
             about: format!("{root}/about/"),
+            pricing: format!("{root}/pricing/"),
             dashboard: format!("{root}/dashboard/"),
             login: format!("/crowd/auth0/do/login?next={}", percent::path(&context.absolute_url())),
             logout: "/crowd/auth0/do/logout",

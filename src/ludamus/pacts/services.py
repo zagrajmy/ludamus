@@ -108,6 +108,7 @@ if TYPE_CHECKING:
         ConnectionsServiceProtocol,
         SitesServiceProtocol,
         SpherePanelServiceProtocol,
+        SphereProvisioningServiceProtocol,
     )
     from ludamus.pacts.staff_cases import StaffCaseServiceProtocol
     from ludamus.pacts.tags import TagServiceProtocol
@@ -195,6 +196,8 @@ class ServicesProtocol(Protocol):
     def guilds(self) -> GuildServiceProtocol: ...
     @property
     def sphere_team(self) -> SphereTeamServiceProtocol: ...
+    @property
+    def sphere_provisioning(self) -> SphereProvisioningServiceProtocol: ...
     @property
     def parties(self) -> PartyServiceProtocol: ...
     @property

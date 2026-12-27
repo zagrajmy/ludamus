@@ -1,7 +1,3 @@
-// Django's `write-in-chips.ts`: a multi-value write-in typed as removable chips, its answer kept
-// in a hidden mirror under the field's name. Loaded on its own, so the plain input still works
-// when this file does not arrive.
-
 const JOIN = "; ";
 
 const splitValues = (raw: string): string[] => [
@@ -13,8 +9,6 @@ const splitValues = (raw: string): string[] => [
   ),
 ];
 
-// NOTE: this file loads after the page has hydrated, so a reader may already be typing in the
-// input; taking it out of the page to wrap it drops its focus, and what they type next is lost.
 const keepFocusWhileMoving = (input: HTMLInputElement, move: () => void): void => {
   if (document.activeElement !== input) {
     move();
@@ -44,13 +38,10 @@ const initChipsInput = (draft: HTMLInputElement): void => {
   mirror.name = draft.name;
   mirror.disabled = draft.disabled;
   draft.removeAttribute("name");
-  // NOTE: React sets `name` again whenever it re-renders the input, so the mirror alone answers
-  // for the field in what the form sends.
   draft.form?.addEventListener("formdata", (event) => {
     event.formData.delete(mirror.name);
     if (!mirror.disabled) event.formData.append(mirror.name, mirror.value);
   });
-  // SAFETY: validate the complete serialized answer without truncating pasted text.
   draft.removeAttribute("maxlength");
 
   const shell = document.createElement("div");
@@ -161,7 +152,6 @@ const initChipsInput = (draft: HTMLInputElement): void => {
     if (event.target === shell) draft.focus();
   });
 
-  // Another script setting the answer (a copied session) replaces the chips.
   mirror.addEventListener("write-in:set", (event) => {
     if (!(event instanceof CustomEvent) || typeof event.detail !== "string") return;
     for (const value of chips.keys()) removeChip(value);

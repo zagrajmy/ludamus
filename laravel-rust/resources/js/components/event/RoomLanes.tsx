@@ -23,7 +23,6 @@ import { SessionLink } from "./SessionLink";
 
 const MINUTE = 60;
 const HOUR = 60 * MINUTE;
-/** Django's `FOLD_MIN_MINUTES`: a quiet stretch this long is drawn as one thin band. */
 const FOLD_SECONDS = 180 * MINUTE;
 
 type Room = { spaceId: number; name: string; venueId: number; venueName: string };
@@ -32,7 +31,6 @@ type Window = { hour: number; start: number; end: number };
 
 type Row = { kind: "seam"; day: Day } | ({ kind: "time" | "fold" } & Window);
 
-/** A session as one span of the grid: the whole agenda item, not the per-day pieces the ledger clips. */
 type Booking = { session: Session; start: number; end: number };
 
 type Cell = {
@@ -70,7 +68,6 @@ function roomsOf(sessions: Session[]): Room[] {
   return rooms;
 }
 
-/** Django's `_row_windows`: whole hours from the day's first, cut again where a piece starts or ends. */
 function rowWindows(placed: Placed[]): Window[] {
   const dayEnd = Math.max(...placed.map(({ tile }) => tile.end));
   const marks = [Math.min(...placed.map(({ tile }) => tile.hour))];
@@ -92,7 +89,6 @@ function rowWindows(placed: Placed[]): Window[] {
   return windows;
 }
 
-/** Django's `_fold_lulls`: an hour where no booking starts or ends is quiet; a long quiet run folds. */
 function foldLulls(windows: Window[], bookings: Booking[]): Row[] {
   const starts = new Set(bookings.map((booking) => booking.start));
   const ends = new Set(bookings.map((booking) => booking.end));
@@ -133,7 +129,6 @@ const byStartThenTitle = (left: Cell, right: Cell) =>
   left.session.title.toLowerCase().localeCompare(right.session.title.toLowerCase()) ||
   left.session.id - right.session.id;
 
-/** Django's `_place_conflicting_tiles`: overlapping tiles in one column split it into lanes. */
 function placeConflicts(cells: Cell[]): Cell[] {
   const byColumn = new Map<number, Cell[]>();
   for (const cell of cells) {
@@ -175,7 +170,6 @@ function placeConflicts(cells: Cell[]): Cell[] {
   );
 }
 
-/** Django's `build_room_lanes`: one axis for the event, each booking spanning every row it covers. */
 function layout(sessions: Session[], days: Day[], rooms: Room[]) {
   const columns = new Map(rooms.map((room, index) => [room.spaceId, index + 2]));
   const bookings: Booking[] = sessions.flatMap((session) => {
@@ -228,7 +222,6 @@ const localParts = new Intl.DateTimeFormat("en-CA", {
   hourCycle: "h23",
 });
 
-/** An instant as Django's `|date:'c'` prints it: the event's wall clock with its UTC offset. */
 const isoOf = (seconds: number) => {
   const parts = Object.fromEntries(
     localParts.formatToParts(new Date(seconds * 1000)).map((part) => [part.type, part.value]),
@@ -250,10 +243,6 @@ const trackOf = (row: Row) => {
   return String(Math.max(1, Math.round((row.end - row.start) / MINUTE)));
 };
 
-/**
- * Django's nonced `<style>` in `_room_lanes.html`: tiles and lines are placed by their data
- * attributes, so room-lanes.ts can move a tile (repack a conflict) by rewriting them.
- */
 function placementRules(rows: Row[], cells: Cell[], rooms: Room[]): string {
   const lengths = [
     ...new Set(rows.flatMap((row) => (row.kind === "time" ? [Number(trackOf(row))] : []))),
@@ -289,7 +278,6 @@ function placementRules(rows: Row[], cells: Cell[], rooms: Room[]): string {
   ].join("\n");
 }
 
-/** Django's `components/day-fold-toggle.html`; room-lanes.ts folds the day it names. */
 function DayToggle({ day, bar = false }: { day: Day; bar?: boolean }) {
   return (
     <Pressable
@@ -460,7 +448,6 @@ export function RoomLanes({
   const model = useMemo(() => {
     const rooms = roomsOf(sessions);
     const { rows, rowDays, shownDays, cells } = layout(sessions, days, rooms);
-    // Django's `opens_slot`: one #slot-<hour> per hour that starts anything, on its first row.
     const anchors = new Map<number, number>();
     const opened = new Set<number>();
     const starting = new Map<number, Cell[]>();
@@ -484,9 +471,6 @@ export function RoomLanes({
       rules: placementRules(rows, cells, rooms),
     };
   }, [sessions, days]);
-  // Bound before the grid's first paint, so the script's track writes join that frame's style and
-  // layout pass instead of forcing a second one. Event.tsx defers this grid behind the tab, so the
-  // pass is not part of the click.
   useLayoutEffect(() => {
     if (root.current === null) {
       return undefined;
@@ -498,7 +482,6 @@ export function RoomLanes({
 
   const { rooms, rows, rowDays, shownDays, starting, anchors, opened, rules } = model;
   const firstDay = shownDays[0];
-  // The scrubber's hours, kept to those the grid anchors (a night session is one tile here).
   const railSlots = placedByDay(sessions, days).map((placed) =>
     slotsOf(placed.filter((item) => visible.has(item.session.id))).filter((slot) =>
       opened.has(slot.hour),

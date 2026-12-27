@@ -64,7 +64,6 @@ export function GuildAttach({
     >
       {options.length > 0 ? (
         options.map((option) => (
-          // A button rather than a form: the edit page renders this inside its own form.
           <Pressable
             key={option.id}
             className={ITEM}

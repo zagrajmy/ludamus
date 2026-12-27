@@ -1,4 +1,3 @@
-// Font Awesome is loaded only with this module, which only the Konwencik export page imports.
 import "../../../../src/ludamus/client/node_modules/@fortawesome/fontawesome-free/css/all.css";
 
 declare const __KONWENCIK_ICON_STYLES__: Record<string, string>;

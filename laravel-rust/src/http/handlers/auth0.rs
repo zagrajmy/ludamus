@@ -128,6 +128,7 @@ fn redirect(location: String) -> Response {
 struct Split<'a> {
     scheme: String,
     netloc: &'a str,
+    path_and_suffix: &'a str,
 }
 
 fn split(url: &str) -> Split<'_> {
@@ -142,11 +143,15 @@ fn split(url: &str) -> Split<'_> {
         }
         _ => (String::new(), url),
     };
-    let netloc = rest.strip_prefix("//").map_or("", |after| {
+    let (netloc, path_and_suffix) = rest.strip_prefix("//").map_or(("", rest), |after| {
         let end = after.find(['/', '?', '#']).unwrap_or(after.len());
-        after.get(..end).unwrap_or_default()
+        after.split_at(end)
     });
-    Split { scheme, netloc }
+    Split {
+        scheme,
+        netloc,
+        path_and_suffix,
+    }
 }
 
 /// One pass of Django's `_url_has_allowed_host_and_scheme`.
@@ -408,6 +413,24 @@ struct Finished {
     cookie: String,
 }
 
+fn onboarding_url(request: &Request, redirect_to: &str) -> String {
+    let parts = split(redirect_to);
+    // SAFETY: stripping a trusted origin can leave a network-path reference to another host.
+    let next = if crate::http::panel::is_same_site_path(parts.path_and_suffix) {
+        parts.path_and_suffix
+    } else {
+        "/"
+    };
+    let onboarding = format!("/crowd/profile/?{}", auth0::query(&[("next", next)]));
+    if parts.netloc.is_empty() {
+        absolute(request, &onboarding)
+    } else if parts.scheme.is_empty() {
+        format!("{}://{}{onboarding}", scheme(request), parts.netloc)
+    } else {
+        format!("{}://{}{onboarding}", parts.scheme, parts.netloc)
+    }
+}
+
 /// Django's `_finish_login`: provision, sign in, copy the provider's claims, and send a
 /// nameless account to its profile first.
 async fn finish_login(
@@ -475,15 +498,7 @@ async fn finish_login(
     crate::note!(user_id = account.id, "signed in through Auth0");
     if accounts::name(account.id).await?.trim().is_empty() {
         inertia::flash("success", locale.t("Please complete your profile."))?;
-        let onboarding = format!("/crowd/profile/?{}", auth0::query(&[("next", "/")]));
-        let parts = split(finish.redirect_to);
-        let destination = if parts.netloc.is_empty() {
-            absolute(request, &onboarding)
-        } else if parts.scheme.is_empty() {
-            format!("{}://{}{onboarding}", scheme(request), parts.netloc)
-        } else {
-            format!("{}://{}{onboarding}", parts.scheme, parts.netloc)
-        };
+        let destination = onboarding_url(request, finish.redirect_to);
         return Ok(Finished { destination, cookie });
     }
     let destination = if finish.redirect_to.is_empty() {

@@ -210,8 +210,8 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
     .select_as()
     .await?;
     let standing = standing_of(&context, &row).await?;
-    let taken = taken(encounter_id).await?;
     let spots_remaining = if row.max_participants > 0 {
+        let taken = taken(encounter_id).await?;
         row.max_participants.saturating_sub(taken).max(0)
     } else {
         0

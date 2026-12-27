@@ -63,7 +63,6 @@ export default function SessionFieldForm({
   const [icon, setIcon] = useState(field.icon);
   const changeType = (next: FieldType) => {
     setFieldType(next);
-    // NOTE: a checkbox cannot be required, so a category asking for it keeps it as optional.
     if (next === "checkbox") {
       setAsked((current) =>
         Object.fromEntries(

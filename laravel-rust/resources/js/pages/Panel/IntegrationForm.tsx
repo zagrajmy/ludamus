@@ -99,8 +99,6 @@ export default function IntegrationForm({
   };
   const header = (
     <div className="flex items-center gap-3">
-      {/* NOTE: `edit.html` draws plain `btn` links, a size up from `create.html`'s
-          `tessera_button`s. */}
       <Button href={`${base}/`} visit variant="secondary" size={creating ? undefined : "btn"}>
         {t("Cancel")}
       </Button>
@@ -223,8 +221,6 @@ export default function IntegrationForm({
                 onClick={(event) => void check(event.currentTarget.closest("form"))}
               >
                 {t("Check integration")}
-                {/* NOTE: Django's `htmx-indicator` keeps its room while hidden, so the button is as wide
-                    idle as while checking. */}
                 <span className={`ml-4 ${checking ? "" : "opacity-0"}`} aria-hidden={!checking}>
                   {t("Checking…")}
                 </span>

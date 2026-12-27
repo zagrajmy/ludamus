@@ -17,7 +17,14 @@ const th = "px-6 py-3 text-left text-xs font-semibold text-foreground tracking-w
 /** A guild's mark, or nothing: the name beside it says which guild it is. */
 export function GuildMark({ logo, size }: { logo: string; size: string }) {
   if (!logo) return null;
-  return <img src={`/media/${logo}`} alt="" className={`${size} shrink-0 object-contain`} />;
+  return (
+    <img
+      src={`/media/${logo}`}
+      alt=""
+      loading="lazy"
+      className={`${size} shrink-0 object-contain`}
+    />
+  );
 }
 
 /** Django's `sphere/panel/guilds/list.html`. */
@@ -36,8 +43,6 @@ export default function Guilds({
       {t("New guild")}
     </Button>
   );
-  // NOTE: the Edit link is the keyboard's way in; a click anywhere else on the row
-  // follows it too, as Django's hoverable rows do.
   const openRow = (event: MouseEvent<HTMLTableRowElement>, id: number) => {
     if ((event.target as HTMLElement).closest("a, button")) return;
     router.visit(`/multiverse/panel/guilds/${id}/edit/`);

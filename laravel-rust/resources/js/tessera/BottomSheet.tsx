@@ -58,10 +58,7 @@ export function BottomSheet({
   useEffect(() => {
     const found = parts();
     return found === null ? undefined : wireBottomSheet(found);
-    // NOTE: wired again when the page opens or shuts the sheet, as a fresh Django page would.
   }, [open]);
-  // NOTE: each page Inertia lands on (a refused form comes back in place) says again whether a
-  // field is invalid.
   const landed = usePage();
   useEffect(() => {
     const found = parts();
@@ -78,7 +75,6 @@ export function BottomSheet({
         data-open={open ? "" : undefined}
         aria-labelledby={`${id}-title`}
       >
-        {/* NOTE: a native button: `bottom-sheet.ts` drags it and rewrites its label. */}
         <button
           ref={handle}
           type="button"

@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import type { ProposalCard } from "../../generated/ProposalCard";
 import type { ReviewQueueProps } from "../../generated/ReviewQueueProps";
 
@@ -10,7 +12,6 @@ import { CoverHeading } from "./SessionDialog";
 
 export type { ProposalCard, ReviewQueueProps };
 
-/** Django's `_proposal_slot.html`: the earliest time offered, then a count of the rest. */
 function OfferedSlot({ card }: { card: ProposalCard }) {
   const { t, n } = useT();
   if (card.firstOffer === "") {
@@ -30,7 +31,15 @@ function OfferedSlot({ card }: { card: ProposalCard }) {
   );
 }
 
-export function Proposal({ card, own }: { card: ProposalCard; own: boolean }) {
+export function Proposal({
+  card,
+  own,
+  lazyCover = false,
+}: {
+  card: ProposalCard;
+  own: boolean;
+  lazyCover?: boolean;
+}) {
   const { t, n } = useT();
   const label = own
     ? t("Edit proposal %(title)s", { title: card.title })
@@ -55,6 +64,7 @@ export function Proposal({ card, own }: { card: ProposalCard; own: boolean }) {
         {card.coverUrl !== null && (
           <CoverHeading
             url={card.coverUrl}
+            lazyCover={lazyCover}
             title={card.title}
             titleInset="ps-3 pb-2"
             floor="min-h-40"
@@ -114,7 +124,7 @@ export function Proposal({ card, own }: { card: ProposalCard; own: boolean }) {
 
 /** Django's `_proposal_section.html`: the organizer's review queue, or the author's own
  * proposals still waiting. */
-export function ReviewQueue({ queue }: { queue: ReviewQueueProps }) {
+export const ReviewQueue = memo(function ReviewQueue({ queue }: { queue: ReviewQueueProps }) {
   const { t, n } = useT();
   const own = queue.kind === "own";
   const wizard = t("Superuser magic: you see this without being an organizer of this event.");
@@ -154,10 +164,10 @@ export function ReviewQueue({ queue }: { queue: ReviewQueueProps }) {
         </span>
       </div>
       <div className="session-grid grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-        {queue.cards.map((card) => (
-          <Proposal key={card.id} card={card} own={own} />
+        {queue.cards.map((card, index) => (
+          <Proposal key={card.id} card={card} own={own} lazyCover={index >= 3} />
         ))}
       </div>
     </section>
   );
-}
+});

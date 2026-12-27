@@ -39,6 +39,8 @@ pub(crate) async fn is_open(context: &Context) -> laravel::Result<bool> {
     // NOTE: Django's `is_open_to`: old enough for direct messages, a party or encounter chat, a
     // moderated sphere's organizers room, or an event or programme point of one's own (every one
     // in the sphere a moderator opens it on) whose chat is on.
+    // Start from the viewer's memberships. Only an unconfirmed participant needs the event
+    // chat enabled: a facilitator or confirmed participant already has the session room.
     let open = db::query!(
         "SELECT EXISTS (
            SELECT 1 FROM \"user\" u WHERE u.id = {user_id} AND u.is_active AND u.user_type = 'active'
@@ -51,25 +53,25 @@ pub(crate) async fn is_open(context: &Context) -> laravel::Result<bool> {
                            WHERE sm.user_id = u.id AND sm.role = 'manager'
                              AND s.parley_enabled AND s.parley_organizers_enabled)
                OR EXISTS (
-                    SELECT 1 FROM event e JOIN sphere s ON s.id = e.sphere_id
-                     WHERE s.parley_enabled AND e.end_time > {retained_after} AND e.deleted_at IS NULL
-                       AND e.id NOT IN (SELECT event_id FROM event_ban WHERE user_id = u.id)
-                       AND ((e.sphere_id = {sphere_id} AND EXISTS (
-                               SELECT 1 FROM sphere_managers sm
-                                WHERE sm.user_id = u.id AND sm.sphere_id = e.sphere_id AND sm.role = 'manager'))
-                         OR (COALESCE(e.parley_enabled, s.parley_events_enabled) AND e.id IN (
-                               SELECT ses.event_id FROM session ses
-                                LEFT JOIN session_participant p ON p.session_id = ses.id AND p.user_id = u.id
-                                LEFT JOIN session_facilitators sf ON sf.session_id = ses.id
-                                LEFT JOIN facilitator f ON f.id = sf.facilitator_id AND f.user_id = u.id
-                                WHERE p.id IS NOT NULL OR (f.id IS NOT NULL AND ses.status = 'accepted')))
-                         OR e.id IN (
-                               SELECT ses.event_id FROM session ses
-                                LEFT JOIN session_participant p
-                                       ON p.session_id = ses.id AND p.user_id = u.id AND p.status = 'confirmed'
-                                LEFT JOIN session_facilitators sf ON sf.session_id = ses.id
-                                LEFT JOIN facilitator f ON f.id = sf.facilitator_id AND f.user_id = u.id
-                                WHERE p.id IS NOT NULL OR f.id IS NOT NULL))))
+                    SELECT 1 FROM (
+                        SELECT e.id AS event_id, FALSE AS needs_event_chat
+                          FROM sphere_managers sm JOIN event e ON e.sphere_id = sm.sphere_id
+                         WHERE sm.user_id = {user_id} AND sm.sphere_id = {sphere_id} AND sm.role = 'manager'
+                        UNION ALL
+                        SELECT ses.event_id, p.status <> 'confirmed'
+                          FROM session_participant p JOIN session ses ON ses.id = p.session_id
+                         WHERE p.user_id = {user_id}
+                        UNION ALL
+                        SELECT ses.event_id, FALSE
+                          FROM facilitator f JOIN session_facilitators sf ON sf.facilitator_id = f.id
+                          JOIN session ses ON ses.id = sf.session_id
+                         WHERE f.user_id = {user_id}
+                    ) rooms
+                    JOIN event e ON e.id = rooms.event_id
+                    JOIN sphere s ON s.id = e.sphere_id
+                   WHERE s.parley_enabled AND e.end_time > {retained_after} AND e.deleted_at IS NULL
+                     AND e.id NOT IN (SELECT event_id FROM event_ban WHERE user_id = {user_id})
+                     AND (NOT rooms.needs_event_chat OR COALESCE(e.parley_enabled, s.parley_events_enabled))))
          )"
     )
     .scalar::<bool>()
@@ -236,6 +238,8 @@ pub(crate) async fn moderated_rooms(context: &Context, user_id: i64) -> laravel:
     };
     let retained_after = ago(RETENTION_HOURS);
     let writable_after = ago(READ_ONLY_HOURS);
+    // Check membership only for the retained event or session. Waiting participants and
+    // facilitators of proposals count differently for the two kinds of room.
     let rows: Vec<RoomRow> = db::query!(
         "WITH retained AS (
            SELECT e.* FROM event e JOIN sphere s ON s.id = e.sphere_id
@@ -248,24 +252,27 @@ pub(crate) async fn moderated_rooms(context: &Context, user_id: i64) -> laravel:
                 0 AS place, '' AS sort_title
            FROM retained e JOIN sphere s ON s.id = e.sphere_id
           WHERE COALESCE(e.parley_enabled, s.parley_events_enabled)
-            AND e.id NOT IN (
-                  SELECT ses.event_id FROM session ses
-                    LEFT JOIN session_participant p ON p.session_id = ses.id AND p.user_id = {user_id}
-                    LEFT JOIN session_facilitators sf ON sf.session_id = ses.id
-                    LEFT JOIN facilitator f ON f.id = sf.facilitator_id AND f.user_id = {user_id}
-                   WHERE p.id IS NOT NULL OR (f.id IS NOT NULL AND ses.status = 'accepted'))
+            AND NOT EXISTS (
+                  SELECT 1 FROM session ses
+                    JOIN session_participant p ON p.session_id = ses.id
+                   WHERE ses.event_id = e.id AND p.user_id = {user_id})
+            AND NOT EXISTS (
+                  SELECT 1 FROM session ses
+                    JOIN session_facilitators sf ON sf.session_id = ses.id
+                    JOIN facilitator f ON f.id = sf.facilitator_id
+                   WHERE ses.event_id = e.id AND ses.status = 'accepted' AND f.user_id = {user_id})
          UNION ALL
          SELECT e.id, e.name, e.slug, e.start_time, 'session', ses.id, ses.title,
                 ses.status = 'accepted' AND e.end_time > {writable_after}, 1, ses.title
            FROM session ses JOIN retained e ON e.id = ses.event_id
           WHERE ses.deleted_at IS NULL
-            AND ses.id NOT IN (
-                  SELECT s2.id FROM session s2
-                    LEFT JOIN session_participant p
-                           ON p.session_id = s2.id AND p.user_id = {user_id} AND p.status = 'confirmed'
-                    LEFT JOIN session_facilitators sf ON sf.session_id = s2.id
-                    LEFT JOIN facilitator f ON f.id = sf.facilitator_id AND f.user_id = {user_id}
-                   WHERE p.id IS NOT NULL OR f.id IS NOT NULL)
+            AND NOT EXISTS (
+                  SELECT 1 FROM session_participant p
+                   WHERE p.session_id = ses.id AND p.user_id = {user_id} AND p.status = 'confirmed')
+            AND NOT EXISTS (
+                  SELECT 1 FROM session_facilitators sf
+                    JOIN facilitator f ON f.id = sf.facilitator_id
+                   WHERE sf.session_id = ses.id AND f.user_id = {user_id})
          ORDER BY event_start, event_id, place, sort_title, pk"
     )
     .select_as()

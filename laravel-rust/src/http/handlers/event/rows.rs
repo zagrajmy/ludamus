@@ -89,14 +89,10 @@ pub(super) struct FieldOptionRow {
 }
 
 #[derive(db::FromRow)]
-pub(super) struct ViewerSeatRow {
-    pub(super) session_id: i64,
-    pub(super) status: String,
-}
-
-#[derive(db::FromRow)]
-pub(super) struct BookmarkRow {
-    pub(super) session_id: i64,
+struct HeldRow {
+    session_id: i64,
+    // NOTE: participant status is NOT NULL, so only a bookmark has no status.
+    status: Option<String>,
 }
 
 /// What one viewer holds on this event's sessions, theirs and their companions' together.
@@ -109,18 +105,15 @@ pub(super) struct Held {
 
 /// Django's `_set_user_participations` and the bookmark marks, for a signed-in viewer.
 pub(super) async fn held(event_id: i64, user_id: i64) -> laravel::Result<Held> {
-    let seats: Vec<ViewerSeatRow> = db::query!(
+    let rows: Vec<HeldRow> = db::query!(
         "SELECT p.session_id AS session_id, p.status AS status
            FROM session_participant p
            JOIN session s ON s.id = p.session_id
            JOIN \"user\" u ON u.id = p.user_id
           WHERE s.event_id = {event_id}
-            AND (u.id = {user_id} OR (u.user_type = 'connected' AND u.manager_id = {user_id}))"
-    )
-    .select_as()
-    .await?;
-    let bookmarks: Vec<BookmarkRow> = db::query!(
-        "SELECT b.session_id AS session_id
+            AND (u.id = {user_id} OR (u.user_type = 'connected' AND u.manager_id = {user_id}))
+          UNION ALL
+         SELECT b.session_id AS session_id, NULL AS status
            FROM session_bookmark b
            JOIN session s ON s.id = b.session_id
           WHERE s.event_id = {event_id} AND b.user_id = {user_id}"
@@ -128,14 +121,14 @@ pub(super) async fn held(event_id: i64, user_id: i64) -> laravel::Result<Held> {
     .select_as()
     .await?;
     let mut held = Held::default();
-    for seat in seats {
-        match seat.status.as_str() {
-            "confirmed" => held.enrolled.insert(seat.session_id),
-            "waiting" => held.waiting.insert(seat.session_id),
-            _ => false,
+    for row in rows {
+        match row.status.as_deref() {
+            Some("confirmed") => held.enrolled.insert(row.session_id),
+            Some("waiting") => held.waiting.insert(row.session_id),
+            None => held.bookmarked.insert(row.session_id),
+            Some(_) => false,
         };
     }
-    held.bookmarked = bookmarks.into_iter().map(|row| row.session_id).collect();
     Ok(held)
 }
 
@@ -221,8 +214,8 @@ pub(super) async fn windows(event_id: i64) -> laravel::Result<Vec<Window>> {
 }
 
 /// The sessions the schedule lists, as the Node port's `listScheduledCards` reads them: one
-/// statement for the rows and their seat counts, the rest keyed by event. Seats, bookmarks and
-/// tracks are counted once for the event and joined, not once per session.
+/// statement for the rows and their seat counts, the rest keyed by event. The roster needs
+/// the requested session's seat counts only. Bookmarks and track names are for programme cards.
 pub(super) async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) -> laravel::Result<Vec<SessionRow>> {
     let every_session = only.is_none();
     let only = only.unwrap_or(0);
@@ -255,18 +248,18 @@ pub(super) async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) 
                     SUM(CASE WHEN p.status IN ('confirmed', 'offered') THEN 1 ELSE 0 END) AS enrolled,
                     SUM(CASE WHEN p.status = 'waiting' THEN 1 ELSE 0 END) AS waiting
                FROM session_participant p JOIN session ps ON ps.id = p.session_id
-              WHERE ps.event_id = {event_id}
+              WHERE ps.event_id = {event_id} AND ({every_session} OR ps.id = {only})
               GROUP BY p.session_id) seats ON seats.session_id = s.id
            LEFT JOIN (
              SELECT b.session_id AS session_id, COUNT(*) AS bookmarks
                FROM session_bookmark b JOIN session bs ON bs.id = b.session_id
-              WHERE bs.event_id = {event_id}
+              WHERE {every_session} AND bs.event_id = {event_id}
               GROUP BY b.session_id) saved ON saved.session_id = s.id
            LEFT JOIN (
              SELECT st.session_id AS session_id, string_agg(t.name, {UNIT} ORDER BY t.name, t.id) AS tracks
                 FROM session_tracks st JOIN track t ON t.id = st.track_id
                JOIN session ts ON ts.id = st.session_id
-              WHERE ts.event_id = {event_id}
+              WHERE {every_session} AND ts.event_id = {event_id}
               GROUP BY st.session_id) listed ON listed.session_id = s.id
           WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
             AND ({every_session} OR s.id = {only})
@@ -280,25 +273,35 @@ pub(super) async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) 
     .await
 }
 
+/// Keep the original room selection and cap before building paths. A grouped join can
+/// otherwise change which rooms survive the limit. Ancestors may lie outside that set.
 pub(super) async fn locations(event_id: i64) -> laravel::Result<Vec<LocationRow>> {
     db::query!(
-        "WITH RECURSIVE chain(leaf_id, id, parent_id, name, ord, depth) AS (
-           SELECT id, id, parent_id, name, \"order\", 0 FROM space WHERE event_id = {event_id}
+        "WITH RECURSIVE leaves AS (
+           SELECT leaf.id AS space_id, leaf.parent_id AS parent_id,
+                  leaf.name AS space_name, COALESCE(parent.name, '') AS parent_name,
+                  leaf.programme_order AS programme_order, leaf.\"order\" AS ord
+             FROM space leaf
+             LEFT JOIN space parent ON parent.id = leaf.parent_id AND parent.event_id = leaf.event_id
+            WHERE leaf.event_id = {event_id}
+            LIMIT 2000
+         ), chain(leaf_id, id, parent_id, name, ord, depth) AS (
+           SELECT space_id, space_id, parent_id, space_name, ord, 0 FROM leaves
            UNION ALL
            SELECT chain.leaf_id, p.id, p.parent_id, p.name, p.\"order\", chain.depth + 1
              FROM chain JOIN space p ON p.id = chain.parent_id
             WHERE p.event_id = {event_id} AND chain.depth < 7
+         ), paths AS (
+           SELECT leaf_id,
+                  string_agg(CAST(ord AS TEXT) || {UNIT} || name || {UNIT} || CAST(id AS TEXT),
+                             {RECORD} ORDER BY depth DESC) AS sort_path
+             FROM chain GROUP BY leaf_id
          )
-         SELECT leaf.id AS space_id, COALESCE(leaf.parent_id, 0) AS parent_id,
-                leaf.name AS space_name, COALESCE(parent.name, '') AS parent_name,
-                leaf.programme_order AS programme_order,
-                (SELECT string_agg(CAST(chain.ord AS TEXT) || {UNIT} || chain.name || {UNIT} || CAST(chain.id AS TEXT),
-                          {RECORD} ORDER BY chain.depth DESC)
-                   FROM chain WHERE chain.leaf_id = leaf.id) AS sort_path
-           FROM space leaf
-           LEFT JOIN space parent ON parent.id = leaf.parent_id AND parent.event_id = leaf.event_id
-          WHERE leaf.event_id = {event_id}
-          LIMIT 2000"
+         SELECT leaves.space_id AS space_id, COALESCE(leaves.parent_id, 0) AS parent_id,
+                leaves.space_name AS space_name, leaves.parent_name AS parent_name,
+                leaves.programme_order AS programme_order, paths.sort_path AS sort_path
+           FROM leaves
+           LEFT JOIN paths ON paths.leaf_id = leaves.space_id"
     )
     .select_as()
     .await
