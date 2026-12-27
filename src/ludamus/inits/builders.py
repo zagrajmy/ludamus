@@ -208,6 +208,7 @@ def build_listings() -> ListingService:
         notifier=DjangoUserNotifier(),
         shadowbans=repos.shadowban,
         counter=DjangoCacheCounter(),
+        cache=DjangoCache(),
         enforce_limits=enforce_limits,
     )
 

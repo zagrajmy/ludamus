@@ -184,7 +184,7 @@ def test_a_shadowbanned_listing_looks_closed_on_a_direct_link(
             "open_for_days": 30,
             "own_response": None,
             "response_form": None,
-            "can_hide_author": False,
+            "can_hide_author": banned_by == "author",
             "waiting_count": None,
             "party_members": [],
         },

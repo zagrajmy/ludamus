@@ -1,7 +1,11 @@
-from ludamus.links.db.django.models import Listing
+from ludamus.links.db.django.models import Listing, ListingResponse
+from ludamus.links.db.django.users import display_avatar_url
 from ludamus.pacts.listing import (
     ListingContact,
     ListingDTO,
+    ListingResponseDTO,
+    ListingResponseStage,
+    ListingResponseTab,
     ListingSeeking,
     ListingStatus,
     ListingTagDTO,
@@ -37,3 +41,33 @@ def listing_dto(listing, *, party_formed=False):
         header_image_url=listing.header_image_url,
         header_image_original_name=listing.header_image_original_name,
     )
+
+
+def response_dto(response, *, stage=None):
+    response = ListingResponse.objects.select_related("user", "party").get(
+        pk=response.pk
+    )
+    return ListingResponseDTO(
+        party_name=response.party.name if response.party else "",
+        pk=response.pk,
+        listing_id=response.listing_id,
+        user_id=response.user_id,
+        user_name=response.user.full_name,
+        user_slug=response.user.slug,
+        avatar_url=display_avatar_url(response.user),
+        message=response.message,
+        stage=stage or ListingResponseStage(response.status),
+        decline_message=response.decline_message,
+        creation_time=response.creation_time,
+        contact=None,
+        author_contact=None,
+    )
+
+
+def response_counts(*, waiting=0, invited=0, joined=0, declined=0):
+    return {
+        ListingResponseTab.WAITING: waiting,
+        ListingResponseTab.INVITED: invited,
+        ListingResponseTab.JOINED: joined,
+        ListingResponseTab.DECLINED: declined,
+    }

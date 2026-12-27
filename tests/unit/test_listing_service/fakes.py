@@ -129,15 +129,6 @@ class FakeListings:
     def created_since(self, *, author_id, since):
         return [at for author, at in self.created if author == author_id and at > since]
 
-    def opened_since(self, *, author_id, since):
-        return [
-            listing.opened_at
-            for listing in self.rows.values()
-            if listing.author_id == author_id
-            and listing.opened_at is not None
-            and listing.opened_at > since
-        ]
-
     def board_rows(self, *, sphere_id, seeking, statuses, hidden_author_ids):
         return [
             ListingBoardRowDTO(
@@ -383,9 +374,22 @@ class FakeCounter:
         return self.hits
 
 
+class FakeCache:
+    def __init__(self):
+        self.entries = {}
+
+    def get(self, key):
+        return self.entries.get(key)
+
+    def set(self, key, value, timeout=None):
+        del timeout
+        self.entries[key] = value
+
+
 def make_service(listings, *, responses=None, notifier=None, parties=None, **profile):
     shadowbans = profile.pop("shadowbans", None)
     counter = profile.pop("counter", None)
+    cache = profile.pop("cache", None)
     enforce_limits = profile.pop("enforce_limits", True)
     return ListingService(
         transaction=FakeTransaction(),
@@ -397,6 +401,7 @@ def make_service(listings, *, responses=None, notifier=None, parties=None, **pro
         notifier=notifier or FakeNotifier(),
         shadowbans=shadowbans or FakeShadowbans(),
         counter=counter or FakeCounter(),
+        cache=cache or FakeCache(),
         enforce_limits=enforce_limits,
     )
 

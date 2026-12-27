@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -61,7 +62,7 @@ _STALE = gettext_lazy("This listing has already changed. Nothing was done.")
 def _throttled(error: ListingThrottledError) -> str:
     now = _now()
     # Whole minutes, rounded up: timeuntil would call 30 seconds "0 minutes".
-    minutes = -(-error.retry_in // timedelta(minutes=1))
+    minutes = math.ceil(error.retry_in / timedelta(minutes=1))
     return _("You're going too fast. Try again in %(wait)s.") % {
         "wait": timeuntil(now + timedelta(minutes=minutes), now)
     }

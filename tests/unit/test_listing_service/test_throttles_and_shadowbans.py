@@ -15,6 +15,7 @@ from tests.unit.test_listing_service.fakes import (
     SPHERE_PK,
     STRANGER_PK,
     WRITE,
+    FakeCache,
     FakeCounter,
     FakeListings,
     FakeNotifier,
@@ -29,27 +30,31 @@ NEW = WRITE | {"sphere_id": SPHERE_PK, "author_id": AUTHOR_PK}
 NO_FILTERS = {"seeking": None, "search": "", "tag_ids": [], "show_closed": False}
 
 
-def _opened(listings, *, minutes_ago, author_id=AUTHOR_PK):
+def _opened(service, listings, *, minutes_ago, author_id=AUTHOR_PK):
     listing = listings.add(author_id=author_id)
-    listings.open(pk=listing.pk, at=NOW - timedelta(minutes=minutes_ago))
+    service.publish(
+        **ids_of(listing) | {"author_id": author_id},
+        now=NOW - timedelta(minutes=minutes_ago),
+    )
     return listings.rows[listing.pk]
 
 
 class TestListingLimits:
     def test_a_second_listing_within_a_minute_waits_out_the_minute(self):
         listings = FakeListings()
-        _opened(listings, minutes_ago=0.5)
+        service = make_service(listings, **DISCORD_ONLY)
+        _opened(service, listings, minutes_ago=0.5)
 
         with pytest.raises(ListingThrottledError) as exc_info:
-            make_service(listings, **DISCORD_ONLY).create(
-                NEW, tag_ids=[], now=NOW, publish=True
-            )
+            service.create(NEW, tag_ids=[], now=NOW, publish=True)
 
-        assert exc_info.value.retry_in == timedelta(seconds=30)
+        assert (
+            (exc_info.value.retry_in, len(listings.rows))
+            == (timedelta(seconds=30), 1)
+        )
 
     def test_with_limits_off_nothing_waits(self):
         listings, responses = FakeListings(), FakeResponses()
-        _opened(listings, minutes_ago=0.5)
         service = make_service(
             listings,
             responses=responses,
@@ -57,6 +62,7 @@ class TestListingLimits:
             enforce_limits=False,
             **DISCORD_ONLY,
         )
+        _opened(service, listings, minutes_ago=0.5)
 
         pk = service.create(NEW, tag_ids=[], now=NOW, publish=True)
         service.respond(
@@ -74,12 +80,13 @@ class TestListingLimits:
 
     def test_a_seventh_listing_within_an_hour_waits_for_the_oldest_to_age_out(self):
         listings = FakeListings()
+        service = make_service(listings, **DISCORD_ONLY)
         for minutes_ago in (50, 40, 30, 20, 10, 5):
-            _opened(listings, minutes_ago=minutes_ago)
+            _opened(service, listings, minutes_ago=minutes_ago)
         draft = listings.add()
 
         with pytest.raises(ListingThrottledError) as exc_info:
-            make_service(listings, **DISCORD_ONLY).publish(**ids_of(draft), now=NOW)
+            service.publish(**ids_of(draft), now=NOW)
 
         assert (
             (exc_info.value.retry_in, listings.rows[draft.pk].status)
@@ -88,33 +95,61 @@ class TestListingLimits:
 
     def test_a_twenty_fifth_listing_within_a_day_waits_for_the_oldest(self):
         listings = FakeListings()
-        for hours_ago in range(1, 25):
-            _opened(listings, minutes_ago=hours_ago * 59)
+        service = make_service(listings, **DISCORD_ONLY)
+        for hours_ago in range(24, 0, -1):
+            _opened(service, listings, minutes_ago=hours_ago * 59)
 
         with pytest.raises(ListingThrottledError) as exc_info:
-            make_service(listings, **DISCORD_ONLY).create(
-                NEW, tag_ids=[], now=NOW, publish=True
-            )
+            service.create(NEW, tag_ids=[], now=NOW, publish=True)
 
         assert exc_info.value.retry_in == timedelta(minutes=24)
 
     def test_reopening_counts_as_a_listing(self):
         listings = FakeListings()
-        listing = _opened(listings, minutes_ago=0.5)
+        service = make_service(listings, **DISCORD_ONLY)
+        listing = _opened(service, listings, minutes_ago=0.5)
         listings.close(listing.pk)
 
         with pytest.raises(ListingThrottledError):
-            make_service(listings, **DISCORD_ONLY).reopen(**ids_of(listing), now=NOW)
+            service.reopen(**ids_of(listing), now=NOW)
+
+    def test_every_reopening_of_one_listing_counts(self):
+        listings = FakeListings()
+        service = make_service(listings, **DISCORD_ONLY)
+        listing = listings.add()
+        service.publish(**ids_of(listing), now=NOW - timedelta(minutes=50))
+        for minutes_ago in (40, 30, 20, 10, 5):
+            service.close(**ids_of(listing))
+            service.reopen(**ids_of(listing), now=NOW - timedelta(minutes=minutes_ago))
+        service.close(**ids_of(listing))
+
+        with pytest.raises(ListingThrottledError) as exc_info:
+            service.reopen(**ids_of(listing), now=NOW)
+
+        assert (
+            (exc_info.value.retry_in, listings.rows[listing.pk].status)
+            == (timedelta(minutes=10), ListingStatus.CLOSED)
+        )
+
+    def test_a_malformed_record_of_openings_is_discarded(self):
+        listings, cache = FakeListings(), FakeCache()
+        cache.set(f"listing-openings:{AUTHOR_PK}", b"not json")
+        draft = listings.add()
+
+        make_service(listings, cache=cache, **DISCORD_ONLY).publish(
+            **ids_of(draft), now=NOW
+        )
+
+        assert listings.rows[draft.pk].status is ListingStatus.OPEN
 
     def test_drafts_and_other_authors_do_not_count(self):
         listings = FakeListings()
-        _opened(listings, minutes_ago=0, author_id=STRANGER_PK)
+        service = make_service(listings, **DISCORD_ONLY)
+        _opened(service, listings, minutes_ago=0, author_id=STRANGER_PK)
         for _ in range(30):
             listings.add()
 
-        pk = make_service(listings, **DISCORD_ONLY).create(
-            NEW, tag_ids=[], now=NOW, publish=True
-        )
+        pk = service.create(NEW, tag_ids=[], now=NOW, publish=True)
 
         assert listings.rows[pk].status is ListingStatus.OPEN
 
@@ -191,9 +226,26 @@ class TestShadowbanHidesBothWays:
         )
 
         assert (
-            (detail.listing.status, detail.can_respond, detail.can_hide_author)
-            == (ListingStatus.CLOSED, False, False)
+            (detail.listing.status, detail.can_respond)
+            == (ListingStatus.CLOSED, False)
         )
+
+
+@pytest.mark.parametrize(
+    ("ban", "can_hide_author"),
+    (((STRANGER_PK, AUTHOR_PK), False), ((AUTHOR_PK, STRANGER_PK), True)),
+    ids=("mine", "theirs"),
+)
+def test_hide_this_person_depends_only_on_the_viewers_own_bans(ban, can_hide_author):
+    # A hidden person who lost the button would learn they were hidden.
+    listings = FakeListings()
+    listing = open_listing(listings)
+
+    detail = make_service(listings, shadowbans=FakeShadowbans(ban)).detail(
+        pk=listing.pk, sphere_id=SPHERE_PK, viewer_id=STRANGER_PK
+    )
+
+    assert detail.can_hide_author is can_hide_author
 
 
 class TestShadowbanLeavesOthersAlone:

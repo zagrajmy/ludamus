@@ -190,7 +190,10 @@ class TestListingReopenActionView:
 def test_a_second_listing_within_a_minute_waits(
     authenticated_client, active_user, sphere, action, status
 ):
-    ListingFactory(sphere=sphere, author=active_user)
+    published = ListingFactory(
+        sphere=sphere, author=active_user, status=ListingStatus.DRAFT, opened_at=None
+    )
+    authenticated_client.post(_url("publish", published), follow=True)
     listing = ListingFactory(
         sphere=sphere,
         author=active_user,

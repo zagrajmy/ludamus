@@ -334,10 +334,8 @@ CREATE_LIMIT = 100
 
 
 class TestListingCreateLimits:
-    def test_a_second_listing_within_a_minute_waits(
-        self, authenticated_client, active_user, sphere
-    ):
-        ListingFactory(sphere=sphere, author=active_user)
+    def test_a_second_listing_within_a_minute_waits(self, authenticated_client):
+        authenticated_client.post(URL, _post(publish=""), follow=True)
 
         response = authenticated_client.post(URL, _post(publish=""))
 

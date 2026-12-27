@@ -253,13 +253,6 @@ class ListingRepository(ListingRepositoryProtocol):
         )
 
     @staticmethod
-    def opened_since(*, author_id: int, since: datetime) -> list[datetime]:
-        opened = Listing.objects.filter(author_id=author_id, opened_at__gt=since)
-        return [
-            at for at in opened.values_list("opened_at", flat=True) if at is not None
-        ]
-
-    @staticmethod
     def read_many(pks: list[int]) -> list[ListingDTO]:
         listings = _listings().in_bulk(pks)
         return [_dto(listings[pk]) for pk in pks if pk in listings]

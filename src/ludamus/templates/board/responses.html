@@ -56,7 +56,7 @@
                             </div>
                             {% if not response.is_shadowbanned %}
                                 {% translate "Shadowban" as t_shadowban %}
-                                {% include "board/_shadowban.html" with slug=response.user_slug name=response.user_name label=t_shadowban %}
+                                {% include "components/_shadowban_form.html" with slug=response.user_slug name=response.user_name label=t_shadowban %}
                             {% endif %}
                         </div>
                         {% if response.message %}
