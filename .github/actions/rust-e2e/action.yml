@@ -36,11 +36,11 @@ runs:
       shell: bash
       run: mise run test:e2e:install:node
     # NOTE: without its system deps: the runner's own Chrome brought them, and
-    # apt takes 16 to 35 seconds to say so.
+    # apt takes 16 to 35 seconds to say so. Bloodwright launches the full
+    # Chromium binary, not Playwright's headless shell.
     - name: Chromium
       shell: bash
-      run: aube exec --no-install -C tests/e2e playwright install
-        --only-shell chromium
+      run: aube exec --no-install -C tests/e2e playwright install chromium
     # The SSR bundle resolves React from node_modules.
     - name: The pages' runtime packages
       shell: bash

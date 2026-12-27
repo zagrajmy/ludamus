@@ -4,7 +4,8 @@
 
 Choose the cheapest real seam that catches the failure:
 
-- Bloodwright first for user workflows; produce repeatable evidence of the outcome.
+- Bloodwright first for user workflows; produce repeatable evidence of the
+  outcome.
 - Integration for IO, views, repositories, templates and repo-wide guards
   (catalogs, template scans, theme contrast).
 - Unit tests for isolated logic not adequately covered by those suites.
@@ -95,9 +96,9 @@ and error handling require integration coverage.
 
 Bloodwright (TypeScript, `tests/e2e`) covers user-reachable behavior in a real
 browser. Chromium projects launch through Bloodwright; Firefox and WebKit still
-use Playwright's engines. Combine related actions when useful; leave per-branch context
-coverage to integration tests. Use accessible locators and put screenshots
-in the PR rather than test code.
+use Playwright's engines. Combine related actions when useful; leave
+per-branch context coverage to integration tests. Use accessible locators and
+put screenshots in the PR rather than test code.
 
 Client coverage: Chromium V8 coverage maps through inline sourcemaps to
 `src/ludamus/client/src/*.ts`, producing `coverage-client/lcov.info`.
