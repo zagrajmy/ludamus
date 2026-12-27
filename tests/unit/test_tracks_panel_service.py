@@ -9,6 +9,7 @@ from ludamus.pacts.tracks import (
     DuplicateTrackNameError,
     TrackDTO,
     TrackFormData,
+    TrackHidingDTO,
     TrackListItemDTO,
     TrackSelectionInvalidError,
 )
@@ -79,6 +80,11 @@ class FakeTracks:
         # NOTE: names a concurrent request inserts just before this one's
         # create; None when that row is not visible to this transaction.
         self.claimed_elsewhere: dict[str, TrackDTO | None] = {}
+        # pk -> what making that track private would hide.
+        self.hiding: dict[int, TrackHidingDTO] = {}
+
+    def hiding_impact(self, pk):
+        return self.hiding.get(pk, TrackHidingDTO(sessions=0, sign_ups=0))
 
     def make(self, pk, *, name, is_public):
         return TrackDTO(
@@ -262,6 +268,73 @@ class TestTracksPanelServiceOutcomes:
         updated, spaces, managers = tracks.rows[track.pk]
         assert (updated.name, updated.is_public) == ("Beta", False)
         assert (spaces, managers) == ([1], [])
+
+    def test_update_asks_before_hiding_scheduled_sessions(self):
+        tracks = FakeTracks()
+        service = _service(tracks)
+        track = service.create(event_pk=EVENT_PK, sphere_id=3, data=_form())
+        hiding = TrackHidingDTO(sessions=2, sign_ups=5)
+        tracks.hiding[track.pk] = hiding
+
+        outcome = service.update(
+            event_pk=EVENT_PK,
+            sphere_id=3,
+            track_slug=track.slug,
+            data=_form(name="Beta", is_public=False),
+        )
+
+        assert outcome == hiding
+        assert tracks.rows[track.pk][0] == track
+
+    def test_update_hides_scheduled_sessions_once_confirmed(self):
+        tracks = FakeTracks()
+        service = _service(tracks)
+        track = service.create(event_pk=EVENT_PK, sphere_id=3, data=_form())
+        tracks.hiding[track.pk] = TrackHidingDTO(sessions=2, sign_ups=5)
+
+        outcome = service.update(
+            event_pk=EVENT_PK,
+            sphere_id=3,
+            track_slug=track.slug,
+            data=_form(is_public=False),
+            confirmed_hiding=True,
+        )
+
+        assert outcome is None
+        assert not tracks.rows[track.pk][0].is_public
+
+    def test_update_makes_a_track_private_unasked_when_it_hides_nothing(self):
+        tracks = FakeTracks()
+        service = _service(tracks)
+        track = service.create(event_pk=EVENT_PK, sphere_id=3, data=_form())
+
+        outcome = service.update(
+            event_pk=EVENT_PK,
+            sphere_id=3,
+            track_slug=track.slug,
+            data=_form(is_public=False),
+        )
+
+        assert outcome is None
+        assert not tracks.rows[track.pk][0].is_public
+
+    def test_update_of_an_already_private_track_asks_nothing(self):
+        tracks = FakeTracks()
+        service = _service(tracks)
+        track = service.create(
+            event_pk=EVENT_PK, sphere_id=3, data=_form(is_public=False)
+        )
+        tracks.hiding[track.pk] = TrackHidingDTO(sessions=2, sign_ups=5)
+
+        outcome = service.update(
+            event_pk=EVENT_PK,
+            sphere_id=3,
+            track_slug=track.slug,
+            data=_form(name="Beta", is_public=False),
+        )
+
+        assert outcome is None
+        assert tracks.rows[track.pk][0].name == "Beta"
 
     def test_update_of_a_foreign_slug_raises_without_side_effects(self):
         tracks = FakeTracks()

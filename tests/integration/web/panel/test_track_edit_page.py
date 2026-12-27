@@ -7,9 +7,16 @@ from django.contrib import messages
 from django.urls import reverse
 
 from ludamus.links.db.django.models import Track
-from ludamus.pacts.tracks import TrackDTO
+from ludamus.pacts.tracks import TrackDTO, TrackHidingDTO
 from ludamus.pacts.user import UserDTO
-from tests.integration.conftest import EventFactory, SpaceFactory, UserFactory
+from tests.integration.conftest import (
+    AgendaItemFactory,
+    EventFactory,
+    SessionFactory,
+    SessionParticipationFactory,
+    SpaceFactory,
+    UserFactory,
+)
 from tests.integration.utils import assert_login_required, assert_response
 from tests.integration.web.panel.helpers import (
     assert_event_not_found,
@@ -118,6 +125,7 @@ class TestTrackEditPageView:
                 "managers": [UserDTO.model_validate(active_user)],
                 "selected_space_pks": [],
                 "selected_manager_pks": [],
+                "hiding": None,
             },
         )
 
@@ -157,6 +165,87 @@ class TestTrackEditPageView:
         track.refresh_from_db()
         assert track.name == "Updated Track"
 
+    @staticmethod
+    def sign_up_for_a_scheduled_session(event, track):
+        session = SessionFactory(category=None, event=event)
+        session.tracks.set([track])
+        AgendaItemFactory(session=session)
+        SessionParticipationFactory(session=session)
+
+    def test_post_asks_before_hiding_scheduled_sessions(
+        self, panel_client, active_user, event
+    ):
+        track = self.make_track(event)
+        self.sign_up_for_a_scheduled_session(event, track)
+
+        response = panel_client.post(
+            self.get_url(event, track), data={"name": "Updated Track"}
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            template_name="panel/track-edit.html",
+            context_data={
+                **panel_context(
+                    event,
+                    active_nav="tracks",
+                    hosts_count=1,
+                    pending_proposals=1,
+                    scheduled_sessions=1,
+                    total_proposals=1,
+                    total_sessions=2,
+                ),
+                "track": TrackDTO.model_validate(track),
+                "form": ANY,
+                "spaces": [],
+                "managers": [UserDTO.model_validate(active_user)],
+                "selected_space_pks": [],
+                "selected_manager_pks": [],
+                "hiding": TrackHidingDTO(sessions=1, sign_ups=1),
+            },
+        )
+        track.refresh_from_db()
+        assert track.name == "Alpha Track"
+        assert track.is_public
+
+    def test_post_hides_scheduled_sessions_once_confirmed(self, panel_client, event):
+        track = self.make_track(event)
+        self.sign_up_for_a_scheduled_session(event, track)
+
+        response = panel_client.post(
+            self.get_url(event, track),
+            data={"name": "Updated Track", "confirmed_hiding": "1"},
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            messages=[(messages.SUCCESS, "Track updated successfully.")],
+            url=f"/panel/event/{event.slug}/tracks/",
+        )
+        track.refresh_from_db()
+        assert track.name == "Updated Track"
+        assert not track.is_public
+
+    def test_post_makes_a_track_private_unasked_when_it_hides_nothing(
+        self, panel_client, event
+    ):
+        track = self.make_track(event)
+
+        response = panel_client.post(
+            self.get_url(event, track), data={"name": "Alpha Track"}
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            messages=[(messages.SUCCESS, "Track updated successfully.")],
+            url=f"/panel/event/{event.slug}/tracks/",
+        )
+        track.refresh_from_db()
+        assert not track.is_public
+
     def test_post_rejects_foreign_event_space_and_foreign_manager(
         self, authenticated_client, active_user, sphere, event
     ):
@@ -187,6 +276,7 @@ class TestTrackEditPageView:
                 "managers": [UserDTO.model_validate(active_user)],
                 "selected_space_pks": [foreign_space.pk],
                 "selected_manager_pks": [foreign_user.pk],
+                "hiding": None,
             },
         )
         track.refresh_from_db()
@@ -216,6 +306,7 @@ class TestTrackEditPageView:
                 "managers": [UserDTO.model_validate(active_user)],
                 "selected_space_pks": [],
                 "selected_manager_pks": [],
+                "hiding": None,
             },
         )
         track.refresh_from_db()
@@ -254,6 +345,7 @@ class TestTrackEditPageView:
                 "managers": [UserDTO.model_validate(active_user)],
                 "selected_space_pks": [],
                 "selected_manager_pks": [],
+                "hiding": None,
             },
         )
         track.refresh_from_db()
