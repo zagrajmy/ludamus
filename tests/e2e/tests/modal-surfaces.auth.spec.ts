@@ -1,4 +1,4 @@
-import { devices, type Locator, type Page } from "@playwright/test";
+import { devices, type Locator, type Page } from "bloodwright-core/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 

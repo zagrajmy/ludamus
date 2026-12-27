@@ -1,4 +1,4 @@
-import { type Locator } from "@playwright/test";
+import { type Locator } from "bloodwright-core/test";
 import path from "node:path";
 
 import { attachArtifacts } from "./helpers/artifacts";

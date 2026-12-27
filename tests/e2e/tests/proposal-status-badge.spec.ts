@@ -1,4 +1,4 @@
-import { type Locator } from "@playwright/test";
+import { type Locator } from "bloodwright-core/test";
 
 import { managerState } from "./helpers/auth";
 import { expect, test } from "./helpers/fixtures";

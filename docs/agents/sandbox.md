@@ -36,7 +36,7 @@ are permanent.
 
 ## Browser tests
 
-- The image's `/opt/pw-browsers` may lag the pinned Playwright version.
+- The image's `/opt/pw-browsers` may lag the pinned Bloodwright/Playwright version.
   `mise run test:e2e:install` installs the required builds. If it fails,
   the hook retries `aube install` and installs each browser separately
   (`test:e2e:install:browser`), so one failed download doesn't block others.

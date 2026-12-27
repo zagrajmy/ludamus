@@ -57,7 +57,7 @@
         "nodemon": "3.1.11",
         "oxlint": "1.94.0",
         "pixelmatch": "8.0.0",
-        "playwright-core": "1.65.0",
+        "bloodwright-core": "0.1.0-alpha.1",
         "pngjs": "7.0.0",
         "vite-plus": "1.8.0"
     },

@@ -1,4 +1,4 @@
-import { type Locator, type Page } from "@playwright/test";
+import { type Locator, type Page } from "bloodwright-core/test";
 import fs from "node:fs";
 import path from "node:path";
 

@@ -1,4 +1,4 @@
-import { type Page } from "@playwright/test";
+import { type Page } from "bloodwright-core/test";
 
 // Chromium/Firefox only: WebKit does not expose ::view-transition pseudo-element
 // animations to document.getAnimations(), so this resolves immediately there

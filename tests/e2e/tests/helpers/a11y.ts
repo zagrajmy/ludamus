@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page } from "bloodwright-core/test";
 
 /**
  * Assert the page has no critical or serious WCAG 2.1 AA accessibility

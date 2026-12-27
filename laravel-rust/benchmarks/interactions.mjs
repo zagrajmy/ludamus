@@ -1,7 +1,7 @@
+import { chromium } from "bloodwright-core";
 // Run on a local event as its organizer. The browser goes offline before
 // measuring. The room move is cancelled without submitting an order.
 import assert from "node:assert/strict";
-import { chromium } from "playwright-core";
 
 const [, , action, url] = process.argv;
 const keys = {
@@ -13,6 +13,7 @@ assert(Object.hasOwn(keys, action), "Expected filters, hosts or venues and a pag
 const rounds = Number(process.env.ROUNDS ?? 8);
 assert(Number.isInteger(rounds) && rounds > 0);
 const browser = await chromium.launch({
+  engine: "chromium",
   executablePath: process.env.CHROMIUM,
   args: ["--js-flags=--max-old-space-size=96"],
 });

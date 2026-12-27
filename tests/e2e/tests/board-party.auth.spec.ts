@@ -1,4 +1,4 @@
-import { type Browser } from "@playwright/test";
+import { type Browser } from "bloodwright-core/test";
 import path from "node:path";
 
 import { attachArtifacts } from "./helpers/artifacts";

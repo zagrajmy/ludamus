@@ -1,10 +1,10 @@
 // report.json (every pair) and a self-contained report.html (worst first, the worst pairs as
 // Django / Rust / diff thumbnails) from the pixel comparison's results.
 
+import { chromium } from "bloodwright-core";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium } from "playwright-core";
 
 import { comparePngs } from "./compare.mjs";
 
@@ -45,7 +45,7 @@ const thumbnails = async (results, out) => {
 window.show = (source) => new Promise((resolve, reject) => { const image = document.getElementById("shot"); image.onload = resolve; image.onerror = reject; image.src = source; });
 </script></body>\n`,
   );
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ engine: "chromium" });
   const page = await browser.newPage({
     viewport: { height: THUMB_MAX_HEIGHT, width: THUMB_WIDTH },
   });

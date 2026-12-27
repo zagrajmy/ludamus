@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page } from "bloodwright-core/test";
 
 import { managerState } from "../../../tests/e2e/tests/helpers/auth";
 import { expect, test } from "../../../tests/e2e/tests/helpers/fixtures";

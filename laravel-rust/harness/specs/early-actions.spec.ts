@@ -2,7 +2,7 @@
 // covers early typing. These cases cover presses and selections specific to Rust.
 //   E2E_SPECS_DIR=laravel-rust/harness/specs \
 //     node laravel-rust/harness/e2e.ts --rust early-actions.spec.ts
-import type { Page } from "@playwright/test";
+import type { Page } from "bloodwright-core/test";
 
 import { managerState } from "../../../tests/e2e/tests/helpers/auth";
 import { expect, test } from "../../../tests/e2e/tests/helpers/fixtures";

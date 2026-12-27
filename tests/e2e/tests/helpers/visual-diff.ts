@@ -1,4 +1,4 @@
-import { type Browser, type TestInfo } from "@playwright/test";
+import { type Browser, type TestInfo } from "bloodwright-core/test";
 import { writeFile } from "node:fs/promises";
 
 export type VisualDiff = { ratio: number; size: { a: number[]; b: number[] } };

@@ -1,4 +1,4 @@
-import { type Locator, type TestInfo } from "@playwright/test";
+import { type Locator, type TestInfo } from "bloodwright-core/test";
 import { writeFile } from "node:fs/promises";
 
 export async function attachArtifacts(

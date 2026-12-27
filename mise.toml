@@ -134,19 +134,19 @@ depends = [{ task = "lint:fast" }, { task = "lint:pylint" }]
 ### End-to-End tests
 
 [tasks."test:e2e"]
-description = "Run end-to-end Playwright tests"
+description = "Run end-to-end Bloodwright tests"
 run = "./scripts/run_e2e.sh"
 raw_args = true
 env = { _.file = '.env.e2e', COVERAGE_FILE = "{{ config_root }}/.coverage.e2e" }
 dir = "tests/e2e"
 
 [tasks."test:e2e:install"]
-description = "Install Playwright (node deps + browsers + system deps)"
+description = "Install Bloodwright (node deps + browsers + system deps)"
 depends = ["test:e2e:install:node"]
 run = "aube exec -C tests/e2e playwright install --with-deps"
 
 [tasks."test:e2e:install:node"]
-description = "Install node deps, Playwright among them"
+description = "Install node deps, Bloodwright among them"
 run = '''
 set -eu
 # .npmrc's fetch-retries=5 hasn't caught this one: the registry sometimes
@@ -169,7 +169,7 @@ done
 # artifact skips every browser behind it. Lives here rather than inline in the
 # hook so the command and its working directory are stated once.
 [tasks."test:e2e:install:browser"]
-description = "Install Playwright browsers without system deps: all, or one (e.g. mise run test:e2e:install:browser webkit)"
+description = "Install Bloodwright browsers without system deps: all, or one (e.g. mise run test:e2e:install:browser webkit)"
 run = "aube exec -C tests/e2e playwright install"
 raw_args = true
 
@@ -331,9 +331,9 @@ run = [{ task = "format" }, { task = "lint" }]
 
 # Trial II — the pre-review gauntlet an agent (or a fresh container built from
 # docker/verification.Dockerfile) runs before asking anyone for review: lint
-# via hk, the Python suite on SQLite, then the Playwright e2e run.
+# via hk, the Python suite on SQLite, then the Bloodwright e2e run.
 [tasks.verify]
-description = "Pre-review gauntlet: hk lint, Python tests on SQLite, Playwright e2e"
+description = "Pre-review gauntlet: hk lint, Python tests on SQLite, Bloodwright e2e"
 run = [
     { task = "lint:hk" },
     { task = "test:py" },

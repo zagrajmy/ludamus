@@ -58,7 +58,7 @@ Django event management. Python 3.14, Poetry, mise.
   Never write unit tests after the code they test. Prefer E2E for behavior,
   integration for IO, isolated tests for failure modes the other suites miss.
   Test behavior, not implementation details. Put rendered HTML assertions in
-  Playwright, not Python view tests; remove legacy markup assertions in tests
+  Bloodwright, not Python view tests; remove legacy markup assertions in tests
   you touch. E2E uses accessible locators, not CSS/IDs; screenshots belong in
   PRs, not test code.
 - Run affected E2E specs with

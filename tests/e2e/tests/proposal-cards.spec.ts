@@ -7,7 +7,7 @@ import { expect, test } from "./helpers/fixtures";
 // facilitator offered in place of a room, and the superuser mark.
 const EVENT_URL = "/event/autumn-open/";
 
-function proposalCard(page: import("@playwright/test").Page, title: string) {
+function proposalCard(page: import("bloodwright-core/test").Page, title: string) {
   return page
     .getByRole("region", { name: "Proposals to review" })
     .getByRole("article")

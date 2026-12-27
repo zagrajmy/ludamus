@@ -51,9 +51,8 @@ with: 256 px reference · 48/32/16 px reductions · grayscale · forced
 one-color silhouette · white-on-dark · 8 px blur ("squint" — approximates
 pre-attentive/peripheral vision from the neuro-design research).
 
-Requires Chromium at `/opt/pw-browsers/chromium` and `playwright-core`
-resolvable from the script (`npm i playwright-core` in this `scripts/`
-directory or any ancestor). If unavailable, render what you can with PIL and
+Requires Chromium at `/opt/pw-browsers/chromium` and `bloodwright-core`
+resolvable from the script. If unavailable, render what you can with PIL and
 say which cells are missing.
 
 Dependency policy: Python deps for these scripts (`lxml`) live in the

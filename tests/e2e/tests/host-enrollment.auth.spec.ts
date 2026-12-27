@@ -6,7 +6,7 @@ import { expect, test } from "./helpers/fixtures";
 // and they manage no companions and belong to no party.
 test.use({ storageState: path.join(__dirname, "..", ".auth-state-superuser.json") });
 
-const openOwnTable = async (page: import("@playwright/test").Page) => {
+const openOwnTable = async (page: import("bloodwright-core/test").Page) => {
   await page.goto("/event/facilitator-edit-demo/");
   await page.getByRole("link", { name: "Open details for Own Table Demo" }).press("Enter");
   const dialog = page.getByRole("dialog", { name: "Own Table Demo" });

@@ -34,7 +34,7 @@ deterministic data used by end-to-end tests.
 ### Day-to-day
 
 ```bash
-mise run test:py        # all Python tests (Playwright: test:e2e)
+mise run test:py        # all Python tests (Bloodwright: test:e2e)
 mise check              # format + lint + autofix
 mise run lint           # CI-style lint, no autofix
 mise tasks              # list every task with descriptions
@@ -44,7 +44,7 @@ Frontend lives in `src/ludamus/client/` (Vite + Tailwind). Architecture and
 contributor conventions are documented in [CLAUDE.md](CLAUDE.md) (also available
 as `AGENTS.md` for Cursor/OpenAI agents).
 
-Local-dev details — simulator login, Playwright auth state, the Claude Code
+Local-dev details — simulator login, Bloodwright auth state, the Claude Code
 `glimpse` plugin, and a glossary of the task-file tools (aube, varlock, hk) —
 live in [docs/LOCAL_DEV.md](docs/LOCAL_DEV.md).
 

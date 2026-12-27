@@ -1,4 +1,4 @@
-import type { FullConfig } from "@playwright/test";
+import type { FullConfig } from "bloodwright-core/test";
 
 import { CoverageReport } from "monocart-coverage-reports";
 

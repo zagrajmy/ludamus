@@ -1,4 +1,4 @@
-import { defineConfig, devices } from "@playwright/test";
+import { devices, type BloodwrightOptions, type PlaywrightTestConfig } from "bloodwright-core/test";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -32,6 +32,7 @@ const BASE_URL = process.env.E2E_BASE_URL ?? `http://localhost:8000`;
 // through here is a no-op wherever it isn't set, e.g. real CI with normal
 // outbound internet access.
 const proxyServer = process.env.HTTPS_PROXY ?? process.env.https_proxy;
+if (proxyServer) process.env.MOZ_DISABLE_CONTENT_SANDBOX ??= "1";
 
 const WEB_COMMAND = "mise run test:e2e:prep && exec mise run test:e2e:serve";
 
@@ -68,7 +69,11 @@ const webServerEnv: Record<string, string> = Object.fromEntries(
   ),
 );
 
-export default defineConfig({
+type BloodwrightConfig = PlaywrightTestConfig & {
+  use?: NonNullable<PlaywrightTestConfig["use"]> & { bloodwright?: BloodwrightOptions };
+};
+
+const config: BloodwrightConfig = {
   testDir: "./tests",
   globalSetup: "./global-setup.ts",
   globalTeardown: "./global-teardown.ts",
@@ -103,6 +108,7 @@ export default defineConfig({
     // which is how docker/verification.Dockerfile runs. CI lifts the AppArmor
     // restriction and sets the flag.
     launchOptions: { chromiumSandbox: process.env.E2E_CHROMIUM_SANDBOX === "1" },
+    bloodwright: { engine: "chromium", lowMemory: false },
     ...(proxyServer
       ? {
           proxy: {
@@ -123,7 +129,7 @@ export default defineConfig({
     {
       name: "chromium",
       testIgnore: /.*\.auth\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...devices["Desktop Chrome"], channel: "chromium" },
     },
     {
       name: "firefox",
@@ -205,6 +211,7 @@ export default defineConfig({
       testMatch: /.*\.auth\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
+        channel: "chromium",
         storageState: path.join(__dirname, ".auth-state.json"),
       },
     },
@@ -222,4 +229,6 @@ export default defineConfig({
       gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     },
   ],
-});
+};
+
+export default config;

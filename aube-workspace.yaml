@@ -15,6 +15,8 @@ minimumReleaseAgeExclude:
   - cross-spawn
   - "@ui-sdk/core"
   - "@ui-sdk/web"
+  # NOTE: Bloodwright 0.1.0-alpha.1 shipped 2026-12-27, inside the 7-day cooldown.
+  - bloodwright-core
 packages:
   - "./src/ludamus/client"
   - "./tests/e2e"

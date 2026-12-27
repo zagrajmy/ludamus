@@ -18,21 +18,17 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..", "..");
 
-// playwright-core lives in the e2e project rather than the root install, so
-// resolve it from either place instead of requiring a second node_modules tree.
 const { chromium } = await (async () => {
   const roots = [REPO, join(REPO, "tests", "e2e")];
   for (const root of roots) {
     try {
-      const resolved = createRequire(join(root, "package.json")).resolve("playwright-core");
-      const mod = await import(pathToFileURL(resolved).href);
-      // playwright-core is CJS, so named exports may only exist on `default`.
-      return mod.chromium ? mod : mod.default;
+      const resolved = createRequire(join(root, "package.json")).resolve("bloodwright-core");
+      return await import(pathToFileURL(resolved).href);
     } catch {
       /* try the next root */
     }
   }
-  throw new Error(`playwright-core not found. Install it in one of:\n  ${roots.join("\n  ")}`);
+  throw new Error(`bloodwright-core not found. Install it in one of:\n  ${roots.join("\n  ")}`);
 })();
 
 const CARD = join(REPO, "scripts", "og-image", "card", "index.html");
@@ -41,16 +37,16 @@ const WIDTH = 1200;
 const HEIGHT = 630;
 const QUALITY = 86;
 
-// Playwright's bundled Chromium; the sandbox image pre-installs it here. Off
-// the sandbox, fall back to whatever playwright-core resolves locally.
 const SANDBOX_CHROME = "/opt/pw-browsers/chromium-1194/chrome-linux/chrome";
 const CHROME =
   process.env.OG_CHROME_PATH ??
   (existsSync(SANDBOX_CHROME) ? SANDBOX_CHROME : chromium.executablePath());
 
 const browser = await chromium.launch({
+  engine: "chromium",
   executablePath: CHROME,
-  args: ["--no-sandbox", "--font-render-hinting=none"],
+  chromiumSandbox: false,
+  args: ["--font-render-hinting=none"],
 });
 try {
   const page = await browser.newPage({

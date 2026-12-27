@@ -6,11 +6,9 @@
  * Cells: 256px reference | 48/32/16px | grayscale | one-color silhouette
  * (SVG only) | white-on-dark | 8px blur (squint / pre-attentive test).
  * SVG input is embedded as a base64 data: image, never inlined into the
- * page DOM. Needs playwright-core resolvable from this script (npm i
- * playwright-core in this directory or any ancestor) and Chromium at
+ * page DOM. Needs bloodwright-core resolvable from this script and Chromium at
  * /opt/pw-browsers/chromium (Claude Code web sandbox default).
  */
-const { chromium } = require("playwright-core");
 const fs = require("fs");
 const path = require("path");
 
@@ -95,7 +93,9 @@ const cells = [
 ].join("");
 
 (async () => {
+  const { chromium } = await import("bloodwright-core");
   const browser = await chromium.launch({
+    engine: "chromium",
     executablePath: "/opt/pw-browsers/chromium",
   });
   const page = await browser.newPage({ viewport: { width: 1160, height: 640 } });

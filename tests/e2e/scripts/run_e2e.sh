@@ -4,9 +4,9 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 
-# The pinned @playwright/test the specs import sits in tests/e2e's
+# The pinned Bloodwright runner and @playwright/test peer sit in tests/e2e's
 # optionalDependencies, which `mise run pr-fix` prunes (aube install
-# --no-optional). test:e2e:prep reinstalls it, but prep runs inside
+# --no-optional). test:e2e:prep reinstalls them, but prep runs inside
 # Playwright's own webServer command — under the runner that already needs the
 # package — so from a pruned tree the runner either cannot start or has the
 # package swapped underneath it and every spec dies on "two different versions

@@ -1,4 +1,4 @@
-import { type BrowserContext, type Page, test as base } from "@playwright/test";
+import { type BrowserContext, type Page, test as base } from "bloodwright-core/test";
 import { CoverageReport } from "monocart-coverage-reports";
 
 import { collecting, coverageOptions } from "../../coverage";
@@ -33,7 +33,7 @@ const waitForApp = (context: BrowserContext): void => {
   });
 };
 
-// The suite's own `test`: specs import from here, not from @playwright/test,
+// The suite's own `test`: specs import from here, not from bloodwright-core/test,
 // so every one of them lands in the client coverage report.
 //
 // consentSeed pre-answers the Prologue analytics banner ("declined") before
@@ -93,4 +93,4 @@ export const test = base.extend<{
   ],
 });
 
-export { expect } from "@playwright/test";
+export { expect } from "bloodwright-core/test";
