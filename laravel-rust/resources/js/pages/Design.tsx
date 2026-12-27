@@ -62,7 +62,6 @@ import {
   VisibilityLegend,
 } from "../tessera/Visibility";
 
-/** Django's `design_fixtures.py`: two select fields that overflow the card's tags cloud. */
 const OVERFLOW_SYSTEMS = [
   "D&D 5e",
   "Pathfinder",
@@ -84,7 +83,6 @@ const OVERFLOW_TRIGGERS = [
   "alcohol",
   "gambling",
 ];
-/** Django's `sound.ts` tile: one chip per sound to audition. */
 const SOUNDS = [
   "Chime",
   "Sparkle",
@@ -97,7 +95,6 @@ const SOUNDS = [
   "Toggle",
   "Success",
 ];
-/** The event page's `VISIBLE_PILLS`: a field's values a card shows before the rest fold. */
 const VISIBLE_PILLS = 4;
 
 const pillsOf = (values: string[], icon: string) => ({
@@ -105,7 +102,6 @@ const pillsOf = (values: string[], icon: string) => ({
   folded: values.slice(VISIBLE_PILLS).map((value): Pill => ({ value, icon })),
 });
 
-/** Django's `mock_session_data`: a scheduled session with two short select fields. */
 function designSession(systems: string[], triggers: string[]): Session {
   const system = pillsOf(systems, "book-open");
   const trigger = pillsOf(triggers, "exclamation-triangle");
@@ -166,7 +162,6 @@ function designSession(systems: string[], triggers: string[]): Session {
 const SYSTEMS = OVERFLOW_SYSTEMS.slice(0, 3);
 const TRIGGERS = OVERFLOW_TRIGGERS.slice(0, 2);
 
-/** Django's `mock_session_data_ended`: a full session that already ended. */
 function endedSession(): Session {
   const session = designSession(SYSTEMS, []);
   return {
@@ -185,7 +180,6 @@ function endedSession(): Session {
   };
 }
 
-/** Django's `mock_session_data_overflow`: two overflowing fields share one +N. */
 function overflowSession(): Session {
   return {
     ...designSession(OVERFLOW_SYSTEMS, OVERFLOW_TRIGGERS),
@@ -196,7 +190,6 @@ function overflowSession(): Session {
   };
 }
 
-/** Django's `mock_session_proposal`: the first card unscheduled, with the times it offers. */
 function proposalCard(preview: DesignPreview): ProposalCard {
   const session = designSession(SYSTEMS, TRIGGERS);
   return {
@@ -223,7 +216,6 @@ function Tile({
   className = "flex items-center justify-center",
   children,
 }: {
-  /** The tile's caption: the template or tag it shows; several sit in a row. */
   code: string | string[];
   span?: string;
   className?: string;
@@ -261,7 +253,6 @@ export default function Design({ shell, preview }: { shell: ShellProps; preview:
   );
 }
 
-/** Django's toast playground (design-page.ts): raises toasts to watch them stack and leave. */
 function ToastPlayground() {
   const { t } = useT();
   const dismissAll = () => {
@@ -346,7 +337,6 @@ const SHELL_TABS = [
 ];
 const stay = (event: MouseEvent) => event.preventDefault();
 
-/** Django's `tessera_form` of `design_fixtures.mock_form`. */
 function DesignForm() {
   return (
     <>
@@ -883,8 +873,6 @@ function DesignBody({ preview }: { preview: DesignPreview }) {
         span={WIDE}
         className="flex flex-col items-center justify-center"
       >
-        {/* NOTE: the card source is a build input never served, so this shows the task's
-            output: the same file every unfurl fetches. */}
         <a href="/static/og-image.jpg" title={t("Open at full size")} className="w-full max-w-2xl">
           <img
             src="/static/og-image.jpg"

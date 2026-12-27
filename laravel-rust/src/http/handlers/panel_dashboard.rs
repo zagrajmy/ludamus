@@ -24,10 +24,16 @@ macro_rules! sphere_panel {
 /// The newest event's dashboard, or the new-event page when the sphere has none.
 pub(crate) async fn root(request: Request) -> laravel::Result<Response> {
     let panel = sphere_panel!(request, false);
-    let events = panel.events().await?;
-    let target = events.first().map_or_else(
+    let sphere_id = panel.context.sphere.id;
+    let newest = db::query!(
+        "SELECT slug FROM event
+         WHERE sphere_id = {sphere_id} AND deleted_at IS NULL ORDER BY start_time DESC, id LIMIT 1"
+    )
+    .scalar::<String>()
+    .await?;
+    let target = newest.map_or_else(
         || "/panel/events/new/".to_owned(),
-        |event| format!("/panel/event/{}/", event.slug),
+        |slug| format!("/panel/event/{slug}/"),
     );
     Ok(Redirect::to(target).into_response())
 }

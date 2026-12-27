@@ -14,6 +14,7 @@ use crate::mcp::tools::settings::{TOOL_LOCALE, read_upload};
 use crate::mcp::tools::{Outcome, ToolError, refuse};
 use crate::mcp::upload;
 use crate::stamp::Stamp;
+use crate::tickets::{MAX_PRICE, MIN_PRICE};
 use crate::write;
 
 /// The most rows a lookup returns.
@@ -314,8 +315,6 @@ pub(super) async fn list_ticket_types(mut args: Args) -> Outcome {
 
 /// The panel's ticket type limits: Django's `TicketTypeForm`.
 const TICKET_NAME_MAX: usize = 120;
-const MIN_PRICE: i64 = 200;
-const MAX_PRICE: i64 = 9_999_999;
 
 /// A ticket type's fields over `base`, checked as the panel's form checks them.
 fn read_ticket_type(args: &mut Args, base: Option<&TicketTypeRow>) -> panel_tickets::Cleaned {

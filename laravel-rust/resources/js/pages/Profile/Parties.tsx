@@ -36,15 +36,15 @@ const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 
 
 /** Django's `_party_create_modal.html`. */
 export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
-  const dialog = useUrlDialog("new-party");
+  const { ref, open, onClose } = useUrlDialog("new-party");
   return (
     <>
       <Dialog
-        ref={dialog.ref}
+        ref={ref}
         id="new-party-modal"
         size="md"
         labelledBy="new-party-modal-title"
-        onClose={dialog.onClose}
+        onClose={onClose}
       >
         <form action="/crowd/profile/parties/do/create" method="post" onSubmit={postForm}>
           <div className="px-6 pt-5 pb-4">
@@ -78,7 +78,7 @@ export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
         className="shrink-0"
         onClick={(event) => {
           event.preventDefault();
-          dialog.open();
+          open();
         }}
       >
         {t("Create party")}
@@ -87,11 +87,10 @@ export function CreatePartyDialog({ t }: { t: (msgid: string) => string }) {
   );
 }
 
-/** Django's `invite-modal-<pk>` and `rename-modal-<pk>` on the parties list. */
 function LeaderDialogs({
   party,
-  invite,
-  rename,
+  invite: { ref: inviteRef, onClose: onInviteClose },
+  rename: { ref: renameRef, onClose: onRenameClose },
   t,
 }: {
   party: PartySummary;
@@ -103,11 +102,11 @@ function LeaderDialogs({
   return (
     <>
       <Dialog
-        ref={invite.ref}
+        ref={inviteRef}
         id={`invite-modal-${party.id}`}
         size="md"
         labelledBy={`invite-modal-${party.id}-title`}
-        onClose={invite.onClose}
+        onClose={onInviteClose}
       >
         <form action={`${base}/do/invite`} method="post" onSubmit={postForm}>
           <div className="px-6 pt-5 pb-4">
@@ -133,11 +132,11 @@ function LeaderDialogs({
         </form>
       </Dialog>
       <Dialog
-        ref={rename.ref}
+        ref={renameRef}
         id={`rename-modal-${party.id}`}
         size="md"
         labelledBy={`rename-modal-${party.id}-title`}
-        onClose={rename.onClose}
+        onClose={onRenameClose}
       >
         <form action={`${base}/do/rename`} method="post" onSubmit={postForm}>
           <div className="px-6 pt-5 pb-4">
@@ -287,8 +286,6 @@ function PartyCard({
   );
 }
 
-/** Django's `user/user/parties.html`: invitations, the viewer's parties and companions. */
-/** One companion of Django's `parties.html`: its card, or the inline form that renames it. */
 function CompanionCard({
   row,
   echo,
@@ -436,7 +433,11 @@ export default function Parties({
 }) {
   const { t, n } = translator(shell.locale);
   const confirm = useConfirm();
-  const companionDialog = useUrlDialog("add-companion");
+  const {
+    ref: companionRef,
+    open: openCompanion,
+    onClose: onCompanionClose,
+  } = useUrlDialog("add-companion");
   const canAddCompanion = companions.length < maxCompanions;
   return (
     <ProfileLayout
@@ -558,7 +559,7 @@ export default function Parties({
               aria-haspopup="dialog"
               onClick={(event) => {
                 event.preventDefault();
-                companionDialog.open();
+                openCompanion();
               }}
             >
               <Icon icon={plusCircleOutline} className="w-4 h-4" />
@@ -574,11 +575,11 @@ export default function Parties({
           </p>
         )}
         <Dialog
-          ref={companionDialog.ref}
+          ref={companionRef}
           id="add-companion-modal"
           size="md"
           labelledBy="add-companion-modal-title"
-          onClose={companionDialog.onClose}
+          onClose={onCompanionClose}
         >
           <form
             action="/crowd/profile/companions/?add-companion=1"

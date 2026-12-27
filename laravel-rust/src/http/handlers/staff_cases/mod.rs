@@ -209,6 +209,14 @@ pub(crate) struct InboxQuery {
     status: Option<String>,
 }
 
+fn case_title(context: &Context, detail: Option<&CaseDetail>) {
+    let title = context.locale.t("Cases");
+    match detail {
+        Some(case) => set_title(context, &format!("{} · {title}", case.reference), true),
+        None => set_title(context, &title, true),
+    }
+}
+
 async fn render(context: &Context, status: CaseStatus, detail: Option<CaseDetail>) -> laravel::Result<Response> {
     let counts: Vec<(String, i64)> = {
         #[derive(db::FromRow)]
@@ -248,11 +256,7 @@ async fn render(context: &Context, status: CaseStatus, detail: Option<CaseDetail
     let faq = crate::markdown::to_html(
         &std::fs::read_to_string("../src/ludamus/content/moderation-faq.md").unwrap_or_default(),
     );
-    let title = context.locale.t("Cases");
-    match &detail {
-        Some(case) => set_title(context, &format!("{} · {title}", case.reference), true),
-        None => set_title(context, &title, true),
-    }
+    case_title(context, detail.as_ref());
     let parley_room = match &detail {
         Some(case) => heading(case.id)
             .await?
@@ -311,8 +315,15 @@ pub(crate) async fn show(
     .collect();
     let form = echo_from(&values);
     let detail = detail(&context, case_id, form, None).await?;
-    let status = detail.status;
-    render(&context, status, Some(detail)).await
+    // The decision preview asks for just the current case on every edit.
+    if request.header("x-inertia") == Some("true")
+        && request.header("x-inertia-partial-component") == Some("Staff/Cases")
+        && request.header("x-inertia-partial-data") == Some("detail")
+    {
+        case_title(&context, Some(&detail));
+        return Ok(inertia::render("Staff/Cases", props! { detail }).into_response());
+    }
+    render(&context, detail.status, Some(detail)).await
 }
 
 fn to_case(case_id: i64) -> Response {

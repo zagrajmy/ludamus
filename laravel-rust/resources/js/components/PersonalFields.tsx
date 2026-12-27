@@ -28,7 +28,6 @@ export function PersonalFields({
   errors,
 }: {
   fields: PersonalField[];
-  // The refusal's messages by form name, which the page passes from Inertia's errors.
   errors: Partial<Record<string, string>>;
 }) {
   const root = useRef<HTMLDivElement>(null);

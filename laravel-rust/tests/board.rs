@@ -169,6 +169,47 @@ mod board {
         Ok(id)
     }
 
+    async fn party_formed(app: &Application, id: i64) -> Value {
+        let page = app.get(format!("/board/{id}/")).await;
+        page.assert_ok();
+        page.assert_inertia().page().props["listing"]["card"]["partyFormed"].clone()
+    }
+
+    #[laravel::test(app = board_app)]
+    async fn a_party_can_form_through_the_listing_or_any_of_its_responses(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_user(3, "another").await?;
+        let listing = insert_listing("Dragons", (AUTHOR, 1), &[]).await?;
+        let other = insert_listing("Stars", (AUTHOR, 1), &[]).await?;
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (1, 'Crew', '2030-01-01', 1, 'crew-token');
+             INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+             VALUES ('accept_invites', 'invited', 2, 1);"
+        )
+        .unprepared()
+        .await?;
+        db::query!(
+            "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id, user_id, party_id)
+             VALUES ('', 'email', 'waiting', '', '2030-01-01', {listing}, 2, NULL),
+                    ('', 'email', 'invited', '', '2030-01-01', {listing}, 3, 1),
+                    ('', 'email', 'waiting', '', '2030-01-01', {other}, 2, NULL)"
+        )
+        .insert()
+        .await?;
+        assert_eq!(party_formed(&app, listing).await, false);
+        db::query!("UPDATE party_membership SET status = 'active' WHERE member_id = 2")
+            .update()
+            .await?;
+        assert_eq!(party_formed(&app, listing).await, true);
+        assert_eq!(party_formed(&app, other).await, false);
+        db::query!("UPDATE listing SET party_id = 1 WHERE id = {other}")
+            .update()
+            .await?;
+        assert_eq!(party_formed(&app, other).await, true);
+        Ok(())
+    }
+
     /// Four open listings: D&D one-shot, Mörk Borg campaign, Sci-fi one-shot, and an untagged
     /// campaign. The board shows the newest first.
     async fn four_listings() -> laravel::Result<[i64; 4]> {
@@ -201,6 +242,22 @@ mod board {
 
     fn category(slug: &str, name: &str, tags: &[Value]) -> Value {
         json!({ "slug": slug, "name": name, "tags": tags })
+    }
+
+    #[laravel::test(app = board_app)]
+    async fn board_cards_list_only_explicit_tags_in_name_order(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_listing("Dragons", (AUTHOR, 1), &[ONE_SHOT, DND]).await?;
+        insert_listing("Plain", (AUTHOR, 1), &[]).await?;
+        insert_listing("Elsewhere", (AUTHOR, 2), &[UNUSED]).await?;
+
+        let response = app.get("/board/").await;
+        let page = response.assert_inertia();
+        let cards = page.prop("listings").and_then(Value::as_array).expect("board listings");
+        assert_eq!(cards.len(), 2);
+        assert_eq!(cards[0]["tags"], json!([]));
+        assert_eq!(cards[1]["tags"], json!(["D&D", "One-shot"]));
+        Ok(())
     }
 
     /// Django's `_BoardFacets`: each category's tags as a tree by name, a parent counting the
@@ -240,6 +297,60 @@ mod board {
         );
         assert_eq!(page["facets"], json!([game, length]));
         assert_eq!(page["filtered"], json!(false));
+        Ok(())
+    }
+
+    #[laravel::test(app = board_app)]
+    async fn a_later_page_has_sorted_card_tags_and_counts_other_pages(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_listing("Last page", (AUTHOR, 1), &[SCIFI, CAMPAIGN]).await?;
+        for number in 1..=10 {
+            insert_listing(&format!("Table {number}"), (SOMEONE_ELSE, 1), &[DND]).await?;
+        }
+        insert_listing("Elsewhere", (AUTHOR, 2), &[UNUSED]).await?;
+
+        let response = app.get("/board/?page_size=10&page=2").await;
+        response.assert_ok();
+        let page = response.assert_inertia();
+        let cards = page.prop("listings").and_then(Value::as_array).expect("board cards");
+        assert_eq!(cards.len(), 1);
+        let card = cards.first().expect("the oldest listing");
+        assert_eq!(card["title"], "Last page");
+        assert_eq!(card["tags"], json!(["Campaign", "Sci-fi"]));
+        let first = board(&app, "page_size=10").await;
+        assert_eq!(page.prop("facets"), Some(&first["facets"]));
+        assert_eq!(first["facets"][0]["tags"][0]["count"], 10);
+
+        let empty = board(&app, &format!("q=missing&tag={UNUSED}")).await;
+        assert_eq!(empty["listings"], json!([]));
+        assert_eq!(
+            empty["facets"],
+            json!([category(
+                "archive",
+                "Archive",
+                &[facet(UNUSED, "Unused", (0, true, false), &[])]
+            )])
+        );
+        Ok(())
+    }
+
+    #[laravel::test(app = board_app)]
+    async fn a_tag_on_a_closed_listing_follows_the_closed_filter(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let closed = insert_listing("Closed", (AUTHOR, 1), &[SCIFI]).await?;
+        let draft = insert_listing("Unpublished", (AUTHOR, 1), &[SCIFI]).await?;
+        insert_listing("Open", (AUTHOR, 1), &[DND]).await?;
+        db::query!("UPDATE listing SET status = 'closed' WHERE id = {closed}")
+            .update()
+            .await?;
+        db::query!("UPDATE listing SET status = 'draft' WHERE id = {draft}")
+            .update()
+            .await?;
+
+        let hidden = board(&app, &format!("tag={SCIFI}")).await;
+        assert_eq!(hidden["listings"], json!([]));
+        let shown = board(&app, &format!("closed=1&tag={SCIFI}")).await;
+        assert_eq!(shown["listings"], json!(["Closed"]));
         Ok(())
     }
 
@@ -344,6 +455,84 @@ mod board {
         let searched = board(&app, "q=dragons").await;
         assert_eq!(searched["listings"], json!(["Dragons"]));
         assert_eq!(searched["facets"], json!([]), "one listing offers no choice");
+        Ok(())
+    }
+
+    #[laravel::test(app = board_app)]
+    async fn my_listings_keep_the_authors_own_tags_in_name_order(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let draft = insert_listing("Draft", (AUTHOR, 1), &[ONE_SHOT, DND]).await?;
+        db::query!("UPDATE listing SET status = 'draft', opened_at = NULL WHERE id = {draft}")
+            .update()
+            .await?;
+        insert_listing("Someone else", (SOMEONE_ELSE, 1), &[UNUSED]).await?;
+        insert_listing("Elsewhere", (AUTHOR, 2), &[MORK]).await?;
+        insert_listing("Plain", (AUTHOR, 1), &[]).await?;
+
+        let response = app.get("/board/mine/").cookie("sessionid", SESSION_KEY).await;
+        let page = response.assert_inertia();
+        let listings = page.prop("listings").and_then(Value::as_array).expect("my listings");
+        assert_eq!(listings.len(), 2);
+        assert_eq!(listings[0]["title"], "Plain");
+        assert_eq!(listings[0]["tags"], json!([]));
+        assert_eq!(listings[1]["title"], "Draft");
+        assert_eq!(listings[1]["tags"], json!(["D&D", "One-shot"]));
+        Ok(())
+    }
+
+    #[laravel::test(app = board_app)]
+    async fn my_listings_need_no_tag_lookup_when_empty(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_listing("Someone else", (SOMEONE_ELSE, 1), &[DND]).await?;
+        db::query!("ALTER TABLE listing_picked_tags RENAME TO unavailable_tags")
+            .unprepared()
+            .await?;
+
+        let response = app.get("/board/mine/").cookie("sessionid", SESSION_KEY).await;
+        assert_eq!(response.assert_inertia().prop("listings"), Some(&json!([])));
+        Ok(())
+    }
+
+    /// A party invited through another response counts only on that same listing.
+    #[laravel::test(app = board_app)]
+    async fn response_tabs_scope_joined_parties_to_the_requested_listing(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_user(3, "invited").await?;
+        let first = insert_listing("First", (AUTHOR, 1), &[]).await?;
+        let second = insert_listing("Second", (AUTHOR, 1), &[]).await?;
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (7, 'Friday', '2030-01-01', 1, 'friday')"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+             VALUES ('accept_invites', 'active', 2, 7)"
+        )
+        .insert()
+        .await?;
+        db::query!(
+            "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id, user_id, party_id)
+             VALUES ('Hi', 'email', 'waiting', '', '2030-01-02', {first}, 2, NULL),
+                    ('Hi', 'email', 'waiting', '', '2030-01-02', {second}, 2, NULL),
+                    ('Hey', 'email', 'invited', '', '2030-01-02', {second}, 3, 7)"
+        )
+        .insert()
+        .await?;
+
+        for (id, tab, joined) in [(first, "waiting", 0), (second, "joined", 1), (first, "waiting", 0)] {
+            let response = app
+                .get(format!("/board/{id}/responses/?tab={tab}"))
+                .cookie("sessionid", SESSION_KEY)
+                .await;
+            response.assert_ok();
+            let page = response.assert_inertia();
+            assert_eq!(page.prop("counts.joined"), Some(&json!(joined)));
+            assert_eq!(page.prop("counts.waiting"), Some(&json!(1)));
+            assert_eq!(page.prop("responses.0.userName"), Some(&json!("someone")));
+            assert_eq!(page.prop("responses.0.stage"), Some(&json!(tab)));
+        }
         Ok(())
     }
 
@@ -549,6 +738,71 @@ mod board {
             ),
             ("", "")
         );
+        Ok(())
+    }
+
+    #[laravel::test(app = board_app)]
+    async fn party_listings_include_both_sources_once_and_only_share_joined_contacts(
+        app: Application,
+    ) -> laravel::Result<()> {
+        seed().await?;
+        insert_user(3, "waiting").await?;
+        db::query!(
+            "INSERT INTO party (id, name, created_at, leader_id, invite_token)
+             VALUES (1, 'Crew', '2030-01-01', 1, 'crew'), (2, 'Other', '2030-01-01', 2, 'other');
+             INSERT INTO party_membership (consent_mode, status, member_id, party_id)
+             VALUES ('accept_invites', 'active', 2, 1);"
+        )
+        .unprepared()
+        .await?;
+        let [direct, both, indirect, draft] = four_listings().await?;
+        let other = insert_listing("Elsewhere", (SOMEONE_ELSE, 1), &[]).await?;
+        db::query!(
+            "UPDATE listing SET party_id = CASE WHEN id = {other} THEN 2 ELSE 1 END
+              WHERE id IN ({direct}, {both}, {draft}, {other})"
+        )
+        .update()
+        .await?;
+        db::query!("UPDATE listing SET status = 'draft', opened_at = NULL WHERE id = {draft}")
+            .update()
+            .await?;
+        db::query!("UPDATE listing SET status = 'closed', opened_at = '2030-02-01' WHERE id = {both}")
+            .update()
+            .await?;
+        db::query!("UPDATE listing SET opened_at = '2030-03-01' WHERE id = {indirect}")
+            .update()
+            .await?;
+        db::query!(
+            "INSERT INTO listing_response (message, contact, status, decline_message, creation_time, listing_id, user_id, party_id)
+             VALUES ('Yes', 'email', 'invited', '', '2030-02-02', {both}, 2, 1),
+                    ('Yes', 'email', 'invited', '', '2030-03-02', {indirect}, 3, 1)"
+        )
+        .insert()
+        .await?;
+
+        let response = app
+            .get("/crowd/profile/parties/1/")
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        let page = response.assert_inertia();
+        assert_eq!(
+            page.prop("listings"),
+            Some(&json!([
+                {"id": indirect, "title": "Stars"},
+                {"id": both, "title": "Grim"},
+                {"id": direct, "title": "Dragons"}
+            ]))
+        );
+        assert_eq!(
+            page.prop("contacts"),
+            Some(&json!([
+                {"userId": SOMEONE_ELSE, "contact": {"contact": "email", "address": "someone@board.test"}}
+            ]))
+        );
+        app.get("/crowd/profile/parties/2/")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_status(404);
         Ok(())
     }
 }

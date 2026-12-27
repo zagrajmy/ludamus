@@ -14,7 +14,6 @@ import { ToolbarLabel } from "./Controls";
 
 type Vars = CSSProperties & Record<`--${string}`, string | number>;
 
-/** Django's `timetable_tags` tones: the block's look follows its warning, set in one place. */
 const TONES: Record<BlockState, { surface: string; title: string; meta: string; icon: string }> = {
   conflict: {
     surface: "bg-danger-bg border-danger",
@@ -36,7 +35,6 @@ const TONES: Record<BlockState, { surface: string; title: string; meta: string; 
   },
 };
 
-/** Django's `timetable-session-card.html`: a button that opens the details, and drags. */
 function SessionBlock({
   block,
   t,
@@ -175,7 +173,6 @@ function Header({ grid, t }: { grid: GridData; t: Translate["t"] }) {
           )}
           {grid.groups.map((group, index) => (
             <div
-              // NOTE: groups are positional; two branches can share a name.
               // oxlint-disable-next-line react/no-array-index-key
               key={index}
               className="timetable-header-cell border-b border-l border-neutral-700 bg-neutral-900 px-3 py-1 text-center"
@@ -216,7 +213,6 @@ function Header({ grid, t }: { grid: GridData; t: Translate["t"] }) {
   );
 }
 
-/** The room pager: Django moves it with HTMX; here each page is a visit. */
 function Pager({
   grid,
   t,

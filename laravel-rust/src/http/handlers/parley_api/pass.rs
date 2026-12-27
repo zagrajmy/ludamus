@@ -1,6 +1,6 @@
 //! The signed pass the chat Worker admits a person with, and the bootstrap that carries it.
 
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use laravel::db;
 use laravel::http::Json;
@@ -18,9 +18,6 @@ use crate::http::handlers::parley_api::directory::{blocked_by, full_name};
 use crate::http::handlers::parley_api::rooms::{Room, moderated_spheres, rooms_of};
 use crate::http::handlers::parley_api::{refused, signed_in};
 use crate::parley_push::{Signer, jti};
-
-/// Django's `PARLEY_PASS_MAX_LENGTH`: a browser drops a cookie past this size.
-pub(super) const PASS_MAX_LENGTH: usize = 2048;
 
 /// Django's `PARLEY_TOKEN_LIFETIME`.
 pub(super) const TOKEN_LIFETIME_SECONDS: i64 = 12 * 60 * 60;
@@ -115,39 +112,6 @@ pub(super) fn sign_pass(
     })
 }
 
-/// Django's `_fitted`: drop the rooms of the events furthest from now until the pass fits; an
-/// event on now is never dropped.
-pub(super) fn fitted(
-    rooms: &[Room],
-    now: Timestamp,
-    fits: &mut dyn FnMut(&[Room]) -> laravel::Result<bool>,
-) -> laravel::Result<Vec<Room>> {
-    let at = now.as_second();
-    let mut away: Vec<(String, i64)> = Vec::new();
-    for room in rooms.iter().filter(|room| room.granted()) {
-        let key = room.event_key();
-        if !away.iter().any(|(seen, _)| *seen == key) {
-            away.push((key, room.away(at)));
-        }
-    }
-    away.retain(|(_, distance)| *distance > 0);
-    away.sort_by_key(|(_, distance)| std::cmp::Reverse(*distance));
-    let mut dropped: HashSet<String> = HashSet::new();
-    let mut kept = rooms.to_vec();
-    for (key, _) in away {
-        if fits(&kept)? {
-            break;
-        }
-        dropped.insert(key);
-        kept = rooms
-            .iter()
-            .filter(|room| !room.granted() || !dropped.contains(&room.event_key()))
-            .cloned()
-            .collect();
-    }
-    Ok(kept)
-}
-
 #[derive(db::FromRow)]
 pub(super) struct HolderRow {
     pub(super) name: String,
@@ -194,10 +158,10 @@ pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
     let moderated = moderated_spheres(user_id).await?;
     let watched = watched_on(&moderated, context.sphere.id);
     let now = context.now;
-    let all_rooms = rooms_of(user_id, &moderated, &watched, now).await?;
+    let rooms = rooms_of(user_id, &moderated, &watched, now).await?;
     let direct = row.age_band == "16_plus";
     let conversations = conversations_of(user_id, direct).await?;
-    if !direct && all_rooms.is_empty() && conversations.is_empty() {
+    if !direct && rooms.is_empty() && conversations.is_empty() {
         return unavailable();
     }
     let signer = Signer::load()?;
@@ -213,20 +177,8 @@ pub(crate) async fn bootstrap(request: Request) -> laravel::Result<Response> {
         .url_without_gravatar(),
         direct,
     };
-    let rooms = fitted(&all_rooms, now, &mut |kept| {
-        Ok(sign_pass(&signer, &holder, kept, &moderated, now)?.len() <= PASS_MAX_LENGTH)
-    })?;
+    // The Worker exchanges a large pass for a short cookie. Sign every grant once.
     let capability_token = sign_pass(&signer, &holder, &rooms, &moderated, now)?;
-    let fits = capability_token.len() <= PASS_MAX_LENGTH;
-    if rooms.len() < all_rooms.len() || !fits {
-        tracing::warn!(
-            user_id,
-            kept = rooms.len(),
-            of = all_rooms.len(),
-            fits,
-            "parley pass over its size"
-        );
-    }
     crate::note!(
         user_id,
         rooms = rooms.len(),

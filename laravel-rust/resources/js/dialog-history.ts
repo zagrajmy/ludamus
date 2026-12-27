@@ -10,7 +10,6 @@ type Listener = () => void;
 const listeners = new Map<string, Set<Listener>>();
 let last = "";
 
-/** The address without the dialog parameters and the fragment. */
 const pageOf = (href: string): string => {
   const url = new URL(href);
   for (const name of listeners.keys()) url.searchParams.delete(name);
@@ -24,8 +23,6 @@ function watch() {
   if (watching || typeof window === "undefined") return;
   watching = true;
   last = window.location.href;
-  // NOTE: a `popstate` event does not say where the visitor came from, so every change of
-  // the address is noted as it happens.
   for (const method of ["pushState", "replaceState"] as const) {
     const original = window.history[method].bind(window.history);
     window.history[method] = (...args: Parameters<History["pushState"]>) => {

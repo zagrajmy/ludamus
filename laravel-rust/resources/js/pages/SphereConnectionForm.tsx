@@ -133,7 +133,6 @@ export default function SphereConnectionForm({
                     </>
                   )}
                 </p>
-                {/* NOTE: Django wraps the box in a block, whose line box is 4px taller than the label. */}
                 <div>
                   <Checkbox
                     id="id_replace_secret"

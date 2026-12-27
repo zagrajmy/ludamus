@@ -2,7 +2,8 @@ import json
 from datetime import UTC, datetime, timedelta
 from http import HTTPStatus
 from secrets import token_urlsafe
-from unittest.mock import patch
+from unittest.mock import ANY, patch
+from urllib.parse import urlencode
 
 import pytest
 from django.contrib import messages
@@ -11,7 +12,7 @@ from django.urls import reverse
 from workos import BadRequestError
 
 from ludamus.links.db.django.models import User
-from ludamus.pacts.user import MAX_AVATAR_URL_LENGTH
+from ludamus.pacts.user import MAX_AVATAR_URL_LENGTH, UserType
 from tests.integration.utils import assert_response, confirm_signup_age
 from tests.integration.web.user.workos_responses import (
     AUTHENTICATE,
@@ -96,8 +97,11 @@ class TestLoginCallbackActionView:
         assert_response(
             response,
             HTTPStatus.OK,
-            template_name="user/signup_continue.html",
-            context_data={"redirect_to": "https://www.testserver/a/b/c"},
+            template_name="components/continue_page.html",
+            context_data={
+                "redirect_to": "https://www.testserver/a/b/c",
+                "heading": "Your account is ready.",
+            },
         )
 
     def test_ok_already_authenticated(self, authenticated_client):
@@ -402,11 +406,18 @@ class TestLoginCallbackActionView:
         (
             (None, "http://testserver/crowd/profile/?next=%2F"),
             (
-                "https://www.testserver/a/b/c",
+                "https://www.testserver/a/b/c?step=2",
+                "https://www.testserver/crowd/profile/?next=%2Fa%2Fb%2Fc%3Fstep%3D2",
+            ),
+            (
+                "https://www.testserver//other.test/",
                 "https://www.testserver/crowd/profile/?next=%2F",
             ),
-            ("/a/b/c", "http://testserver/crowd/profile/?next=%2F"),
-            ("//www.testserver/a/b/c", "http://www.testserver/crowd/profile/?next=%2F"),
+            ("/a/b/c", "http://testserver/crowd/profile/?next=%2Fa%2Fb%2Fc"),
+            (
+                "//www.testserver/a/b/c",
+                "http://www.testserver/crowd/profile/?next=%2Fa%2Fb%2Fc",
+            ),
         ),
     )
     def test_nameless_account_is_sent_to_complete_profile(
@@ -431,6 +442,59 @@ class TestLoginCallbackActionView:
             HTTPStatus.FOUND,
             url=expected_url,
             messages=[(messages.SUCCESS, "Please complete your profile.")],
+        )
+
+    def test_nameless_organizer_resumes_sphere_setup_after_saving_the_profile(
+        self, authenticate, client, complete_user_factory, workos_id
+    ):
+        complete_user_factory(
+            username=f"workos|{workos_id}", slug="me", name="", email=""
+        )
+        authenticate.return_value = authenticate_response(workos_id, email="")
+        setup_url = reverse("sphere-setup")
+        profile_url = f"/crowd/profile/?{urlencode({'next': setup_url})}"
+
+        response = client.get(
+            self.URL, {"state": _valid_state(setup_url), "code": "abc"}
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            url=f"http://testserver{profile_url}",
+            messages=[(messages.SUCCESS, "Please complete your profile.")],
+        )
+        client.get(profile_url)
+        response = client.post(
+            profile_url, {"name": "Dice Club Organizer", "user_type": UserType.ACTIVE}
+        )
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            url=setup_url,
+            messages=[(messages.SUCCESS, "Profile updated successfully!")],
+        )
+
+    def test_new_organizer_resumes_sphere_setup_after_signup(
+        self, authenticate, client, workos_id
+    ):
+        setup_url = reverse("sphere-setup")
+        assert_response(
+            client.get(setup_url),
+            HTTPStatus.FOUND,
+            url=f"/crowd/login-required/?next={setup_url}",
+        )
+        authenticate.return_value = authenticate_response(workos_id)
+
+        client.get(self.URL, {"state": _valid_state(setup_url), "code": "abc"})
+        response = confirm_signup_age(client)
+
+        assert_response(response, HTTPStatus.FOUND, url=setup_url)
+        assert_response(
+            client.get(setup_url),
+            HTTPStatus.OK,
+            template_name="sphere/setup.html",
+            context_data={"form": ANY, "root_domain": "testserver"},
         )
 
     def test_ok_create_strips_duplicate_email(

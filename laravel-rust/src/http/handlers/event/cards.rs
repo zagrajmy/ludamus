@@ -2,7 +2,6 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use laravel::db;
 use laravel::time::ZonedDateTime;
 use serde::Serialize;
 use ts_rs::TS;
@@ -519,11 +518,8 @@ pub(crate) async fn closed_cards(
     context: &Context,
     event_id: i64,
     session_ids: &HashSet<i64>,
+    placeholder_covers: bool,
 ) -> laravel::Result<Vec<Card>> {
-    let placeholder_covers = db::query!("SELECT use_session_cover_placeholders FROM event WHERE id = {event_id}")
-        .scalar::<bool>()
-        .await?
-        .unwrap_or(false);
     let mut programme = programme(context, event_id).await?;
     programme.access.open_window_ids.clear();
     if programme.compact {
@@ -542,6 +538,9 @@ pub(crate) async fn closed_cards(
 
 /// The tag filters worth offering: fields whose options at least two sessions tell apart.
 pub(super) async fn tag_fields(event_id: i64, cards: &[Card]) -> laravel::Result<Vec<TagField>> {
+    if cards.iter().all(|card| card.tags.is_empty()) {
+        return Ok(Vec::new());
+    }
     let mut tag_fields: Vec<TagField> = Vec::new();
     for option in field_options(event_id).await? {
         match tag_fields.last_mut() {

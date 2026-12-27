@@ -7,6 +7,7 @@ backoffice). Split per `plans/hex_refactor.md` if the file grows past
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum, auto
 from typing import TYPE_CHECKING, Protocol, TypedDict
@@ -20,6 +21,36 @@ if TYPE_CHECKING:
     from ludamus.pacts.event import EventDTO
     from ludamus.pacts.images import UploadedFileProtocol
     from ludamus.pacts.user import UserDTO
+
+
+class SphereDomainUnavailableError(Exception):
+    """The requested host cannot be used for a new sphere."""
+
+
+class SphereManagementLostError(Exception):
+    """The account has already provisioned a sphere but no longer manages it."""
+
+
+@dataclass(frozen=True)
+class ProvisionedSphere:
+    domain: str
+    can_manage: bool
+
+
+class SphereProvisioningRepositoryProtocol(Protocol):
+    @staticmethod
+    def lock_provisioner(*, user_id: int) -> None: ...
+    @staticmethod
+    def provisioned_sphere(*, user_id: int) -> ProvisionedSphere | None: ...
+    @staticmethod
+    def create_for_org(*, name: str, domain: str, user_id: int) -> SphereId: ...
+
+
+class SphereProvisioningServiceProtocol(Protocol):
+    def managed_domain(self, *, user_id: int) -> str | None: ...
+    def provision(
+        self, *, name: str, subdomain: str, root_domain: str, user_id: int
+    ) -> str: ...
 
 
 class SphereVisibility(StrEnum):

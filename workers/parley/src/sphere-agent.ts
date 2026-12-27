@@ -1,15 +1,9 @@
-import {
-  Agent,
-  callable,
-  getCurrentAgent,
-  type AgentContext,
-  type Connection,
-  type ConnectionContext,
-} from "agents";
+import { callable, type AgentContext, type Connection, type ConnectionContext } from "agents";
 
-import { canSeeRoom, inSphere, roomFromId } from "./access";
+import { canSeeRoom, forFeed, inSphere, roomFromId } from "./access";
 import { retentionCutoff } from "./limits";
-import { admittedPass, closeRevokedIn, passOf, sendWhere } from "./passes";
+import { PassAgent } from "./pass-agent";
+import { admittedPass, closeRevokedIn, sendWhere } from "./passes";
 import {
   PASS_REVOKED,
   type Capability,
@@ -25,7 +19,7 @@ type Admission = Pick<Capability, "exp" | "iat" | "sub"> & { roomId: string };
 
 // A sphere's deny-list, and its feed of how the sphere's rooms are doing.
 // It holds no messages of its own.
-export class ParleySphereAgent extends Agent<Env> {
+export class ParleySphereAgent extends PassAgent {
   private readonly workerEnv: Env;
 
   constructor(context: AgentContext, env: Env) {
@@ -75,15 +69,18 @@ export class ParleySphereAgent extends Agent<Env> {
     const capability = await admittedPass({
       connection,
       env: this.workerEnv,
-      reaches: (pass) => inSphere(pass, this.name),
+      reaches: (pass) => inSphere(pass, this.name) && !this.isRevoked(pass),
       request: context.request,
     });
     if (capability === null) return;
+    const socketPass = await this.socketPass(connection, forFeed(capability, this.name));
+    if (socketPass === null) return;
+    // Revocation can arrive while the overflow grant is being stored.
     if (this.isRevoked(capability)) {
       connection.close(PASS_REVOKED, "Access revoked");
       return;
     }
-    connection.setState({ admitted: true, capability });
+    connection.setState({ admitted: true, capability: socketPass });
   }
 
   closeRevoked(revocation: Pick<Revocation, "revokedBefore" | "sub">): void {
@@ -233,12 +230,11 @@ export class ParleySphereAgent extends Agent<Env> {
           roomId: input.roomId,
         },
       },
-      (capability) => canSeeRoom(capability, input.roomId),
+      (pass) => {
+        const capability = this.resolvePass(pass);
+        return capability !== null && canSeeRoom(capability, input.roomId);
+      },
     );
-  }
-
-  private currentCapability(): Capability {
-    return passOf(getCurrentAgent<ParleySphereAgent>().connection as Connection<ConnectionState>);
   }
 
   private emitTo(userId: string, event: ServerEvent): void {

@@ -12,8 +12,11 @@
         "ssr": "node bootstrap/ssr/app.js",
         "pixels": "node --no-warnings scripts/pixels.mjs",
         "motion": "node --no-warnings scripts/motion.mjs",
-        "lint:replay": "node scripts/replay-lint.mjs",
-        "lint:tessera": "node scripts/tessera-lint.mjs",
+        "lint": "vp lint --threads=2 resources/js",
+        "lint:ci": "npm run catalog && node scripts/lint-budget.mjs",
+        "lint:policy": "oxlint -c oxlint.policy.ts --quiet resources/js",
+        "check:policy": "node scripts/check-react-lint.mjs",
+        "tessera:stats": "node scripts/tessera-stats.mjs",
         "schema:fixture": "node --no-warnings scripts/schema-fixture.mjs",
         "types:generate": "bash scripts/types.sh generate",
         "types:check": "tsrs --noEmit",
@@ -41,22 +44,28 @@
         "react": "19.3.0",
         "react-dom": "19.3.0",
         "tailwindcss": "4.3.3",
-        "tsrs": "7.1.0-rc.1",
+        "tsrs": "7.1.0",
         "typescript": "7.0.2",
         "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
     },
     "devDependencies": {
+        "@hasparus/oxlint-config": "0.5.0",
         "@types/node": "22.20.5",
         "concurrently": "10.0.6",
+        "eslint-plugin-better-tailwindcss": "4.0.2",
         "laravel-vite-plugin": "3.2.0",
         "nodemon": "3.1.11",
+        "oxlint": "1.94.0",
         "pixelmatch": "8.0.0",
         "playwright-core": "1.65.0",
         "pngjs": "7.0.0",
         "vite-plus": "1.8.0"
     },
     "overrides": {
-        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+        "ts-api-utils": {
+            "typescript": "6.0.3"
+        }
     },
     "engines": {
         "node": "^22.18.0 || ^24.11.0 || >=26.0.0"

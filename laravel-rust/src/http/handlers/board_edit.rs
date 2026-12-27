@@ -18,7 +18,7 @@ use crate::http::handlers::board::{
     BOARD_URL, Cleaned, ListingInput, ListingRow, OPEN_FOR_DAYS, clean, contact_channels, contact_choices,
     contact_missing, contact_name, discard_header, gate, led_parties, read, sign_in, tag_categories, tag_ids,
 };
-use crate::http::handlers::board_responses::waiting_user_ids;
+use crate::http::handlers::board_responses::waiting_responders;
 use crate::http::handlers::panel_event_settings::media_url;
 use crate::http::shell::{set_title, shell};
 use crate::jobs::root_origin;
@@ -199,16 +199,18 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
 /// Django's `notify_listing_changed` for each responder still waiting, in the surrounding
 /// transaction.
 async fn ring_waiting(listing_id: i64, title: &str) -> laravel::Result<usize> {
-    let waiting = waiting_user_ids(listing_id).await?;
+    let waiting = waiting_responders(listing_id).await?;
+    if waiting.is_empty() {
+        return Ok(0);
+    }
     let url = format!("{}{BOARD_URL}{listing_id}/", root_origin().await?);
     let payload = serde_json::json!({ "listing_id": listing_id }).to_string();
     let at = crate::http::context::stored(laravel::now().timestamp());
-    for user_id in &waiting {
-        let locale = bell::language(*user_id).await?;
+    for &(user_id, locale) in &waiting {
         let heading = locale.t("%(listing)s has changed").replace("%(listing)s", title);
         let body = locale.t("The author edited the listing you responded to.");
         bell::ring(
-            *user_id,
+            user_id,
             Bell {
                 kind: "listing_changed",
                 title: &heading,

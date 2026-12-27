@@ -232,18 +232,14 @@ pub(crate) async fn host_ids(session: &SessionRow) -> laravel::Result<Vec<i64>> 
 }
 
 pub(crate) async fn counts(session_id: i64) -> laravel::Result<(i64, i64)> {
-    let enrolled = db::query!(
-        "SELECT COUNT(*) FROM session_participant WHERE session_id = {session_id} AND status IN ('confirmed', 'offered')"
+    db::query!(
+        "SELECT COUNT(*) FILTER (WHERE status IN ('confirmed', 'offered')) AS enrolled,
+                COUNT(*) FILTER (WHERE status = 'waiting') AS waiting
+           FROM session_participant WHERE session_id = {session_id}"
     )
-    .scalar::<i64>()
+    .select_one_as()
     .await?
-    .unwrap_or(0);
-    let waiting =
-        db::query!("SELECT COUNT(*) FROM session_participant WHERE session_id = {session_id} AND status = 'waiting'")
-            .scalar::<i64>()
-            .await?
-            .unwrap_or(0);
-    Ok((enrolled, waiting))
+    .ok_or_else(|| laravel::Error::msg("Missing seat counts"))
 }
 
 /// Seats on offer: the most liberal share among the windows that can seat the session.

@@ -36,10 +36,8 @@ type T = (msgid: string, vars?: Record<string, string | number>) => string;
 
 const FOOTER = "modal-footer flex justify-end gap-2 border-t border-border px-6 pt-3";
 
-// NOTE: Django's party page writes this small secondary button by hand.
 const SMALL_BUTTON = "px-3 py-2 rounded-xl";
 
-/** The cards here are plain links to the event page; nothing opens in place. */
 function ignoreOpen() {}
 
 function roleLine(party: PartySummary, member: PartyMember, t: T) {
@@ -161,15 +159,18 @@ export default function PartyDetail({
 }) {
   const { t } = translator(shell.locale);
   const contactOf = (userId: number) => contacts.find((known) => known.userId === userId)?.contact;
-  // Django's `board/_contact.html`.
   const contactLine = ({ contact, address }: MemberContact["contact"]) =>
     contact === "discord"
       ? t("Discord: %(address)s", { address })
       : t("Email: %(address)s", { address });
   const confirm = useConfirm();
-  const renameDialog = useUrlDialog("rename");
-  const companionDialog = useUrlDialog("add-companion");
-  const inviteDialog = useUrlDialog("invite");
+  const { ref: renameRef, open: openRename, onClose: onRenameClose } = useUrlDialog("rename");
+  const {
+    ref: companionRef,
+    open: openCompanion,
+    onClose: onCompanionClose,
+  } = useUrlDialog("add-companion");
+  const { ref: inviteRef, open: openInvite, onClose: onInviteClose } = useUrlDialog("invite");
   const base = `/crowd/profile/parties/${party.id}`;
   const title = party.name === "" ? t("Your party") : party.name;
   const companionError = companion?.error ?? undefined;
@@ -201,7 +202,7 @@ export default function PartyDetail({
                   aria-haspopup="dialog"
                   onClick={(event) => {
                     event.preventDefault();
-                    renameDialog.open();
+                    openRename();
                   }}
                 >
                   <Icon icon={pencilOutline} className="w-3.5 h-3.5" />
@@ -261,7 +262,7 @@ export default function PartyDetail({
                 aria-haspopup="dialog"
                 onClick={(event) => {
                   event.preventDefault();
-                  companionDialog.open();
+                  openCompanion();
                 }}
               >
                 <Icon icon={userGroupOutline} className="w-4 h-4" />
@@ -274,7 +275,7 @@ export default function PartyDetail({
                 aria-haspopup="dialog"
                 onClick={(event) => {
                   event.preventDefault();
-                  inviteDialog.open();
+                  openInvite();
                 }}
               >
                 <Icon icon={userPlusOutline} className="w-4 h-4" />
@@ -314,11 +315,11 @@ export default function PartyDetail({
       </div>
       {party.isLeader && (
         <Dialog
-          ref={renameDialog.ref}
+          ref={renameRef}
           id="party-rename-modal"
           size="md"
           labelledBy="party-rename-modal-title"
-          onClose={renameDialog.onClose}
+          onClose={onRenameClose}
         >
           <form method="post" action={`${base}/do/rename`} onSubmit={postForm}>
             <div className="px-6 pt-5 pb-4">
@@ -343,11 +344,11 @@ export default function PartyDetail({
       {party.isActiveMember && (
         <>
           <Dialog
-            ref={companionDialog.ref}
+            ref={companionRef}
             id="party-companion-modal"
             size="md"
             labelledBy="party-companion-modal-title"
-            onClose={companionDialog.onClose}
+            onClose={onCompanionClose}
           >
             <form
               method="post"
@@ -383,11 +384,11 @@ export default function PartyDetail({
             </form>
           </Dialog>
           <Dialog
-            ref={inviteDialog.ref}
+            ref={inviteRef}
             id="party-invite-modal"
             size="md"
             labelledBy="party-invite-modal-title"
-            onClose={inviteDialog.onClose}
+            onClose={onInviteClose}
           >
             <div className="px-6 pt-5 pb-4">
               <h3 id="party-invite-modal-title" className="font-semibold text-foreground">

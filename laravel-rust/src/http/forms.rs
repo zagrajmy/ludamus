@@ -4,6 +4,7 @@
 use laravel::validation::InvalidInput;
 
 use crate::http::context::Locale;
+use crate::tickets::MAX_PRICE;
 
 /// The width of a `CharField(max_length=255)`.
 pub(crate) const TEXT_MAX_LENGTH: usize = 255;
@@ -11,6 +12,31 @@ pub(crate) const TEXT_MAX_LENGTH: usize = 255;
 pub(crate) const MAX_STORED_INTEGER: i64 = 2_147_483_647;
 /// Django's `MAX_ID_DIGITS` for an id read from the request.
 const MAX_ID_DIGITS: usize = 18;
+
+/// Django's `MoneyField`: złoty with two places at most, kept in grosze.
+pub(crate) fn ticket_price(locale: Locale, typed: &str) -> Result<i64, String> {
+    if typed.is_empty() {
+        return Err(locale.t("This field is required."));
+    }
+    let (whole, places) = typed.split_once('.').unwrap_or((typed, ""));
+    let digits = |part: &str| part.chars().all(|character| character.is_ascii_digit());
+    if whole.is_empty() && places.is_empty() || !digits(whole) || !digits(places) {
+        return Err(locale.t("Enter a number."));
+    }
+    if places.len() > 2 {
+        return Err(locale.t("Ensure that there are no more than 2 decimal places."));
+    }
+    let units: i64 =
+        if whole.is_empty() { Ok(0) } else { whole.parse() }.map_err(|_unparsed| locale.t("Enter a number."))?;
+    let cents: i64 = format!("{places:0<2}")
+        .parse()
+        .map_err(|_unparsed| locale.t("Enter a number."))?;
+    let minor = units.saturating_mul(100).saturating_add(cents);
+    if minor > MAX_PRICE {
+        return Err(above_maximum(locale, "99999.99"));
+    }
+    Ok(minor)
+}
 
 /// A checkbox: ticked, however the browser or a script says so.
 pub(crate) fn checked(value: Option<&str>) -> bool {
@@ -113,6 +139,22 @@ pub(crate) fn too_large(locale: Locale, maximum: i64) -> String {
     above_maximum(locale, maximum)
 }
 
+pub(crate) fn bounded_integer(locale: Locale, typed: &str, min: i64, max: i64) -> Result<i64, String> {
+    if typed.is_empty() {
+        return Err(locale.t("This field is required."));
+    }
+    let value = typed
+        .parse::<i64>()
+        .map_err(|_unparsed| locale.t("Enter a whole number."))?;
+    if value < min {
+        return Err(below_minimum(locale, min));
+    }
+    if value > max {
+        return Err(too_large(locale, max));
+    }
+    Ok(value)
+}
+
 /// Django's `IntegerField(min_value=0, max_value=maximum)`: blank is zero.
 pub(crate) fn whole_number(
     locale: Locale,
@@ -125,14 +167,13 @@ pub(crate) fn whole_number(
     if typed.is_empty() {
         return 0;
     }
-    let refusal = match typed.parse::<i64>() {
-        Err(_) => locale.t("Enter a whole number."),
-        Ok(number) if number < 0 => below_minimum(locale, 0),
-        Ok(number) if number <= maximum => return number,
-        Ok(_) => too_large(locale, maximum),
-    };
-    errors.add(field, refusal);
-    0
+    match bounded_integer(locale, typed, 0, maximum) {
+        Ok(number) => number,
+        Err(message) => {
+            errors.add(field, message);
+            0
+        }
+    }
 }
 
 #[cfg(test)]

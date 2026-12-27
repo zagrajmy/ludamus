@@ -12,7 +12,6 @@ type Designer = typeof import("../cover-designer/designer");
 
 let loading: Promise<Designer> | undefined;
 
-/** Starts the download once; a failed one is forgotten, so the next try starts over. */
 const load = (): Promise<Designer> => {
   loading ??= import("../cover-designer/designer").catch((error: unknown) => {
     loading = undefined;
@@ -43,9 +42,6 @@ export function CoverDesignerLink({
   className?: string;
 }) {
   const [failed, setFailed] = useState(false);
-  // Django reloads the page after a save, so the next opening mounts a fresh designer that
-  // lists the design just kept; an Inertia visit keeps the page, so the stale dialog goes.
-  // A click while the page's save is still in flight waits for it, as Django's reload would.
   const settled = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     let finished = () => {};

@@ -10,19 +10,15 @@ import { type Picked, usePick } from "./FileInput";
 import { Label } from "./Label";
 import { Textarea } from "./Textarea";
 
-/** The buttons on the cover; over a picture they darken it, without one they are the page's. */
 const CHIP =
   "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-bg-secondary px-3 max-sm:px-2.5 max-sm:text-xs text-foreground group-data-[state=image]/cover:border-transparent group-data-[state=image]/cover:bg-[color-mix(in_srgb,var(--color-coral-500)_0.5%,black)]/60 group-data-[state=image]/cover:text-white [&_svg]:pointer-events-none";
 
-/** Enter submits the form, as in a text input. */
 const submitOnEnter = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-  // An Enter that picks an input method's candidate is not a submit.
   if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
   event.preventDefault();
   event.currentTarget.form?.requestSubmit();
 };
 
-/** Pasted line breaks become spaces. */
 const keepOneLine = (event: ChangeEvent<HTMLTextAreaElement>) => {
   const field = event.currentTarget;
   if (!/[\r\n]/u.test(field.value)) return;
@@ -66,7 +62,7 @@ export function CoverHeadingField({
 }) {
   const { t } = useT();
   const coverId = `id_${cover.name}`;
-  const pick = usePick({
+  const { input, ...pick } = usePick({
     accept: cover.accept,
     initialUrl: cover.url,
     initialName: cover.fileName,
@@ -88,7 +84,7 @@ export function CoverHeadingField({
           className="group/cover peer/cover in-data-dragging:ring-2 in-data-dragging:ring-primary absolute inset-0 cursor-pointer overflow-hidden rounded-xl border border-dashed border-warm-400 bg-bg-tertiary dark:border-neutral-600 data-[state=image]:border-0 data-[state=image]:bg-transparent has-[input[aria-invalid=true]]:border-danger has-[[data-dropzone-input]:focus-visible]:ring-2 has-[[data-dropzone-input]:focus-visible]:ring-primary"
         >
           <input
-            ref={pick.input}
+            ref={input}
             type="file"
             id={coverId}
             name={cover.name}
@@ -126,7 +122,6 @@ export function CoverHeadingField({
                 <Icon icon={trashMini} className="w-4 h-4" />
               </Pressable>
             )}
-            {/* Only a file with no preview is told by its name. */}
             {pick.state === "file" && (
               <span className="flex min-w-0 gap-2 text-foreground">
                 <span data-dropzone-name="" className="truncate">
@@ -144,8 +139,6 @@ export function CoverHeadingField({
           data-morph="scrim"
         >
           <Label visuallyHidden>{title.label}</Label>
-          {/* The box leaves out the field's own padding, so the text stands where the heading's does.
-              text-3xl! outranks the 16px a phone gives every field. */}
           <Textarea
             bare
             rows={1}

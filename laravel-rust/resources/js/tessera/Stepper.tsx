@@ -16,7 +16,6 @@ const BUTTON =
   "w-8 grid place-items-center bg-bg-tertiary text-foreground-secondary hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:text-foreground-secondary";
 const INPUT =
   "w-10 py-1.5 text-center text-base sm:text-sm border-0 bg-bg-secondary text-foreground tabular-nums focus:ring-0 focus-visible:shadow-none! disabled:opacity-50 disabled:cursor-not-allowed";
-/** Django's `stepper.ts`: the posted text stays a bare number, never "12 345". */
 const PLAIN = { useGrouping: false, maximumFractionDigits: 0 } as const;
 
 export type StepperProps = {

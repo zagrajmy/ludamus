@@ -73,8 +73,11 @@ pub(super) async fn log_rows(integration_id: i64, search: &str) -> laravel::Resu
             .replace('%', "\\%")
             .replace('_', "\\_")
     );
+    // Only errors show the raw answers. Reimport reads the original row from the database.
     db::query!(
-        "SELECT id, row_index, status, reason, response_json, title, display_name, session_id, attempted_at
+        "SELECT id, row_index, status, reason,
+                CASE WHEN status = 'skipped' THEN response_json ELSE '' END AS response_json,
+                title, display_name, session_id, attempted_at
            FROM import_log_entry
           WHERE integration_id = {integration_id}
             AND ({search} = '' OR LOWER(title) LIKE {pattern} ESCAPE {LIKE_ESCAPE}

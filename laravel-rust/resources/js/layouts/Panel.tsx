@@ -33,7 +33,7 @@ import {
 } from "../components/icons";
 import { translator, useT } from "../i18n";
 import { Tab, Tabs, TabShell as Shelled } from "../tessera/Tabs";
-import { Shell, type ShellProps } from "./Shell";
+import { Shell, type ShellProps, useBrowserPreference } from "./Shell";
 
 /** The chrome of a page inside one event: the generated one, with the event chosen. */
 export type Chrome = Omit<SphereChrome, "event"> & { event: EventOption };
@@ -81,9 +81,7 @@ const readStorage = (key: string): string | null => {
 const writeStorage = (key: string, value: string) => {
   try {
     window.localStorage.setItem(key, value);
-  } catch {
-    // NOTE: private windows refuse storage; the choice then lasts for this page only.
-  }
+  } catch {}
 };
 
 type LinkSpec = { href: string; icon: IconData; label: string; nav?: NavKey; newTab?: boolean };
@@ -104,7 +102,6 @@ function SidebarLink({ link, active }: { link: LinkSpec; active: NavKey }) {
   );
 }
 
-/** Django's `{% sidebar_cat %}`: a heading that folds its links, remembered per browser. */
 function SidebarCategory({
   name,
   label,
@@ -152,7 +149,6 @@ function SidebarCategory({
   );
 }
 
-/** A sidebar category's heading that folds its links away (`panel/parts/sidebar.html`). */
 function CategoryFoldToggle({
   label,
   bodyId,
@@ -181,7 +177,6 @@ function CategoryFoldToggle({
   );
 }
 
-/** `#sidebarFoldBtn`: narrows the sidebar to its icons on a wide screen. */
 function SidebarFoldButton({ label, onFold }: { label: string; onFold: () => void }) {
   return (
     <Press
@@ -196,7 +191,6 @@ function SidebarFoldButton({ label, onFold }: { label: string; onFold: () => voi
   );
 }
 
-/** `#sidebarOverlay`: the dimmed page behind the phone's open sidebar; a press closes it. */
 function SidebarOverlay({
   label,
   open,
@@ -216,7 +210,6 @@ function SidebarOverlay({
   );
 }
 
-/** The panel header's sidebar button on a phone. */
 function NavOpenButton({ label, onOpen }: { label: string; onOpen: () => void }) {
   return (
     <Press
@@ -229,7 +222,6 @@ function NavOpenButton({ label, onOpen }: { label: string; onOpen: () => void })
   );
 }
 
-/** Django's `panel/parts/sidebar-icon.html`. */
 function SidebarGlyph({ className }: { className: string }) {
   return (
     <span className="block rotate-180">
@@ -413,10 +405,10 @@ function Sidebar({
   open: boolean;
 }) {
   const { t, tc } = useT();
-  const [collapsed, setCollapsed] = useState<Category[]>([]);
-  useEffect(() => {
-    setCollapsed(CATEGORIES.filter((name) => readStorage(categoryKey(name)) === "1"));
-  }, []);
+  const [collapsed, setCollapsed] = useBrowserPreference(
+    () => CATEGORIES.filter((name) => readStorage(categoryKey(name)) === "1"),
+    [],
+  );
   const toggle = (name: Category) => {
     const folding = !collapsed.includes(name);
     setCollapsed(folding ? [...collapsed, name] : collapsed.filter((known) => known !== name));
@@ -518,7 +510,6 @@ function Sidebar({
   );
 }
 
-/** Django's default `header_actions`: the event's dates and its call for proposals. */
 function EventStatusStrip({ status }: { status: SphereChrome["eventStatus"] }) {
   const { t } = useT();
   return (
@@ -562,11 +553,8 @@ export function PanelLayout({
   title: string;
   subtitle: ReactNode;
   actions?: ReactNode;
-  // Django's `header_assist` block: a hint shown before the header actions, which stay.
   assist?: ReactNode;
-  // Django's `page_title_adornment` block: what sits beside the title, such as an info popover.
   titleAdornment?: ReactNode;
-  // Django's `parley_room` block: the chat this page belongs to.
   parleyRoom?: string;
   children: ReactNode;
 }) {
@@ -625,7 +613,6 @@ export function TabShell({
   children,
 }: {
   tabs: { key: string; href: string; label: string; active: boolean }[];
-  // Django's `{% tabs aria_label=... %}`: what the strip of tabs is called.
   label?: string;
   children: ReactNode;
 }) {

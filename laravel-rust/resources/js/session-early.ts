@@ -1,9 +1,3 @@
-// Django's modal.ts answers a session card's click from its first script on. Here the event
-// page's React handler only exists once the page has hydrated, and a click before that would
-// follow the card's `?session=` link: a full reload that loses the reader's scroll position.
-// The page's head script (app.html) keeps such a click until this module runs; this module keeps
-// it until the event page mounts and claims it.
-
 let live = false;
 let pending: number | null = null;
 

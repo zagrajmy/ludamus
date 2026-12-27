@@ -122,11 +122,12 @@ struct Placed {
 /// The sphere `domain` serves and the root sphere, read together: every page needs both, and on
 /// the root's own domain they are one row.
 async fn sphere_and_root(domain: &str) -> laravel::Result<(Option<Sphere>, Option<Sphere>)> {
+    // Keep both alternatives on django_site so its domain and primary key indexes can be used before the join.
     let placed: Vec<Placed> = db::query!(
         "SELECT sphere.site_id AS site_id, sphere.id AS id, sphere.name AS name, sphere.logo AS logo, \
                 sphere.encounters_policy AS encounters_policy, django_site.domain AS domain \
          FROM sphere JOIN django_site ON django_site.id = sphere.site_id \
-         WHERE django_site.domain = {domain} OR sphere.site_id = {ROOT_SITE} LIMIT 2"
+         WHERE django_site.domain = {domain} OR django_site.id = {ROOT_SITE} LIMIT 2"
     )
     .select_as()
     .await?;

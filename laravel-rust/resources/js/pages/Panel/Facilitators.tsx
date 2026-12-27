@@ -1,5 +1,5 @@
 import { Link, router } from "@inertiajs/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { Choice } from "../../generated/Choice";
 import type { Facilitator } from "../../generated/Facilitator";
@@ -49,11 +49,11 @@ type Props = {
   fullPath: string;
 };
 
+const SEARCH_DELAY_MS = 200;
 const DEFAULT_SORT = "name";
 const FIRST_CELL_LENGTH = 50;
 const CELL_LENGTH = 40;
 
-/** Django's `truncatechars`: at most `length` characters, the last one an ellipsis. */
 function truncate(value: string, length: number) {
   const characters = [...value];
   return characters.length > length ? `${characters.slice(0, length - 1).join("")}…` : value;
@@ -64,7 +64,6 @@ type Pending = {
   action: "delete" | "assign-organizer" | "unassign-organizer";
 };
 
-/** What a row's confirm dialog asks and what its button says, as Django's `data-confirm` does. */
 function confirmCopy(t: Translate["t"], { facilitator, action }: Pending) {
   const name = { name: facilitator.displayName };
   switch (action) {
@@ -89,7 +88,6 @@ function confirmCopy(t: Translate["t"], { facilitator, action }: Pending) {
   }
 }
 
-/** Django's `column_values`: a built-in column's text, or the answer to a `field_<pk>` column. */
 function cell(facilitator: Facilitator, key: string): string {
   switch (key) {
     case "name":
@@ -149,7 +147,6 @@ export function facilitatorTabs(
   ];
 }
 
-/** The list's filters as a query string, so the Export tab leaves with them. */
 function listSearch(filters: Props["filters"], fieldFilters: FacilitatorFieldFilter[]) {
   const params = new URLSearchParams();
   for (const [name, value] of Object.entries(filters ?? {})) {
@@ -164,7 +161,19 @@ function listSearch(filters: Props["filters"], fieldFilters: FacilitatorFieldFil
 
 function Filters({ props, base }: { props: Props; base: string }) {
   const { t } = translator(props.shell.locale);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const cancel = () => window.clearTimeout(timer.current);
+    const stop = router.on("start", cancel);
+    window.addEventListener("popstate", cancel);
+    return () => {
+      cancel();
+      stop();
+      window.removeEventListener("popstate", cancel);
+    };
+  }, []);
   const apply = (form: HTMLFormElement) => {
+    window.clearTimeout(timer.current);
     const data = Object.fromEntries(
       [...new FormData(form).entries()]
         .filter(([, value]) => value !== "")
@@ -184,7 +193,14 @@ function Filters({ props, base }: { props: Props; base: string }) {
           event.preventDefault();
           apply(event.currentTarget);
         }}
-        onChange={(event) => apply(event.currentTarget)}
+        onChange={({ currentTarget, target }) => {
+          if (target instanceof HTMLInputElement && target.name === "search" && target.value) {
+            window.clearTimeout(timer.current);
+            timer.current = window.setTimeout(() => apply(currentTarget), SEARCH_DELAY_MS);
+          } else {
+            apply(currentTarget);
+          }
+        }}
       >
         {props.filters.sort && props.filters.sort !== DEFAULT_SORT && (
           <HiddenInput name="sort" value={props.filters.sort} />
@@ -284,7 +300,6 @@ export default function Facilitators(props: Props) {
       { action, facilitator_slugs: selected, next: here },
       { preserveScroll: true, onSuccess: () => setSelected([]) },
     );
-  // NOTE: Django's bulk form posts `merge` only to be sent on to the merge page's basket.
   const mergeSelected = () =>
     router.visit(
       `${base}/merge/?${selected.map((slug) => `facilitator_slugs=${encodeURIComponent(slug)}`).join("&")}`,
@@ -297,7 +312,6 @@ export default function Facilitators(props: Props) {
     );
   const isBin = tab === "bin";
   const shownColumns = props.columns;
-  /** Django's `_facilitator_cell.html`: the guild's mark, or the column's text cut to fit. */
   const cellContent = (facilitator: Facilitator, key: string, length: number) => {
     if (key !== "guild") return truncate(cell(facilitator, key), length);
     return facilitator.guild ? (
@@ -309,7 +323,6 @@ export default function Facilitators(props: Props) {
       "—"
     );
   };
-  /** One list cell. The first column carries the link, whichever column the organizer put there. */
   const listCell = (facilitator: Facilitator, column: ListColumn, first: boolean) => {
     const key = column.key;
     return (
@@ -330,18 +343,16 @@ export default function Facilitators(props: Props) {
         ) : (
           cellContent(facilitator, key, CELL_LENGTH)
         )}
-        {key === "guild" &&
-          !facilitator.guild && (
-            // Lit on row hover, keyboard focus, or while the menu is open.
-            <span className="inline-block align-middle opacity-0 transition group-hover/row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
-              <GuildAttach
-                action={`${base}/${facilitator.slug}/do/assign-guild`}
-                name={facilitator.displayName}
-                options={props.guildOptions}
-                t={t}
-              />
-            </span>
-          )}
+        {key === "guild" && !facilitator.guild && (
+          <span className="inline-block align-middle opacity-0 transition group-hover/row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
+            <GuildAttach
+              action={`${base}/${facilitator.slug}/do/assign-guild`}
+              name={facilitator.displayName}
+              options={props.guildOptions}
+              t={t}
+            />
+          </span>
+        )}
       </td>
     );
   };
@@ -567,8 +578,6 @@ export default function Facilitators(props: Props) {
                           iconClassName="w-4 h-4"
                           bare
                         />
-                        {/* NOTE: a full page load, as Django's link is: the form reads the
-                              stored answers fresh, and nothing of the list lingers while it loads. */}
                         <a
                           href={`${base}/${facilitator.slug}/edit/`}
                           className="text-primary hover:text-primary/80 inline-flex items-center"

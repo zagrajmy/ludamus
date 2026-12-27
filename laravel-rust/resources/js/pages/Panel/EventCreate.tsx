@@ -34,7 +34,6 @@ export default function EventCreate({
   return (
     <PanelLayout
       shell={shell}
-      // NOTE: Django renders this page without a current event: the sidebar offers the picker only.
       chrome={{ ...chrome, event: null, eventStatus: null }}
       active="event-create"
       title={t("New event")}

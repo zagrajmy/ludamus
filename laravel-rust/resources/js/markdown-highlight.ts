@@ -1,7 +1,3 @@
-// Django's markdown-editor.ts highlighter, as the Node rewrite ported it in
-// experiment/apps/web/src/client/effect-ui/kit/markdown-highlight.ts: the pieces a
-// textarea's mirrored <pre> paints, each mark carrying its `mdhl-<kind>` class.
-
 export interface MarkdownMark {
   readonly children: readonly MarkdownPiece[];
   readonly kind: string;
@@ -61,8 +57,6 @@ const INLINE_RULES: readonly Rule[] = [
   },
   {
     kind: "link",
-    // NOTE: the original spells out the optional title and the spaces around it. That matches the
-    // same text, but takes seconds on an unclosed link followed by a few hundred spaces.
     pattern: /^!?\[[\s\S]+\]\([\s\S]+\)/u,
   },
   {

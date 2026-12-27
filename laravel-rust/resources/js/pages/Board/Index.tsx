@@ -44,7 +44,6 @@ export function StatusBadge({ card, t }: { card: ListingCard; t: T }) {
           ? t("Party formed")
           : t("Ended")
         : null;
-  // Django's `board/_status.html`: a quiet feed tag; an open listing needs none.
   return label === null ? null : <FeedTag label={label} tone="quiet" />;
 }
 
@@ -116,7 +115,6 @@ export function Card({
   );
 }
 
-/** Django's `board/_tag_facet_label.html`: a tag's box, name and count of matching listings. */
 function TagFacetLabel({ tag }: { tag: BoardTagFacet }) {
   return (
     <label className="flex min-w-0 grow cursor-pointer items-center gap-2 px-1 py-1">
@@ -127,10 +125,6 @@ function TagFacetLabel({ tag }: { tag: BoardTagFacet }) {
   );
 }
 
-/**
- * Django's `board/_tag_facet.html`: one tag among the board filters, recursing through the
- * tags under it. Ticking a tag finds its descendants too, so the count rolls them up.
- */
 function TagFacet({ tag }: { tag: BoardTagFacet }) {
   return (
     <li>
@@ -184,7 +178,6 @@ export default function Index({
   const pageSize = new URL(fullPath, "http://localhost").searchParams.get("page_size");
   const typing = useRef<number | undefined>(undefined);
   const submit = (form: HTMLFormElement) => {
-    // The ticked tags travel as Django reads them, one repeated `tag` each.
     const query = new URLSearchParams();
     for (const [key, value] of new FormData(form)) {
       if (typeof value === "string" && value !== "") query.append(key, value);

@@ -8,11 +8,6 @@ import { look } from "./cx";
 import { FieldContext } from "./field-context";
 
 const LOOK = "block text-sm font-medium text-foreground-secondary first-letter:uppercase";
-/**
- * Django's pre-Tessera label, written by hand in dozens of templates
- * (`block text-sm font-medium text-foreground-secondary mb-1`): `look="legacy"`. It marks
- * itself required only when told, as those templates do.
- */
 const LEGACY = "block text-sm font-medium text-foreground-secondary mb-1";
 
 type Looks = {

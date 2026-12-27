@@ -36,6 +36,7 @@ pub(crate) struct BoardCategoryFacet {
 /// Django's `BoardSearchDTO`: the listings left, in the board's order, and the facets.
 pub(crate) struct BoardSearch {
     pub(crate) listing_ids: Vec<i64>,
+    pub(crate) tag_names: BTreeMap<i64, Vec<String>>,
     pub(crate) facets: Vec<BoardCategoryFacet>,
 }
 
@@ -58,6 +59,13 @@ struct CategoryRow {
 struct PickedRow {
     listing_id: i64,
     tag_id: i64,
+    name: String,
+}
+
+#[derive(Default)]
+struct PickedTags {
+    ids: BTreeMap<i64, Vec<i64>>,
+    names: BTreeMap<i64, Vec<String>>,
 }
 
 /// Django's `BoardFilterForm.clean_tag`: the repeated `?tag=`, each a whole number; anything
@@ -214,29 +222,43 @@ impl Facets {
     }
 }
 
-/// The tags picked on the sphere's listings, by listing.
-async fn picked_by_listing(sphere_id: i64) -> laravel::Result<BTreeMap<i64, Vec<i64>>> {
+/// Read IDs and labels together, excluding drafts and hidden closed listings.
+async fn picked_by_listing(sphere_id: i64, closed: bool) -> laravel::Result<PickedTags> {
     let rows: Vec<PickedRow> = db::query!(
-        "SELECT p.listing_id AS listing_id, p.tag_id AS tag_id
-           FROM listing_picked_tags p JOIN listing l ON l.id = p.listing_id
-          WHERE l.sphere_id = {sphere_id}"
+        "SELECT p.listing_id AS listing_id, p.tag_id AS tag_id, t.name AS name
+           FROM listing_picked_tags p JOIN tag t ON t.id = p.tag_id
+          WHERE p.listing_id IN (SELECT id FROM listing
+                                  WHERE sphere_id = {sphere_id}
+                                    AND (status = 'open' OR ({closed} AND status = 'closed')))
+          ORDER BY t.name, t.id"
     )
     .select_as()
     .await?;
-    let mut picked: BTreeMap<i64, Vec<i64>> = BTreeMap::new();
+    let mut picked = PickedTags::default();
     for row in rows {
-        picked.entry(row.listing_id).or_default().push(row.tag_id);
+        picked.ids.entry(row.listing_id).or_default().push(row.tag_id);
+        picked.names.entry(row.listing_id).or_default().push(row.name);
     }
     Ok(picked)
 }
 
 /// Django's `search_board` after the search words: the listings the picked tags leave, and
 /// every category's facet, categories by name.
-pub(crate) async fn search(sphere_id: i64, listing_ids: &[i64], tag_ids: &[i64]) -> laravel::Result<BoardSearch> {
-    let mut picked = picked_by_listing(sphere_id).await?;
+pub(crate) async fn search(
+    sphere_id: i64,
+    closed: bool,
+    listing_ids: &[i64],
+    tag_ids: &[i64],
+) -> laravel::Result<BoardSearch> {
+    // A selected tag still needs a facet when the other filters leave no listings.
+    let mut picked = if listing_ids.is_empty() {
+        PickedTags::default()
+    } else {
+        picked_by_listing(sphere_id, closed).await?
+    };
     let rows: Vec<(i64, Vec<i64>)> = listing_ids
         .iter()
-        .map(|id| (*id, picked.remove(id).unwrap_or_default()))
+        .map(|id| (*id, picked.ids.remove(id).unwrap_or_default()))
         .collect();
     let tags: Vec<TagRow> = db::query!(
         "SELECT t.id AS id, t.name AS name, t.slug AS slug, t.parent_id AS parent_id, c.slug AS category_slug
@@ -248,6 +270,7 @@ pub(crate) async fn search(sphere_id: i64, listing_ids: &[i64], tag_ids: &[i64])
     categories.sort_by_cached_key(|category| (category.name.to_lowercase(), category.slug.clone()));
     let facets = Facets::new(&rows, TagTree::new(tags), tag_ids);
     Ok(BoardSearch {
+        tag_names: picked.names,
         listing_ids: facets.matching(None).into_iter().map(|(id, _)| *id).collect(),
         facets: categories
             .iter()

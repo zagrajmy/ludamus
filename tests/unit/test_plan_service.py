@@ -34,7 +34,9 @@ from ludamus.pacts.billing import (
     PlanPageDTO,
     PlanSource,
     PlanTermsDTO,
+    StandardTicketRates,
     SubscriptionState,
+    TicketSalesEstimate,
 )
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.payment_api import (
@@ -95,6 +97,34 @@ def billing_fixture():
 @pytest.fixture(name="service")
 def service_fixture(plans, billing):
     return PlanService(transaction=FakeTransaction(), plans=plans, billing=billing)
+
+
+def test_standard_ticket_rates(service):
+    assert service.standard_ticket_rates() == StandardTicketRates(
+        platform_percent=Decimal("3.5"), stripe_percent=Decimal("2.9"), stripe_fixed=30
+    )
+
+
+@pytest.mark.parametrize(
+    ("price", "tickets", "per_order", "expected"),
+    (
+        (0, 5, 2, (0, 0, 0, 0, 0)),
+        (222, 5, 2, (3, 1_110, 40, 122, 948)),
+        (200, 1, 2, (1, 200, 7, 36, 157)),
+        (2_000, 100, 2, (50, 200_000, 7_000, 7_300, 185_700)),
+    ),
+)
+def test_estimate_ticket_sales(service, price, tickets, per_order, expected):
+    orders, gross, platform_fee, stripe_fee, net = expected
+    assert service.estimate_ticket_sales(
+        price=price, tickets=tickets, per_order=per_order
+    ) == TicketSalesEstimate(
+        orders=orders,
+        gross=gross,
+        platform_fee=platform_fee,
+        stripe_fee=stripe_fee,
+        net=net,
+    )
 
 
 def _deal(plans, **overrides):

@@ -15,7 +15,6 @@ import { HiddenInput } from "../../tessera/Input";
 const DASHBOARD_URL = "/dashboard/";
 const NAMED = "<strong>%(sphere_name)s</strong>";
 
-/** A translated sentence with the sphere's name set in bold where the catalog puts it. */
 function WithSphere({ sentence, sphereName }: { sentence: string; sphereName: string }) {
   const [before, after = ""] = sentence.split(NAMED);
   return (

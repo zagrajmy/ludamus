@@ -18,8 +18,6 @@ export function EmailNag({ kind }: { kind: Kind }) {
   const [dismissed, setDismissed] = useState(false);
   const dismiss = () => {
     setDismissed(true);
-    // NOTE: where the Cookie Store API is missing (iOS Safari before 18.4) the nag is put off
-    // for this page only and comes back on the next.
     void globalThis.cookieStore?.set({
       expires: Date.now() + DISMISS_COOKIE_MAX_AGE_S * 1000,
       name: "hide_email_verification_banner",

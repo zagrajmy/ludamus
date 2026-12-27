@@ -1,4 +1,11 @@
-import { type KeyboardEvent, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
+import {
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import type { TagField } from "./schedule";
 
@@ -36,7 +43,6 @@ const FOCUSABLE =
 const focusableIn = (panel: HTMLElement) =>
   [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((item) => item.offsetParent !== null);
 
-/** Django's sheet breakpoint: below it the panel is a modal dialog. */
 const SHEET_QUERY = "(max-width: 30rem)";
 
 function Field({
@@ -148,7 +154,10 @@ function PanelBody({
   const set = (patch: Partial<Filters>) => setFilters((current) => ({ ...current, ...patch }));
   const statusLabels = useStatusLabels();
   const statuses = STATUSES.filter((value) => bookmarkable || value !== "my-bookmarked").map(
-    (value) => ({ value, label: statusLabels[value] }),
+    (value) => ({
+      value,
+      label: statusLabels[value],
+    }),
   );
   const showDays = choices.days.length > 1;
   const showHours = choices.hours.length > 1;
@@ -396,9 +405,7 @@ function ViewTabs({
   );
 }
 
-/** Under this height the filters are not worth opening where they are: about three rows of them. */
 const USABLE_PANEL_HEIGHT = 320;
-/** What stays above the toggle: the sticky navigation bar and a little air. */
 const TOGGLE_CLEARANCE = 72;
 
 const roomBelow = (trigger: HTMLElement) => {
@@ -409,7 +416,6 @@ const roomBelow = (trigger: HTMLElement) => {
 
 const isSheet = () => globalThis.matchMedia?.(SHEET_QUERY).matches === true;
 
-/** Django's filter panel: a dropdown at most widths, a modal sheet on a phone. */
 function usePanel(
   open: boolean,
   setOpen: (open: boolean) => void,
@@ -426,8 +432,6 @@ function usePanel(
     element.style.setProperty("--filter-panel-room", `${roomBelow(trigger)}px`);
   };
 
-  // A cover can leave the toggle on the last line of the screen, where the panel would open with
-  // no height at all. The page moves up to show it.
   const makeRoom = () => {
     const element = panel.current;
     const trigger = toggle.current;
@@ -534,8 +538,6 @@ function usePanel(
 export function ScheduleControls({
   filters,
   setFilters,
-  open,
-  setOpen,
   choices,
   tagFields,
   hasEnrollableSessions,
@@ -546,8 +548,6 @@ export function ScheduleControls({
 }: {
   filters: Filters;
   setFilters: (update: (filters: Filters) => Filters) => void;
-  open: boolean;
-  setOpen: (open: boolean) => void;
   choices: Choices;
   tagFields: TagField[];
   hasEnrollableSessions: boolean;
@@ -557,6 +557,7 @@ export function ScheduleControls({
   slug: string;
 }) {
   const { t } = useT();
+  const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const wrapper = useRef<HTMLDivElement>(null);

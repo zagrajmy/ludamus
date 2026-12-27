@@ -10,7 +10,7 @@
 {% endblock extra_head %}
 {% block body %}
     <div class="max-w-md mx-auto">
-        <h1 class="text-2xl font-bold">{% translate "Your account is ready." %}</h1>
+        <h1 class="text-2xl font-bold">{{ heading }}</h1>
         <div class="mt-4">
             {% translate "Continue" as continue_label %}
             {% tessera_button continue_label href=redirect_to %}

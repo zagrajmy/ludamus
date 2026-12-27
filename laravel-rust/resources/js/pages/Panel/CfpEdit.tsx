@@ -62,7 +62,6 @@ export default function CfpEdit({
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    // NOTE: each allowed duration posts under the same name; they travel as one list.
     const payload = { ...Object.fromEntries(form), durations: form.getAll("durations").join(",") };
     router.post(`${base}/${category.slug}/`, payload, {
       preserveState: true,

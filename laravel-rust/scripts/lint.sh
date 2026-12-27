@@ -3,8 +3,10 @@
 # both databases run, then Clippy with every warning an error.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-node scripts/tessera-lint.mjs
-node scripts/replay-lint.mjs
+npm run check:policy
+npm run lint:policy
+node --test scripts/lint-budget.test.mjs
+npm run lint:ci
 cargo fmt --all -- --check
 bash scripts/sqlite-only.sh
 cargo clippy --all-targets --all-features --locked -- -D warnings

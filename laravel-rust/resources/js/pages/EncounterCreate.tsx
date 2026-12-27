@@ -19,16 +19,10 @@ type Errors = Record<string, string | undefined>;
 const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
 const REQUIRED = new Set(["title", "start_time"]);
 
-/**
- * Django's `encounter/create.html` and `encounter/edit.html` with `_form.html`. An owner the
- * sphere's policy no longer lets create edits without the listing and invitee fields.
- */
-/** Django's `encounter-form.ts`: an encounter with no end yet runs this long from its start. */
 const DEFAULT_DURATION_HOURS = 3;
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
-/** Django's `encounter-form.ts`: picking a start fills an empty end with start + 3 h. */
 const fillEnd = (event: ChangeEvent<HTMLInputElement>) => {
   const start = event.currentTarget;
   const end = start.form?.elements.namedItem("end_time");

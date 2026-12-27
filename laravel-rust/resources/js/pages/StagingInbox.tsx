@@ -16,6 +16,7 @@ import { Shell, type ShellProps } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
 import { Copy } from "../tessera/Copy";
 import { Input } from "../tessera/Input";
+import { useHydrated } from "../use-hydrated";
 
 const POLL_MS = 3000;
 const BASE = "/dev/emails/";
@@ -32,14 +33,13 @@ function href(query: string, id: string | null) {
  * tab is visible (`staging-inbox.ts`), announcing what arrived. */
 export default function StagingInbox({ shell, inbox }: { shell: ShellProps; inbox: Inbox }) {
   const { t, n } = translator(shell.locale);
-  const [live, setLive] = useState(false);
+  const live = useHydrated();
   const [announcement, setAnnouncement] = useState("");
   const seen = useRef<Set<string>>(
     new Set(inbox.days.flatMap((day) => day.emails.map((e) => e.id))),
   );
 
   useEffect(() => {
-    setLive(true);
     const timer = globalThis.setInterval(() => {
       if (!document.hidden) router.reload({ only: ["inbox"] });
     }, POLL_MS);

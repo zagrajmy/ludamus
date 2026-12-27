@@ -32,7 +32,6 @@ type Tr = Translate;
 
 const th = "py-2 pr-4 font-medium text-foreground-secondary";
 
-/** Django's `parts/confirmation-progress-bar.html`. */
 function Progress({ pct }: { pct: number }) {
   return (
     <div className="flex items-center gap-2">
@@ -47,7 +46,6 @@ function Progress({ pct }: { pct: number }) {
   );
 }
 
-/** Django's `parts/confirmation-orphan-warning.html`. */
 function OrphanWarning({ count, slug, tr }: { count: number; slug: string; tr: Tr }) {
   if (count === 0) return null;
   return (
@@ -195,7 +193,6 @@ function DashboardView({
   );
 }
 
-/** The confirm round trip: Django swaps the card; here the page's props come back. */
 function useConfirm(slug: string, facilitator: number, track: number, next: string) {
   return (fields: Record<string, string>) =>
     router.post(
@@ -257,7 +254,6 @@ function Group({
             >
               {session.isScheduled && (
                 <ScheduleConfirmedBox
-                  // Left to the browser while the write is in flight; the answer remounts it.
                   key={String(session.isConfirmed)}
                   label={t("Schedule confirmed")}
                   confirmed={session.isConfirmed}
@@ -313,7 +309,6 @@ function Group({
   );
 }
 
-/** Django's `parts/confirmation-facilitator-card.html`: open until fully confirmed. */
 function Card({
   facilitator,
   slug,
@@ -439,7 +434,6 @@ function BlockView({
         <div className="flex flex-col gap-3">
           {view.facilitators.map((facilitator) => (
             <Card
-              // A card that changes its fold state remounts, as Django's swapped card does.
               key={`${facilitator.id}-${facilitator.isFullyConfirmed}`}
               facilitator={facilitator}
               slug={slug}

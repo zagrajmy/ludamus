@@ -36,8 +36,13 @@ from ludamus.mills.notifications import AnnouncementFanoutService
 from ludamus.mills.parley import ParleyReportRetentionService
 from ludamus.mills.parley_conversations import ParleyOwnedChatService
 from ludamus.mills.printing import PrintablesReminderService
-from ludamus.mills.sphere import SitesService
+from ludamus.mills.sphere import (
+    SitesService,
+    SpherePanelService,
+    SphereProvisioningService,
+)
 from ludamus.mills.staff_cases import CaseMailRetentionService
+from ludamus.mills.team import SphereTeamService
 from ludamus.mills.user import EmailVerificationService
 from ludamus.pacts.konwencik import KonwencikScheduleRepos
 
@@ -46,6 +51,7 @@ if TYPE_CHECKING:
     from ludamus.pacts.parley import (
         ParleyMembershipOutboxProtocol,
         ParleyOwnedChatProtocol,
+        ParleyRevocationServiceProtocol,
     )
     from ludamus.pacts.sphere import SitesServiceProtocol
 
@@ -121,6 +127,33 @@ def build_konwencik_export() -> KonwencikExportService:
         sheet_writer=GoogleSheetsWriter(),
         zone=ZoneInfo(settings.TIME_ZONE),
         transaction=DjangoTransaction(),
+    )
+
+
+def build_sphere_provisioning() -> SphereProvisioningService:
+    repos = Repositories()
+    return SphereProvisioningService(
+        transaction=DjangoTransaction(), spheres=repos.spheres, team=repos.sphere_team
+    )
+
+
+def build_sphere_team() -> SphereTeamService:
+    return SphereTeamService(
+        transaction=DjangoTransaction(), team=Repositories().sphere_team
+    )
+
+
+def build_sphere_panel(
+    revocations: ParleyRevocationServiceProtocol,
+) -> SpherePanelService:
+    repos = Repositories()
+    return SpherePanelService(
+        DjangoTransaction(),
+        repos.spheres,
+        repos.events,
+        repos.encounters,
+        repos.active_users,
+        revocations,
     )
 
 

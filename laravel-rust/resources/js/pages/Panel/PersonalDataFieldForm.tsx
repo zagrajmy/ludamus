@@ -54,7 +54,6 @@ export default function PersonalDataFieldForm({
   const base = `/panel/event/${chrome.event.slug}/cfp/personal-data`;
   const editing = field.slug !== null;
   const action = editing ? `${base}/${field.slug}/edit/` : `${base}/create/`;
-  // NOTE: Django lets an edit switch only between the text kinds; other types are fixed.
   const switchable = !editing || TEXT_KINDS.includes(field.fieldType);
   const choices = editing
     ? [

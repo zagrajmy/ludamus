@@ -25,7 +25,6 @@ const openModal = async (id: string, _options: { updateUrl?: boolean } = {}): Pr
   if (!dialog || dialog.open) return;
   if (!wired.has(dialog)) {
     wired.add(dialog);
-    // Escape closes through closeModal, so the designer hears it leave.
     dialog.addEventListener("cancel", (event) => {
       event.preventDefault();
       closeModal(id);

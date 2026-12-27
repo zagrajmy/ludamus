@@ -11,11 +11,14 @@ use crate::http::context::{Locale, stored};
 use crate::stamp::Stamp;
 
 const BPS: i64 = 10_000;
+pub(crate) const MIN_PRICE: i64 = 200;
+pub(crate) const MAX_PRICE: i64 = 9_999_999;
+pub(crate) const MAX_QUANTITY: i64 = 1_000_000;
 /// Django's `STANDARD_TICKET_FEE_BPS`: the fee of a sphere without a deal.
-const STANDARD_TICKET_FEE_BPS: i64 = 350;
+pub(crate) const STANDARD_TICKET_FEE_BPS: i64 = 350;
 /// Stripe's headline card rate, used only to show organizers what they keep.
-const STRIPE_FEE_ESTIMATE_BPS: i64 = 290;
-const STRIPE_FEE_ESTIMATE_FIXED: i64 = 30;
+pub(crate) const STRIPE_FEE_ESTIMATE_BPS: i64 = 290;
+pub(crate) const STRIPE_FEE_ESTIMATE_FIXED: i64 = 30;
 /// Django's `WEBHOOK_GRACE`: a checkout's seats stay held this long past its hold.
 const WEBHOOK_GRACE_HOURS: i64 = 1;
 /// Django's `MAX_TICKETS_PER_ORDER`.
@@ -129,6 +132,36 @@ pub(crate) const fn platform_fee(total: i64, bps: i64) -> i64 {
 /// Stripe's likely take on `orders` charges worth `gross` together.
 pub(crate) const fn estimated_stripe_fees(gross: i64, orders: i64) -> i64 {
     share(gross, STRIPE_FEE_ESTIMATE_BPS).saturating_add(STRIPE_FEE_ESTIMATE_FIXED.saturating_mul(orders))
+}
+
+#[derive(Serialize, TS)]
+#[ts(export)]
+pub(crate) struct TicketSalesEstimate {
+    orders: i64,
+    gross: String,
+    platform_fee: String,
+    stripe_fee: String,
+    net: String,
+}
+
+pub(crate) fn estimate_sales(locale: Locale, price: i64, tickets: i64, per_order: i64) -> Option<TicketSalesEstimate> {
+    let gross = price.checked_mul(tickets)?;
+    let sold = if gross == 0 { 0 } else { tickets };
+    let full = sold.checked_div(per_order)?;
+    let remainder = sold.checked_rem(per_order)?;
+    let orders = full.checked_add(i64::from(remainder != 0))?;
+    // NOTE: checkout rounds each order separately, including the last, smaller order.
+    let fee = |count| platform_fee(price.saturating_mul(count), STANDARD_TICKET_FEE_BPS);
+    let platform = full.checked_mul(fee(per_order))?.checked_add(fee(remainder))?;
+    let stripe = estimated_stripe_fees(gross, orders);
+    let format = |amount| money(amount, "pln", locale);
+    Some(TicketSalesEstimate {
+        orders,
+        gross: format(gross),
+        platform_fee: format(platform),
+        stripe_fee: format(stripe),
+        net: format(gross.checked_sub(platform)?.checked_sub(stripe)?),
+    })
 }
 
 /// What the organizer keeps of one ticket at `price`.

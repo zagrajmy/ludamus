@@ -23,12 +23,9 @@ type Props = {
   seats: { enrolled: number; waiting: number; limit: number; left: number };
   rows: Row[];
   card: EnrollCard;
-  // The party the form enrolls as ("none" for just the viewer), when the viewer has parties.
   party: string | null;
-  // The guests the viewer brings; null when no open window takes people without an account.
   guests: number | null;
   maxGuests: number;
-  // The people signed up here whom the viewer shadowbanned.
   shadowbanWarnings: ShadowbanWarning[];
 };
 
@@ -47,10 +44,6 @@ const HINT_TONE: Record<Exclude<Hint, null>, string> = {
   leave: "text-foreground-muted",
 };
 
-/**
- * Django's `enroll-preview.ts`: each newly ticked person is seated in row order against the
- * seats left (cancels in the same submit free theirs first), the rest join the waiting list.
- */
 function project(rows: Row[], ticked: Record<number, boolean>, seatsLeft: number): Hint[] {
   let free = seatsLeft;
   for (const row of rows) {
@@ -73,8 +66,6 @@ function project(rows: Row[], ticked: Record<number, boolean>, seatsLeft: number
   });
 }
 
-/** The session's own card, as the event page's dialog shows it: cover, when and how full,
- * host and place, description, age. */
 function SessionCard({
   title,
   seats,
@@ -106,8 +97,6 @@ function SessionCard({
           {card.when !== null && (
             <span className="inline-flex items-center gap-1.5">
               <Icon icon={clockMini} className="size-4 shrink-0 opacity-80" />
-              {/* NOTE: Django's `_session_when.html` leaves the day as bare text, its own flex item,
-                  and only the times in tabular figures. */}
               {`${card.when.slice(0, card.when.lastIndexOf(" · "))} ·`}
               <span className="tabular-nums">
                 {card.when.slice(card.when.lastIndexOf(" · ") + 3)}
@@ -154,7 +143,6 @@ function SessionCard({
             </h3>
             <div
               className="prose prose-sm dark:prose-invert max-w-none text-foreground prose-p:text-foreground"
-              // SAFETY: the handler renders this from the host's Markdown with raw HTML escaped.
               dangerouslySetInnerHTML={{ __html: card.descriptionHtml }}
             />
           </div>
@@ -193,13 +181,16 @@ export default function Enroll({
     Object.fromEntries(rows.map((row) => [row.userId, row.boxChecked])),
   );
   const hints = project(rows, ticked, seats.left);
-  // Django's footer tally: added guests take seats after the people; removed ones free
-  // theirs only for the next submit.
   const [guestsNow, setGuestsNow] = useState(guests ?? 0);
   const seated =
     hints.filter((hint) => hint === "seat").length + Math.max(0, guestsNow - (guests ?? 0));
   const waiting = hints.filter((hint) => hint === "wait").length;
-  const readGuests = useCallback((value: string) => setGuestsNow(Number(value) || 0), []);
+  const readGuests = useCallback(
+    (value: string) => {
+      setGuestsNow(Number(value) || 0);
+    },
+    [setGuestsNow],
+  );
   const viewerHint = hints[rows.findIndex((row) => row.isViewer)];
   const hintText = {
     seat: t("Gets a seat"),
