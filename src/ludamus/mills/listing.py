@@ -165,6 +165,70 @@ class _BoardFacets:
         )
 
 
+class _People:
+    def __init__(
+        self, *, users: UserRepositoryProtocol, parties: PartyRepositoryProtocol
+    ) -> None:
+        self._users = users
+        self.parties = parties
+
+    def full_name(self, user_id: int) -> str:
+        return self._users.read_by_id(user_id).full_name
+
+    def contact_channels(self, user_id: int) -> list[ListingContact]:
+        user = self._users.read_by_id(user_id)
+        return [
+            contact
+            for contact, reachable_at in (
+                (ListingContact.DISCORD, user.discord_username),
+                (ListingContact.EMAIL, user.email),
+            )
+            if reachable_at
+        ]
+
+
+class _Guard:
+    def __init__(
+        self,
+        *,
+        shadowbans: ShadowbanRepositoryProtocol,
+        counter: CounterProtocol,
+        enforce_limits: bool,
+    ) -> None:
+        self._shadowbans = shadowbans
+        self._counter = counter
+        self._enforce_limits = enforce_limits
+
+    def banned_user_ids(self, owner_id: int) -> set[int]:
+        return {*self._shadowbans.banned_user_ids(UserId(owner_id))}
+
+    def hidden_author_ids(self, viewer_id: int | None) -> set[int]:
+        if viewer_id is None:
+            return set()
+        return {
+            *self._shadowbans.banned_user_ids(UserId(viewer_id)),
+            *self._shadowbans.banning_owner_ids(UserId(viewer_id)),
+        }
+
+    def hits(self, key: str, *, window: timedelta) -> int:
+        return self._counter.hit(key, window_seconds=int(window.total_seconds()))
+
+    def throttle(
+        self,
+        wait: timedelta | None,
+        *,
+        user_id: int,
+        limit: str,
+        level: int = logging.INFO,
+    ) -> None:
+        if wait is None or not self._enforce_limits:
+            return
+        logger.log(
+            level, "User %s is over the %s limit; retry in %s", user_id, limit, wait
+        )
+        raise ListingThrottledError(wait)
+
+
 class ListingService(ListingServiceProtocol):
     def __init__(
         self,
@@ -183,13 +247,12 @@ class ListingService(ListingServiceProtocol):
         self._transaction = transaction
         self._listings = listings
         self._responses = responses
-        self._users = users
         self._tags = tags
-        self._parties = parties
+        self._people = _People(users=users, parties=parties)
         self._notifier = notifier
-        self._shadowbans = shadowbans
-        self._counter = counter
-        self._enforce_limits = enforce_limits
+        self._guard = _Guard(
+            shadowbans=shadowbans, counter=counter, enforce_limits=enforce_limits
+        )
 
     def create(
         self,
@@ -203,7 +266,7 @@ class ListingService(ListingServiceProtocol):
         with self._transaction.atomic():
             if data["party_id"] is not None:
                 self._check_party(author_id, data["party_id"])
-            self._throttle(
+            self._guard.throttle(
                 _wait(
                     self._listings.created_since(
                         author_id=author_id, since=now - LISTING_CREATE_WINDOW
@@ -265,8 +328,7 @@ class ListingService(ListingServiceProtocol):
         is_author = listing.author_id == viewer_id
         if listing.status is ListingStatus.DRAFT and not is_author:
             raise NotFoundError
-        is_hidden = listing.author_id in self._hidden_author_ids(viewer_id)
-        if is_hidden:
+        if is_hidden := listing.author_id in self._guard.hidden_author_ids(viewer_id):
             # A shadowban never shows: to either side the listing looks closed.
             closed: dict[str, ListingStatus] = {"status": ListingStatus.CLOSED}
             listing = listing.model_copy(update=closed)
@@ -312,7 +374,7 @@ class ListingService(ListingServiceProtocol):
             sphere_id=sphere_id,
             seeking=filters["seeking"],
             statuses=statuses,
-            hidden_author_ids=self._hidden_author_ids(viewer_id),
+            hidden_author_ids=self._guard.hidden_author_ids(viewer_id),
         )
         words = _search_key(filters["search"]).split()
         board = _BoardFacets(
@@ -334,15 +396,7 @@ class ListingService(ListingServiceProtocol):
         return self._listings.read_many(pks)
 
     def contact_channels(self, user_id: int) -> list[ListingContact]:
-        user = self._users.read_by_id(user_id)
-        return [
-            contact
-            for contact, reachable_at in (
-                (ListingContact.DISCORD, user.discord_username),
-                (ListingContact.EMAIL, user.email),
-            )
-            if reachable_at
-        ]
+        return self._people.contact_channels(user_id)
 
     def authored(self, *, sphere_id: int, author_id: int) -> list[ListingDTO]:
         return self._listings.list_authored(sphere_id=sphere_id, author_id=author_id)
@@ -393,11 +447,10 @@ class ListingService(ListingServiceProtocol):
         message: str,
         contact: ListingContact,
     ) -> None:
-        hits = self._counter.hit(
-            f"listing-respond:{user_id}",
-            window_seconds=int(LISTING_RESPOND_WINDOW.total_seconds()),
+        hits = self._guard.hits(
+            f"listing-respond:{user_id}", window=LISTING_RESPOND_WINDOW
         )
-        self._throttle(
+        self._guard.throttle(
             LISTING_RESPOND_WINDOW if hits > LISTING_RESPOND_LIMIT else None,
             user_id=user_id,
             limit="listing responses",
@@ -425,7 +478,7 @@ class ListingService(ListingServiceProtocol):
                     recipient_user_id=listing.author_id,
                     listing_id=pk,
                     listing_title=listing.title,
-                    responder_name=self._users.read_by_id(user_id).full_name,
+                    responder_name=self._people.full_name(user_id),
                     message=message,
                 )
             )
@@ -479,19 +532,21 @@ class ListingService(ListingServiceProtocol):
                 raise ListingStatusError
             if party_id is None:
                 party_name = listing.title
-                party_id = self._parties.create(leader_pk=author_id, name=party_name)
+                party_id = self._people.parties.create(
+                    leader_pk=author_id, name=party_name
+                )
             else:
                 party_name = self._check_party(author_id, party_id).name
             self._responses.invite(pk=response_id, party_id=party_id)
             # NOTE: an active member has nothing to accept. Someone with a
             # pending invite still hears that accepting shares their contact.
             already_member = (
-                self._parties.read_active_member_party(
+                self._people.parties.read_active_member_party(
                     member_pk=response.user_id, party_pk=party_id
                 )
                 is not None
             )
-            self._parties.get_or_create_membership(
+            self._people.parties.get_or_create_membership(
                 party_pk=party_id, user_pk=response.user_id
             )
             if not already_member:
@@ -514,7 +569,7 @@ class ListingService(ListingServiceProtocol):
         listing = self._listings.read_authored(
             pk=pk, sphere_id=sphere_id, author_id=author_id
         )
-        shadowbanned = self._shadowbans.banned_user_ids(UserId(author_id))
+        shadowbanned = self._guard.banned_user_ids(author_id)
         return ListingResponsesDTO(
             listing=listing,
             responses=[
@@ -583,33 +638,10 @@ class ListingService(ListingServiceProtocol):
             for window, limit in LISTING_OPEN_LIMITS
             if (wait := _wait(opened, window=window, limit=limit, now=now)) is not None
         ]
-        self._throttle(
+        self._guard.throttle(
             max(waits, default=None), user_id=author_id, limit="listings published"
         )
         self._listings.open(pk=pk, at=now)
-
-    def _throttle(
-        self,
-        wait: timedelta | None,
-        *,
-        user_id: int,
-        limit: str,
-        level: int = logging.INFO,
-    ) -> None:
-        if wait is None or not self._enforce_limits:
-            return
-        logger.log(
-            level, "User %s is over the %s limit; retry in %s", user_id, limit, wait
-        )
-        raise ListingThrottledError(wait)
-
-    def _hidden_author_ids(self, viewer_id: int | None) -> set[int]:
-        if viewer_id is None:
-            return set()
-        return {
-            *self._shadowbans.banned_user_ids(UserId(viewer_id)),
-            *self._shadowbans.banning_owner_ids(UserId(viewer_id)),
-        }
 
     def _check_contact(self, author_id: int, contact: ListingContact) -> None:
         if contact not in self.contact_channels(author_id):
