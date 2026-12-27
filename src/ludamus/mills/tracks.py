@@ -143,7 +143,7 @@ class TracksPanelService(TracksPanelServiceProtocol):
         sphere_id: int,
         track_slug: str,
         data: TrackFormData,
-        confirmed_hiding: bool = False,
+        confirmed_hiding: bool,
     ) -> TrackHidingDTO | None:
         """Save the track, unless that hides scheduled sessions unconfirmed.
 
@@ -157,7 +157,7 @@ class TracksPanelService(TracksPanelServiceProtocol):
             track = self._tracks.read_by_slug(event_pk, track_slug)
             scoped = self._scoped(event_pk=event_pk, sphere_id=sphere_id, data=data)
             if track.is_public and not scoped["is_public"] and not confirmed_hiding:
-                hiding = self._tracks.hiding_impact(track.pk)
+                hiding = self._tracks.hiding_impact(event_pk=event_pk, pk=track.pk)
                 if hiding.sessions:
                     return hiding
             self._tracks.update(

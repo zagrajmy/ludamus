@@ -142,9 +142,24 @@ class TestTrackRepositoryHidingImpact:
         for status in SessionParticipationStatus:
             SessionParticipationFactory.create(session=first, status=status.value)
 
-        impact = TrackRepository.hiding_impact(track.pk)
+        impact = TrackRepository.hiding_impact(event_pk=event.pk, pk=track.pk)
 
-        assert impact == TrackHidingDTO(sessions=2, sign_ups=3)
+        assert impact == TrackHidingDTO(
+            sessions=2, sign_ups=len(SessionParticipationStatus)
+        )
+
+    def test_counts_a_person_holding_places_on_two_sessions_once(self):
+        event = EventFactory.create()
+        track = Track.objects.create(event=event, name="RPG", slug="rpg")
+        first = self._scheduled_session(event)
+        second = self._scheduled_session(event)
+        track.sessions.add(first, second)
+        participation = SessionParticipationFactory.create(session=first)
+        SessionParticipationFactory.create(session=second, user=participation.user)
+
+        impact = TrackRepository.hiding_impact(event_pk=event.pk, pk=track.pk)
+
+        assert impact == TrackHidingDTO(sessions=2, sign_ups=1)
 
     def test_skips_sessions_that_are_not_on_the_agenda(self):
         event = EventFactory.create()
@@ -153,7 +168,7 @@ class TestTrackRepositoryHidingImpact:
         unscheduled.tracks.set([track])
         SessionParticipationFactory.create(session=unscheduled)
 
-        impact = TrackRepository.hiding_impact(track.pk)
+        impact = TrackRepository.hiding_impact(event_pk=event.pk, pk=track.pk)
 
         assert impact == TrackHidingDTO(sessions=0, sign_ups=0)
 
@@ -167,7 +182,7 @@ class TestTrackRepositoryHidingImpact:
         hidden.tracks.set([track, private])
         SessionParticipationFactory.create(session=hidden)
 
-        impact = TrackRepository.hiding_impact(track.pk)
+        impact = TrackRepository.hiding_impact(event_pk=event.pk, pk=track.pk)
 
         assert impact == TrackHidingDTO(sessions=0, sign_ups=0)
 
@@ -179,6 +194,6 @@ class TestTrackRepositoryHidingImpact:
         other.sessions.add(elsewhere)
         SessionParticipationFactory.create(session=elsewhere)
 
-        impact = TrackRepository.hiding_impact(track.pk)
+        impact = TrackRepository.hiding_impact(event_pk=event.pk, pk=track.pk)
 
         assert impact == TrackHidingDTO(sessions=0, sign_ups=0)

@@ -568,12 +568,14 @@ class TrackRepository(TrackRepositoryProtocol):
         Track.objects.filter(pk=pk).delete()
 
     @staticmethod
-    def hiding_impact(pk: int) -> TrackHidingDTO:
-        event_id = Track.objects.values_list("event_id", flat=True).get(pk=pk)
-        sessions = public_scheduled_sessions(event_id).filter(tracks=pk)
+    def hiding_impact(*, event_pk: int, pk: int) -> TrackHidingDTO:
+        sessions = public_scheduled_sessions(event_pk).filter(tracks=pk)
         return TrackHidingDTO(
             sessions=sessions.count(),
-            sign_ups=SessionParticipation.objects.filter(session__in=sessions).count(),
+            sign_ups=SessionParticipation.objects.filter(session__in=sessions)
+            .values("user")
+            .distinct()
+            .count(),
         )
 
     @staticmethod

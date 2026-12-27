@@ -83,7 +83,7 @@ class FakeTracks:
         # pk -> what making that track private would hide.
         self.hiding: dict[int, TrackHidingDTO] = {}
 
-    def hiding_impact(self, pk):
+    def hiding_impact(self, *, event_pk, pk):
         return self.hiding.get(pk, TrackHidingDTO(sessions=0, sign_ups=0))
 
     def make(self, pk, *, name, is_public):
@@ -263,6 +263,7 @@ class TestTracksPanelServiceOutcomes:
             sphere_id=3,
             track_slug=track.slug,
             data=_form(name="Beta", is_public=False, space_pks=(1,), manager_pks=()),
+            confirmed_hiding=False,
         )
 
         updated, spaces, managers = tracks.rows[track.pk]
@@ -281,6 +282,7 @@ class TestTracksPanelServiceOutcomes:
             sphere_id=3,
             track_slug=track.slug,
             data=_form(name="Beta", is_public=False),
+            confirmed_hiding=False,
         )
 
         assert outcome == hiding
@@ -313,6 +315,7 @@ class TestTracksPanelServiceOutcomes:
             sphere_id=3,
             track_slug=track.slug,
             data=_form(is_public=False),
+            confirmed_hiding=False,
         )
 
         assert outcome is None
@@ -331,6 +334,7 @@ class TestTracksPanelServiceOutcomes:
             sphere_id=3,
             track_slug=track.slug,
             data=_form(name="Beta", is_public=False),
+            confirmed_hiding=False,
         )
 
         assert outcome is None
@@ -347,6 +351,7 @@ class TestTracksPanelServiceOutcomes:
                 sphere_id=3,
                 track_slug="foreign",
                 data=_form(name="Beta"),
+                confirmed_hiding=False,
             )
 
         assert tracks.rows[track.pk][0] == track
