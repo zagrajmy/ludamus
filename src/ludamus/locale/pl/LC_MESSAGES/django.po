@@ -2951,28 +2951,6 @@ msgstr "Nie można usunąć przedziału czasowego używanego w zgłoszeniach."
 msgid "Availability window deleted successfully."
 msgstr "Przedział czasowy został usunięty."
 
-#: src/ludamus/gates/web/django/event/panel/views/timetable.py
-msgid "Only accepted sessions can be placed on the schedule."
-msgstr "W harmonogramie można umieszczać tylko zaakceptowane punkty programu."
-
-#: src/ludamus/gates/web/django/event/panel/views/timetable.py
-msgid "This event places every session in a space. Drop it in a room."
-msgstr ""
-"To wydarzenie umieszcza każdy punkt programu w przestrzeni. Upuść go w sali."
-
-#: src/ludamus/gates/web/django/event/panel/views/timetable.py
-#: src/ludamus/gates/web/django/event/views.py
-msgid ""
-"This is before the event is published. Move the publication time in the "
-"event settings first."
-msgstr ""
-"To jest przed publikacją wydarzenia. Najpierw przesuń czas publikacji w "
-"ustawieniach wydarzenia."
-
-#: src/ludamus/gates/web/django/event/panel/views/timetable.py
-msgid "This placement is invalid."
-msgstr "To umiejscowienie jest nieprawidłowe."
-
 #: src/ludamus/gates/web/django/event/panel/views/tracks.py
 msgid "A track with this name already exists in this event. Pick another name."
 msgstr ""
@@ -3849,6 +3827,27 @@ msgstr "Rezerwa"
 #: src/ludamus/templates/panel/timetable-overview.html
 msgid "Rejected"
 msgstr "Odrzucone"
+
+#: src/ludamus/gates/web/django/panel.py
+msgid "Only accepted sessions can be placed on the schedule."
+msgstr "W harmonogramie można umieszczać tylko zaakceptowane punkty programu."
+
+#: src/ludamus/gates/web/django/panel.py
+msgid "This event places every session in a space. Drop it in a room."
+msgstr ""
+"To wydarzenie umieszcza każdy punkt programu w przestrzeni. Upuść go w sali."
+
+#: src/ludamus/gates/web/django/panel.py
+msgid ""
+"This is before the event is published. Move the publication time in the "
+"event settings first."
+msgstr ""
+"To jest przed publikacją wydarzenia. Najpierw przesuń czas publikacji w "
+"ustawieniach wydarzenia."
+
+#: src/ludamus/gates/web/django/panel.py
+msgid "This placement is invalid."
+msgstr "To umiejscowienie jest nieprawidłowe."
 
 #: src/ludamus/gates/web/django/parley/views.py
 #, python-format

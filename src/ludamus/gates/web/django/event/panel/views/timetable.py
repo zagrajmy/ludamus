@@ -12,7 +12,6 @@ from django.shortcuts import redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse
 from django.utils.timezone import get_current_timezone
-from django.utils.translation import gettext as _
 from django.views.generic.base import View
 
 from ludamus.gates.web.django.event.panel.views.base import (
@@ -24,7 +23,11 @@ from ludamus.gates.web.django.event.panel.views.columns import (
     column_views,
     facilitator_column_values,
 )
-from ludamus.gates.web.django.panel import PanelRequest, timetable_tab_urls
+from ludamus.gates.web.django.panel import (
+    PanelRequest,
+    placement_rejection_message,
+    timetable_tab_urls,
+)
 from ludamus.gates.web.django.request_ids import parse_id, parse_ids
 from ludamus.pacts.availability import offered_window
 from ludamus.pacts.durations import duration_minutes
@@ -34,7 +37,6 @@ from ludamus.pacts.timetable import (
     DateSelection,
     MultiselectOptionDTO,
     PlacementRejectedError,
-    PlacementRejection,
     SessionPlacement,
     TimetableGridFilter,
     UnscheduledSessionFilter,
@@ -85,23 +87,10 @@ def _extend_hours(query: QueryDict, key: str) -> int:
 def _rejection_response(error: PlacementRejectedError) -> HttpResponse:
     # Plain text: the client shows this body verbatim to the organizer.
     return HttpResponse(
-        _placement_rejection_message(error),
+        placement_rejection_message(error),
         status=422,
         content_type="text/plain; charset=utf-8",
     )
-
-
-def _placement_rejection_message(error: PlacementRejectedError) -> str:
-    if error.reason is PlacementRejection.SESSION_NOT_ACCEPTED:
-        return _("Only accepted sessions can be placed on the schedule.")
-    if error.reason is PlacementRejection.SPACE_REQUIRED:
-        return _("This event places every session in a space. Drop it in a room.")
-    if error.reason is PlacementRejection.BEFORE_PUBLICATION:
-        return _(
-            "This is before the event is published. "
-            "Move the publication time in the event settings first."
-        )
-    return _("This placement is invalid.")
 
 
 class _FacilitatorOptions(NamedTuple):

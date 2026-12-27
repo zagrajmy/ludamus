@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import TYPE_CHECKING, Protocol, TypedDict
@@ -510,3 +511,45 @@ class LandingServiceProtocol(Protocol):
     def stats(self) -> LandingStatsDTO: ...
     def conventions(self) -> list[LandingConventionDTO]: ...
     def showcase_slug(self, sphere_id: int) -> str | None: ...
+
+
+@dataclass(frozen=True, slots=True)
+class EventSpan:
+    """An event's dates, read from the locked row."""
+
+    start: datetime
+    end: datetime
+    publication: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class Grown:
+    """The edges the event moves to; None where an edge stays."""
+
+    start: datetime | None = None
+    end: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class BeforePublication:
+    """The window starts the event before it is public: nothing moves."""
+
+
+type Widening = Grown | BeforePublication
+
+
+def widen(span: EventSpan, *, start: datetime, end: datetime) -> Widening:
+    """Grow the event's dates until the window fits.
+
+    Programme placed past the event's edges is the organizer's decision, so
+    the edges follow it rather than refusing. Publication is the one edge
+    that cannot move on its own: an event cannot start before it is public.
+    """
+    new_start = start if start < span.start else None
+    if (
+        new_start is not None
+        and span.publication is not None
+        and start < span.publication
+    ):
+        return BeforePublication()
+    return Grown(start=new_start, end=end if end > span.end else None)

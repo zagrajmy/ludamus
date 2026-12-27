@@ -4,9 +4,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple, assert_never
 
-from ludamus.mills.event import event_span, require_session_in_event, write_grown_dates
-from ludamus.mills.proposal_acceptance import announce_acceptance
-from ludamus.mills.timetable import leaf_space_pks
+from ludamus.mills.event import (
+    event_span,
+    require_session_in_event,
+    requires_session_space,
+    write_grown_dates,
+)
+from ludamus.mills.sessions import announce_acceptance
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.sessions import SessionStatus
 from ludamus.pacts.timetable import (
@@ -21,20 +25,18 @@ from ludamus.specs.session_placement import (
     Accepted,
     EventRules,
     Grown,
-    Moved,
     Placed,
     Refused,
     SessionState,
     Unchanged,
     decide_placement,
-    window_refusal,
+    restore_refusal,
 )
-from ludamus.specs.sessions import resolve_event_toggle
+from ludamus.specs.timetable import leaf_space_pks
 
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from ludamus.pacts.event import EventDTO
     from ludamus.pacts.services import TransactionProtocol
     from ludamus.pacts.sessions import ProposalAcceptedNotifierProtocol
     from ludamus.pacts.sphere import SphereRepositoryProtocol
@@ -92,15 +94,8 @@ class SessionPlacementService(SessionPlacementServiceProtocol):
     ) -> None:
         self._transaction = transaction
         self._repos = repos
-        # Only to read whether its events require a space.
         self._spheres = spheres
         self._notifier = notifier
-
-    def _requires_space(self, event: EventDTO) -> bool:
-        return resolve_event_toggle(
-            event_override=event.require_session_space,
-            sphere_default=self._spheres.read(event.sphere_id).require_session_space,
-        )
 
     def assign_session(
         self,
@@ -141,14 +136,21 @@ class SessionPlacementService(SessionPlacementServiceProtocol):
     ) -> None:
         """Place a session and accept it where it is still pending.
 
-        The caller answers for the space: an acceptance offers the session's
-        own space options, not every room of the event.
+        An acceptance offers the session's own space options, not every room
+        of the event.
         """
         with self._transaction.atomic():
             require_session_in_event(
                 sessions=self._repos.sessions, session_pk=session_pk, event_pk=event_pk
             )
             self._repos.sessions.lock(session_pk)
+            if placement.space_pk is not None:
+                if placement.space_pk not in {
+                    option.pk
+                    for option in self._repos.sessions.read_space_options(session_pk)
+                }:
+                    raise NotFoundError
+                self._repos.spaces.lock(placement.space_pk)
             self._place(
                 _Request(session_pk, event_pk, user_pk, placement), accepting=True
             )
@@ -162,11 +164,15 @@ class SessionPlacementService(SessionPlacementServiceProtocol):
         session = self._repos.sessions.read(request.session_pk)
         placed = self._repos.agenda_items.read_by_session(request.session_pk)
         decision = decide_placement(
-            SessionState(status=session.status, placement=_placement_of(placed)),
-            request.placement,
-            EventRules(
+            session=SessionState(
+                status=session.status, placement=_placement_of(placed)
+            ),
+            requested=request.placement,
+            event=EventRules(
                 span=event_span(event),
-                space_required=self._requires_space(event),
+                space_required=requires_session_space(
+                    spheres=self._spheres, event=event
+                ),
                 auto_confirm=event.auto_confirm_sessions,
             ),
             accepting=accepting,
@@ -176,11 +182,11 @@ class SessionPlacementService(SessionPlacementServiceProtocol):
                 return
             case Refused(reason=reason):
                 raise _rejected(reason, request.session_pk)
-            case Placed() | Moved():
+            case Placed():
                 self._repos.sessions.update(
                     request.session_pk, {"schedule_confirmed": decision.confirmed}
                 )
-                self._put(request, placed, decision.grown)
+                self._put(request, placed=placed, grown=decision.grown)
             case Accepted():
                 # The session already has a unique slug from proposal creation;
                 # regenerating it here dropped the uniqueness suffix and collided.
@@ -192,7 +198,7 @@ class SessionPlacementService(SessionPlacementServiceProtocol):
                         "schedule_confirmed": decision.confirmed,
                     },
                 )
-                self._put(request, placed, decision.grown)
+                self._put(request, placed=placed, grown=decision.grown)
                 announce_acceptance(
                     sessions=self._repos.sessions,
                     notifier=self._notifier,
@@ -204,7 +210,7 @@ class SessionPlacementService(SessionPlacementServiceProtocol):
                 assert_never(decision)
 
     def _put(
-        self, request: _Request, placed: AgendaItemDTO | None, grown: Grown
+        self, request: _Request, *, placed: AgendaItemDTO | None, grown: Grown
     ) -> None:
         placement = request.placement
         # Programme placed past the event's edges moves the edges; the
@@ -337,20 +343,20 @@ class SessionPlacementService(SessionPlacementServiceProtocol):
         start_time: datetime,
         end_time: datetime,
     ) -> None:
-        # No space is the original placement only where the event
-        # allows one; where it requires a space, it was deleted.
-        if space_pk is None and self._requires_space(
-            self._repos.sessions.read_event(session_pk)
-        ):
-            msg = "Cannot revert UNASSIGN: its space no longer exists"
-            raise ValueError(msg)
-        # Undo restores a placement that was legitimate when it was
-        # made, so the event's own bounds are not re-checked here:
-        # dates edited afterwards must not strand the change log.
-        if (reason := window_refusal(start_time, end_time)) is not None:
+        restored = SessionPlacement(
+            space_pk=space_pk, start_time=start_time, end_time=end_time
+        )
+        if (
+            reason := restore_refusal(
+                self._repos.sessions.read(session_pk).status,
+                restored,
+                space_required=requires_session_space(
+                    spheres=self._spheres,
+                    event=self._repos.sessions.read_event(session_pk),
+                ),
+            )
+        ) is not None:
             raise _rejected(reason, session_pk)
-        if self._repos.sessions.read(session_pk).status != SessionStatus.ACCEPTED:
-            raise _rejected(PlacementRejection.SESSION_NOT_ACCEPTED, session_pk)
         self._repos.agenda_items.create({
             "session_id": session_pk,
             "space_id": space_pk,

@@ -24,12 +24,14 @@ from ludamus.gates.web.django.request_ids import parse_id, parse_ids
 from ludamus.pacts.propose import RequirementSelectionDTO
 from ludamus.pacts.sessions import SessionStatus
 from ludamus.pacts.sphere import Capability
+from ludamus.pacts.timetable import PlacementRejection
 
 if TYPE_CHECKING:
     from django.http import HttpResponseRedirect, QueryDict
     from django.utils.functional import _StrPromise
 
     from ludamus.pacts.services import AuthenticatedRequestContext, ServicesProtocol
+    from ludamus.pacts.timetable import PlacementRejectedError
 
 # Every value `active_nav` can take — one per `{% sidebar_link %}` in the panel
 # sidebar (`panel/base.html`), list row or header button. A value outside this
@@ -255,3 +257,16 @@ def proposal_status_look(status: str, *, is_scheduled: bool) -> ProposalStatusLo
         str(PROPOSAL_STATUS_LABELS[session_status]),
         _PROPOSAL_STATUS_TONES[session_status],
     )
+
+
+def placement_rejection_message(error: PlacementRejectedError) -> str:
+    if error.reason is PlacementRejection.SESSION_NOT_ACCEPTED:
+        return _("Only accepted sessions can be placed on the schedule.")
+    if error.reason is PlacementRejection.SPACE_REQUIRED:
+        return _("This event places every session in a space. Drop it in a room.")
+    if error.reason is PlacementRejection.BEFORE_PUBLICATION:
+        return _(
+            "This is before the event is published. "
+            "Move the publication time in the event settings first."
+        )
+    return _("This placement is invalid.")

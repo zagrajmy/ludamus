@@ -4,7 +4,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from ludamus.mills.timetable import leaf_space_pks
 from ludamus.pacts.availability import DayPart
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.timetable import (
@@ -13,6 +12,7 @@ from ludamus.pacts.timetable import (
     UnscheduledSessionFilter,
 )
 from ludamus.pacts.venues import SpaceDTO
+from ludamus.specs.timetable import leaf_space_pks
 from tests.unit.factories import agenda_item_dto, event_dto, space_dto
 from tests.unit.timetable_helpers import (
     END,

@@ -5,13 +5,13 @@ field management) bounded contexts. Split per `plans/hex_refactor.md` if
 the file grows past ~12 top-level members or 1000 lines.
 """
 
+import logging
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
 from pydantic import TypeAdapter
 
 from ludamus.mills.event import require_session_in_event
-from ludamus.mills.proposal_acceptance import announce_acceptance
 from ludamus.pacts.availability import DayPart
 from ludamus.pacts.durations import MINUTES_PER_HOUR, parse_duration
 from ludamus.pacts.errors import NotFoundError
@@ -19,8 +19,10 @@ from ludamus.pacts.fields import SessionFieldValueData
 from ludamus.pacts.integrations import SourceQuestion
 from ludamus.pacts.propose import is_empty_answer
 from ludamus.pacts.sessions import (
+    AnonymousProposalAcceptedNotification,
     ContentChangeNotLatestError,
     ContentChangeNotRevertibleError,
+    ProposalAcceptedNotification,
     ProposalScheduledError,
     SessionContentEditData,
     SessionDTO,
@@ -57,6 +59,66 @@ if TYPE_CHECKING:
     from ludamus.pacts.timetable import (
         AgendaItemRepositoryProtocol,
         ScheduleChangeLogRepositoryProtocol,
+    )
+
+logger = logging.getLogger(__name__)
+
+
+def announce_acceptance(
+    *,
+    sessions: SessionRepositoryProtocol,
+    notifier: ProposalAcceptedNotifierProtocol,
+    session: SessionDTO,
+    event: EventDTO,
+    placed: bool,
+) -> None:
+    # Everyone who runs the session hears about it: the account that proposed
+    # it and any facilitator profile linked to an account. A proposal sent
+    # without an account is answered at the address it was sent from.
+    facilitators = sessions.read_facilitators(session.pk)
+    candidate_ids = (session.presenter_id, *(f.user_id for f in facilitators))
+    recipient_ids = {user_id for user_id in candidate_ids if user_id is not None}
+    if not recipient_ids:
+        _announce_to_contact(
+            notifier=notifier, session=session, event=event, placed=placed
+        )
+        return
+    for recipient_id in sorted(recipient_ids):
+        notifier.notify_proposal_accepted(
+            ProposalAcceptedNotification(
+                recipient_user_id=recipient_id,
+                session_id=session.pk,
+                session_title=session.title,
+                event_name=event.name,
+                event_slug=event.slug,
+                placed=placed,
+            )
+        )
+
+
+def _announce_to_contact(
+    *,
+    notifier: ProposalAcceptedNotifierProtocol,
+    session: SessionDTO,
+    event: EventDTO,
+    placed: bool,
+) -> None:
+    # NOTE: only the propose form records a language, and only its copy
+    # promises an answer at the address given; an imported or hand-entered
+    # contact never asked to be mailed.
+    if not (session.contact_email and session.contact_language):
+        logger.info("Accepted session %s has no one to notify", session.pk)
+        return
+    notifier.notify_anonymous_proposal_accepted(
+        AnonymousProposalAcceptedNotification(
+            contact_email=session.contact_email,
+            language=session.contact_language,
+            session_id=session.pk,
+            session_title=session.title,
+            event_name=event.name,
+            event_slug=event.slug,
+            placed=placed,
+        )
     )
 
 

@@ -359,7 +359,11 @@ class TestRevertingAnUnassignWithoutASpace:
 
         response = _revert(panel_client, event, self._log(event, session))
 
-        assert_response(response, HTTPStatus.UNPROCESSABLE_ENTITY)
+        assert_response(
+            response,
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            contains="This event places every session in a space. Drop it in a room.",
+        )
         assert not AgendaItem.objects.filter(session=session).exists()
         assert not _reverts(session).exists()
 

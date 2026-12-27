@@ -6,7 +6,11 @@ from datetime import date, datetime, timedelta, tzinfo
 from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple
 
-from ludamus.mills.event import require_session_in_event, require_track_in_event
+from ludamus.mills.event import (
+    require_session_in_event,
+    require_track_in_event,
+    requires_session_space,
+)
 from ludamus.mills.opening_hours import event_opening_hours
 from ludamus.pacts.availability import AvailabilityDTO, DayPart, part_of, programme_date
 from ludamus.pacts.event import TimeSlotDTO
@@ -41,17 +45,17 @@ from ludamus.pacts.timetable import (
     UnscheduledSessionsDTO,
 )
 from ludamus.pacts.tracks import TrackSessionCountsDTO
-from ludamus.specs.sessions import resolve_event_toggle
 from ludamus.specs.timetable import (
     TIMETABLE_ROOM_PAGE_SIZE,
     TIMETABLE_SLOT_MINUTES,
     TIMETABLE_SNAP_MINUTES,
+    leaves,
+    walk_tree,
 )
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from ludamus.pacts.event import EventDTO
     from ludamus.pacts.facilitators import FacilitatorDTO
     from ludamus.pacts.proposal_categories import (
         ProposalCategoryDTO,
@@ -132,43 +136,12 @@ def _position_sessions(
     return positions
 
 
-def _walk_tree(nodes: list[SpaceDTO]) -> list[tuple[SpaceDTO, int]]:
-    # Pre-order (node, depth). The grid's leaves, the picker's options and the
-    # ancestor walk all read off this one traversal; a node whose parent_id
-    # names nothing never gets walked, so unreachable rows stay out of all
-    # three.
-    children: dict[int | None, list[SpaceDTO]] = defaultdict(list)
-    for node in nodes:
-        children[node.parent_id].append(node)
-
-    walked: list[tuple[SpaceDTO, int]] = []
-
-    def walk(node: SpaceDTO, depth: int) -> None:
-        walked.append((node, depth))
-        for kid in children.get(node.pk, []):
-            walk(kid, depth + 1)
-
-    for root in children.get(None, []):
-        walk(root, 0)
-    return walked
-
-
-def _leaves(walked: list[tuple[SpaceDTO, int]]) -> list[SpaceDTO]:
-    parent_pks = {node.parent_id for node, _ in walked}
-    return [node for node, _ in walked if node.pk not in parent_pks]
-
-
 def _programme_space_order(space: SpaceDTO) -> tuple[int, str, int]:
     return (space.programme_order, space.name, space.pk)
 
 
 def _leaves_in_programme_order(nodes: list[SpaceDTO]) -> list[SpaceDTO]:
-    return sorted(_leaves(_walk_tree(nodes)), key=_programme_space_order)
-
-
-def leaf_space_pks(nodes: list[SpaceDTO]) -> set[int]:
-    """List the spaces a session can be placed in: the ones without children."""
-    return {space.pk for space in _leaves(_walk_tree(nodes))}
+    return sorted(leaves(walk_tree(nodes)), key=_programme_space_order)
 
 
 def _within_selected_spaces(
@@ -222,7 +195,7 @@ class TimetableService(TimetableServiceProtocol):
         # tree, so read and walk it once per event. Nothing this service writes
         # touches spaces, so there is nothing to invalidate.
         if event_pk not in self._walked:
-            self._walked[event_pk] = _walk_tree(
+            self._walked[event_pk] = walk_tree(
                 self._repos.spaces.list_by_event(event_pk)
             )
         return self._walked[event_pk]
@@ -289,7 +262,7 @@ class TimetableService(TimetableServiceProtocol):
         walked = self._tree(event_pk)
         all_nodes = [node for node, _ in walked]
         node_name_by_pk = {node.pk: node.name for node in all_nodes}
-        leaf_spaces = sorted(_leaves(walked), key=_programme_space_order)
+        leaf_spaces = sorted(leaves(walked), key=_programme_space_order)
         if track_pk is not None:
             track_space_pks = set(self._repos.tracks.list_space_pks(track_pk))
             leaf_spaces = [
@@ -359,7 +332,9 @@ class TimetableService(TimetableServiceProtocol):
         # event lets them be placed so or still holds any. A room filter asks
         # for rooms, so it leaves the column out.
         spaceless_column = not filters.space_pks and (
-            not self._requires_space(self._repos.events.read(event_pk))
+            not requires_session_space(
+                spheres=self._spheres, event=self._repos.events.read(event_pk)
+            )
             or any(item.space_id is None for item in all_items)
         )
         span = hours.span
@@ -479,12 +454,6 @@ class TimetableService(TimetableServiceProtocol):
                 )
             groups[-1].span += 1
         return groups
-
-    def _requires_space(self, event: EventDTO) -> bool:
-        return resolve_event_toggle(
-            event_override=event.require_session_space,
-            sphere_default=self._spheres.read(event.sphere_id).require_session_space,
-        )
 
 
 def _items_overlap(a: AgendaItemDTO, b: AgendaItemDTO) -> bool:

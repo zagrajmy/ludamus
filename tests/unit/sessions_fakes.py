@@ -116,6 +116,10 @@ class FakeAgendaItems:
     def __init__(self, *items):
         self.rows = {item.pk: item for item in items}
         self.updates: dict[int, dict] = {}
+        self.created: list = []
+
+    def create(self, data):
+        self.created.append(data)
 
     def read_by_session(self, session_pk):
         return next(

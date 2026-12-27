@@ -20,13 +20,14 @@ from ludamus.gates.web.django.dynamic_fields import (
     field_descriptors,
 )
 from ludamus.gates.web.django.forms import SessionEditForm
+from ludamus.gates.web.django.panel import placement_rejection_message
 from ludamus.gates.web.django.redirects import RedirectError
 from ludamus.pacts.durations import parse_duration
-from ludamus.pacts.event import EventPublicationInvalidError
 from ludamus.pacts.fields import SessionFieldValueData
 from ludamus.pacts.ids import SessionId
 from ludamus.pacts.images import stored_file
 from ludamus.pacts.sessions import SessionEditNotAllowedError, SessionStatus
+from ludamus.pacts.timetable import PlacementRejectedError
 
 from .forms import create_proposal_acceptance_form
 
@@ -283,14 +284,8 @@ class ProposalAcceptPageView(LoginRequiredMixin, View):
                 user_slug=request.context.current_user_slug,
                 sphere_id=request.context.current_sphere_id,
             )
-        except EventPublicationInvalidError:
-            form.add_error(
-                "start_time",
-                _(
-                    "This is before the event is published. "
-                    "Move the publication time in the event settings first."
-                ),
-            )
+        except PlacementRejectedError as error:
+            form.add_error("start_time", placement_rejection_message(error))
             return self._render(request, context, form)
 
         messages.success(

@@ -9,6 +9,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.event import (
+    BeforePublication,
     ConfirmationDashboardDTO,
     ConfirmationEmailGroupDTO,
     ConfirmationFacilitatorDTO,
@@ -28,9 +29,11 @@ from ludamus.pacts.event import (
     EventRepositoryProtocol,
     EventSetupRepositoryProtocol,
     EventSlugConflictError,
+    EventSpan,
     EventsRepositoryProtocol,
     EventsServiceProtocol,
     EventStatsData,
+    Grown,
     LandingConventionDTO,
     LandingServiceProtocol,
     LandingStatsDTO,
@@ -40,6 +43,7 @@ from ludamus.pacts.event import (
     TimeSlotRejectedError,
     TimeSlotSavedDTO,
     TimeSlotValidationError,
+    widen,
 )
 from ludamus.pacts.services import DatabaseConstraintError
 from ludamus.pacts.sessions import SessionRepositoryProtocol, SessionStatus
@@ -52,7 +56,7 @@ from ludamus.pacts.timetable import (
     ConfirmationSessionRow,
 )
 from ludamus.specs.confirmations import COUNTED_UNPLACED, SCHEDULED_GROUP, STATUS_ORDER
-from ludamus.specs.session_placement import BeforePublication, EventSpan, Grown, widen
+from ludamus.specs.sessions import resolve_event_toggle
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -153,6 +157,16 @@ def widen_event_dates(
 def event_span(event: EventDTO) -> EventSpan:
     return EventSpan(
         start=event.start_time, end=event.end_time, publication=event.publication_time
+    )
+
+
+def requires_session_space(
+    *, spheres: SphereRepositoryProtocol, event: EventDTO
+) -> bool:
+    """Say whether the event places every session in a space."""
+    return resolve_event_toggle(
+        event_override=event.require_session_space,
+        sphere_default=spheres.read(event.sphere_id).require_session_space,
     )
 
 

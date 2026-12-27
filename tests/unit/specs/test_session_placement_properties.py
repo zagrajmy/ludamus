@@ -1,7 +1,7 @@
 """Rules of placing, moving and accepting a session on the timetable.
 
-Each property states one rule `decide_placement` or `widen` keeps for every
-session, every requested placement and every event.
+Each property states one rule `decide_placement`, `restore_refusal` or
+`widen` keeps for every session, every requested placement and every event.
 `HYPOTHESIS_PROFILE=crosshair` solves for a counterexample instead of drawing
 random ones.
 """
@@ -11,21 +11,18 @@ from datetime import UTC, datetime, timedelta
 from hypothesis import assume, example, given
 from hypothesis import strategies as st
 
+from ludamus.pacts.event import BeforePublication, EventSpan, Grown, widen
 from ludamus.pacts.sessions import SessionStatus
 from ludamus.pacts.timetable import PlacementRejection, SessionPlacement
 from ludamus.specs.session_placement import (
     Accepted,
-    BeforePublication,
     EventRules,
-    EventSpan,
-    Grown,
-    Moved,
     Placed,
     Refused,
     SessionState,
     Unchanged,
     decide_placement,
-    widen,
+    restore_refusal,
 )
 
 _ROOM = 7
@@ -135,7 +132,9 @@ def test_a_window_without_a_timezone_is_refused(
         ),
     )
 
-    decision = decide_placement(session, naive, event, accepting=accepting)
+    decision = decide_placement(
+        session=session, requested=naive, event=event, accepting=accepting
+    )
 
     assert decision == Refused(PlacementRejection.NAIVE_DATETIME)
 
@@ -160,7 +159,9 @@ def test_a_window_that_does_not_move_forward_is_refused(
         end_time=requested.start_time - timedelta(hours=back),
     )
 
-    decision = decide_placement(session, backwards, event, accepting=accepting)
+    decision = decide_placement(
+        session=session, requested=backwards, event=event, accepting=accepting
+    )
 
     assert decision == Refused(PlacementRejection.END_NOT_AFTER_START)
 
@@ -187,7 +188,9 @@ def test_a_window_that_does_not_move_forward_is_refused(
 def test_no_space_is_refused_exactly_where_the_event_requires_one(
     session, requested, event, accepting
 ):
-    decision = decide_placement(session, requested, event, accepting=accepting)
+    decision = decide_placement(
+        session=session, requested=requested, event=event, accepting=accepting
+    )
 
     missing = requested.space_pk is None and event.space_required
     assert (decision == Refused(PlacementRejection.SPACE_REQUIRED)) == missing
@@ -204,7 +207,9 @@ def test_no_space_is_refused_exactly_where_the_event_requires_one(
 def test_the_timetable_places_only_an_accepted_session(session, requested, event):
     assume(_is_valid(requested, event))
 
-    decision = decide_placement(session, requested, event, accepting=False)
+    decision = decide_placement(
+        session=session, requested=requested, event=event, accepting=False
+    )
 
     not_accepted = session.status is not SessionStatus.ACCEPTED
     assert (
@@ -229,7 +234,9 @@ def test_an_acceptance_takes_a_pending_or_an_accepted_session(
 ):
     assume(_is_valid(requested, event))
 
-    decision = decide_placement(session, requested, event, accepting=True)
+    decision = decide_placement(
+        session=session, requested=requested, event=event, accepting=True
+    )
 
     closed = session.status not in {SessionStatus.PENDING, SessionStatus.ACCEPTED}
     assert (decision == Refused(PlacementRejection.SESSION_NOT_ACCEPTED)) == closed
@@ -249,7 +256,10 @@ def test_the_placement_an_accepted_session_already_has_changes_nothing(
     assume(_is_valid(requested, event))
 
     decision = decide_placement(
-        _accepted(requested), requested, event, accepting=accepting
+        session=_accepted(requested),
+        requested=requested,
+        event=event,
+        accepting=accepting,
     )
 
     assert decision == Unchanged()
@@ -275,10 +285,18 @@ def test_the_placement_an_accepted_session_already_has_changes_nothing(
     event=_event(),
     accepting=False,
 )
+@example(
+    session=_accepted(_slot(_NOON)),
+    requested=_slot(_NOON),
+    event=_event(),
+    accepting=False,
+)
 def test_only_the_same_space_and_window_change_nothing(
     session, requested, event, accepting
 ):
-    decision = decide_placement(session, requested, event, accepting=accepting)
+    decision = decide_placement(
+        session=session, requested=requested, event=event, accepting=accepting
+    )
 
     if decision == Unchanged():
         assert session.placement == requested
@@ -314,11 +332,13 @@ def test_only_the_same_space_and_window_change_nothing(
 def test_a_new_placement_never_starts_the_event_before_it_is_public(
     session, requested, event, accepting
 ):
-    decision = decide_placement(session, requested, event, accepting=accepting)
+    decision = decide_placement(
+        session=session, requested=requested, event=event, accepting=accepting
+    )
 
     if decision == Refused(PlacementRejection.BEFORE_PUBLICATION):
         assert _before_publication(requested, event.span)
-    if isinstance(decision, Placed | Moved | Accepted):
+    if isinstance(decision, Placed | Accepted):
         assert not _before_publication(requested, event.span)
 
 
@@ -338,15 +358,16 @@ def test_a_valid_request_for_an_accepted_session_fails_only_on_publication(
     assume(current != requested)
 
     decision = decide_placement(
-        _accepted(current), requested, event, accepting=accepting
+        session=_accepted(current),
+        requested=requested,
+        event=event,
+        accepting=accepting,
     )
 
     if _before_publication(requested, event.span):
         assert decision == Refused(PlacementRejection.BEFORE_PUBLICATION)
-    elif current is None:
-        assert isinstance(decision, Placed)
     else:
-        assert isinstance(decision, Moved)
+        assert isinstance(decision, Placed)
 
 
 @given(placements() | st.none(), placements(), _events)
@@ -357,7 +378,9 @@ def test_accepting_a_pending_session_is_a_first_acceptance(current, requested, e
     assume(_is_valid(requested, event))
     assume(not _before_publication(requested, event.span))
 
-    decision = decide_placement(_pending(current), requested, event, accepting=True)
+    decision = decide_placement(
+        session=_pending(current), requested=requested, event=event, accepting=True
+    )
 
     assert isinstance(decision, Accepted)
 
@@ -396,9 +419,11 @@ def test_accepting_a_pending_session_is_a_first_acceptance(current, requested, e
 def test_only_a_first_placement_is_confirmed_and_only_where_the_event_says_so(
     session, requested, event, accepting
 ):
-    decision = decide_placement(session, requested, event, accepting=accepting)
+    decision = decide_placement(
+        session=session, requested=requested, event=event, accepting=accepting
+    )
 
-    assume(isinstance(decision, Placed | Moved | Accepted))
+    assume(isinstance(decision, Placed | Accepted))
     first = session.placement is None
     assert decision.confirmed == (event.auto_confirm and first)
 
@@ -413,8 +438,10 @@ def test_the_timetable_and_an_acceptance_agree_on_an_accepted_session(
     session = _accepted(current)
 
     assert decide_placement(
-        session, requested, event, accepting=False
-    ) == decide_placement(session, requested, event, accepting=True)
+        session=session, requested=requested, event=event, accepting=False
+    ) == decide_placement(
+        session=session, requested=requested, event=event, accepting=True
+    )
 
 
 @given(_sessions, placements(), _events, st.booleans())
@@ -436,12 +463,65 @@ def test_the_timetable_and_an_acceptance_agree_on_an_accepted_session(
 def test_a_placement_grows_the_event_exactly_as_widening_its_dates_would(
     session, requested, event, accepting
 ):
-    decision = decide_placement(session, requested, event, accepting=accepting)
+    decision = decide_placement(
+        session=session, requested=requested, event=event, accepting=accepting
+    )
 
-    assume(isinstance(decision, Placed | Moved | Accepted))
+    assume(isinstance(decision, Placed | Accepted))
     assert decision.grown == widen(
         event.span, start=requested.start_time, end=requested.end_time
     )
+
+
+@given(_statuses, placements(), _events)
+@example(
+    status=SessionStatus.ACCEPTED,
+    restored=_slot(_OPENS - timedelta(days=1)),
+    event=_event(publication=_OPENS),
+)
+@example(
+    status=SessionStatus.ACCEPTED,
+    restored=_slot(_CLOSES + timedelta(days=1)),
+    event=_event(),
+)
+def test_an_undo_refuses_what_the_timetable_refuses_except_the_event_dates(
+    status, restored, event
+):
+    refusal = restore_refusal(status, restored, space_required=event.space_required)
+
+    decision = decide_placement(
+        session=SessionState(status=status, placement=None),
+        requested=restored,
+        event=event,
+        accepting=False,
+    )
+    if isinstance(decision, Refused) and (
+        decision.reason is not PlacementRejection.BEFORE_PUBLICATION
+    ):
+        assert refusal == decision.reason
+    else:
+        assert refusal is None
+
+
+@given(_statuses, placements(), st.booleans())
+@example(
+    status=SessionStatus.ACCEPTED, restored=_slot(space_pk=None), space_required=True
+)
+@example(
+    status=SessionStatus.ACCEPTED, restored=_slot(space_pk=None), space_required=False
+)
+@example(status=SessionStatus.PENDING, restored=_slot(), space_required=False)
+def test_an_undo_puts_back_only_an_accepted_session_with_a_space_it_needs(
+    status, restored, space_required
+):
+    refusal = restore_refusal(status, restored, space_required=space_required)
+
+    if restored.space_pk is None and space_required:
+        assert refusal is PlacementRejection.SPACE_REQUIRED
+    elif status is not SessionStatus.ACCEPTED:
+        assert refusal is PlacementRejection.SESSION_NOT_ACCEPTED
+    else:
+        assert refusal is None
 
 
 @given(spans(), placements())
