@@ -132,7 +132,7 @@ def test_assign_sessions_rejects_duplicate_session_ids():
 def _assign_session_call(*, side_effect: Exception) -> None:
     services = MagicMock()
     services.events.require_in_sphere.return_value.pk = 11
-    services.timetable.assign_session.side_effect = side_effect
+    services.session_placement.assign_session.side_effect = side_effect
     actor = ActorContext(user_id=7, scope=ToolScope.ORGANIZER, sphere_id=3, event_id=11)
     build_registry(ToolScope.ORGANIZER).call(
         services=services,

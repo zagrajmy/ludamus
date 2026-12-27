@@ -6,16 +6,10 @@ from datetime import date, datetime, timedelta, tzinfo
 from operator import itemgetter
 from typing import TYPE_CHECKING, NamedTuple
 
-from ludamus.mills.event import (
-    require_session_in_event,
-    require_track_in_event,
-    widen_event_dates,
-)
+from ludamus.mills.event import require_session_in_event, require_track_in_event
 from ludamus.mills.opening_hours import event_opening_hours
 from ludamus.pacts.availability import AvailabilityDTO, DayPart, part_of, programme_date
-from ludamus.pacts.errors import NotFoundError
-from ludamus.pacts.event import EventPublicationInvalidError, TimeSlotDTO
-from ludamus.pacts.sessions import SessionStatus
+from ludamus.pacts.event import TimeSlotDTO
 from ludamus.pacts.timetable import (
     AgendaItemDTO,
     CapacityHoursDTO,
@@ -30,12 +24,7 @@ from ludamus.pacts.timetable import (
     HeatmapRowDTO,
     MultiselectOptionDTO,
     OfferedTimeViolationDTO,
-    PlacementRejectedError,
-    PlacementRejection,
     RoomBookingConflict,
-    ScheduleChangeAction,
-    ScheduleChangeLogData,
-    SessionPlacement,
     SessionPositionDTO,
     SessionPositionState,
     SpaceColumnDTO,
@@ -68,7 +57,6 @@ if TYPE_CHECKING:
         ProposalCategoryDTO,
         ProposalCategoryRepositoryProtocol,
     )
-    from ludamus.pacts.services import TransactionProtocol
     from ludamus.pacts.sphere import SphereRepositoryProtocol
     from ludamus.pacts.timetable import TimetableRepos, UnscheduledSessionFilter
     from ludamus.pacts.venues import SpaceDTO
@@ -178,6 +166,11 @@ def _leaves_in_programme_order(nodes: list[SpaceDTO]) -> list[SpaceDTO]:
     return sorted(_leaves(_walk_tree(nodes)), key=_programme_space_order)
 
 
+def leaf_space_pks(nodes: list[SpaceDTO]) -> set[int]:
+    """List the spaces a session can be placed in: the ones without children."""
+    return {space.pk for space in _leaves(_walk_tree(nodes))}
+
+
 def _within_selected_spaces(
     walked: list[tuple[SpaceDTO, int]], selected: set[int]
 ) -> set[int]:
@@ -212,13 +205,11 @@ def _day_range(
 class TimetableService(TimetableServiceProtocol):
     def __init__(
         self,
-        transaction: TransactionProtocol,
         repos: TimetableRepos,
         *,
         categories: ProposalCategoryRepositoryProtocol,
         spheres: SphereRepositoryProtocol,
     ) -> None:
-        self._transaction = transaction
         self._repos = repos
         self._categories = categories
         # Only to read whether its events require a space; the conflict
@@ -494,214 +485,6 @@ class TimetableService(TimetableServiceProtocol):
             event_override=event.require_session_space,
             sphere_default=self._spheres.read(event.sphere_id).require_session_space,
         )
-
-    def _require_space_in_event(self, space_pk: int, event_pk: int) -> None:
-        leaf_pks = {
-            space.pk
-            for space in _leaves_in_programme_order(
-                self._repos.spaces.list_by_event(event_pk)
-            )
-        }
-        if space_pk not in leaf_pks:
-            raise NotFoundError
-
-    def _widen_event_around(self, placement: SessionPlacement, event_pk: int) -> None:
-        try:
-            widen_event_dates(
-                events=self._repos.events,
-                event_pk=event_pk,
-                start=placement.start_time,
-                end=placement.end_time,
-            )
-        except EventPublicationInvalidError as error:
-            raise PlacementRejectedError(
-                PlacementRejection.BEFORE_PUBLICATION,
-                "start_time is before the event's publication_time; move the "
-                "publication first (update_event)",
-            ) from error
-
-    @staticmethod
-    def _require_aware(start_time: datetime, end_time: datetime) -> None:
-        if start_time.utcoffset() is None or end_time.utcoffset() is None:
-            raise PlacementRejectedError(
-                PlacementRejection.NAIVE_DATETIME,
-                "placement datetimes must include a timezone",
-            )
-        if end_time <= start_time:
-            raise PlacementRejectedError(
-                PlacementRejection.END_NOT_AFTER_START,
-                "end_time must be after start_time",
-            )
-
-    def _require_accepted(self, session_pk: int) -> None:
-        if self._repos.sessions.read(session_pk).status != SessionStatus.ACCEPTED:
-            msg = f"Session {session_pk} is not in ACCEPTED status"
-            raise PlacementRejectedError(PlacementRejection.SESSION_NOT_ACCEPTED, msg)
-
-    def assign_session(
-        self,
-        *,
-        session_pk: int,
-        placement: SessionPlacement,
-        event_pk: int,
-        user_pk: int | None = None,
-    ) -> None:
-        """Place or move a session.
-
-        A room another session already holds is a ``RoomBookingConflict``
-        (supported, not advised). The space lock still serialises the write.
-        The session is still placed.
-        """
-        self._require_aware(placement.start_time, placement.end_time)
-        with self._transaction.atomic():
-            require_session_in_event(
-                sessions=self._repos.sessions, session_pk=session_pk, event_pk=event_pk
-            )
-            self._repos.sessions.lock(session_pk)
-            event = self._repos.sessions.read_event(session_pk)
-            if placement.space_pk is None:
-                if self._requires_space(event):
-                    raise PlacementRejectedError(
-                        PlacementRejection.SPACE_REQUIRED,
-                        "This event places every session in a space.",
-                    )
-            else:
-                self._require_space_in_event(placement.space_pk, event_pk)
-                self._repos.spaces.lock(placement.space_pk)
-            existing = self._repos.agenda_items.read_by_session(session_pk)
-            if existing is not None and (
-                existing.space_id == placement.space_pk
-                and existing.start_time == placement.start_time
-                and existing.end_time == placement.end_time
-            ):
-                return
-            moved_from_pk = (
-                self.unassign_session(
-                    session_pk=session_pk, event_pk=event_pk, user_pk=user_pk
-                )
-                if (is_move := existing is not None)
-                else None
-            )
-            self._require_accepted(session_pk)
-            # Programme placed past the event's edges moves the edges; the
-            # grid's hours follow the items, so nothing else has to be told.
-            self._widen_event_around(placement, event_pk)
-            # A move needs the facilitator's fresh agreement to the new time.
-            confirmed = event.auto_confirm_sessions and not is_move
-            self._repos.sessions.update(session_pk, {"schedule_confirmed": confirmed})
-            self._repos.agenda_items.create({
-                "session_id": session_pk,
-                "space_id": placement.space_pk,
-                "start_time": placement.start_time,
-                "end_time": placement.end_time,
-            })
-            log_data: ScheduleChangeLogData = {
-                "event_id": event.pk,
-                "session_id": session_pk,
-                "user_id": user_pk,
-                "action": ScheduleChangeAction.ASSIGN,
-                "new_space_id": placement.space_pk,
-                "new_start_time": placement.start_time,
-                "new_end_time": placement.end_time,
-                # A move is recorded as one here and never guessed at later:
-                # the two rows are written together, so only this knows.
-                "moved_from_id": moved_from_pk,
-            }
-            self._repos.schedule_change_logs.create(log_data)
-
-    def unassign_session(
-        self, *, session_pk: int, event_pk: int, user_pk: int | None = None
-    ) -> int:
-        """Take a session off the timetable; return the log row it wrote."""
-        with self._transaction.atomic():
-            require_session_in_event(
-                sessions=self._repos.sessions, session_pk=session_pk, event_pk=event_pk
-            )
-            self._repos.sessions.lock(session_pk)
-            if (
-                agenda_item := self._repos.agenda_items.read_by_session(session_pk)
-            ) is None:
-                raise NotFoundError
-            event = self._repos.sessions.read_event(session_pk)
-            self._repos.agenda_items.delete(agenda_item.pk)
-            self._repos.sessions.update(session_pk, {"schedule_confirmed": False})
-            log_data: ScheduleChangeLogData = {
-                "event_id": event.pk,
-                "session_id": session_pk,
-                "user_id": user_pk,
-                "action": ScheduleChangeAction.UNASSIGN,
-                "old_space_id": agenda_item.space_id,
-                "old_start_time": agenda_item.start_time,
-                "old_end_time": agenda_item.end_time,
-            }
-            return self._repos.schedule_change_logs.create(log_data)
-
-    def revert_change(
-        self, *, log_pk: int, event_pk: int, user_pk: int | None = None
-    ) -> None:
-        log = self._repos.schedule_change_logs.read(log_pk)
-        if log.event_id != event_pk:
-            raise NotFoundError
-        with self._transaction.atomic():
-            self._repos.sessions.lock(log.session_id)
-            latest_pk = self._repos.schedule_change_logs.latest_pk_for_session(
-                event_pk, log.session_id
-            )
-            if latest_pk != log_pk:
-                msg = "Only the latest change for a session can be reverted"
-                raise ValueError(msg)
-            if log.action == ScheduleChangeAction.ASSIGN:
-                agenda_item = self._repos.agenda_items.read_by_session(log.session_id)
-                if agenda_item is None:
-                    raise NotFoundError
-                self._repos.agenda_items.delete(agenda_item.pk)
-                self._repos.sessions.update(
-                    log.session_id, {"schedule_confirmed": False}
-                )
-            elif log.action == ScheduleChangeAction.UNASSIGN:
-                if log.old_start_time is None or log.old_end_time is None:
-                    msg = "Cannot revert UNASSIGN: missing original placement data"
-                    raise ValueError(msg)
-                # No space is the original placement only where the event
-                # allows one; where it requires a space, it was deleted.
-                if log.old_space_id is None and self._requires_space(
-                    self._repos.sessions.read_event(log.session_id)
-                ):
-                    msg = "Cannot revert UNASSIGN: its space no longer exists"
-                    raise ValueError(msg)
-                # Undo restores a placement that was legitimate when it was
-                # made, so the event's own bounds are not re-checked here:
-                # dates edited afterwards must not strand the change log.
-                self._require_aware(log.old_start_time, log.old_end_time)
-                self._require_accepted(log.session_id)
-                self._repos.sessions.update(
-                    log.session_id, {"schedule_confirmed": False}
-                )
-                self._repos.agenda_items.create({
-                    "session_id": log.session_id,
-                    "space_id": log.old_space_id,
-                    "start_time": log.old_start_time,
-                    "end_time": log.old_end_time,
-                })
-            else:
-                msg = f"Cannot revert action: {log.action}"
-                raise ValueError(msg)
-            event = self._repos.sessions.read_event(log.session_id)
-            revert_log: ScheduleChangeLogData = {
-                "event_id": event.pk,
-                "session_id": log.session_id,
-                "user_id": user_pk,
-                "action": ScheduleChangeAction.REVERT,
-            }
-            if log.action == ScheduleChangeAction.ASSIGN:
-                revert_log["old_space_id"] = log.new_space_id
-                revert_log["old_start_time"] = log.new_start_time
-                revert_log["old_end_time"] = log.new_end_time
-            else:
-                revert_log["new_space_id"] = log.old_space_id
-                revert_log["new_start_time"] = log.old_start_time
-                revert_log["new_end_time"] = log.old_end_time
-            self._repos.schedule_change_logs.create(revert_log)
 
 
 def _items_overlap(a: AgendaItemDTO, b: AgendaItemDTO) -> bool:
