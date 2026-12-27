@@ -2,12 +2,13 @@
 
 import logging
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, NamedTuple
+from typing import TYPE_CHECKING
 
-from ludamus.mills.event import require_session_in_sphere, widen_event_dates
+from ludamus.mills.event import require_session_in_sphere
 from ludamus.mills.sphere import can_write_programme
 from ludamus.pacts.durations import DEFAULT_DURATION_MINUTES, duration_minutes
 from ludamus.pacts.errors import NotFoundError
+from ludamus.pacts.event import EventPublicationInvalidError
 from ludamus.pacts.session_cards import (
     BusyWindowDTO,
     PlacementAvailabilityDTO,
@@ -19,12 +20,12 @@ from ludamus.pacts.sessions import (
     ProposalAcceptedNotification,
     ProposalScheduledError,
     SessionDTO,
-    SessionStatus,
 )
 from ludamus.pacts.timetable import (
     AgendaItemDTO,
-    ScheduleChangeAction,
-    ScheduleChangeLogData,
+    PlacementRejectedError,
+    PlacementRejection,
+    SessionPlacement,
 )
 from ludamus.specs.sessions import resolve_event_toggle
 
@@ -33,8 +34,7 @@ logger = logging.getLogger(__name__)
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from ludamus.pacts.event import EventDTO, EventRepositoryProtocol
-    from ludamus.pacts.services import TransactionProtocol
+    from ludamus.pacts.event import EventDTO
     from ludamus.pacts.sessions import (
         ProposalAcceptedNotifierProtocol,
         SessionRepositoryProtocol,
@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from ludamus.pacts.sphere import SphereRepositoryProtocol
     from ludamus.pacts.timetable import (
         AgendaItemRepositoryProtocol,
-        ScheduleChangeLogRepositoryProtocol,
+        SessionPlacementServiceProtocol,
     )
     from ludamus.pacts.user import UserRepositoryProtocol
 
@@ -105,12 +105,12 @@ def _announce_to_contact(
     )
 
 
-class _AgendaWrites(NamedTuple):
-    # Where an acceptance puts the session: the placement, its log, and the
-    # event's dates when the placement falls outside them.
-    agenda_items: AgendaItemRepositoryProtocol
-    schedule_change_logs: ScheduleChangeLogRepositoryProtocol
-    events: EventRepositoryProtocol
+# What a refused placement means on the accept page.
+_ACCEPT_ERRORS: dict[PlacementRejection, type[Exception]] = {
+    PlacementRejection.SPACE_REQUIRED: NotFoundError,
+    PlacementRejection.SESSION_NOT_ACCEPTED: ProposalScheduledError,
+    PlacementRejection.BEFORE_PUBLICATION: EventPublicationInvalidError,
+}
 
 
 def _placement_minutes(session: SessionDTO) -> int:
@@ -135,62 +135,21 @@ def _placement_availability(
     )
 
 
-def _same_placement(
-    *,
-    placed: AgendaItemDTO | None,
-    space_id: int | None,
-    start_time: datetime,
-    end_time: datetime,
-) -> bool:
-    return (
-        placed is not None
-        and placed.space_id == space_id
-        and placed.start_time == start_time
-        and placed.end_time == end_time
-    )
-
-
-def _take_down_placement(
-    *,
-    agenda: _AgendaWrites,
-    placed: AgendaItemDTO | None,
-    event_id: int,
-    session_id: int,
-    user_id: int,
-) -> int | None:
-    if placed is None:
-        return None
-    agenda.agenda_items.delete(placed.pk)
-    return agenda.schedule_change_logs.create({
-        "event_id": event_id,
-        "session_id": session_id,
-        "user_id": user_id,
-        "action": ScheduleChangeAction.UNASSIGN,
-        "old_space_id": placed.space_id,
-        "old_start_time": placed.start_time,
-        "old_end_time": placed.end_time,
-    })
-
-
 class ProposalAcceptanceService:
     def __init__(
         self,
         *,
-        transaction: TransactionProtocol,
         sessions: SessionRepositoryProtocol,
         agenda_items: AgendaItemRepositoryProtocol,
-        schedule_change_logs: ScheduleChangeLogRepositoryProtocol,
         active_users: UserRepositoryProtocol,
         spheres: SphereRepositoryProtocol,
-        events: EventRepositoryProtocol,
-        notifier: ProposalAcceptedNotifierProtocol,
+        placement: SessionPlacementServiceProtocol,
     ) -> None:
-        self._transaction = transaction
         self._sessions = sessions
-        self._agenda = _AgendaWrites(agenda_items, schedule_change_logs, events)
+        self._agenda_items = agenda_items
         self._active_users = active_users
         self._spheres = spheres
-        self._notifier = notifier
+        self._placement = placement
 
     def get_accept_context(
         self, *, session_id: int, user_slug: str, sphere_id: int
@@ -216,7 +175,7 @@ class ProposalAcceptanceService:
                 space_ids={option.pk for option in space_options},
                 placed=[
                     item
-                    for item in self._agenda.agenda_items.list_by_event(event.pk)
+                    for item in self._agenda_items.list_by_event(event.pk)
                     if item.session_id != session.pk
                 ],
             ),
@@ -258,87 +217,23 @@ class ProposalAcceptanceService:
         event = require_session_in_sphere(
             sessions=self._sessions, session_pk=session_id, sphere_id=sphere_id
         )
-        if space_id is None:
-            if self._requires_space(event):
-                raise NotFoundError
-        elif space_id not in {
+        if space_id is not None and space_id not in {
             option.pk for option in self._sessions.read_space_options(session_id)
         }:
             raise NotFoundError
-        end_time = start_time + timedelta(minutes=_placement_minutes(session))
-        with self._transaction.atomic():
-            self._sessions.lock(session_id)
-            current = self._sessions.read(session_id)
-            placed = self._agenda.agenda_items.read_by_session(session_id)
-            if current.status is SessionStatus.ACCEPTED and _same_placement(
-                placed=placed,
-                space_id=space_id,
-                start_time=start_time,
-                end_time=end_time,
-            ):
-                return
-            if (
-                current.status is not SessionStatus.PENDING
-                and current.status is not SessionStatus.ACCEPTED
-            ):
-                raise ProposalScheduledError
-            # Same rule as assign_session: the event decides whether a first
-            # placement counts as agreed. Moving a session that already has a
-            # slot needs the facilitator's fresh agreement.
-            confirmed = event.auto_confirm_sessions and placed is None
-            # Accepting on to a time the event does not cover yet moves the
-            # event, the same way dragging a card past its edge does.
-            widen_event_dates(
-                events=self._agenda.events,
+        try:
+            self._placement.accept_session(
+                session_pk=session_id,
+                placement=SessionPlacement(
+                    space_pk=space_id,
+                    start_time=start_time,
+                    end_time=start_time
+                    + timedelta(minutes=_placement_minutes(session)),
+                ),
                 event_pk=event.pk,
-                start=start_time,
-                end=end_time,
+                user_pk=self._active_users.read(user_slug).pk,
             )
-            user_id = self._active_users.read(user_slug).pk
-            moved_from_id = _take_down_placement(
-                agenda=self._agenda,
-                placed=placed,
-                event_id=event.pk,
-                session_id=session_id,
-                user_id=user_id,
-            )
-            if current.status is not SessionStatus.ACCEPTED:
-                # The session already has a unique slug from proposal creation;
-                # regenerating it here dropped the uniqueness suffix and collided.
-                self._sessions.update(
-                    session_id,
-                    {
-                        "status": SessionStatus.ACCEPTED,
-                        "facilitator_name": current.facilitator_name,
-                        "schedule_confirmed": confirmed,
-                    },
-                )
-            else:
-                self._sessions.update(session_id, {"schedule_confirmed": confirmed})
-            self._agenda.agenda_items.create({
-                "space_id": space_id,
-                "session_id": session_id,
-                "start_time": start_time,
-                "end_time": end_time,
-            })
-            # NOTE: errata are read from these logs, so a placement made here must
-            # leave the same trace as one made on the timetable.
-            log_data: ScheduleChangeLogData = {
-                "event_id": event.pk,
-                "session_id": session_id,
-                "user_id": user_id,
-                "action": ScheduleChangeAction.ASSIGN,
-                "new_space_id": space_id,
-                "new_start_time": start_time,
-                "new_end_time": end_time,
-                "moved_from_id": moved_from_id,
-            }
-            self._agenda.schedule_change_logs.create(log_data)
-            if current.status is not SessionStatus.ACCEPTED:
-                announce_acceptance(
-                    sessions=self._sessions,
-                    notifier=self._notifier,
-                    session=current,
-                    event=event,
-                    placed=True,
-                )
+        except PlacementRejectedError as error:
+            if error.reason in _ACCEPT_ERRORS:
+                raise _ACCEPT_ERRORS[error.reason] from error
+            raise

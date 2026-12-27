@@ -8,6 +8,7 @@ from django.urls import reverse
 from ludamus.links.db.django.models import (
     AgendaItem,
     Notification,
+    ScheduleChangeLog,
     SessionParticipation,
     SessionParticipationStatus,
 )
@@ -346,6 +347,72 @@ class TestTimetableAssignView:
         assert agenda_item.space_id == new_space.pk
         assert agenda_item.start_time == new_start
         assert agenda_item.end_time == new_end
+
+    def test_a_move_needs_a_new_confirmation_and_logs_the_slot_it_left(
+        self, panel_client, event, proposal_category
+    ):
+        event.auto_confirm_sessions = True
+        event.save()
+        space = SpaceFactory(event=event)
+        session = make_timetable_session(proposal_category, status="accepted")
+        session.schedule_confirmed = True
+        session.save()
+        start = event.start_time
+        AgendaItemFactory(
+            session=session,
+            space=space,
+            start_time=start,
+            end_time=start + timedelta(hours=1),
+        )
+
+        response = panel_client.post(
+            self.get_url(event),
+            assign_payload(
+                session=session,
+                space=space,
+                start=start + timedelta(hours=2),
+                end=start + timedelta(hours=3),
+            ),
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.NO_CONTENT,
+            headers={"HX-Trigger": json.dumps({"timetableChanged": {}})},
+        )
+        session.refresh_from_db()
+        assert session.schedule_confirmed is False
+        left, placed = ScheduleChangeLog.objects.filter(session=session).order_by("pk")
+        assert (left.action, left.old_start_time) == ("unassign", start)
+        assert (placed.action, placed.moved_from_id) == ("assign", left.pk)
+
+    def test_the_placement_a_session_already_has_changes_nothing(
+        self, panel_client, event, proposal_category
+    ):
+        space = SpaceFactory(event=event)
+        session = make_timetable_session(proposal_category, status="accepted")
+        session.schedule_confirmed = True
+        session.save()
+        start = event.start_time
+        end = start + timedelta(hours=1)
+        placed = AgendaItemFactory(
+            session=session, space=space, start_time=start, end_time=end
+        )
+
+        response = panel_client.post(
+            self.get_url(event),
+            assign_payload(session=session, space=space, start=start, end=end),
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.NO_CONTENT,
+            headers={"HX-Trigger": json.dumps({"timetableChanged": {}})},
+        )
+        session.refresh_from_db()
+        assert session.schedule_confirmed is True
+        assert AgendaItem.objects.get(session=session).pk == placed.pk
+        assert not ScheduleChangeLog.objects.filter(session=session).exists()
 
     def test_returns_422_for_session_from_another_event(
         self, panel_client, sphere, event

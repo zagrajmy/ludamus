@@ -120,6 +120,7 @@ if TYPE_CHECKING:
     )
     from ludamus.pacts.timetable import (
         ConflictDetectionServiceProtocol,
+        SessionPlacementServiceProtocol,
         TimetableOverviewServiceProtocol,
         TimetableServiceProtocol,
     )
@@ -318,6 +319,8 @@ class ServicesProtocol(Protocol):
     def tracks_panel(self) -> TracksPanelServiceProtocol: ...
     @property
     def timetable(self) -> TimetableServiceProtocol: ...
+    @property
+    def session_placement(self) -> SessionPlacementServiceProtocol: ...
     @property
     def timetable_conflicts(self) -> ConflictDetectionServiceProtocol: ...
     @property

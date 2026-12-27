@@ -6,27 +6,28 @@ import pytest
 from ludamus.mills.proposal_acceptance import ProposalAcceptanceService
 from ludamus.pacts.availability import AvailabilityDTO, DayPart
 from ludamus.pacts.errors import NotFoundError
+from ludamus.pacts.event import EventPublicationInvalidError
 from ludamus.pacts.fields import SessionFieldValueDTO
 from ludamus.pacts.session_cards import (
     PlacementAvailabilityDTO,
     ProposalAcceptContextDTO,
 )
-from ludamus.pacts.sessions import (
-    ProposalAcceptDeniedError,
-    ProposalScheduledError,
-    SessionStatus,
-)
+from ludamus.pacts.sessions import ProposalAcceptDeniedError, ProposalScheduledError
 from ludamus.pacts.sphere import SphereRole
-from ludamus.pacts.timetable import AgendaItemDTO, ScheduleChangeAction
+from ludamus.pacts.timetable import (
+    AgendaItemDTO,
+    PlacementRejectedError,
+    PlacementRejection,
+    SessionPlacement,
+    SessionPlacementServiceProtocol,
+)
 from ludamus.pacts.venues import SpaceOptionDTO
-from tests.unit.factories import FakeTransaction, FakeUsers, sphere_dto, user_dto
+from tests.unit.factories import FakeUsers, sphere_dto, user_dto
 from tests.unit.sessions_fakes import (
     NOW,
     SESSION_PK,
     FakeAgendaItems,
-    FakeScheduleChangeLogs,
     FakeSessions,
-    RecordingNotifier,
     con_event,
     pending_session,
 )
@@ -51,12 +52,6 @@ class TestProposalAcceptanceService:
         return sessions
 
     @pytest.fixture
-    def agenda_items(self):
-        agenda_items = MagicMock()
-        agenda_items.read_by_session.return_value = None
-        return agenda_items
-
-    @pytest.fixture
     def active_users(self):
         return MagicMock()
 
@@ -65,31 +60,17 @@ class TestProposalAcceptanceService:
         return MagicMock()
 
     @pytest.fixture
-    def events(self, sessions):
-        events = MagicMock()
-        # Widening re-reads the event under its lock; that row is the session's.
-        events.read.side_effect = lambda _pk: sessions.read_event.return_value
-        return events
+    def placement(self):
+        return MagicMock(spec=SessionPlacementServiceProtocol)
 
     @pytest.fixture
-    def transaction(self):
-        transaction = MagicMock()
-        transaction.atomic.return_value.__enter__.return_value = None
-        return transaction
-
-    @pytest.fixture
-    def service(
-        self, transaction, sessions, agenda_items, active_users, spheres, events
-    ):
+    def service(self, sessions, active_users, spheres, placement):
         return ProposalAcceptanceService(
-            transaction=transaction,
             sessions=sessions,
-            agenda_items=agenda_items,
-            schedule_change_logs=MagicMock(),
+            agenda_items=MagicMock(),
             active_users=active_users,
             spheres=spheres,
-            events=events,
-            notifier=MagicMock(),
+            placement=placement,
         )
 
     @staticmethod
@@ -103,15 +84,6 @@ class TestProposalAcceptanceService:
         ]
         sessions.read_field_values.return_value = []
         active_users.read.return_value = _user_dto()
-
-    @staticmethod
-    def _arrange_accept(sessions, *, auto_confirm_sessions=False):
-        sessions.read.return_value = pending_session(pk=5, facilitator_name="Alice")
-        sessions.read_event.return_value = con_event(
-            start_time=NOW - timedelta(days=1),
-            end_time=NOW + timedelta(days=1),
-            auto_confirm_sessions=auto_confirm_sessions,
-        )
 
     def test_can_accept_true_for_superuser_without_a_role(
         self, service, sessions, active_users, spheres
@@ -156,74 +128,65 @@ class TestProposalAcceptanceService:
         assert context.can_accept is False
         spheres.manager_role.assert_called_once_with(3, "member")
 
-    def test_accept_session_past_the_event_end_widens_the_event(
-        self, service, sessions, agenda_items, active_users, spheres, events
-    ):
-        sessions.read.return_value = pending_session(pk=5, facilitator_name="Alice")
-        sessions.read_event.return_value = con_event(
-            start_time=NOW - timedelta(days=1), end_time=NOW
-        )
-        active_users.read.return_value = _user_dto()
-        spheres.manager_role.return_value = SphereRole.MANAGER
-
-        service.accept_session(
-            session_id=5, space_id=7, start_time=NOW, user_slug="manager", sphere_id=3
-        )
-
-        events.lock.assert_called_once_with(9)
-        events.update.assert_called_once_with(9, {"end_time": _END})
-
     def test_accept_session_allowed_for_superuser(
-        self, service, sessions, agenda_items, active_users, spheres
+        self, service, sessions, active_users, spheres, placement
     ):
-        self._arrange_accept(sessions, auto_confirm_sessions=True)
-        active_users.read.return_value = _user_dto(is_superuser=True)
+        sessions.read.return_value = pending_session(pk=5)
+        active_users.read.return_value = _user_dto(pk=4, is_superuser=True)
         spheres.manager_role.return_value = None
 
         service.accept_session(
             session_id=5, space_id=7, start_time=NOW, user_slug="root", sphere_id=3
         )
 
-        sessions.update.assert_called_once_with(
-            5,
-            {
-                "status": SessionStatus.ACCEPTED,
-                "facilitator_name": "Alice",
-                "schedule_confirmed": True,
-            },
+        placement.accept_session.assert_called_once_with(
+            session_pk=5,
+            placement=SessionPlacement(space_pk=7, start_time=NOW, end_time=_END),
+            event_pk=con_event().pk,
+            user_pk=4,
         )
 
-    def test_accept_session_denied_for_comms_member(
-        self, service, sessions, agenda_items, active_users, spheres
+    @pytest.mark.parametrize(
+        "role", (SphereRole.COMMS, None), ids=["comms-member", "non-manager"]
+    )
+    def test_accept_session_denied_without_the_right_to_write_programme(
+        self, service, active_users, spheres, placement, role
     ):
         active_users.read.return_value = _user_dto()
-        spheres.manager_role.return_value = SphereRole.COMMS
+        spheres.manager_role.return_value = role
 
         with pytest.raises(ProposalAcceptDeniedError):
             service.accept_session(
                 session_id=5, space_id=7, start_time=NOW, user_slug="press", sphere_id=3
             )
 
-        sessions.update.assert_not_called()
-        agenda_items.create.assert_not_called()
+        placement.accept_session.assert_not_called()
 
-    def test_accept_session_denied_for_non_manager(
-        self, service, sessions, agenda_items, active_users, spheres
+    @pytest.mark.parametrize(
+        ("reason", "error"),
+        (
+            (PlacementRejection.SPACE_REQUIRED, NotFoundError),
+            (PlacementRejection.SESSION_NOT_ACCEPTED, ProposalScheduledError),
+            (PlacementRejection.BEFORE_PUBLICATION, EventPublicationInvalidError),
+            (PlacementRejection.NAIVE_DATETIME, PlacementRejectedError),
+        ),
+    )
+    def test_a_refused_placement_is_told_in_the_accept_pages_terms(
+        self, service, sessions, active_users, spheres, placement, reason, error
     ):
-        active_users.read.return_value = _user_dto()
+        sessions.read.return_value = pending_session(pk=5)
+        active_users.read.return_value = _user_dto(is_superuser=True)
         spheres.manager_role.return_value = None
+        placement.accept_session.side_effect = PlacementRejectedError(reason, "no")
 
-        with pytest.raises(ProposalAcceptDeniedError):
+        with pytest.raises(error):
             service.accept_session(
                 session_id=5,
-                space_id=7,
+                space_id=None,
                 start_time=NOW,
-                user_slug="member",
+                user_slug="root",
                 sphere_id=3,
             )
-
-        sessions.update.assert_not_called()
-        agenda_items.create.assert_not_called()
 
     def test_missing_session_has_no_accept_context(self, service, sessions):
         sessions.read.side_effect = NotFoundError
@@ -246,22 +209,6 @@ class _FakeSpheres:
         return SphereRole.MANAGER if (sphere_id, user_slug) in self.managers else None
 
 
-class _FakeEvents:
-    def __init__(self, event):
-        self.event = event
-        self.locked: list[int] = []
-        self.updates: dict[int, dict] = {}
-
-    def lock(self, pk):
-        self.locked.append(pk)
-
-    def read(self, pk):
-        return self.event
-
-    def update(self, pk, data):
-        self.updates[pk] = data
-
-
 class TestProposalAcceptanceWithFakes:
     _EVENING = AvailabilityDTO(day=NOW.date(), offer=DayPart.EVENING)
 
@@ -275,18 +222,13 @@ class TestProposalAcceptanceWithFakes:
         return sessions
 
     @staticmethod
-    def _service(
-        sessions, agenda_items, events=None, notifier=None, schedule_change_logs=None
-    ):
+    def _service(sessions, agenda_items, placement=None):
         return ProposalAcceptanceService(
-            transaction=FakeTransaction(),
             sessions=sessions,
             agenda_items=agenda_items,
-            schedule_change_logs=schedule_change_logs or MagicMock(),
             active_users=FakeUsers(_user_dto(slug="manager")),
             spheres=_FakeSpheres(managers=[(3, "manager")]),
-            events=events or _FakeEvents(sessions.event),
-            notifier=notifier or RecordingNotifier(),
+            placement=placement or MagicMock(spec=SessionPlacementServiceProtocol),
         )
 
     def test_accept_context_reads_everything_about_the_session(self):
@@ -324,9 +266,7 @@ class TestProposalAcceptanceWithFakes:
             pytest.param(9, False, id="the-session-own-placement"),
         ),
     )
-    def test_the_context_marks_a_room_another_session_holds_and_accepting_places(
-        self, space_pk, taken
-    ):
+    def test_the_context_marks_a_room_another_session_holds(self, space_pk, taken):
         def placed(pk, space_id, session_id, start):
             return AgendaItemDTO(
                 pk=pk,
@@ -348,11 +288,11 @@ class TestProposalAcceptanceWithFakes:
             placed(2, 8, 91, NOW - timedelta(hours=1)),
             placed(3, 9, SESSION_PK, NOW),
         )
-        service = self._service(sessions, agenda_items)
 
-        context = service.get_accept_context(
+        context = self._service(sessions, agenda_items).get_accept_context(
             session_id=SESSION_PK, user_slug="manager", sphere_id=3
         )
+
         assert context is not None
         busy_then = [
             window
@@ -361,47 +301,11 @@ class TestProposalAcceptanceWithFakes:
         ]
         assert bool(busy_then) is taken
 
-        service.accept_session(
-            session_id=SESSION_PK,
-            space_id=space_pk,
-            start_time=NOW,
-            user_slug="manager",
-            sphere_id=3,
-        )
-
-        assert [item["space_id"] for item in agenda_items.created] == [space_pk]
-
-    def test_accepting_without_a_space_is_refused_where_one_is_required(self):
-        agenda_items = FakeAgendaItems()
-
-        with pytest.raises(NotFoundError):
-            self._service(self._sessions(), agenda_items).accept_session(
-                session_id=SESSION_PK,
-                space_id=None,
-                start_time=NOW,
-                user_slug="manager",
-                sphere_id=3,
-            )
-
-        assert not agenda_items.created
-
-    def test_accepting_without_a_space_places_it_where_none_is_required(self):
+    def test_accepting_without_a_space_asks_for_a_placement_with_none(self):
+        placement = MagicMock(spec=SessionPlacementServiceProtocol)
         sessions = self._sessions()
-        agenda_items = FakeAgendaItems()
-        service = ProposalAcceptanceService(
-            transaction=FakeTransaction(),
-            sessions=sessions,
-            agenda_items=agenda_items,
-            schedule_change_logs=MagicMock(),
-            active_users=FakeUsers(_user_dto(slug="manager")),
-            spheres=_FakeSpheres(
-                managers=[(3, "manager")], require_session_space=False
-            ),
-            events=_FakeEvents(sessions.event),
-            notifier=RecordingNotifier(),
-        )
 
-        service.accept_session(
+        self._service(sessions, FakeAgendaItems(), placement).accept_session(
             session_id=SESSION_PK,
             space_id=None,
             start_time=NOW,
@@ -409,202 +313,12 @@ class TestProposalAcceptanceWithFakes:
             sphere_id=3,
         )
 
-        assert [item["space_id"] for item in agenda_items.created] == [None]
-
-    def test_accept_session_places_the_session_at_the_chosen_start(self):
-        sessions = self._sessions()
-        agenda_items = FakeAgendaItems()
-        events = _FakeEvents(sessions.event)
-
-        self._service(sessions, agenda_items, events).accept_session(
-            session_id=SESSION_PK,
-            space_id=7,
-            start_time=NOW,
-            user_slug="manager",
-            sphere_id=3,
+        placement.accept_session.assert_called_once_with(
+            session_pk=SESSION_PK,
+            placement=SessionPlacement(space_pk=None, start_time=NOW, end_time=_END),
+            event_pk=sessions.event.pk,
+            user_pk=1,
         )
-
-        assert sessions.calls["locked"] == [SESSION_PK]
-        assert events.updates == {sessions.event.pk: {"end_time": _END}}
-        assert sessions.updates == {
-            SESSION_PK: {
-                "status": SessionStatus.ACCEPTED,
-                "facilitator_name": "Alice",
-                "schedule_confirmed": True,
-            }
-        }
-        assert agenda_items.created == [{
-            "space_id": 7,
-            "session_id": SESSION_PK,
-            "start_time": NOW,
-            "end_time": _END,
-        }]
-
-    def test_a_repeat_accept_with_the_same_placement_does_nothing(self):
-        sessions = self._sessions()
-        sessions.rows[SESSION_PK] = pending_session(
-            pk=SESSION_PK, status=SessionStatus.ACCEPTED, facilitator_name="Alice"
-        )
-        placed = AgendaItemDTO(
-            pk=1,
-            space_id=7,
-            session_id=SESSION_PK,
-            start_time=NOW,
-            end_time=_END,
-            schedule_confirmed=True,
-        )
-        agenda_items = FakeAgendaItems(placed)
-        logs = FakeScheduleChangeLogs()
-        notifier = RecordingNotifier()
-
-        self._service(
-            sessions, agenda_items, notifier=notifier, schedule_change_logs=logs
-        ).accept_session(
-            session_id=SESSION_PK,
-            space_id=7,
-            start_time=NOW,
-            user_slug="manager",
-            sphere_id=3,
-        )
-
-        assert not agenda_items.created
-        assert not sessions.updates
-        assert not logs.rows
-        assert not notifier.sent
-
-    def test_accept_session_tells_the_presenter_once(self):
-        sessions = self._sessions()
-        sessions.rows[SESSION_PK] = pending_session(presenter_id=7)
-        notifier = RecordingNotifier()
-
-        self._service(sessions, FakeAgendaItems(), notifier=notifier).accept_session(
-            session_id=SESSION_PK,
-            space_id=7,
-            start_time=NOW,
-            user_slug="manager",
-            sphere_id=3,
-        )
-
-        assert [sent.placed for sent in notifier.sent] == [True]
-
-    def test_an_accepted_session_with_no_slot_is_placed_without_telling_anyone(self):
-        sessions = self._sessions()
-        sessions.rows[SESSION_PK] = pending_session(
-            pk=SESSION_PK, status=SessionStatus.ACCEPTED, facilitator_name="Alice"
-        )
-        agenda_items = FakeAgendaItems()
-        logs = FakeScheduleChangeLogs()
-        notifier = RecordingNotifier()
-
-        self._service(
-            sessions, agenda_items, notifier=notifier, schedule_change_logs=logs
-        ).accept_session(
-            session_id=SESSION_PK,
-            space_id=7,
-            start_time=NOW,
-            user_slug="manager",
-            sphere_id=3,
-        )
-
-        assert sessions.updates == {SESSION_PK: {"schedule_confirmed": True}}
-        assert agenda_items.created == [{
-            "space_id": 7,
-            "session_id": SESSION_PK,
-            "start_time": NOW,
-            "end_time": _END,
-        }]
-        assert logs.rows == [{
-            "event_id": sessions.event.pk,
-            "session_id": SESSION_PK,
-            "user_id": 1,
-            "action": ScheduleChangeAction.ASSIGN,
-            "new_space_id": 7,
-            "new_start_time": NOW,
-            "new_end_time": _END,
-            "moved_from_id": None,
-        }]
-        assert not notifier.sent
-
-    def test_an_accepted_session_placed_elsewhere_moves_without_telling_anyone(self):
-        sessions = self._sessions()
-        sessions.rows[SESSION_PK] = pending_session(
-            pk=SESSION_PK, status=SessionStatus.ACCEPTED, facilitator_name="Alice"
-        )
-        earlier = NOW - timedelta(hours=2)
-        placed = AgendaItemDTO(
-            pk=4,
-            space_id=7,
-            session_id=SESSION_PK,
-            start_time=earlier,
-            end_time=earlier + timedelta(hours=1),
-            schedule_confirmed=True,
-        )
-        agenda_items = FakeAgendaItems(placed)
-        logs = FakeScheduleChangeLogs()
-        notifier = RecordingNotifier()
-
-        self._service(
-            sessions, agenda_items, notifier=notifier, schedule_change_logs=logs
-        ).accept_session(
-            session_id=SESSION_PK,
-            space_id=7,
-            start_time=NOW,
-            user_slug="manager",
-            sphere_id=3,
-        )
-
-        assert placed.pk not in agenda_items.rows
-        assert sessions.updates == {SESSION_PK: {"schedule_confirmed": False}}
-        assert agenda_items.created == [{
-            "space_id": 7,
-            "session_id": SESSION_PK,
-            "start_time": NOW,
-            "end_time": _END,
-        }]
-        assert logs.rows == [
-            {
-                "event_id": sessions.event.pk,
-                "session_id": SESSION_PK,
-                "user_id": 1,
-                "action": ScheduleChangeAction.UNASSIGN,
-                "old_space_id": 7,
-                "old_start_time": earlier,
-                "old_end_time": earlier + timedelta(hours=1),
-            },
-            {
-                "event_id": sessions.event.pk,
-                "session_id": SESSION_PK,
-                "user_id": 1,
-                "action": ScheduleChangeAction.ASSIGN,
-                "new_space_id": 7,
-                "new_start_time": NOW,
-                "new_end_time": _END,
-                "moved_from_id": 1,
-            },
-        ]
-        assert not notifier.sent
-
-    @pytest.mark.parametrize("status", (SessionStatus.REJECTED, SessionStatus.ON_HOLD))
-    def test_a_session_that_is_neither_pending_nor_accepted_is_refused(self, status):
-        sessions = self._sessions()
-        sessions.rows[SESSION_PK] = pending_session(status=status)
-        agenda_items = FakeAgendaItems()
-        logs = FakeScheduleChangeLogs()
-
-        with pytest.raises(ProposalScheduledError):
-            self._service(
-                sessions, agenda_items, schedule_change_logs=logs
-            ).accept_session(
-                session_id=SESSION_PK,
-                space_id=7,
-                start_time=NOW,
-                user_slug="manager",
-                sphere_id=3,
-            )
-
-        assert not sessions.updates
-        assert not agenda_items.created
-        assert not logs.rows
 
     def test_another_spheres_session_has_no_accept_context(self):
         sessions = self._sessions()
@@ -624,10 +338,10 @@ class TestProposalAcceptanceWithFakes:
     ):
         sessions = self._sessions()
         sessions.event = con_event(sphere_id=event_sphere_id)
-        agenda_items = FakeAgendaItems()
+        placement = MagicMock(spec=SessionPlacementServiceProtocol)
 
         with pytest.raises(NotFoundError):
-            self._service(sessions, agenda_items).accept_session(
+            self._service(sessions, FakeAgendaItems(), placement).accept_session(
                 session_id=SESSION_PK,
                 space_id=space_id,
                 start_time=NOW,
@@ -635,5 +349,4 @@ class TestProposalAcceptanceWithFakes:
                 sphere_id=3,
             )
 
-        assert not sessions.updates
-        assert not agenda_items.created
+        placement.accept_session.assert_not_called()
