@@ -39,6 +39,7 @@ from ludamus.pacts.enrollment_member import (
 )
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.party import (
+    ENROLL_WITHOUT_PARTY,
     EnrollmentPartiesDTO,
     EnrollmentPartyMemberDTO,
     PartyConsentMode,
@@ -245,6 +246,13 @@ def _led_party(*, consent=PartyConsentMode.ACCEPT_BY_DEFAULT, **member):
         ),
         companions=[_COMPANION],
     )
+
+
+def _selection_by_party(*, own, others):
+    def select(**kwargs):
+        return own if kwargs["requested_party"] == ENROLL_WITHOUT_PARTY else others
+
+    return select
 
 
 def _page(repo=None, peers=None, **query):
@@ -558,6 +566,44 @@ class TestSessionHiddenFromThePublic:
         _submit(repo, _peers(parties=_led_party()), {_COMPANION.pk: "cancel"})
 
         assert ("release", _COMPANION.pk) in repo.log
+
+    def test_a_companions_place_is_cancelled_from_inside_another_leaders_party(self):
+        others = EnrollmentPartiesDTO(
+            choices=[],
+            selected=SelectedEnrollmentPartyDTO(
+                pk=_PARTY_ID,
+                name="Ekipa",
+                leader_name="Zofia",
+                is_own_led=False,
+                members=[],
+            ),
+        )
+        own = EnrollmentPartiesDTO(choices=[], companions=[_COMPANION])
+        peers = _peers()
+        peers.parties.enrollment_selection.side_effect = _selection_by_party(
+            own=own, others=others
+        )
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_COMPANION.pk: Status.WAITING}
+        )
+
+        _submit(repo, peers, {_COMPANION.pk: "cancel"})
+
+        assert ("release", _COMPANION.pk) in repo.log
+
+    def test_a_stranger_companion_without_a_place_still_finds_nothing(self):
+        others = EnrollmentPartiesDTO(choices=[])
+        own = EnrollmentPartiesDTO(choices=[], companions=[_COMPANION])
+        peers = _peers()
+        peers.parties.enrollment_selection.side_effect = _selection_by_party(
+            own=own, others=others
+        )
+        repo = FakeSeats(session=_session(is_hidden=True))
+
+        with pytest.raises(MemberEnrollError) as excinfo:
+            _page(repo, peers)
+
+        assert excinfo.value.code == MemberEnrollErrorCode.SESSION_NOT_FOUND
 
     def test_nobody_new_joins(self):
         repo = FakeSeats(

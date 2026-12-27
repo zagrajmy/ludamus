@@ -50,7 +50,11 @@ from ludamus.pacts.enrollment_member import (
 )
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.ids import EventId, SessionId, UserId
-from ludamus.pacts.party import PartyConsentMode, PartyEnrolledNotification
+from ludamus.pacts.party import (
+    ENROLL_WITHOUT_PARTY,
+    PartyConsentMode,
+    PartyEnrolledNotification,
+)
 from ludamus.pacts.party import PartyMembershipStatus as MembershipStatus
 
 if TYPE_CHECKING:
@@ -67,10 +71,14 @@ if TYPE_CHECKING:
         MemberEnrollSubmission,
     )
     from ludamus.pacts.event import EventDTO
-    from ludamus.pacts.party import PartyServiceProtocol, SelectedEnrollmentPartyDTO
+    from ludamus.pacts.party import (
+        EnrollmentPartiesDTO,
+        PartyServiceProtocol,
+        SelectedEnrollmentPartyDTO,
+    )
     from ludamus.pacts.safety import EventBanServiceProtocol, ShadowbanServiceProtocol
     from ludamus.pacts.services import TransactionProtocol
-    from ludamus.pacts.user import UserDTO
+    from ludamus.pacts.user import CompanionDTO, UserDTO
 
 logger = logging.getLogger(__name__)
 
@@ -132,8 +140,12 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
 
     def read_page(self, query: MemberEnrollQuery) -> MemberEnrollPageDTO:
         session = self._read_session(query)
-        parties = self._peers.parties.enrollment_selection(
-            viewer_pk=query.viewer_id, requested_party=query.requested_party
+        parties = self._with_placed_companions(
+            session,
+            self._peers.parties.enrollment_selection(
+                viewer_pk=query.viewer_id, requested_party=query.requested_party
+            ),
+            viewer_id=query.viewer_id,
         )
         enrollment = self._peers.enrollment
         viewer = enrollment.read_viewer(query.viewer_slug)
@@ -230,6 +242,29 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
         ):
             raise MemberEnrollError(MemberEnrollErrorCode.NO_ENROLLMENT_CONFIG)
         return session
+
+    def _with_placed_companions(
+        self,
+        session: EnrollSessionDTO,
+        parties: EnrollmentPartiesDTO,
+        *,
+        viewer_id: int,
+    ) -> EnrollmentPartiesDTO:
+        # Inside a party someone else leads the roster drops the viewer's own
+        # companions. On a hidden session the viewer still reaches the ones
+        # who hold a place there, to give it back; nobody new gets in.
+        if not session.is_hidden or parties.requested_invalid or parties.companions:
+            return parties
+        own = self._peers.parties.enrollment_selection(
+            viewer_pk=viewer_id, requested_party=ENROLL_WITHOUT_PARTY
+        ).companions
+        placed = self._repository.read_statuses(
+            session_id=session.pk, user_ids=[companion.pk for companion in own]
+        )
+        update: dict[str, list[CompanionDTO]] = {
+            "companions": [companion for companion in own if companion.pk in placed]
+        }
+        return parties.model_copy(update=update)
 
     def _refuse_banned(
         self, session: EnrollSessionDTO, query: MemberEnrollQuery
