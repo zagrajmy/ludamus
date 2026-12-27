@@ -15435,8 +15435,38 @@ msgid "Edit Track"
 msgstr "Edycja bloku programowego"
 
 #: src/ludamus/templates/panel/track-edit.html
+#: src/ludamus/templates/sphere/panel/sphere-settings.html
+msgid "Save anyway"
+msgstr "Zapisz mimo to"
+
+#: src/ludamus/templates/panel/track-edit.html
 msgid "Save Changes"
 msgstr "Zapisz zmiany"
+
+#: src/ludamus/templates/panel/track-edit.html
+#, python-format
+msgid "Making this track private hides %(counter)s scheduled session."
+msgid_plural "Making this track private hides %(counter)s scheduled sessions."
+msgstr[0] ""
+"Po zmianie bloku na prywatny zniknie %(counter)s zaplanowany punkt programu."
+msgstr[1] ""
+"Po zmianie bloku na prywatny znikną %(counter)s zaplanowane punkty programu."
+msgstr[2] ""
+"Po zmianie bloku na prywatny zniknie %(counter)s zaplanowanych punktów "
+"programu."
+msgstr[3] ""
+"Po zmianie bloku na prywatny zniknie %(counter)s zaplanowanych punktów "
+"programu."
+
+#: src/ludamus/templates/panel/track-edit.html
+#, python-format
+msgid "%(counter)s person holds a place there. Save again to confirm."
+msgid_plural "%(counter)s people hold a place there. Save again to confirm."
+msgstr[0] "%(counter)s osoba ma tam miejsce. Zapisz ponownie, aby potwierdzić."
+msgstr[1] ""
+"%(counter)s osoby mają tam miejsce. Zapisz ponownie, aby potwierdzić."
+msgstr[2] "%(counter)s osób ma tam miejsce. Zapisz ponownie, aby potwierdzić."
+msgstr[3] "%(counter)s osób ma tam miejsce. Zapisz ponownie, aby potwierdzić."
 
 #: src/ludamus/templates/panel/tracks.html
 msgid "What are tracks?"
@@ -16137,10 +16167,6 @@ msgstr ""
 #: src/ludamus/templates/sphere/panel/sphere-settings.html
 msgid "Nothing was saved, so set the logo again."
 msgstr "Nic nie zostało zapisane, więc ustaw logo jeszcze raz."
-
-#: src/ludamus/templates/sphere/panel/sphere-settings.html
-msgid "Save anyway"
-msgstr "Zapisz mimo to"
 
 #: src/ludamus/templates/sphere/panel/team.html
 msgid "Members"

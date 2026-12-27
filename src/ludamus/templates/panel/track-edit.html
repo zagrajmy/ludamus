@@ -15,7 +15,11 @@
         {% url 'panel:tracks' slug=current_event.slug as cancel_url %}
         {% translate "Cancel" as cancel_label %}
         {% tessera_button cancel_label href=cancel_url variant="secondary" %}
-        {% translate "Save Changes" as save_label %}
+        {% if hiding %}
+            {% translate "Save anyway" as save_label %}
+        {% else %}
+            {% translate "Save Changes" as save_label %}
+        {% endif %}
         {% tessera_button save_label form="track-edit-form" icon="check" %}
     </div>
 {% endblock header_actions %}
@@ -49,6 +53,30 @@
                             <p class="mt-1 text-xs text-foreground-muted">
                                 {% translate "Public tracks are shown to proposers in the submission wizard, and their sessions appear on the event schedule." %}
                             </p>
+                            {% if hiding %}
+                                <div class="mt-3 text-sm" role="alert">
+                                    <p class="font-medium">
+                                        {% blocktranslate count counter=hiding.sessions trimmed %}
+                                            Making this track private hides {{ counter }} scheduled session.
+                                        {% plural %}
+                                            Making this track private hides {{ counter }} scheduled sessions.
+                                        {% endblocktranslate %}
+                                    </p>
+                                    <p class="text-foreground-muted mt-1">
+                                        {% blocktranslate count counter=hiding.sign_ups trimmed %}
+                                            {{ counter }} person holds a place there. Save again to confirm.
+                                        {% plural %}
+                                            {{ counter }} people hold a place there. Save again to confirm.
+                                        {% endblocktranslate %}
+                                    </p>
+                                </div>
+                                {% comment %}
+                                    Literal "1", not the bound value: the POST that raised
+                                    this warning left the field unset, so re-rendering it
+                                    would hand the same unconfirmed answer back.
+                                {% endcomment %}
+                                <input type="hidden" name="{{ form.confirmed_hiding.html_name }}" value="1">
+                            {% endif %}
                         </div>
                         {% if spaces %}
                             <div>

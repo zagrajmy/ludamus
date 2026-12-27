@@ -3,8 +3,19 @@ from django.db import IntegrityError
 
 from ludamus.links.db.django.models import Track
 from ludamus.links.db.django.repositories import TrackRepository
-from ludamus.pacts.tracks import DuplicateTrackNameError, TrackCreateData, TrackFormData
-from tests.integration.conftest import EventFactory
+from ludamus.pacts.enrollment import SessionParticipationStatus
+from ludamus.pacts.tracks import (
+    DuplicateTrackNameError,
+    TrackCreateData,
+    TrackFormData,
+    TrackHidingDTO,
+)
+from tests.integration.conftest import (
+    AgendaItemFactory,
+    EventFactory,
+    SessionFactory,
+    SessionParticipationFactory,
+)
 
 
 def _create_data(*, event_pk, name):
@@ -114,3 +125,60 @@ class TestTrackRepositoryReraisesUnrelatedIntegrityError:
                     name="Board games", is_public=True, space_pks=[], manager_pks=[]
                 ),
             )
+
+
+class TestTrackRepositoryHidingImpact:
+    @staticmethod
+    def _scheduled_session(event):
+        session = SessionFactory.create(category=None, event=event)
+        AgendaItemFactory.create(session=session)
+        return session
+
+    def test_counts_scheduled_sessions_and_everyone_holding_a_place(self):
+        event = EventFactory.create()
+        track = Track.objects.create(event=event, name="RPG", slug="rpg")
+        first = self._scheduled_session(event)
+        track.sessions.add(first, self._scheduled_session(event))
+        for status in SessionParticipationStatus:
+            SessionParticipationFactory.create(session=first, status=status.value)
+
+        impact = TrackRepository.hiding_impact(track.pk)
+
+        assert impact == TrackHidingDTO(sessions=2, sign_ups=3)
+
+    def test_skips_sessions_that_are_not_on_the_agenda(self):
+        event = EventFactory.create()
+        track = Track.objects.create(event=event, name="RPG", slug="rpg")
+        unscheduled = SessionFactory.create(category=None, event=event)
+        unscheduled.tracks.set([track])
+        SessionParticipationFactory.create(session=unscheduled)
+
+        impact = TrackRepository.hiding_impact(track.pk)
+
+        assert impact == TrackHidingDTO(sessions=0, sign_ups=0)
+
+    def test_skips_sessions_another_private_track_already_hides(self):
+        event = EventFactory.create()
+        track = Track.objects.create(event=event, name="RPG", slug="rpg")
+        private = Track.objects.create(
+            event=event, name="Staff", slug="staff", is_public=False
+        )
+        hidden = self._scheduled_session(event)
+        hidden.tracks.set([track, private])
+        SessionParticipationFactory.create(session=hidden)
+
+        impact = TrackRepository.hiding_impact(track.pk)
+
+        assert impact == TrackHidingDTO(sessions=0, sign_ups=0)
+
+    def test_skips_sessions_of_other_tracks(self):
+        event = EventFactory.create()
+        track = Track.objects.create(event=event, name="RPG", slug="rpg")
+        other = Track.objects.create(event=event, name="Talks", slug="talks")
+        elsewhere = self._scheduled_session(event)
+        other.sessions.add(elsewhere)
+        SessionParticipationFactory.create(session=elsewhere)
+
+        impact = TrackRepository.hiding_impact(track.pk)
+
+        assert impact == TrackHidingDTO(sessions=0, sign_ups=0)
