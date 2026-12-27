@@ -696,7 +696,7 @@ def _assign_session(
     data: _AssignSessionInput,
 ) -> str:
     try:
-        services.timetable.assign_session(
+        services.session_placement.assign_session(
             session_pk=data.session_id,
             placement=SessionPlacement(
                 space_pk=data.space_id,

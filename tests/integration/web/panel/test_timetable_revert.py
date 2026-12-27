@@ -1,8 +1,11 @@
 from datetime import timedelta
 from http import HTTPStatus
 
+import pytest
 from django.urls import reverse
 
+from ludamus.links.db.django.models import AgendaItem, ScheduleChangeLog
+from ludamus.pacts.timetable import ScheduleChangeAction
 from tests.integration.conftest import (
     EventFactory,
     ProposalCategoryFactory,
@@ -219,3 +222,162 @@ class TestTimetableRevertView:
 
         assert unassign_log.pk in revertible_pks
         assert assign_log.pk not in revertible_pks
+
+
+def _revert(panel_client, event, log):
+    return panel_client.post(
+        reverse("panel:timetable-revert", kwargs={"slug": event.slug}),
+        data={"log_pk": log.pk},
+    )
+
+
+def _unassign_log(event, session, **placement):
+    return ScheduleChangeLog.objects.create(
+        event=event, session=session, action=ScheduleChangeAction.UNASSIGN, **placement
+    )
+
+
+def _reverts(session):
+    return ScheduleChangeLog.objects.filter(
+        session=session, action=ScheduleChangeAction.REVERT
+    )
+
+
+class TestRevertRefusals:
+    def test_an_assign_whose_placement_is_gone_cannot_revert(
+        self, panel_client, event, proposal_category
+    ):
+        session = make_timetable_session(proposal_category, status="accepted")
+        log = ScheduleChangeLog.objects.create(
+            event=event,
+            session=session,
+            action=ScheduleChangeAction.ASSIGN,
+            new_start_time=event.start_time,
+            new_end_time=event.start_time + timedelta(hours=1),
+        )
+
+        response = _revert(panel_client, event, log)
+
+        assert_response(response, HTTPStatus.UNPROCESSABLE_ENTITY)
+        assert not _reverts(session).exists()
+
+    def test_a_revert_cannot_be_reverted(self, panel_client, event, proposal_category):
+        session = make_timetable_session(proposal_category, status="accepted")
+        schedule_session(
+            session=session, space=SpaceFactory(event=event), start=event.start_time
+        )
+        log = ScheduleChangeLog.objects.create(
+            event=event, session=session, action=ScheduleChangeAction.REVERT
+        )
+
+        response = _revert(panel_client, event, log)
+
+        assert_response(response, HTTPStatus.UNPROCESSABLE_ENTITY)
+        assert AgendaItem.objects.filter(session=session).exists()
+        assert _reverts(session).count() == 1
+
+    @pytest.mark.parametrize("missing", ("old_start_time", "old_end_time"))
+    def test_an_unassign_missing_part_of_its_placement_cannot_revert(
+        self, panel_client, event, proposal_category, missing
+    ):
+        session = make_timetable_session(proposal_category, status="accepted")
+        placement = {
+            "old_space": SpaceFactory(event=event),
+            "old_start_time": event.start_time,
+            "old_end_time": event.start_time + timedelta(hours=1),
+            missing: None,
+        }
+        log = _unassign_log(event, session, **placement)
+
+        response = _revert(panel_client, event, log)
+
+        assert_response(response, HTTPStatus.UNPROCESSABLE_ENTITY)
+        assert not AgendaItem.objects.filter(session=session).exists()
+        assert not _reverts(session).exists()
+
+    def test_an_unassign_whose_window_does_not_move_forward_cannot_revert(
+        self, panel_client, event, proposal_category
+    ):
+        session = make_timetable_session(proposal_category, status="accepted")
+        log = _unassign_log(
+            event,
+            session,
+            old_space=SpaceFactory(event=event),
+            old_start_time=event.start_time,
+            old_end_time=event.start_time,
+        )
+
+        response = _revert(panel_client, event, log)
+
+        assert_response(
+            response,
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            contains="This placement is invalid.",
+        )
+        assert not AgendaItem.objects.filter(session=session).exists()
+        assert not _reverts(session).exists()
+
+    def test_an_unassign_of_a_session_no_longer_accepted_cannot_revert(
+        self, panel_client, event, proposal_category
+    ):
+        session = make_timetable_session(proposal_category, status="pending")
+        log = _unassign_log(
+            event,
+            session,
+            old_space=SpaceFactory(event=event),
+            old_start_time=event.start_time,
+            old_end_time=event.start_time + timedelta(hours=1),
+        )
+
+        response = _revert(panel_client, event, log)
+
+        assert_response(
+            response,
+            HTTPStatus.UNPROCESSABLE_ENTITY,
+            contains="Only accepted sessions can be placed on the schedule.",
+        )
+        assert not AgendaItem.objects.filter(session=session).exists()
+        assert not _reverts(session).exists()
+
+
+class TestRevertingAnUnassignWithoutASpace:
+    @staticmethod
+    def _log(event, session):
+        return _unassign_log(
+            event,
+            session,
+            old_start_time=event.start_time,
+            old_end_time=event.start_time + timedelta(hours=1),
+        )
+
+    def test_an_event_that_requires_a_space_refuses_it(
+        self, panel_client, event, proposal_category
+    ):
+        event.require_session_space = True
+        event.save()
+        session = make_timetable_session(proposal_category, status="accepted")
+
+        response = _revert(panel_client, event, self._log(event, session))
+
+        assert_response(response, HTTPStatus.UNPROCESSABLE_ENTITY)
+        assert not AgendaItem.objects.filter(session=session).exists()
+        assert not _reverts(session).exists()
+
+    def test_an_event_that_needs_none_puts_the_session_back_without_one(
+        self, panel_client, event, proposal_category
+    ):
+        event.require_session_space = False
+        event.save()
+        session = make_timetable_session(proposal_category, status="accepted")
+
+        response = _revert(panel_client, event, self._log(event, session))
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            url=reverse("panel:timetable-log", kwargs={"slug": event.slug}),
+        )
+        placed = AgendaItem.objects.get(session=session)
+        assert placed.space is None
+        assert placed.start_time == event.start_time
+        assert _reverts(session).count() == 1

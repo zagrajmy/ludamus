@@ -14,12 +14,14 @@ from ludamus.links.db.django.models import (
     AgendaItem,
     Event,
     Session,
+    SessionParticipation,
     Space,
     TimeSlot,
     Track,
 )
 from ludamus.links.db.django.repositories import slugs
 from ludamus.links.db.django.repositories.constraints import violates_constraint
+from ludamus.links.db.django.session_visibility import public_scheduled_sessions
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.event import TimeSlotDTO, TimeSlotRepositoryProtocol
 from ludamus.pacts.tracks import (
@@ -27,6 +29,7 @@ from ludamus.pacts.tracks import (
     TrackCreateData,
     TrackDTO,
     TrackFormData,
+    TrackHidingDTO,
     TrackListItemDTO,
     TrackRepositoryProtocol,
 )
@@ -563,6 +566,15 @@ class TrackRepository(TrackRepositoryProtocol):
     @staticmethod
     def delete(pk: int) -> None:
         Track.objects.filter(pk=pk).delete()
+
+    @staticmethod
+    def hiding_impact(pk: int) -> TrackHidingDTO:
+        event_id = Track.objects.values_list("event_id", flat=True).get(pk=pk)
+        sessions = public_scheduled_sessions(event_id).filter(tracks=pk)
+        return TrackHidingDTO(
+            sessions=sessions.count(),
+            sign_ups=SessionParticipation.objects.filter(session__in=sessions).count(),
+        )
 
     @staticmethod
     def list_by_event(event_pk: int) -> list[TrackDTO]:

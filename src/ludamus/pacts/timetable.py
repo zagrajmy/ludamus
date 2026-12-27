@@ -88,6 +88,9 @@ class TimetableServiceProtocol(Protocol):
         space_page: int = 1,
         filters: TimetableGridFilter | None = None,
     ) -> TimetableGridDTO: ...
+
+
+class SessionPlacementServiceProtocol(Protocol):
     def assign_session(
         self,
         *,
@@ -95,6 +98,14 @@ class TimetableServiceProtocol(Protocol):
         placement: SessionPlacement,
         event_pk: int,
         user_pk: int | None = None,
+    ) -> None: ...
+    def accept_session(
+        self,
+        *,
+        session_pk: int,
+        placement: SessionPlacement,
+        event_pk: int,
+        user_pk: int,
     ) -> None: ...
     def unassign_session(
         self, *, session_pk: int, event_pk: int, user_pk: int | None = None

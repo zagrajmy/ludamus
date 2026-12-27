@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from ludamus.mills.timetable import leaf_space_pks
 from ludamus.pacts.availability import DayPart
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.timetable import (
@@ -589,3 +590,18 @@ class TestTimetablePanelReads:
 
         assert log.revertible_pks == {30, 31}
         uow.schedule_change_logs.list_by_event.assert_called_once_with(1, space_pk=4)
+
+
+class TestLeafSpacePks:
+    def test_only_spaces_without_children_can_hold_a_session(self):
+        spaces = [
+            space_dto(pk=1, name="Hall"),
+            space_dto(pk=2, name="Room A", parent_id=1),
+            space_dto(pk=3, name="Room B", parent_id=1),
+            space_dto(pk=4, name="Garden"),
+        ]
+
+        assert leaf_space_pks(spaces) == {2, 3, 4}
+
+    def test_a_space_whose_parent_is_missing_holds_none(self):
+        assert leaf_space_pks([space_dto(pk=2, name="Orphan", parent_id=9)]) == set()
