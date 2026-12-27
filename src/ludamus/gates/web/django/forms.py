@@ -652,6 +652,7 @@ class TrackForm(forms.Form):
             " their sessions appear on the event schedule."
         ),
     )
+    confirmed_hiding = forms.BooleanField(required=False, widget=forms.HiddenInput)
 
 
 CUSTOM_DURATION = "custom"
