@@ -248,6 +248,7 @@ const LINKS: &[Link] = &[
     link("shadowban", "target_id", "user", OnDelete::Cascade),
     link("space", "event_id", "event", OnDelete::Cascade),
     link("space", "parent_id", "space", OnDelete::Cascade),
+    link("sphere", "provisioned_by_id", "user", OnDelete::SetNull),
     link("sphere", "site_id", "django_site", OnDelete::Protect),
     link("sphere_invitation", "accepted_by_id", "user", OnDelete::SetNull),
     link("sphere_invitation", "created_by_id", "user", OnDelete::SetNull),

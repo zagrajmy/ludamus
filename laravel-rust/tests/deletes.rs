@@ -893,6 +893,34 @@ mod deletes {
         drop(http);
         Ok(())
     }
+    /// Django's `SET_NULL` on `Sphere.provisioned_by`: the sphere an account set up outlives it.
+    #[laravel::test(app = disk_app)]
+    async fn a_deleted_account_leaves_the_sphere_it_set_up(app: Application) -> laravel::Result<()> {
+        let world = Shared::default();
+        seed(&world).await?;
+        let http = faked(&world);
+        db::query!("UPDATE sphere SET provisioned_by_id = 3 WHERE id = 2")
+            .update()
+            .await?;
+
+        let deleted = tool(
+            &app,
+            "hard_delete",
+            json!({ "model": "user", "pk": 3, "confirm": "user 3" }),
+        )
+        .await;
+
+        assert_eq!(deleted["result"]["isError"], false, "{deleted}");
+        assert_eq!(count("SELECT COUNT(*) FROM \"user\" WHERE id = 3").await?, 0);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM sphere WHERE id = 2 AND provisioned_by_id IS NULL").await?,
+            1,
+            "the sphere stays, set up by nobody"
+        );
+        drop(http);
+        Ok(())
+    }
+
     /// An encounter the account created goes with it, and so does the chat of that encounter:
     /// its rows and its room on the Worker.
     #[laravel::test(app = disk_app)]

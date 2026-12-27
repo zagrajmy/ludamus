@@ -57,20 +57,19 @@ class SphereSubscriptionRepository(SphereSubscriptionRepositoryProtocol):
                     sphere_id=sphere_id,
                     user_id=user_id,
                     source=SubscriptionSource.DASHBOARD.value,
+                    muted=False,
                 )
             ],
-            ignore_conflicts=True,
+            update_conflicts=True,
+            unique_fields=["user", "sphere"],
+            update_fields=["muted"],
         )
-        rows = NotificationSubscription.objects.filter(
-            sphere_id=sphere_id, user_id=user_id
-        )
-        rows.update(muted=False)
         if email:
             # A consent already given keeps its time: mail queued under it
             # must still leave.
-            rows.filter(email_consent_time__isnull=True).update(
-                email_consent_time=datetime.now(UTC)
-            )
+            NotificationSubscription.objects.filter(
+                sphere_id=sphere_id, user_id=user_id, email_consent_time__isnull=True
+            ).update(email_consent_time=datetime.now(UTC))
 
     @staticmethod
     def unsubscribe(*, sphere_id: int, user_id: int) -> None:
@@ -106,9 +105,9 @@ class SphereSubscriptionRepository(SphereSubscriptionRepositoryProtocol):
                 email,
                 age_band,
                 email_consent_time,
-            ) in NotificationSubscription.objects.filter(
-                FOLLOWED, sphere_id=sphere_id
-            ).values_list(
+            ) in NotificationSubscription.objects.filter(FOLLOWED, sphere_id=sphere_id)
+            # The root sphere is the page's own home, not a subscription.
+            .exclude(sphere__site_id=settings.SITE_ID).values_list(
                 "pk", "user_id", "user__email", "user__age_band", "email_consent_time"
             )
         ]

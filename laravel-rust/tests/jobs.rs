@@ -431,6 +431,20 @@ mod runner {
         Ok(())
     }
 
+    /// A sphere on its own site, as every sphere but the root is.
+    async fn insert_guild() -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO django_site (id, name, domain) VALUES (2, 'Guild', 'guild.test');
+             INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
+                   encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
+                   parley_events_enabled, parley_organizers_enabled, require_session_space)
+             VALUES (2, 'Guild', 2, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);"
+        )
+        .unprepared()
+        .await?;
+        Ok(())
+    }
+
     #[laravel::test(app = jobs_app)]
     async fn pending_and_lapsed_jobs_share_one_order(_app: Application) -> laravel::Result<()> {
         seed().await?;
@@ -728,14 +742,14 @@ mod runner {
         )
     }
 
-    async fn insert_published_event(id: i64, visibility: &str) -> laravel::Result<()> {
+    async fn insert_published_event(id: i64, visibility: &str, sphere_id: i64) -> laravel::Result<()> {
         let (published, start, end) = (stamp(-60), stamp(60), stamp(24 * 60));
         let slug = format!("event{id}");
         db::query!(
             "INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
                    auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                    cover_image_original_name, logo_original_name, address, visibility, publication_time)
-             VALUES ({id}, 'Summer Con', {slug}, '', {start}, {end}, 1, '', '', FALSE, FALSE, FALSE, '', '', '', {visibility}, {published})"
+             VALUES ({id}, 'Summer Con', {slug}, '', {start}, {end}, {sphere_id}, '', '', FALSE, FALSE, FALSE, '', '', '', {visibility}, {published})"
         )
         .insert()
         .await?;
@@ -750,6 +764,7 @@ mod runner {
     async fn a_published_event_is_announced_to_adult_subscribers_once(app: Application) -> laravel::Result<()> {
         seed().await?;
         insert_sphere().await?;
+        insert_guild().await?;
         for id in 1..=3 {
             insert_user(id, "en").await?;
         }
@@ -757,12 +772,12 @@ mod runner {
             "UPDATE \"user\" SET age_band = '16_plus' WHERE id IN (1, 2);
              UPDATE \"user\" SET email_verified = FALSE WHERE id = 2;
              INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id, email_consent_time)
-             VALUES (FALSE, 'visit', '2030-01-01 00:00:00', 1, 1, '2030-01-01 00:00:00'), (FALSE, 'visit', '2030-01-01 00:00:00', 1, 2, '2030-01-01 00:00:00'), (FALSE, 'visit', '2030-01-01 00:00:00', 1, 3, '2030-01-01 00:00:00');"
+             VALUES (FALSE, 'visit', '2030-01-01 00:00:00', 2, 1, '2030-01-01 00:00:00'), (FALSE, 'visit', '2030-01-01 00:00:00', 2, 2, '2030-01-01 00:00:00'), (FALSE, 'visit', '2030-01-01 00:00:00', 2, 3, '2030-01-01 00:00:00');"
         )
         .unprepared()
         .await?;
-        insert_published_event(1, "public").await?;
-        insert_published_event(2, "unlisted").await?;
+        insert_published_event(1, "public", 2).await?;
+        insert_published_event(2, "unlisted", 2).await?;
 
         run_sweep(Sweep::SphereAnnouncements, 0).await?;
         run_sweep(Sweep::SphereAnnouncements, 1).await?;
@@ -770,7 +785,7 @@ mod runner {
         assert_eq!(
             rows(
                 "SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published'
-                   AND title = 'Root announced Summer Con' AND url = 'https://jobs.test/event/event1/'"
+                   AND title = 'Guild announced Summer Con' AND url = 'https://guild.test/event/event1/'"
             )
             .await?,
             2,
@@ -836,18 +851,19 @@ mod runner {
     async fn a_new_event_reaches_each_follower_by_the_mediums_they_keep_on(_app: Application) -> laravel::Result<()> {
         seed().await?;
         insert_sphere().await?;
+        insert_guild().await?;
         for id in 1..=2 {
             insert_user(id, "en").await?;
         }
         db::query!(
             "UPDATE \"user\" SET age_band = '16_plus' WHERE id IN (1, 2);
              INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id, email_consent_time)
-             VALUES (TRUE, 'dashboard', '2030-01-01 00:00:00', 1, 1, '2030-01-01 00:00:00'),
-                    (FALSE, 'visit', '2030-01-01 00:00:00', 1, 2, NULL);"
+             VALUES (TRUE, 'dashboard', '2030-01-01 00:00:00', 2, 1, '2030-01-01 00:00:00'),
+                    (FALSE, 'visit', '2030-01-01 00:00:00', 2, 2, NULL);"
         )
         .unprepared()
         .await?;
-        insert_published_event(1, "public").await?;
+        insert_published_event(1, "public", 2).await?;
 
         run_sweep(Sweep::SphereAnnouncements, 0).await?;
 
@@ -865,6 +881,33 @@ mod runner {
         assert_eq!(mails.len(), 1, "only the one who agreed to email is mailed");
         let mail = mails.first().map_or("", String::as_str);
         assert!(mail.contains("To: user1@example.com"), "{mail}");
+        Ok(())
+    }
+
+    /// The root sphere is the page's own home, not a subscription: its events ring nobody who
+    /// visited it, and are still stamped.
+    #[laravel::test(app = jobs_app)]
+    async fn the_root_sphere_s_events_ring_nobody(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        db::query!(
+            "UPDATE \"user\" SET age_band = '16_plus' WHERE id = 1;
+             INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
+             VALUES (FALSE, 'visit', '2030-01-01 00:00:00', 1, 1);"
+        )
+        .unprepared()
+        .await?;
+        insert_published_event(1, "public", 1).await?;
+
+        run_sweep(Sweep::SphereAnnouncements, 0).await?;
+
+        assert_eq!(rows("SELECT COUNT(*) FROM notification").await?, 0, "nobody is rung");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM event WHERE subscribers_announced_at IS NOT NULL").await?,
+            1,
+            "the event is stamped"
+        );
         Ok(())
     }
 

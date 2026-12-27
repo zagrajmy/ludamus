@@ -6,13 +6,12 @@
 //! its conversations hear their member lists again, by jobs queued with the write.
 
 use crate::slugs;
+use crate::subscriptions;
 use crate::write;
 use laravel::db;
 
 use crate::auth0::{UserInfo, looks_like_email};
 
-/// Django's `AgeBand.SIXTEEN_PLUS`, the only range that allows optional features.
-const SIXTEEN_PLUS: &str = "16_plus";
 /// Django's `AgeBand.UNKNOWN`.
 pub(crate) const UNKNOWN: &str = "unknown";
 /// Django's `EMAIL_LINK_MAX_AGE`: a pending address is reserved while its link is provable.
@@ -144,14 +143,8 @@ async fn set_age_band(tx: &mut db::AnyTransaction<'_>, user_id: i64, band: &str)
         .update()
         .await?;
     }
-    if !(previous == SIXTEEN_PLUS && band == SIXTEEN_PLUS) {
-        db::query!(
-            tx,
-            "UPDATE notification_subscription SET email_consent_time = NULL
-              WHERE user_id = {user_id} AND email_consent_time IS NOT NULL"
-        )
-        .update()
-        .await?;
+    if !subscriptions::keeps_email(&previous, band) {
+        subscriptions::withdraw_email(tx, user_id).await?;
     }
     Ok(())
 }

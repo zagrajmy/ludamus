@@ -20,6 +20,7 @@ use crate::http::shell::{set_title, shell};
 use crate::jobs::{self, Job, Mail};
 use crate::percent;
 use crate::stamp::Stamp;
+use crate::subscriptions;
 use crate::write;
 
 /// Django's `SPHERE_UNSUBSCRIBE_SALT`.
@@ -138,19 +139,22 @@ pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result
                 .await?;
             let sphere_id = event.sphere_id;
             // NOTE: a subscription whose account has no 16+ range is kept and hears nothing
-            // about new events.
+            // about new events. The root sphere is the page's own home, not a subscription.
             let recipients: Vec<Recipient> = db::query!(
                 "SELECT ns.id AS subscription_id, u.id AS user_id, ns.muted AS muted,
                         ns.email_consent_time AS consented_at, u.email AS email,
                         u.email_verified AS email_verified, u.language AS language
                    FROM notification_subscription ns JOIN \"user\" u ON u.id = ns.user_id
-                  WHERE ns.sphere_id = {sphere_id} AND u.age_band = '16_plus'
-                    AND (NOT ns.muted OR ns.email_consent_time IS NOT NULL)
+                   JOIN sphere s ON s.id = ns.sphere_id
+                  WHERE ns.sphere_id = {sphere_id} AND s.site_id <> 1 AND u.age_band = '16_plus'
                   ORDER BY ns.id"
             )
             .select_as()
             .await?;
-            for recipient in recipients {
+            for recipient in recipients
+                .into_iter()
+                .filter(|recipient| subscriptions::follows(recipient.muted, recipient.consented_at.is_some()))
+            {
                 tell(&event, recipient, (&root_domain, now)).await?;
             }
             crate::note!(event_id, sphere_id, "event announced to sphere subscribers");

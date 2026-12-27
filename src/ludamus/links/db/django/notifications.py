@@ -193,13 +193,15 @@ class _SphereSubscriptionMail:
         )
 
     def deliver(self, recipient: Recipient, bell: Bell) -> None:
-        if self._subscription().filter(muted=False).exists():
+        # A subscription withdrawn since keeps neither medium.
+        muted, consent_time = self._subscription().values_list(
+            "muted", "email_consent_time"
+        ).first() or (True, None)
+        if not muted:
             ring(recipient, bell)
-        # NOTE: checked first, because a None in the filter above would match
-        # every subscription that has no consent.
         if self._consent_time is None:
             return
-        if not self._authorized():
+        if consent_time != self._consent_time:
             logger.info("Promotional email skipped: consent is no longer valid")
             return
         if not recipient.can_mail:

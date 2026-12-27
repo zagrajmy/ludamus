@@ -175,7 +175,16 @@ function SphereCard({
               fullWidthMobile={false}
               icon={envelopeOutline}
               onClick={() => {
-                ask({ sphere, emailsOnly: true });
+                ask({
+                  sphereId: sphere.id,
+                  title: t("Get emails from %(name)s?", { name: sphere.name }),
+                  message: t(
+                    "We'll email you whenever %(name)s publishes a new event. Every email has a link that stops them.",
+                    { name: sphere.name },
+                  ),
+                  confirm: t("Get emails"),
+                  offersEmail: false,
+                });
               }}
             >
               {t("Get emails")}
@@ -190,7 +199,18 @@ function SphereCard({
             size="sm"
             fullWidthMobile={false}
             icon={bellAlertOutline}
-            onClick={() => ask({ sphere, emailsOnly: false })}
+            onClick={() => {
+              ask({
+                sphereId: sphere.id,
+                title: t("Subscribe to %(name)s?", { name: sphere.name }),
+                message: t(
+                  "We'll notify you here whenever %(name)s publishes a new event or posts an announcement. You can unsubscribe here any time.",
+                  { name: sphere.name },
+                ),
+                confirm: t("Subscribe"),
+                offersEmail: true,
+              });
+            }}
           >
             {t("Subscribe")}
           </Button>
@@ -200,7 +220,15 @@ function SphereCard({
   );
 }
 
-type Asking = { sphere: DashboardSphere; emailsOnly: boolean };
+/** What the confirm dialog asks, decided by the button that opened it. */
+type Asking = {
+  sphereId: number;
+  title: string;
+  message: string;
+  confirm: string;
+  /** Whether the dialog offers to email as well; when it does not, confirming asks for email. */
+  offersEmail: boolean;
+};
 
 const SECTION_HEADING = "mb-4 text-xl font-bold text-foreground";
 const TILE_GRID = "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3";
@@ -230,8 +258,6 @@ export default function Dashboard({
   const { t, n } = translator(shell.locale);
   const [asking, setAsking] = useState<Asking | null>(null);
   const [email, setEmail] = useState(false);
-  const name = asking?.sphere.name ?? "";
-  const emailsOnly = asking?.emailsOnly ?? false;
   return (
     <Shell shell={shell}>
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
@@ -338,7 +364,7 @@ export default function Dashboard({
                   sphere={sphere}
                   optionalFeatures={optionalFeatures}
                   ask={(next) => {
-                    setEmail(false);
+                    setEmail(!next.offersEmail);
                     setAsking(next);
                   }}
                 />
@@ -361,37 +387,21 @@ export default function Dashboard({
       )}
       <ConfirmDialog
         open={asking !== null}
-        message={
-          emailsOnly
-            ? t(
-                "We'll email you whenever %(name)s publishes a new event. Every email has a link that stops them.",
-                { name },
-              )
-            : t(
-                "We'll notify you here whenever %(name)s publishes a new event or posts an announcement. You can unsubscribe here any time.",
-                { name },
-              )
-        }
-        labels={{
-          title: emailsOnly
-            ? t("Get emails from %(name)s?", { name })
-            : t("Subscribe to %(name)s?", { name }),
-          cancel: t("Cancel"),
-          confirm: emailsOnly ? t("Get emails") : t("Subscribe"),
-        }}
+        message={asking?.message ?? ""}
+        labels={{ title: asking?.title ?? "", cancel: t("Cancel"), confirm: asking?.confirm ?? "" }}
         variant="primary"
         icon="bell-alert"
         option={
-          emailsOnly
-            ? undefined
-            : { label: t("Also email me about new events"), checked: email, onChange: setEmail }
+          asking?.offersEmail
+            ? { label: t("Also email me about new events"), checked: email, onChange: setEmail }
+            : undefined
         }
         onClose={() => setAsking(null)}
         onConfirm={() => {
           if (asking === null) return;
           router.post(
-            `/dashboard/spheres/${asking.sphere.id}/do/subscribe`,
-            emailsOnly || email ? { email: "on" } : {},
+            `/dashboard/spheres/${asking.sphereId}/do/subscribe`,
+            email ? { email: "on" } : {},
           );
         }}
       />

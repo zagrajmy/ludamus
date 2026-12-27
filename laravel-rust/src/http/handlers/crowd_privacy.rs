@@ -1,6 +1,7 @@
 //! The profile's Privacy tab and its age range page (Django's `ProfilePrivacyPageView` and
 //! `ProfileAgeRangePageView`). Both only read and write the viewer's own row.
 
+use crate::subscriptions;
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -124,18 +125,13 @@ pub(crate) async fn set_age(user_id: i64, answer: AgeAnswer) -> laravel::Result<
     let previous = age_band(user_id).await?;
     let revision = crate::dialect::DjangoUuid::random();
     if answer == AgeAnswer::UnderThirteen {
-        write::transaction(async |_tx| {
+        write::transaction(async |tx| {
             db::query!(
                 "UPDATE \"user\" SET age_band = 'unknown', privacy_revision = {revision}, is_active = FALSE WHERE id = {user_id}"
             )
             .update()
             .await?;
-            db::query!(
-                "UPDATE notification_subscription SET email_consent_time = NULL
-                  WHERE user_id = {user_id} AND email_consent_time IS NOT NULL"
-            )
-            .update()
-            .await?;
+            subscriptions::withdraw_email(tx, user_id).await?;
             crate::parley_push::revoke_user(user_id).await
         })
         .await?;
@@ -152,16 +148,10 @@ pub(crate) async fn set_age(user_id: i64, answer: AgeAnswer) -> laravel::Result<
         })
         .await?;
     }
-    let keeps = previous == AgeAnswer::SixteenPlus && answer == AgeAnswer::SixteenPlus;
-    let dropped = if keeps {
+    let dropped = if subscriptions::keeps_email(previous.as_str(), band) {
         0
     } else {
-        db::query!(
-            "UPDATE notification_subscription SET email_consent_time = NULL
-              WHERE user_id = {user_id} AND email_consent_time IS NOT NULL"
-        )
-        .update()
-        .await?
+        write::transaction(async |tx| subscriptions::withdraw_email(tx, user_id).await).await?
     };
     crate::note!(user_id, band, "account age range updated");
     Ok(AgeSet::Saved { dropped })

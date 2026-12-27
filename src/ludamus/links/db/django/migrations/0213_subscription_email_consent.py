@@ -26,7 +26,8 @@ def split_sphere_subscriptions(apps, schema_editor):
     rows = apps.get_model("db_main", "NotificationSubscription").objects.using(alias)
     for row in rows.filter(email_consent_time__isnull=False).iterator():
         # NOTE: creation_time is auto_now_add, so only an update can set it.
-        subscription = sphere_subscriptions.create(
+        # Before 0214 runs, the old row is still there to reuse.
+        subscription, _created = sphere_subscriptions.get_or_create(
             user_id=row.user_id, sphere_id=row.sphere_id
         )
         sphere_subscriptions.filter(pk=subscription.pk).update(

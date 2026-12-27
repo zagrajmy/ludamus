@@ -13,6 +13,7 @@ use crate::http::context::Context;
 use crate::http::handlers::crowd::signed_in;
 use crate::http::shell::{set_title, shell};
 use crate::stamp::Stamp;
+use crate::subscriptions;
 use crate::{dates, promotion, seats, write};
 
 /// Django's `DASHBOARD_*` limits: how much of each section is a glance.
@@ -110,7 +111,7 @@ struct SphereRow {
     domain: String,
     logo: String,
     upcoming: i64,
-    is_subscribed: bool,
+    bell: bool,
     emails: bool,
 }
 
@@ -246,6 +247,7 @@ async fn open_encounters(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardR
 /// Django's `list_sphere_feed`: listed events ahead in the spheres the member has ties to: ones
 /// they manage, and (unless private) ones they follow or hold something in.
 async fn sphere_feed(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardRow>> {
+    // NOTE: `NOT muted OR email_consent_time IS NOT NULL` is `subscriptions::follows` as SQL.
     db::query!(
         "SELECT 'open' AS role, 0 AS session_id, e.name AS title,
                 'http' || CASE WHEN site.domain LIKE '%localhost%' THEN '' ELSE 's' END || '://' || site.domain
@@ -287,14 +289,11 @@ async fn discover(user_id: i64, now: &Stamp) -> laravel::Result<Vec<DashboardSph
                   WHERE e.sphere_id = sphere.id AND e.deleted_at IS NULL AND e.publication_time IS NOT NULL
                     AND e.publication_time <= {now} AND e.visibility = 'public' AND e.end_time >= {now})
                   AS upcoming,
-                EXISTS (SELECT 1 FROM notification_subscription sub
-                         WHERE sub.sphere_id = sphere.id AND sub.user_id = {user_id}
-                           AND (NOT sub.muted OR sub.email_consent_time IS NOT NULL)) AS is_subscribed,
-                EXISTS (SELECT 1 FROM notification_subscription sub
-                         WHERE sub.sphere_id = sphere.id AND sub.user_id = {user_id}
-                           AND sub.email_consent_time IS NOT NULL) AS emails
+                (sub.id IS NOT NULL AND NOT sub.muted) AS bell,
+                sub.email_consent_time IS NOT NULL AS emails
            FROM sphere
            JOIN django_site site ON site.id = sphere.site_id
+           LEFT JOIN notification_subscription sub ON sub.sphere_id = sphere.id AND sub.user_id = {user_id}
           WHERE sphere.visibility = 'public' AND sphere.site_id <> 1
          ) AS discoverable
           WHERE upcoming > 0
@@ -311,7 +310,7 @@ async fn discover(user_id: i64, now: &Stamp) -> laravel::Result<Vec<DashboardSph
             url: format!("{}/", crate::deployment::link_origin(&row.domain)),
             logo_url: (!row.logo.is_empty()).then(|| crate::uploads::url(&row.logo)),
             upcoming_count: row.upcoming,
-            is_subscribed: row.is_subscribed,
+            is_subscribed: subscriptions::follows(!row.bell, row.emails),
             emails: row.emails,
         })
         .collect())

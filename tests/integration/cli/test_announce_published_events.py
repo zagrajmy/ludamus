@@ -217,3 +217,21 @@ def test_a_subscriber_without_a_16_plus_range_hears_nothing(
     assert not Notification.objects.filter(recipient=young).exists()
     event.refresh_from_db()
     assert event.subscribers_announced_at is not None
+
+
+@pytest.mark.usefixtures("sixteen_plus_user")
+def test_the_root_sphere_s_events_ring_nobody(
+    sphere, active_user, mailoutbox, django_capture_on_commit_callbacks
+):
+    NotificationSubscription.objects.create(
+        sphere=sphere, user=active_user, source="visit"
+    )
+    event = _published_event(sphere)
+
+    with django_capture_on_commit_callbacks(execute=True):
+        call_command("announce_published_events")
+
+    assert mailoutbox == []
+    assert not Notification.objects.filter(recipient=active_user).exists()
+    event.refresh_from_db()
+    assert event.subscribers_announced_at is not None

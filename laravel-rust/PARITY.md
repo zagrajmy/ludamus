@@ -12,9 +12,9 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | Service methods | 353 | 0 | 9 |
 | Settings | 41 | 0 | 6 |
 | Django admin | 264 | 0 | 13 |
-| Account deletion cascade | 71 | 1 | 2 |
+| Account deletion cascade | 72 | 0 | 2 |
 | Outbound integrations | 12 | 0 | 2 |
-| **All** | 1213 | 1 | 214 |
+| **All** | 1214 | 0 | 214 |
 
 A row is one thing Django has: a route and method, a job, a mail, a command, a
 service method, a setting, an admin action, a cascade link or an outbound call.
@@ -1429,7 +1429,6 @@ Every foreign key Django's `Collector` follows from a deleted account, with its
 
 | Django | Status | Where / why |
 | --- | --- | --- |
-| `cascade sphere.provisioned_by_id -> user` (`SET_NULL`) | not ported | no Rust counterpart found |
 | `cascade parley_conversation.encounter_id -> encounter` (`DO_NOTHING`) | not needed | `DO_NOTHING` with no constraint: the owner's chat is synced after the delete instead |
 | `cascade parley_conversation.party_id -> party` (`DO_NOTHING`) | not needed | `DO_NOTHING` with no constraint: the owner's chat is synced after the delete instead |
 | `cascade agenda_item.session_id -> session` (`CASCADE`) | ported | `src/cascade.rs` |
@@ -1496,6 +1495,7 @@ Every foreign key Django's `Collector` follows from a deleted account, with its
 | `cascade sphere_invitation.accepted_by_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade sphere_invitation.created_by_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade sphere_managers.user_id -> user` (`CASCADE`) | ported | `src/cascade.rs` |
+| `cascade sphere.provisioned_by_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade statement_of_reasons.user_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade ticket_order.buyer_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade ticket.holder_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
