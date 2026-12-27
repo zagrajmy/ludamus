@@ -452,6 +452,30 @@ class TestSessionHiddenFromThePublic:
 
         assert _error_code(excinfo) == AnonymousEnrollmentErrorCode.SESSION_NOT_FOUND
 
+    def test_is_not_found_without_a_code(self):
+        service = _service(
+            repo=FakeRepo(session=_session_ctx(is_publicly_scheduled=False))
+        )
+
+        with pytest.raises(AnonymousEnrollmentError) as excinfo:
+            service.get_enroll_page(_request(code=None))
+
+        assert _error_code(excinfo) == AnonymousEnrollmentErrorCode.SESSION_NOT_FOUND
+
+    def test_is_not_found_by_a_code_nobody_holds(self):
+        service = _service(
+            repo=FakeRepo(
+                session=_session_ctx(is_publicly_scheduled=False),
+                participation_status=SessionParticipationStatus.CONFIRMED,
+            ),
+            users=FakeUsers(None),
+        )
+
+        with pytest.raises(AnonymousEnrollmentError) as excinfo:
+            service.get_enroll_page(_request())
+
+        assert _error_code(excinfo) == AnonymousEnrollmentErrorCode.SESSION_NOT_FOUND
+
     def test_a_seat_holder_still_cancels(self):
         repo = FakeRepo(
             session=_session_ctx(is_publicly_scheduled=False),
