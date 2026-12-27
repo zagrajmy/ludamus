@@ -35,7 +35,7 @@ const SCROLL_GESTURE_PX = 450;
 // Links every page's footer ends with, by accessible name; on a phone they
 // stack, and the lowest one is where the page ends. NOTE: the runner may
 // append the role ("…, link"), so the pattern tolerates a suffix.
-const FOOTER_LINK = /^(Terms of Service|Report illegal content)(,|$)/i;
+const FOOTER_LINK = /^(Terms of Service|Report (?:illegal )?content)(,|$)/i;
 
 // NOTE: the link's rect ends where its text does; the page ends the footer's
 // bottom padding below it — py-6 in base.html at the 16px root. The guard in
