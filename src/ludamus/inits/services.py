@@ -122,6 +122,7 @@ from ludamus.mills.propose.session_fields import CFPSessionFieldService
 from ludamus.mills.propose.wizard import ProposeSessionService
 from ludamus.mills.safety import EventBanService, ShadowbanService
 from ludamus.mills.session_modal import SessionModalService
+from ludamus.mills.session_placement import SessionPlacementService
 from ludamus.mills.sessions import (
     ProposalStatusService,
     SessionConfirmationService,
@@ -588,14 +589,11 @@ class Services:
     @cached_property
     def proposal_acceptance(self) -> ProposalAcceptanceService:
         return ProposalAcceptanceService(
-            transaction=self._transaction,
             sessions=self._repos.sessions,
             agenda_items=self._repos.agenda_items,
-            schedule_change_logs=self._repos.schedule_change_logs,
             active_users=self._repos.active_users,
             spheres=self._repos.spheres,
-            events=self._repos.events,
-            notifier=DjangoUserNotifier(),
+            placement=self.session_placement,
         )
 
     @cached_property
@@ -912,10 +910,18 @@ class Services:
     @cached_property
     def timetable(self) -> TimetableService:
         return TimetableService(
-            self._transaction,
             self._timetable_repos,
             categories=self._repos.proposal_categories,
             spheres=self._repos.spheres,
+        )
+
+    @cached_property
+    def session_placement(self) -> SessionPlacementService:
+        return SessionPlacementService(
+            self._transaction,
+            self._timetable_repos,
+            spheres=self._repos.spheres,
+            notifier=DjangoUserNotifier(),
         )
 
     @cached_property

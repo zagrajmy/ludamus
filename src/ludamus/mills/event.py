@@ -52,6 +52,7 @@ from ludamus.pacts.timetable import (
     ConfirmationSessionRow,
 )
 from ludamus.specs.confirmations import COUNTED_UNPLACED, SCHEDULED_GROUP, STATUS_ORDER
+from ludamus.specs.session_placement import BeforePublication, EventSpan, Grown, widen
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -143,14 +144,27 @@ def widen_event_dates(
     # placements widening at once would otherwise let the later write shrink
     # the dates the earlier one had just grown.
     events.lock(event_pk)
-    event = events.read(event_pk)
+    grown = widen(event_span(events.read(event_pk)), start=start, end=end)
+    if isinstance(grown, BeforePublication):
+        raise EventPublicationInvalidError
+    return write_grown_dates(events=events, event_pk=event_pk, grown=grown)
+
+
+def event_span(event: EventDTO) -> EventSpan:
+    return EventSpan(
+        start=event.start_time, end=event.end_time, publication=event.publication_time
+    )
+
+
+def write_grown_dates(
+    *, events: EventRepositoryProtocol, event_pk: int, grown: Grown
+) -> bool:
+    """Write the edges that moved; say whether any did."""
     data: EventUpdateData = {}
-    if start < event.start_time:
-        if event.publication_time is not None and start < event.publication_time:
-            raise EventPublicationInvalidError
-        data["start_time"] = start
-    if end > event.end_time:
-        data["end_time"] = end
+    if grown.start is not None:
+        data["start_time"] = grown.start
+    if grown.end is not None:
+        data["end_time"] = grown.end
     if not data:
         return False
     events.update(event_pk, data)
