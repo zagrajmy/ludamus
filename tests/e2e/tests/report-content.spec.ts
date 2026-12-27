@@ -99,7 +99,10 @@ test("a report needs a name and email unless it is of child sexual abuse materia
 test("the footer offers the form for the page being read, without its query", async ({ page }) => {
   await page.goto("/about/?token=not-for-the-form");
 
-  const link = page.getByRole("contentinfo").getByRole("link", { name: "Report illegal content" });
+  // NOTE: Django's footer says "Report illegal content", the Rust site's "Report content".
+  const link = page
+    .getByRole("contentinfo")
+    .getByRole("link", { name: /^Report (?:illegal )?content$/u });
   await link.click();
 
   await expect(page.getByLabel("Address of the content")).toHaveValue(/\/about\/$/u);
