@@ -1,0 +1,20 @@
+{% load i18n tessera %}
+{% comment %}
+    Shadowbans one person through the profile's shadowban list, where it can
+    be undone. Variables: slug, name, label.
+{% endcomment %}
+{% translate "You stop seeing each other's listings on the board." as sb_body_1 %}
+{% translate "Sessions you run always look full to them, so they can never join." as sb_body_2 %}
+{% translate "We never tell them about it." as sb_body_3 %}
+<form action="{% url 'web:crowd:profile-safety' %}"
+      method="post"
+      data-confirm="{{ sb_body_1 }}\n\n{{ sb_body_2 }}\n\n{{ sb_body_3 }}"
+      data-ph-block
+      data-confirm-title="{% blocktranslate %}Do you want to shadowban {{ name }}?{% endblocktranslate %}"
+      data-confirm-variant="primary"
+      data-confirm-action="{{ label }}">
+    {% csrf_token %}
+    <input type="hidden" name="slug" value="{{ slug }}">
+    <input type="hidden" name="banned" value="true">
+    {% tessera_button label variant="secondary" size="sm" full_width_mobile=False %}
+</form>

@@ -131,6 +131,12 @@
                 </div>
             {% else %}
                 {% include "board/_respond.html" %}
+                {% if can_hide_author %}
+                    <div class="border-t border-border pt-4">
+                        {% translate "Hide this person" as t_hide %}
+                        {% include "board/_shadowban.html" with slug=listing.author_slug name=listing.author_name label=t_hide %}
+                    </div>
+                {% endif %}
             {% endif %}
         </aside>
     </div>

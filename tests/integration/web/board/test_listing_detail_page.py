@@ -1,10 +1,17 @@
 from datetime import UTC, datetime
 from http import HTTPStatus
 
+import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
 
-from ludamus.links.db.django.models import Party, PartyMembership, Tag, TagCategory
+from ludamus.links.db.django.models import (
+    Party,
+    PartyMembership,
+    Shadowban,
+    Tag,
+    TagCategory,
+)
 from ludamus.pacts.listing import ListingContact, ListingStatus
 from ludamus.pacts.party import PartyMembershipStatus
 from tests.integration.conftest import PNG_BYTES, ListingFactory, UserFactory
@@ -31,6 +38,7 @@ class TestListingDetailPageView:
                 "open_for_days": 30,
                 "own_response": None,
                 "response_form": None,
+                "can_hide_author": False,
                 "waiting_count": None,
                 "party_members": [],
             },
@@ -59,6 +67,7 @@ class TestListingDetailPageView:
                 "open_for_days": 30,
                 "own_response": None,
                 "response_form": None,
+                "can_hide_author": False,
                 "waiting_count": None,
                 "party_members": [author.full_name, member.full_name],
             },
@@ -84,6 +93,7 @@ class TestListingDetailPageView:
                 "open_for_days": 30,
                 "own_response": None,
                 "response_form": None,
+                "can_hide_author": False,
                 "waiting_count": 0,
                 "party_members": [],
             },
@@ -141,8 +151,42 @@ class TestListingDetailPageView:
                 "open_for_days": 30,
                 "own_response": None,
                 "response_form": None,
+                "can_hide_author": False,
                 "waiting_count": 0,
                 "party_members": [],
             },
             template_name="board/detail.html",
         )
+
+
+@pytest.mark.parametrize("banned_by", ("viewer", "author"))
+def test_a_shadowbanned_listing_looks_closed_on_a_direct_link(
+    authenticated_client, active_user, sphere, banned_by
+):
+    listing = ListingFactory(sphere=sphere)
+    owner, target = (
+        (active_user, listing.author)
+        if banned_by == "viewer"
+        else (listing.author, active_user)
+    )
+    Shadowban.objects.create(owner=owner, target=target)
+
+    response = authenticated_client.get(_url(listing))
+
+    assert_response(
+        response,
+        HTTPStatus.OK,
+        context_data={
+            "listing": (
+                listing_dto(listing).model_copy(update={"status": ListingStatus.CLOSED})
+            ),
+            "is_author": False,
+            "open_for_days": 30,
+            "own_response": None,
+            "response_form": None,
+            "can_hide_author": False,
+            "waiting_count": None,
+            "party_members": [],
+        },
+        template_name="board/detail.html",
+    )

@@ -17,6 +17,7 @@ def listing_dto(listing, *, party_formed=False):
         sphere_id=listing.sphere_id,
         author_id=listing.author_id,
         author_name=listing.author.full_name,
+        author_slug=listing.author.slug,
         seeking=ListingSeeking(listing.seeking),
         title=listing.title,
         what=listing.what,

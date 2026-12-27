@@ -179,6 +179,11 @@ if DEBUG:
     MIDDLEWARE.append("django_browser_reload.middleware.BrowserReloadMiddleware")
 
 
+# The board's per-user limits (one listing a minute, and so on) hold
+# everywhere but on the e2e server (ENV=test outside pytest): its specs
+# publish many listings a minute as one user.
+BOARD_LIMITS_ENFORCED = ENV != "test" or IN_TESTS
+
 # django-zeal flags every N+1 as it happens (a related-field lazy load
 # repeated across a loop). Active everywhere except production: the dev
 # server and pytest raise so a regression cannot land unnoticed; the e2e

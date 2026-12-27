@@ -36,11 +36,28 @@
             <ul class="mt-4 rounded-lg border border-border bg-bg-secondary divide-y divide-border overflow-hidden">
                 {% for response in responses %}
                     <li class="flex flex-col gap-3 p-4">
-                        <div>
-                            <p class="font-medium text-foreground-primary" data-ph-mask>{{ response.user_name }}</p>
-                            <p class="text-xs text-foreground-muted">
-                                <time datetime="{{ response.creation_time|date:'c' }}">{{ response.creation_time|date:"SHORT_DATETIME_FORMAT" }}</time>
-                            </p>
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex min-w-0 items-start gap-2.5">
+                                {% include "components/avatar.html" with user=response size="size-8" danger_ring=response.is_shadowbanned %}
+                                <div class="min-w-0">
+                                    <p class="flex flex-wrap items-center gap-2 font-medium text-foreground-primary">
+                                        <span class="break-words" data-ph-mask>{{ response.user_name }}</span>
+                                        {% if response.is_shadowbanned %}
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-danger-bg text-danger-text">
+                                                {% icon "shield-exclamation" class="w-3.5 h-3.5" %}
+                                                {% translate "Shadowbanned" %}
+                                            </span>
+                                        {% endif %}
+                                    </p>
+                                    <p class="text-xs text-foreground-muted">
+                                        <time datetime="{{ response.creation_time|date:'c' }}">{{ response.creation_time|date:"SHORT_DATETIME_FORMAT" }}</time>
+                                    </p>
+                                </div>
+                            </div>
+                            {% if not response.is_shadowbanned %}
+                                {% translate "Shadowban" as t_shadowban %}
+                                {% include "board/_shadowban.html" with slug=response.user_slug name=response.user_name label=t_shadowban %}
+                            {% endif %}
                         </div>
                         {% if response.message %}
                             <p class="whitespace-pre-line break-words text-sm text-foreground-secondary">{{ response.message }}</p>

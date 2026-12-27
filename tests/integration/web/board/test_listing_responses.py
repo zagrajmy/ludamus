@@ -9,7 +9,9 @@ from ludamus.links.db.django.models import (
     Notification,
     Party,
     PartyMembership,
+    Shadowban,
 )
+from ludamus.links.db.django.users import display_avatar_url
 from ludamus.pacts.listing import (
     ListingContact,
     ListingPartyContactDTO,
@@ -68,6 +70,8 @@ def _response_dto(response, *, stage=None):
         listing_id=response.listing_id,
         user_id=response.user_id,
         user_name=response.user.full_name,
+        user_slug=response.user.slug,
+        avatar_url=display_avatar_url(response.user),
         message=response.message,
         stage=stage or ListingResponseStage(response.status),
         decline_message=response.decline_message,
@@ -174,6 +178,7 @@ class TestListingRespondActionView:
                 "open_for_days": 30,
                 "own_response": _response_dto(own),
                 "response_form": None,
+                "can_hide_author": True,
                 "waiting_count": None,
                 "party_members": [],
             },
@@ -251,6 +256,7 @@ class TestListingRespondActionView:
                 "open_for_days": 30,
                 "own_response": None,
                 "response_form": FormErrorsMatcher(contact=[expected_error]),
+                "can_hide_author": True,
                 "waiting_count": None,
                 "party_members": [],
             },
@@ -743,6 +749,7 @@ class TestJoinedResponders:
                     ),
                 ),
                 "response_form": None,
+                "can_hide_author": True,
                 "waiting_count": None,
                 "party_members": [],
             },
@@ -813,6 +820,7 @@ class TestJoinedResponders:
                     ),
                 ),
                 "response_form": None,
+                "can_hide_author": True,
                 "waiting_count": None,
                 "party_members": [],
             },
@@ -839,6 +847,7 @@ class TestJoinedResponders:
                 "open_for_days": 30,
                 "own_response": _response_dto(own),
                 "response_form": None,
+                "can_hide_author": True,
                 "waiting_count": None,
                 "party_members": [],
             },
@@ -867,6 +876,7 @@ class TestJoinedResponders:
                 "open_for_days": 30,
                 "own_response": None,
                 "response_form": None,
+                "can_hide_author": False,
                 "waiting_count": 0,
                 "party_members": [author.full_name, responder.full_name],
             },
@@ -874,3 +884,113 @@ class TestJoinedResponders:
         )
         assert ListingResponse.objects.get().status == ListingResponseStatus.WAITING
         assert not Notification.objects.filter(recipient=responder).exists()
+
+
+class TestShadowbannedResponders:
+    def test_the_author_sees_a_shadowbanned_responder_flagged(
+        self, authenticated_client, active_user, sphere
+    ):
+        listing = ListingFactory(sphere=sphere, author=active_user)
+        flagged = ListingResponse.objects.create(
+            listing=listing, user=UserFactory(), contact=ListingContact.EMAIL
+        )
+        plain = ListingResponse.objects.create(
+            listing=listing, user=UserFactory(), contact=ListingContact.EMAIL
+        )
+        Shadowban.objects.create(owner=active_user, target=flagged.user)
+
+        response = authenticated_client.get(_responses(listing))
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            context_data={
+                "listing": listing_dto(listing),
+                "responses": [
+                    _response_dto(flagged).model_copy(update={"is_shadowbanned": True}),
+                    _response_dto(plain),
+                ],
+                "counts": _counts(waiting=1 + 1),  # flagged + plain
+                "active_tab": "waiting",
+                "decline_form": ANY,
+                "invite_form": ANY,
+            },
+            template_name="board/responses.html",
+        )
+
+    def test_a_response_sent_from_a_page_loaded_before_the_shadowban_is_kept(
+        self, authenticated_client, active_user, sphere
+    ):
+        listing = ListingFactory(sphere=sphere)
+        Shadowban.objects.create(owner=listing.author, target=active_user)
+
+        response = authenticated_client.post(
+            _respond(listing), {"contact": ListingContact.EMAIL}
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            messages=((constants.SUCCESS, "The author will see you're interested."),),
+            url=_detail(listing),
+        )
+        assert list(ListingResponse.objects.values_list("user", "status")) == [
+            (active_user.pk, "waiting")
+        ]
+
+    def test_hide_this_person_shadowbans_the_author(
+        self, authenticated_client, active_user, sphere
+    ):
+        listing = ListingFactory(sphere=sphere)
+
+        response = authenticated_client.post(
+            reverse("web:crowd:profile-safety"),
+            {"slug": listing_dto(listing).author_slug, "banned": "true"},
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            messages=((constants.SUCCESS, "Player shadowbanned."),),
+            url=reverse("web:crowd:profile-safety"),
+        )
+        assert list(Shadowban.objects.values_list("owner", "target")) == [
+            (active_user.pk, listing.author_id)
+        ]
+
+
+RESPOND_LIMIT = 10
+
+
+def test_the_eleventh_response_within_a_minute_waits(
+    authenticated_client, active_user, sphere
+):
+    listings = ListingFactory.create_batch(RESPOND_LIMIT + 1, sphere=sphere)
+    for listing in listings[:-1]:
+        authenticated_client.post(_respond(listing), {"contact": ListingContact.EMAIL})
+
+    response = authenticated_client.post(
+        _respond(listings[-1]), {"contact": ListingContact.EMAIL}
+    )
+
+    assert_response(
+        response,
+        HTTPStatus.OK,
+        context_data={
+            "listing": listing_dto(listings[-1]),
+            "is_author": False,
+            "open_for_days": 30,
+            "own_response": None,
+            "response_form": FormErrorsMatcher(
+                __all__=["You're going too fast. Try again in 1\xa0minute."]
+            ),
+            "can_hide_author": True,
+            "waiting_count": None,
+            "party_members": [],
+        },
+        # The ten that went through, shown on the first page rendered since.
+        messages=((constants.SUCCESS, "The author will see you're interested."),)
+        * RESPOND_LIMIT,
+        template_name="board/detail.html",
+    )
+    assert ListingResponse.objects.filter(user=active_user).count() == RESPOND_LIMIT

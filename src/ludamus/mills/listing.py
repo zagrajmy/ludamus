@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from unidecode import unidecode
 
 from ludamus.pacts.errors import NotFoundError
+from ludamus.pacts.ids import UserId
 from ludamus.pacts.listing import (
     BoardCategoryFacetDTO,
     BoardSearchDTO,
@@ -27,12 +28,21 @@ from ludamus.pacts.listing import (
     ListingServiceProtocol,
     ListingStatus,
     ListingStatusError,
+    ListingThrottledError,
 )
-from ludamus.specs.listing import LISTING_OPEN_FOR
+from ludamus.specs.listing import (
+    LISTING_CREATE_LIMIT,
+    LISTING_CREATE_WINDOW,
+    LISTING_OPEN_FOR,
+    LISTING_OPEN_LIMITS,
+    LISTING_RESPOND_LIMIT,
+    LISTING_RESPOND_WINDOW,
+)
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from datetime import datetime, timedelta
 
+    from ludamus.pacts.cache import CounterProtocol
     from ludamus.pacts.listing import (
         BoardFiltersDict,
         ListingBoardRowDTO,
@@ -47,11 +57,14 @@ if TYPE_CHECKING:
         ListingWriteDict,
     )
     from ludamus.pacts.party import PartyRepositoryProtocol
+    from ludamus.pacts.safety import ShadowbanRepositoryProtocol
     from ludamus.pacts.services import TransactionProtocol
     from ludamus.pacts.tags import TagDTO, TagRepositoryProtocol
     from ludamus.pacts.user import UserRepositoryProtocol
 
 logger = logging.getLogger(__name__)
+
+_SHADOWBANNED: dict[str, bool] = {"is_shadowbanned": True}
 
 
 def _search_key(text: str) -> str:
@@ -163,6 +176,9 @@ class ListingService(ListingServiceProtocol):
         tags: TagRepositoryProtocol,
         parties: PartyRepositoryProtocol,
         notifier: ListingNotifierProtocol,
+        shadowbans: ShadowbanRepositoryProtocol,
+        counter: CounterProtocol,
+        enforce_limits: bool,
     ) -> None:
         self._transaction = transaction
         self._listings = listings
@@ -171,31 +187,44 @@ class ListingService(ListingServiceProtocol):
         self._tags = tags
         self._parties = parties
         self._notifier = notifier
+        self._shadowbans = shadowbans
+        self._counter = counter
+        self._enforce_limits = enforce_limits
 
     def create(
         self,
         data: ListingCreateDict,
         *,
         tag_ids: list[int],
-        publish_at: datetime | None,
+        now: datetime,
+        publish: bool,
     ) -> int:
+        author_id = data["author_id"]
         with self._transaction.atomic():
             if data["party_id"] is not None:
-                self._check_party(data["author_id"], data["party_id"])
+                self._check_party(author_id, data["party_id"])
+            self._throttle(
+                _wait(
+                    self._listings.created_since(
+                        author_id=author_id, since=now - LISTING_CREATE_WINDOW
+                    ),
+                    window=LISTING_CREATE_WINDOW,
+                    limit=LISTING_CREATE_LIMIT,
+                    now=now,
+                ),
+                user_id=author_id,
+                limit="listings created",
+                level=logging.WARNING,
+            )
             pk = self._listings.create(data)
             self._listings.set_tags(pk=pk, tag_ids=tag_ids)
-            if publish_at is not None:
-                self._open(
-                    pk,
-                    author_id=data["author_id"],
-                    contact=data["contact"],
-                    now=publish_at,
-                )
+            if publish:
+                self._open(pk, author_id=author_id, contact=data["contact"], now=now)
         logger.info(
             "Listing %s created by user %s (%s)",
             pk,
-            data["author_id"],
-            "open" if publish_at else "draft",
+            author_id,
+            "open" if publish else "draft",
         )
         return pk
 
@@ -236,6 +265,11 @@ class ListingService(ListingServiceProtocol):
         is_author = listing.author_id == viewer_id
         if listing.status is ListingStatus.DRAFT and not is_author:
             raise NotFoundError
+        is_hidden = listing.author_id in self._hidden_author_ids(viewer_id)
+        if is_hidden:
+            # A shadowban never shows: to either side the listing looks closed.
+            closed: dict[str, ListingStatus] = {"status": ListingStatus.CLOSED}
+            listing = listing.model_copy(update=closed)
         own_response = (
             self._responses.read_own(listing_id=pk, user_id=viewer_id)
             if viewer_id is not None and not is_author
@@ -247,6 +281,7 @@ class ListingService(ListingServiceProtocol):
             own_response=own_response,
             can_respond=viewer_id is not None
             and _can_respond(listing, user_id=viewer_id, own_response=own_response),
+            can_hide_author=viewer_id is not None and not is_author and not is_hidden,
             waiting_count=(
                 self._responses.count_by_tab(pk)[ListingResponseTab.WAITING]
                 if is_author
@@ -266,7 +301,7 @@ class ListingService(ListingServiceProtocol):
         )
 
     def search_board(
-        self, *, sphere_id: int, filters: BoardFiltersDict
+        self, *, sphere_id: int, filters: BoardFiltersDict, viewer_id: int | None
     ) -> BoardSearchDTO:
         # shortcut: search and tags filter in memory over every listing the
         # board could show; move both into SQL once a board holds ~10k.
@@ -274,7 +309,10 @@ class ListingService(ListingServiceProtocol):
         if filters["show_closed"]:
             statuses.append(ListingStatus.CLOSED)
         rows = self._listings.board_rows(
-            sphere_id=sphere_id, seeking=filters["seeking"], statuses=statuses
+            sphere_id=sphere_id,
+            seeking=filters["seeking"],
+            statuses=statuses,
+            hidden_author_ids=self._hidden_author_ids(viewer_id),
         )
         words = _search_key(filters["search"]).split()
         board = _BoardFacets(
@@ -355,6 +393,16 @@ class ListingService(ListingServiceProtocol):
         message: str,
         contact: ListingContact,
     ) -> None:
+        hits = self._counter.hit(
+            f"listing-respond:{user_id}",
+            window_seconds=int(LISTING_RESPOND_WINDOW.total_seconds()),
+        )
+        self._throttle(
+            LISTING_RESPOND_WINDOW if hits > LISTING_RESPOND_LIMIT else None,
+            user_id=user_id,
+            limit="listing responses",
+            level=logging.WARNING,
+        )
         with self._transaction.atomic():
             # The lock orders this against a close, which dismisses everyone
             # still waiting, and against a second response from the same user.
@@ -466,9 +514,17 @@ class ListingService(ListingServiceProtocol):
         listing = self._listings.read_authored(
             pk=pk, sphere_id=sphere_id, author_id=author_id
         )
+        shadowbanned = self._shadowbans.banned_user_ids(UserId(author_id))
         return ListingResponsesDTO(
             listing=listing,
-            responses=self._responses.list_in_tab(listing_id=pk, tab=tab),
+            responses=[
+                (
+                    response.model_copy(update=_SHADOWBANNED)
+                    if response.user_id in shadowbanned
+                    else response
+                )
+                for response in self._responses.list_in_tab(listing_id=pk, tab=tab)
+            ],
             counts=self._responses.count_by_tab(pk),
             parties=self._listings.led_parties(author_id),
         )
@@ -520,11 +576,54 @@ class ListingService(ListingServiceProtocol):
         self, pk: int, *, author_id: int, contact: ListingContact, now: datetime
     ) -> None:
         self._check_contact(author_id, contact)
+        longest = max(window for window, _ in LISTING_OPEN_LIMITS)
+        opened = self._listings.opened_since(author_id=author_id, since=now - longest)
+        waits = [
+            wait
+            for window, limit in LISTING_OPEN_LIMITS
+            if (wait := _wait(opened, window=window, limit=limit, now=now)) is not None
+        ]
+        self._throttle(
+            max(waits, default=None), user_id=author_id, limit="listings published"
+        )
         self._listings.open(pk=pk, at=now)
+
+    def _throttle(
+        self,
+        wait: timedelta | None,
+        *,
+        user_id: int,
+        limit: str,
+        level: int = logging.INFO,
+    ) -> None:
+        if wait is None or not self._enforce_limits:
+            return
+        logger.log(
+            level, "User %s is over the %s limit; retry in %s", user_id, limit, wait
+        )
+        raise ListingThrottledError(wait)
+
+    def _hidden_author_ids(self, viewer_id: int | None) -> set[int]:
+        if viewer_id is None:
+            return set()
+        return {
+            *self._shadowbans.banned_user_ids(UserId(viewer_id)),
+            *self._shadowbans.banning_owner_ids(UserId(viewer_id)),
+        }
 
     def _check_contact(self, author_id: int, contact: ListingContact) -> None:
         if contact not in self.contact_channels(author_id):
             raise ListingContactMissingError(contact)
+
+
+def _wait(
+    times: list[datetime], *, window: timedelta, limit: int, now: datetime
+) -> timedelta | None:
+    """How long until `times` leaves room in `window` for one more; None if it has."""
+    inside = sorted(at for at in times if at > now - window)
+    if len(inside) < limit:
+        return None
+    return inside[-limit] + window - now
 
 
 def _can_respond(

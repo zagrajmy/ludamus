@@ -45,12 +45,17 @@ class FakeListings:
         self.tags: dict[int, list[int]] = {}
         # pk -> (leader, name); shared with FakeParties, which stores parties.
         self.parties: dict[int, tuple[int, str]] = {}
+        # When `create` stamps its rows; a test moves it to spread them out.
+        self.clock = NOW
+        self.created: list[tuple[int, datetime]] = []
 
     def create(self, data):
         pk = len(self.rows) + 1
+        self.created.append((data["author_id"], self.clock))
         self.rows[pk] = ListingDTO(
             pk=pk,
             author_name="",
+            author_slug=f"user-{data['author_id']}",
             tags=[],
             status=ListingStatus.DRAFT,
             opened_at=None,
@@ -121,7 +126,19 @@ class FakeListings:
     def read_many(self, pks):
         return [self.rows[pk] for pk in pks]
 
-    def board_rows(self, *, sphere_id, seeking, statuses):
+    def created_since(self, *, author_id, since):
+        return [at for author, at in self.created if author == author_id and at > since]
+
+    def opened_since(self, *, author_id, since):
+        return [
+            listing.opened_at
+            for listing in self.rows.values()
+            if listing.author_id == author_id
+            and listing.opened_at is not None
+            and listing.opened_at > since
+        ]
+
+    def board_rows(self, *, sphere_id, seeking, statuses, hidden_author_ids):
         return [
             ListingBoardRowDTO(
                 pk=listing.pk,
@@ -134,6 +151,7 @@ class FakeListings:
             if listing.sphere_id == sphere_id
             and listing.status in statuses
             and seeking in {None, listing.seeking}
+            and listing.author_id not in hidden_author_ids
         ]
 
 
@@ -203,6 +221,8 @@ class FakeResponses:
             listing_id=data["listing_id"],
             user_id=data["user_id"],
             user_name="",
+            user_slug=f"user-{data['user_id']}",
+            avatar_url="",
             message=data["message"],
             stage=ListingResponseStage.WAITING,
             decline_message="",
@@ -341,7 +361,32 @@ class FakeNotifier:
         self.sent.append(("party_invited", notification))
 
 
+class FakeShadowbans:
+    def __init__(self, *bans):
+        # (owner, target) pairs
+        self.bans = set(bans)
+
+    def banned_user_ids(self, owner_id):
+        return {target for owner, target in self.bans if owner == owner_id}
+
+    def banning_owner_ids(self, target_id):
+        return {owner for owner, target in self.bans if target == target_id}
+
+
+class FakeCounter:
+    def __init__(self, *, already=0):
+        self.hits = already
+
+    def hit(self, key, *, window_seconds):
+        del key, window_seconds
+        self.hits += 1
+        return self.hits
+
+
 def make_service(listings, *, responses=None, notifier=None, parties=None, **profile):
+    shadowbans = profile.pop("shadowbans", None)
+    counter = profile.pop("counter", None)
+    enforce_limits = profile.pop("enforce_limits", True)
     return ListingService(
         transaction=FakeTransaction(),
         listings=listings,
@@ -350,6 +395,9 @@ def make_service(listings, *, responses=None, notifier=None, parties=None, **pro
         tags=FakeTags(),
         parties=parties or FakeParties(listings),
         notifier=notifier or FakeNotifier(),
+        shadowbans=shadowbans or FakeShadowbans(),
+        counter=counter or FakeCounter(),
+        enforce_limits=enforce_limits,
     )
 
 

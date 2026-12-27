@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from django.contrib import messages
@@ -10,6 +10,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import Http404
 from django.shortcuts import redirect
 from django.template.response import TemplateResponse
+from django.utils.timesince import timeuntil
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy
 from django.views.generic.base import View
@@ -32,6 +33,7 @@ from ludamus.pacts.listing import (
     ListingResponseTab,
     ListingSeeking,
     ListingStatusError,
+    ListingThrottledError,
     ListingWriteDict,
 )
 
@@ -54,6 +56,15 @@ _CONTACT_MISSING = {
     ),
 }
 _STALE = gettext_lazy("This listing has already changed. Nothing was done.")
+
+
+def _throttled(error: ListingThrottledError) -> str:
+    now = _now()
+    # Whole minutes, rounded up: timeuntil would call 30 seconds "0 minutes".
+    minutes = -(-error.retry_in // timedelta(minutes=1))
+    return _("You're going too fast. Try again in %(wait)s.") % {
+        "wait": timeuntil(now + timedelta(minutes=minutes), now)
+    }
 
 
 class _BoardGate(View):
@@ -87,7 +98,9 @@ class BoardPageView(_BoardGate):
         filters = form.filters()
         listings = request.services.listings
         found = listings.search_board(
-            sphere_id=request.context.current_sphere_id, filters=filters
+            sphere_id=request.context.current_sphere_id,
+            filters=filters,
+            viewer_id=request.context.current_user_id,
         )
         ids = found.listing_ids
         pagination = windowed_pagination_context(
@@ -167,6 +180,7 @@ def _render_detail(
                 if detail.can_respond
                 else None
             ),
+            "can_hide_author": detail.can_hide_author,
             "waiting_count": detail.waiting_count,
             "party_members": detail.party_members,
         },
@@ -234,6 +248,9 @@ class ListingRespondActionView(_BoardGate, LoginRequiredMixin, View):
             )
         except ListingContactMissingError as exc:
             form.add_error("contact", _CONTACT_MISSING[exc.contact])
+            return _render_detail(request, detail, form)
+        except ListingThrottledError as exc:
+            form.add_error(None, _throttled(exc))
             return _render_detail(request, detail, form)
         except ListingStatusError:
             messages.error(request, _STALE)
@@ -376,12 +393,16 @@ class ListingCreatePageView(_ListingFormPageView):
                     author_id=request.context.current_user_id,
                 ),
                 tag_ids=form.cleaned_data["tags"],
-                publish_at=_now() if publish else None,
+                now=_now(),
+                publish=publish,
             )
         except NotFoundError as exc:
             raise Http404 from exc
         except ListingContactMissingError as exc:
             form.add_error("contact", _CONTACT_MISSING[exc.contact])
+            return self._render(request, form)
+        except ListingThrottledError as exc:
+            form.add_error(None, _throttled(exc))
             return self._render(request, form)
         messages.success(
             request, _("Listing published.") if publish else _("Draft saved.")
@@ -468,6 +489,8 @@ class _ListingActionView(_BoardGate, LoginRequiredMixin, View):
             raise Http404 from exc
         except ListingContactMissingError as exc:
             messages.error(request, _CONTACT_MISSING[exc.contact])
+        except ListingThrottledError as exc:
+            messages.error(request, _throttled(exc))
         except ListingStatusError:
             messages.error(request, _STALE)
         else:
