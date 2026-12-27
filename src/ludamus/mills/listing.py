@@ -403,6 +403,16 @@ class ListingService(ListingServiceProtocol):
             if viewer_id is not None and not is_author
             else None
         )
+        if (
+            listing.status is ListingStatus.CLOSED
+            and own_response is not None
+            and own_response.stage is ListingResponseStage.WAITING
+        ):
+            # A real close stores this stage; a hidden listing only shows it.
+            not_chosen: dict[str, ListingResponseStage] = {
+                "stage": ListingResponseStage.NOT_CHOSEN
+            }
+            own_response = own_response.model_copy(update=not_chosen)
         return ListingDetailDTO(
             listing=listing,
             is_author=is_author,

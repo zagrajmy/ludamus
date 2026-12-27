@@ -8305,11 +8305,11 @@ msgstr ""
 
 #: src/ludamus/templates/components/_shadowban_form.html
 msgid ""
-"You'll also get an email when they sign up at an event you're participating "
-"in."
+"You get an email when they sign up at an event where you run a session, or "
+"into a session you play in."
 msgstr ""
-"Dostaniesz też e-mail, gdy zapisze się na wydarzenie, w którym bierzesz "
-"udział."
+"Dostaniesz e-mail, gdy zapisze się na wydarzenie, na którym coś prowadzisz, "
+"albo na punkt programu, w którym grasz."
 
 #: src/ludamus/templates/components/_shadowban_form.html
 msgid "We never tell them about it."

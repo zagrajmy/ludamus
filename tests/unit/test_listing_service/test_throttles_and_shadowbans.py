@@ -4,6 +4,7 @@ import pytest
 
 from ludamus.pacts.listing import (
     ListingContact,
+    ListingResponseStage,
     ListingResponseTab,
     ListingStatus,
     ListingThrottledError,
@@ -229,6 +230,17 @@ class TestShadowbanHidesBothWays:
             (detail.listing.status, detail.can_respond)
             == (ListingStatus.CLOSED, False)
         )
+
+    def test_an_earlier_response_reads_as_not_chosen(self, ban):
+        listings, responses = FakeListings(), FakeResponses()
+        listing = open_listing(listings)
+        responses.add(listing.pk)
+
+        detail = make_service(
+            listings, responses=responses, shadowbans=FakeShadowbans(ban)
+        ).detail(pk=listing.pk, sphere_id=SPHERE_PK, viewer_id=STRANGER_PK)
+
+        assert detail.own_response.stage is ListingResponseStage.NOT_CHOSEN
 
 
 @pytest.mark.parametrize(
