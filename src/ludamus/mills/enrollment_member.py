@@ -150,6 +150,9 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
         statuses = self._repository.read_statuses(
             session_id=session.pk, user_ids=user_ids
         )
+        if _is_hidden(session) and not statuses:
+            raise MemberEnrollError(MemberEnrollErrorCode.SESSION_NOT_FOUND)
+        self._refuse_banned(session, query)
         conflicted = frozenset(
             self._repository.conflicted_user_ids(
                 session_id=session.pk, user_ids=user_ids
@@ -213,20 +216,27 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
             )
         except NotFoundError:
             raise MemberEnrollError(MemberEnrollErrorCode.SESSION_NOT_FOUND) from None
-        if session.agenda_item is not None:
-            if not session.is_publicly_scheduled:
-                raise MemberEnrollError(MemberEnrollErrorCode.SESSION_NOT_FOUND)
-        elif not self._repository.read_statuses(
+        if _is_hidden(session):
+            # A place taken before the session left the public programme can
+            # still be given back, so the page opens as it does with every
+            # window deleted: nobody new gets in.
+            closed: dict[str, list[EnrollmentWindowSnapshot]] = {"eligible_windows": []}
+            return session.model_copy(update=closed)
+        if session.agenda_item is None and not self._repository.read_statuses(
             session_id=session.pk, user_ids=[query.viewer_id]
         ):
             raise MemberEnrollError(MemberEnrollErrorCode.NO_ENROLLMENT_CONFIG)
+        return session
+
+    def _refuse_banned(
+        self, session: EnrollSessionDTO, query: MemberEnrollQuery
+    ) -> None:
         # Hard event ban: bounce back to the (fake-full) event page without
         # revealing the ban.
         if self._peers.event_bans.is_banned(
             event_id=EventId(session.event.pk), user_id=UserId(query.viewer_id)
         ):
             raise MemberEnrollError(MemberEnrollErrorCode.BANNED)
-        return session
 
     def _party_members(
         self, session: EnrollSessionDTO, selected: SelectedEnrollmentPartyDTO | None
@@ -711,6 +721,10 @@ class _Spending:
     passes: VirtualEnrollmentConfig
     payers: list[UserDTO]
     newcomers: list[UserDTO]
+
+
+def _is_hidden(session: EnrollSessionDTO) -> bool:
+    return session.agenda_item is not None and not session.is_publicly_scheduled
 
 
 def _allowance(page: MemberEnrollPageDTO, choices: dict[int, str]) -> _Spending | None:

@@ -526,6 +526,40 @@ class TestAllowanceRefusal:
         )
 
 
+class TestSessionHiddenFromThePublic:
+    def test_a_seat_holder_still_cancels(self):
+        repo = FakeSeats(
+            session=_session(is_publicly_scheduled=False),
+            statuses={_VIEWER.pk: Status.CONFIRMED},
+        )
+
+        _submit(repo, _peers(), {_VIEWER.pk: "cancel"})
+
+        assert ("release", _VIEWER.pk) in repo.log
+
+    def test_a_companions_waiting_place_is_still_cancelled(self):
+        repo = FakeSeats(
+            session=_session(is_publicly_scheduled=False),
+            statuses={_COMPANION.pk: Status.WAITING},
+        )
+
+        _submit(repo, _peers(parties=_led_party()), {_COMPANION.pk: "cancel"})
+
+        assert ("release", _COMPANION.pk) in repo.log
+
+    def test_nobody_new_joins(self):
+        repo = FakeSeats(
+            session=_session(is_publicly_scheduled=False),
+            statuses={_VIEWER.pk: Status.CONFIRMED},
+        )
+
+        with pytest.raises(MemberEnrollError) as excinfo:
+            _submit(repo, _peers(parties=_led_party()), {_COMPANION.pk: "enroll"})
+
+        assert excinfo.value.code == MemberEnrollErrorCode.NO_ELIGIBLE_WINDOW
+        assert ("lock_session", _SESSION_ID) not in repo.log
+
+
 class TestSubmitRefusals:
     def test_a_seat_with_no_window_to_take_it_from(self):
         repo = FakeSeats(session=_session(windows=[]))

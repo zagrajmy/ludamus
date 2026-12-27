@@ -81,6 +81,7 @@ def _session_ctx(**overrides) -> AnonymousSessionDTO:
         "event_id": _EVENT_ID,
         "event_slug": "conv",
         "has_agenda_item": True,
+        "is_publicly_scheduled": True,
         "participants_limit": 10,
         "eligible_windows": [_open_window()],
         "title": "Warsztat",
@@ -436,6 +437,54 @@ class TestCancel:
 
         assert result.cancelled is True
         assert repo.log.deleted == [(_SESSION_ID, _USER_PK)]
+
+
+class TestSessionHiddenFromThePublic:
+    @pytest.mark.parametrize("action", ("get_enroll_page", "enroll", "cancel"))
+    def test_is_not_found_by_someone_holding_no_place(self, action):
+        service = _service(
+            repo=FakeRepo(session=_session_ctx(is_publicly_scheduled=False))
+        )
+        args = () if action == "get_enroll_page" else ("Ala",)
+
+        with pytest.raises(AnonymousEnrollmentError) as excinfo:
+            getattr(service, action)(_request(), *args)
+
+        assert _error_code(excinfo) == AnonymousEnrollmentErrorCode.SESSION_NOT_FOUND
+
+    def test_a_seat_holder_still_cancels(self):
+        repo = FakeRepo(
+            session=_session_ctx(is_publicly_scheduled=False),
+            participation_status=SessionParticipationStatus.CONFIRMED,
+        )
+
+        result = _service(repo=repo).cancel(_request(), "Ala")
+
+        assert result.cancelled is True
+        assert repo.log.deleted == [(_SESSION_ID, _USER_PK)]
+
+    def test_a_seat_holder_sees_a_page_that_takes_nobody_new(self):
+        repo = FakeRepo(
+            session=_session_ctx(is_publicly_scheduled=False),
+            participation_status=SessionParticipationStatus.WAITING,
+        )
+
+        page = _service(repo=repo).get_enroll_page(_request())
+
+        assert page.enrollment_status == SessionParticipationStatus.WAITING
+        assert page.session.allows_anonymous_enrollment is False
+
+    def test_a_seat_holder_cannot_sign_up_again(self):
+        repo = FakeRepo(
+            session=_session_ctx(is_publicly_scheduled=False),
+            participation_status=SessionParticipationStatus.WAITING,
+        )
+
+        with pytest.raises(AnonymousEnrollmentError) as excinfo:
+            _service(repo=repo).enroll(_request(), "Ala")
+
+        assert _error_code(excinfo) == AnonymousEnrollmentErrorCode.ENROLLMENT_CLOSED
+        assert repo.log.seatings_locked == []
 
 
 class TestLoadByCode:

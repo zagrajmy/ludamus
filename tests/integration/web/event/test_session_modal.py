@@ -943,6 +943,45 @@ class TestSessionModalComponentView:
             },
         )
 
+    def test_private_track_session_opens_for_a_viewer_holding_a_place(
+        self, authenticated_client, active_user, agenda_item, event
+    ):
+        session = agenda_item.session
+        session.tracks.add(
+            Track.objects.create(
+                event=event, name="Backstage", slug="backstage", is_public=False
+            )
+        )
+        participation = SessionParticipation.objects.create(
+            session=session, user=active_user, status=SessionParticipationStatus.WAITING
+        )
+
+        response = authenticated_client.get(_url(event, session.pk))
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            template_name=_TEMPLATE,
+            context_data={
+                "data": _expected_session_data(
+                    agenda_item=agenda_item,
+                    session=session,
+                    presenter=active_user,
+                    can_edit=True,
+                    user_waiting=True,
+                    waiting_count=1,
+                    session_participations=[_participation(participation)],
+                ),
+                "event": EventDTO.model_validate(event),
+                "event_banned": False,
+                "enroll_actions": _CLOSED_LEAVE,
+                "enroll_opens_at": None,
+                "hosting": False,
+                "host_enroll_url": None,
+                "map_pk": None,
+            },
+        )
+
     def test_viewer_on_waiting_list_reaches_the_context(
         self, authenticated_client, active_user, agenda_item, event
     ):

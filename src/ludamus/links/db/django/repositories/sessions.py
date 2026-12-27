@@ -21,7 +21,6 @@ from ludamus.links.db.django.models import (
 from ludamus.links.db.django.repositories.event import (
     event_dto,
     location_data,
-    public_scheduled_sessions,
     session_card_stats,
 )
 from ludamus.links.db.django.repositories.facilitators import FacilitatorRepository
@@ -33,6 +32,7 @@ from ludamus.links.db.django.repositories.storage import (
     save_replacing_files,
     with_original_names,
 )
+from ludamus.links.db.django.session_visibility import scheduled_sessions_open_to
 from ludamus.links.db.django.users import user_dto
 from ludamus.pacts.availability import (
     AvailabilityDTO,
@@ -293,12 +293,13 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
         viewer_user_ids: list[UserId],
         editor_user_id: UserId | None,
     ) -> SessionModalDTO | None:
-        # The same queryset the schedule is built from: the modal is public and
-        # unauthenticated, so re-deciding visibility here would leave a session
-        # hidden from the event page readable by anyone walking session ids.
+        # The queryset the schedule is built from, plus the hidden sessions
+        # the viewer holds a place at: the modal is public and unauthenticated,
+        # so anything wider would leave a session hidden from the event page
+        # readable by anyone walking session ids.
         try:
             session = with_scheduled_card_relations(
-                public_scheduled_sessions(event_id)
+                scheduled_sessions_open_to(event_id, viewer_user_ids)
             ).get(pk=session_id)
         except Session.DoesNotExist:
             return None

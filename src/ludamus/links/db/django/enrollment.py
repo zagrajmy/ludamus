@@ -667,15 +667,13 @@ class AnonymousEnrollmentRepository(
         event = session.event
         stats = session_card_stats(session)
         has_agenda_item = hasattr(session, "agenda_item")
-        if has_agenda_item and not is_publicly_scheduled(
-            event_id=event.pk, session_id=session.pk
-        ):
-            raise NotFoundError
         return AnonymousSessionDTO(
             session_id=session.pk,
             event_id=event.pk,
             event_slug=event.slug,
             has_agenda_item=has_agenda_item,
+            is_publicly_scheduled=has_agenda_item
+            and is_publicly_scheduled(event_id=event.pk, session_id=session.pk),
             participants_limit=session.participants_limit,
             eligible_windows=_enrollment_window_snapshots(
                 event.get_eligible_enrollment_configs(session)
