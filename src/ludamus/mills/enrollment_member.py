@@ -135,8 +135,6 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
         parties = self._peers.parties.enrollment_selection(
             viewer_pk=query.viewer_id, requested_party=query.requested_party
         )
-        if parties.requested_invalid:
-            raise MemberEnrollError(MemberEnrollErrorCode.INVALID_PARTY)
         enrollment = self._peers.enrollment
         viewer = enrollment.read_viewer(query.viewer_slug)
         members = self._party_members(session, parties.selected)
@@ -150,9 +148,14 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
         statuses = self._repository.read_statuses(
             session_id=session.pk, user_ids=user_ids
         )
-        if _is_hidden(session) and not statuses:
+        # Not found and the ban come before the party refusal, so a bad party
+        # value never tells a stranger a hidden session exists. An invalid
+        # party leaves the household as the viewer alone.
+        if session.is_hidden and not statuses:
             raise MemberEnrollError(MemberEnrollErrorCode.SESSION_NOT_FOUND)
         self._refuse_banned(session, query)
+        if parties.requested_invalid:
+            raise MemberEnrollError(MemberEnrollErrorCode.INVALID_PARTY)
         conflicted = frozenset(
             self._repository.conflicted_user_ids(
                 session_id=session.pk, user_ids=user_ids
@@ -216,7 +219,7 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
             )
         except NotFoundError:
             raise MemberEnrollError(MemberEnrollErrorCode.SESSION_NOT_FOUND) from None
-        if _is_hidden(session):
+        if session.is_hidden:
             # A place taken before the session left the public programme can
             # still be given back, so the page opens as it does with every
             # window deleted: nobody new gets in.
@@ -721,10 +724,6 @@ class _Spending:
     passes: VirtualEnrollmentConfig
     payers: list[UserDTO]
     newcomers: list[UserDTO]
-
-
-def _is_hidden(session: EnrollSessionDTO) -> bool:
-    return session.agenda_item is not None and not session.is_publicly_scheduled
 
 
 def _allowance(page: MemberEnrollPageDTO, choices: dict[int, str]) -> _Spending | None:

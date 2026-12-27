@@ -943,6 +943,7 @@ class TestSessionModalComponentView:
             },
         )
 
+    @pytest.mark.usefixtures("enrollment_config")
     def test_private_track_session_opens_for_a_viewer_holding_a_place(
         self, authenticated_client, active_user, agenda_item, event
     ):

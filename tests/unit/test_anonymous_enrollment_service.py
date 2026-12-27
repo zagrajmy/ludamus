@@ -81,7 +81,7 @@ def _session_ctx(**overrides) -> AnonymousSessionDTO:
         "event_id": _EVENT_ID,
         "event_slug": "conv",
         "has_agenda_item": True,
-        "is_publicly_scheduled": True,
+        "is_hidden": False,
         "participants_limit": 10,
         "eligible_windows": [_open_window()],
         "title": "Warsztat",
@@ -442,9 +442,7 @@ class TestCancel:
 class TestSessionHiddenFromThePublic:
     @pytest.mark.parametrize("action", ("get_enroll_page", "enroll", "cancel"))
     def test_is_not_found_by_someone_holding_no_place(self, action):
-        service = _service(
-            repo=FakeRepo(session=_session_ctx(is_publicly_scheduled=False))
-        )
+        service = _service(repo=FakeRepo(session=_session_ctx(is_hidden=True)))
         args = () if action == "get_enroll_page" else ("Ala",)
 
         with pytest.raises(AnonymousEnrollmentError) as excinfo:
@@ -453,9 +451,7 @@ class TestSessionHiddenFromThePublic:
         assert _error_code(excinfo) == AnonymousEnrollmentErrorCode.SESSION_NOT_FOUND
 
     def test_is_not_found_without_a_code(self):
-        service = _service(
-            repo=FakeRepo(session=_session_ctx(is_publicly_scheduled=False))
-        )
+        service = _service(repo=FakeRepo(session=_session_ctx(is_hidden=True)))
 
         with pytest.raises(AnonymousEnrollmentError) as excinfo:
             service.get_enroll_page(_request(code=None))
@@ -465,7 +461,7 @@ class TestSessionHiddenFromThePublic:
     def test_is_not_found_by_a_code_nobody_holds(self):
         service = _service(
             repo=FakeRepo(
-                session=_session_ctx(is_publicly_scheduled=False),
+                session=_session_ctx(is_hidden=True),
                 participation_status=SessionParticipationStatus.CONFIRMED,
             ),
             users=FakeUsers(None),
@@ -478,7 +474,7 @@ class TestSessionHiddenFromThePublic:
 
     def test_a_seat_holder_still_cancels(self):
         repo = FakeRepo(
-            session=_session_ctx(is_publicly_scheduled=False),
+            session=_session_ctx(is_hidden=True),
             participation_status=SessionParticipationStatus.CONFIRMED,
         )
 
@@ -489,7 +485,7 @@ class TestSessionHiddenFromThePublic:
 
     def test_a_seat_holder_sees_a_page_that_takes_nobody_new(self):
         repo = FakeRepo(
-            session=_session_ctx(is_publicly_scheduled=False),
+            session=_session_ctx(is_hidden=True),
             participation_status=SessionParticipationStatus.WAITING,
         )
 
@@ -500,7 +496,7 @@ class TestSessionHiddenFromThePublic:
 
     def test_a_seat_holder_cannot_sign_up_again(self):
         repo = FakeRepo(
-            session=_session_ctx(is_publicly_scheduled=False),
+            session=_session_ctx(is_hidden=True),
             participation_status=SessionParticipationStatus.WAITING,
         )
 

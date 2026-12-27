@@ -32,7 +32,10 @@ from ludamus.links.db.django.repositories.storage import (
     save_replacing_files,
     with_original_names,
 )
-from ludamus.links.db.django.session_visibility import scheduled_sessions_open_to
+from ludamus.links.db.django.session_visibility import (
+    closed_if_hidden,
+    scheduled_sessions_open_to,
+)
 from ludamus.links.db.django.users import user_dto
 from ludamus.pacts.availability import (
     AvailabilityDTO,
@@ -260,7 +263,7 @@ def _session_modal_dto(
         ],
         location=location_data(agenda_item.space),
         field_values=field_values,
-        **session_card_stats(session).model_dump(),
+        **closed_if_hidden(session, session_card_stats(session)).model_dump(),
         viewer_enrolled=any(
             participation.user_id in viewer_ids
             and participation.status == SessionParticipationStatus.CONFIRMED

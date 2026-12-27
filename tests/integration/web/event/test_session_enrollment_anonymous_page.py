@@ -55,7 +55,7 @@ def _expected_session_dto(agenda_item, enrollment_config) -> AnonymousSessionCon
         event_id=session.event.id,
         event_slug=session.event.slug,
         has_agenda_item=True,
-        is_publicly_scheduled=True,
+        is_hidden=False,
         participants_limit=participants_limit,
         eligible_windows=eligible_windows,
         allows_anonymous_enrollment=True,

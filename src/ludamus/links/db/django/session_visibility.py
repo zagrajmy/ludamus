@@ -11,6 +11,8 @@ if TYPE_CHECKING:
 
     from django.db.models import OuterRef, QuerySet
 
+    from ludamus.pacts.session_cards import SessionCardStatsDTO
+
 
 def public_scheduled_sessions(event_id: int | OuterRef) -> QuerySet[Session]:
     return Session.objects.filter(event_id=event_id, agenda_item__isnull=False).exclude(
@@ -36,3 +38,18 @@ def scheduled_sessions_open_to(
     return Session.objects.filter(event_id=event_id, agenda_item__isnull=False).filter(
         Q(pk__in=public_scheduled_sessions(event_id).values("pk")) | Q(pk__in=held)
     )
+
+
+def closed_if_hidden(
+    session: Session, stats: SessionCardStatsDTO
+) -> SessionCardStatsDTO:
+    """Return the stats with no window to enroll through when the session is hidden.
+
+    A holder can still open a hidden session to give the place back, but
+    nobody new gets in, so the popup and the footer must not offer to enroll.
+    """
+    if hasattr(session, "agenda_item") and not is_publicly_scheduled(
+        event_id=session.event_id, session_id=session.pk
+    ):
+        return stats.model_copy(update={"enrollment_window_ids": frozenset()})
+    return stats

@@ -226,7 +226,7 @@ class AnonymousEnrollmentService(AnonymousEnrollmentServiceProtocol):
             raise AnonymousEnrollmentError(
                 AnonymousEnrollmentErrorCode.SESSION_NOT_FOUND
             ) from None
-        hidden = raw_session.has_agenda_item and not raw_session.is_publicly_scheduled
+        hidden = raw_session.is_hidden
         # Before every other refusal: numeric session ids are enumerable, so a
         # hidden session answers a stranger exactly as a missing one does. A
         # place taken before it was hidden can still be given back.

@@ -94,7 +94,7 @@ def _session(*, windows=None, limit=4, enrolled=0, **overrides):
             end_time=datetime(2026, 7, 1, 12, tzinfo=UTC),
             space="Hall > Room",
         ),
-        "is_publicly_scheduled": True,
+        "is_hidden": False,
         "event": event_dto(pk=5),
         "seats": _seats(limit=limit, enrolled=enrolled),
         "eligible_windows": [_window()] if windows is None else windows,
@@ -277,9 +277,23 @@ class TestReadPageRefusals:
         )
 
     def test_a_scheduled_session_hidden_from_the_public(self):
-        repo = FakeSeats(session=_session(is_publicly_scheduled=False))
+        repo = FakeSeats(session=_session(is_hidden=True))
 
         assert self._code(repo) == MemberEnrollErrorCode.SESSION_NOT_FOUND
+
+    def test_a_hidden_session_with_an_invalid_party_is_still_not_found(self):
+        repo = FakeSeats(session=_session(is_hidden=True))
+        peers = _peers(parties=EnrollmentPartiesDTO(choices=[], requested_invalid=True))
+
+        assert self._code(repo, peers) == MemberEnrollErrorCode.SESSION_NOT_FOUND
+
+    def test_a_banned_viewer_with_an_invalid_party_is_still_banned(self):
+        peers = _peers(
+            parties=EnrollmentPartiesDTO(choices=[], requested_invalid=True),
+            banned=True,
+        )
+
+        assert self._code(peers=peers) == MemberEnrollErrorCode.BANNED
 
     def test_an_unscheduled_session_the_viewer_holds_nothing_on(self):
         repo = FakeSeats(session=_session(agenda_item=None))
@@ -529,8 +543,7 @@ class TestAllowanceRefusal:
 class TestSessionHiddenFromThePublic:
     def test_a_seat_holder_still_cancels(self):
         repo = FakeSeats(
-            session=_session(is_publicly_scheduled=False),
-            statuses={_VIEWER.pk: Status.CONFIRMED},
+            session=_session(is_hidden=True), statuses={_VIEWER.pk: Status.CONFIRMED}
         )
 
         _submit(repo, _peers(), {_VIEWER.pk: "cancel"})
@@ -539,8 +552,7 @@ class TestSessionHiddenFromThePublic:
 
     def test_a_companions_waiting_place_is_still_cancelled(self):
         repo = FakeSeats(
-            session=_session(is_publicly_scheduled=False),
-            statuses={_COMPANION.pk: Status.WAITING},
+            session=_session(is_hidden=True), statuses={_COMPANION.pk: Status.WAITING}
         )
 
         _submit(repo, _peers(parties=_led_party()), {_COMPANION.pk: "cancel"})
@@ -549,8 +561,7 @@ class TestSessionHiddenFromThePublic:
 
     def test_nobody_new_joins(self):
         repo = FakeSeats(
-            session=_session(is_publicly_scheduled=False),
-            statuses={_VIEWER.pk: Status.CONFIRMED},
+            session=_session(is_hidden=True), statuses={_VIEWER.pk: Status.CONFIRMED}
         )
 
         with pytest.raises(MemberEnrollError) as excinfo:
