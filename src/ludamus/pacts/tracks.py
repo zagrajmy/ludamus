@@ -80,8 +80,14 @@ class TracksPanelServiceProtocol(Protocol):
         self, *, event_pk: int, sphere_id: int, data: TrackFormData
     ) -> TrackDTO: ...
     def update(
-        self, *, event_pk: int, sphere_id: int, track_slug: str, data: TrackFormData
-    ) -> None: ...
+        self,
+        *,
+        event_pk: int,
+        sphere_id: int,
+        track_slug: str,
+        data: TrackFormData,
+        confirmed_hiding: bool = False,
+    ) -> TrackHidingDTO | None: ...
     def delete(self, *, event_pk: int, track_slug: str) -> None: ...
     def track_filter(
         self,
@@ -127,6 +133,14 @@ class TrackSessionCountsDTO(BaseModel):
     rejected: int = 0
 
 
+class TrackHidingDTO(BaseModel):
+    # What making a public track private takes off the public programme:
+    # scheduled sessions no other private track already hides, and the people
+    # holding a seat or a waiting-list place on them.
+    sessions: int
+    sign_ups: int
+
+
 class TrackCreateData(TypedDict):
     event_pk: int
     name: str
@@ -148,6 +162,8 @@ class TrackRepositoryProtocol(Protocol):
     def update(self, pk: int, data: TrackFormData) -> TrackDTO: ...
     @staticmethod
     def delete(pk: int) -> None: ...
+    @staticmethod
+    def hiding_impact(pk: int) -> TrackHidingDTO: ...
     @staticmethod
     def list_by_event(event_pk: int) -> list[TrackDTO]: ...
     @staticmethod

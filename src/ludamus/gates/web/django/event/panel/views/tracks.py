@@ -27,7 +27,7 @@ if TYPE_CHECKING:
     from django.http import HttpResponse
 
     from ludamus.gates.web.django.panel import PanelRequest
-    from ludamus.pacts.tracks import TrackEditFormContextDTO
+    from ludamus.pacts.tracks import TrackEditFormContextDTO, TrackHidingDTO
 
 
 def _submitted_pks(request: PanelRequest, field: str) -> list[int]:
@@ -163,6 +163,7 @@ class TrackEditPageView(EventPanelMixin, View):
         context["managers"] = edit_context.managers
         context["selected_space_pks"] = edit_context.selected_space_pks
         context["selected_manager_pks"] = edit_context.selected_manager_pks
+        context["hiding"] = None
         return TemplateResponse(self.request, "panel/track-edit.html", context)
 
     def post(self, _request: PanelRequest, slug: str, track_slug: str) -> HttpResponse:
@@ -184,13 +185,15 @@ class TrackEditPageView(EventPanelMixin, View):
             return redirect("panel:tracks", slug=slug)
 
         form = TrackForm(self.request.POST)
+        hiding = None
         if form.is_valid():
             try:
-                service.update(
+                hiding = service.update(
                     event_pk=self.current_event.pk,
                     sphere_id=sphere_id,
                     track_slug=track_slug,
                     data=_submitted_track_data(request=self.request, form=form),
+                    confirmed_hiding=form.cleaned_data["confirmed_hiding"],
                 )
             except TrackSelectionInvalidError:
                 form.add_error(
@@ -203,11 +206,12 @@ class TrackEditPageView(EventPanelMixin, View):
                 messages.error(self.request, _("Track not found."))
                 return redirect("panel:tracks", slug=slug)
             else:
-                messages.success(self.request, _("Track updated successfully."))
-                return redirect("panel:tracks", slug=slug)
+                if hiding is None:
+                    messages.success(self.request, _("Track updated successfully."))
+                    return redirect("panel:tracks", slug=slug)
 
         return self._render_edit_form(
-            context=context, form=form, edit_context=edit_context
+            context=context, form=form, edit_context=edit_context, hiding=hiding
         )
 
     def _render_edit_form(
@@ -216,8 +220,10 @@ class TrackEditPageView(EventPanelMixin, View):
         context: PanelContext,
         form: TrackForm,
         edit_context: TrackEditFormContextDTO,
+        hiding: TrackHidingDTO | None,
     ) -> HttpResponse:
         context["active_nav"] = "tracks"
+        context["hiding"] = hiding
         context["track"] = edit_context.track
         context["form"] = form
         context["spaces"] = edit_context.spaces
