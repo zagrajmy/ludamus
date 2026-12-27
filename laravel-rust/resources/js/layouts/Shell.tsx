@@ -574,7 +574,7 @@ function Footer({
   theme: Theme;
   setTheme: (theme: Theme) => void;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const license = t(
     '<a href="%(source_url)s">Source code</a> available under&nbsp;<a href="%(license_url)s">AGPL-3.0</a>.',
     {
@@ -609,7 +609,7 @@ function Footer({
             <a href="/privacy-policy/">{t("Privacy Policy")}</a>
             <a href="/terms-of-service/">{t("Terms of Service")}</a>
             <a href={`/report/?url=${encodeURIComponent(shell.requestUrl)}`} rel="nofollow">
-              {t("Report illegal content")}
+              {locale === "pl" ? "Zgłoś treść" : "Report content"}
             </a>
           </div>
         </div>
