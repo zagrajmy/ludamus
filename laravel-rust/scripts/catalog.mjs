@@ -96,8 +96,12 @@ for (const [key, forms] of trimmedLast(catalog.plurals)) {
   }
 }
 
-for (const [msgid, value] of Object.entries(readCatalog(extra).messages)) {
+const extras = readCatalog(extra);
+for (const [msgid, value] of Object.entries(extras.messages)) {
   messages[msgid] ??= value;
+}
+for (const [msgid, forms] of Object.entries(extras.plurals)) {
+  plurals[msgid] ??= forms;
 }
 
 const missing = [...used].filter((key) => !(key in messages) && !(key in plurals));

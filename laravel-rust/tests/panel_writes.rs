@@ -3153,7 +3153,7 @@ mod panel {
             .assert_status(422)
             .assert_json_path(
                 "errors.session_genre.0",
-                "Ensure this value has at most 6 characters (it has 15).",
+                "Upewnij się, że ta wartość ma co najwyżej 6 znaków (obecnie ma 15).",
             );
         assert_eq!(count(logged, own).await?, 0, "a refused answer saves nothing");
 

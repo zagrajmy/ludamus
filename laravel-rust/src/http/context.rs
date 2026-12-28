@@ -364,6 +364,16 @@ impl Context {
             .map_or_default(|at| crate::dates::render(self.locale, &at, format))
     }
 
+    /// Django's `SHORT_DATE_FORMAT` in the reader's language and zone.
+    pub(crate) fn short_date(&self, stored: &str) -> String {
+        let format = match self.locale {
+            Locale::Pl => "d-m-Y",
+            Locale::En => "m/d/Y",
+        };
+        self.local(stored)
+            .map_or_default(|at| crate::dates::render(self.locale, &at, format))
+    }
+
     #[must_use]
     pub(crate) const fn is_root_sphere(&self) -> bool {
         self.sphere.id == self.root_sphere.id

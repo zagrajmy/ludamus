@@ -99,3 +99,12 @@ msgstr "Upewnij się, że ta wartość ma co najwyżej 5000 znaków."
 
 msgid "Ensure this value has at most 50000 characters."
 msgstr "Upewnij się, że ta wartość ma co najwyżej 50000 znaków."
+
+# django.po holds this text twice, apart only in whitespace; the dashboard says the longer one.
+msgctxt "dashboard"
+msgid "%(counter)s spot left"
+msgid_plural "%(counter)s spots left"
+msgstr[0] "%(counter)s wolne miejsce"
+msgstr[1] "%(counter)s wolne miejsca"
+msgstr[2] "%(counter)s wolnych miejsc"
+msgstr[3] "%(counter)s wolnego miejsca"
