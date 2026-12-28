@@ -1,8 +1,16 @@
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
+from enum import StrEnum
 from types import MappingProxyType
 from typing import TYPE_CHECKING, assert_never
 
+from ludamus.pacts.payment_api import (
+    CheckoutEvent,
+    CheckoutStage,
+    RefundEvent,
+    WebhookOutcome,
+)
 from ludamus.pacts.tickets import (
     ABANDONED_STATUSES,
     MAX_TICKETS_PER_ORDER,
@@ -18,7 +26,12 @@ from ludamus.pacts.tickets import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from ludamus.pacts.tickets import OrderDTO, PayoutAccountDTO, TicketTypeDTO
+    from ludamus.pacts.tickets import (
+        OrderChanges,
+        OrderDTO,
+        PayoutAccountDTO,
+        TicketTypeDTO,
+    )
 
 _BPS = 10_000
 
@@ -65,6 +78,98 @@ def sources_of(status: OrderStatus) -> frozenset[OrderStatus]:
     return frozenset(
         source for source, targets in ORDER_TRANSITIONS.items() if status in targets
     )
+
+
+class LinkMail(StrEnum):
+    """What the mail with the order's link says about the money."""
+
+    PAID = "paid"
+    UNPAID = "unpaid"
+
+
+@dataclass(frozen=True, slots=True)
+class Unchanged:
+    """The event finds the order already past it, or asks for nothing."""
+
+    outcome: WebhookOutcome
+
+
+@dataclass(frozen=True, slots=True)
+class LateRefund:
+    """Money arrived for an order given up on: it goes back, nothing is issued."""
+
+    outcome: WebhookOutcome = WebhookOutcome.REFUNDED
+
+
+def _no_changes() -> OrderChanges:
+    return {}
+
+
+@dataclass(frozen=True, slots=True)
+class Moved:
+    to: OrderStatus
+    outcome: WebhookOutcome
+    changes: OrderChanges = field(default_factory=_no_changes)
+    tickets: bool = False
+    # Sent once, as the order leaves Checkout, whichever event moved it:
+    # Stripe may deliver a delayed payment's success first.
+    mail: LinkMail | None = None
+
+
+type WebhookDecision = Unchanged | LateRefund | Moved
+
+_STALE = Unchanged(outcome=WebhookOutcome.STALE)
+
+
+def _checkout_target(event: CheckoutEvent, *, now: datetime) -> Moved:
+    paying: OrderChanges = {"stripe_payment_intent_id": event.payment_intent_id}
+    if event.email:
+        paying["email"] = event.email
+    match event.stage:
+        case CheckoutStage.COMPLETED if not event.paid:
+            return Moved(
+                to=OrderStatus.AWAITING_PAYMENT,
+                outcome=WebhookOutcome.AWAITING_PAYMENT,
+                changes=paying,
+                mail=LinkMail.UNPAID,
+            )
+        case CheckoutStage.COMPLETED | CheckoutStage.ASYNC_SUCCEEDED:
+            return Moved(
+                to=OrderStatus.PAID,
+                outcome=WebhookOutcome.PAID,
+                changes={**paying, "paid_at": now},
+                tickets=True,
+                mail=LinkMail.PAID,
+            )
+        case CheckoutStage.ASYNC_FAILED:
+            # Final even if it beats the "completed" that preceded it: that
+            # one then finds the order failed and holds nothing.
+            return Moved(to=OrderStatus.FAILED, outcome=WebhookOutcome.FAILED)
+        case CheckoutStage.EXPIRED:
+            return Moved(to=OrderStatus.EXPIRED, outcome=WebhookOutcome.EXPIRED)
+        case _:
+            assert_never(event.stage)
+
+
+def decide_webhook(
+    status: OrderStatus, event: CheckoutEvent | RefundEvent, *, now: datetime
+) -> WebhookDecision:
+    """Say all that Stripe's event does to an order locked in `status`."""
+    if isinstance(event, RefundEvent):
+        if not event.fully_refunded:
+            return Unchanged(outcome=WebhookOutcome.PARTLY_REFUNDED)
+        target = Moved(
+            to=OrderStatus.REFUNDED,
+            outcome=WebhookOutcome.REFUNDED,
+            changes={"refunded_at": now},
+        )
+    else:
+        target = _checkout_target(event, now=now)
+    if target.to in ORDER_TRANSITIONS.get(status, frozenset()):
+        return target if status is OrderStatus.PENDING else replace(target, mail=None)
+    if target.tickets and status in ABANDONED_STATUSES:
+        return LateRefund()
+    return _STALE
 
 
 def _share(total: int, bps: int) -> int:
