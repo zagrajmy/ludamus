@@ -8,6 +8,7 @@ import type { ShellProps } from "../../layouts/Shell";
 import { Icon } from "../../components/Icon";
 import { pencilSquareOutline, plusOutline, trashOutline } from "../../components/icons";
 import { translator } from "../../i18n";
+import { initials } from "../../initials";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
 import { Button } from "../../tessera/Button";
 import { Table } from "../../tessera/Table";
@@ -21,7 +22,7 @@ function GuildMark({ name, logo, size }: { name: string; logo: string; size: str
         className={`${size} shrink-0 rounded-full bg-bg-tertiary ring-1 ring-border flex items-center justify-center text-xs font-bold text-foreground-muted`}
         aria-hidden="true"
       >
-        {[...name].slice(0, 2).join("").toUpperCase()}
+        {initials(name)}
       </span>
     );
   }
