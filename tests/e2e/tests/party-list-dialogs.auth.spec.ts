@@ -12,6 +12,8 @@ test.use({
 });
 
 test.describe("Party dialogs", () => {
+  // NOTE: Both tests found a party for the same account; run in parallel the list holds two.
+  test.describe.configure({ mode: "serial" });
   let party: Party;
 
   test.beforeEach(async ({ page }) => {
