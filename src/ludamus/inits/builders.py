@@ -29,7 +29,7 @@ from ludamus.links.signed_tokens import (
 from ludamus.mills.dashboard import SphereSubscriptionService
 from ludamus.mills.encounter import EncounterService
 from ludamus.mills.encounter_calendar import EncounterGuests
-from ludamus.mills.enrollment import WaitlistPromotionService
+from ludamus.mills.enrollment_waitlist import WaitlistPromotionService
 from ludamus.mills.konwencik import KonwencikExportService
 from ludamus.mills.listing import ListingService
 from ludamus.mills.notifications import AnnouncementFanoutService

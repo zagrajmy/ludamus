@@ -105,6 +105,47 @@ class TestFillFreedSeats:
         assert second.status == SessionParticipationStatus.WAITING.value
         assert not result.offered
 
+    def test_started_session_promotes_nobody(self, session, agenda_item, waiter):
+        session.participants_limit = 1
+        session.save()
+        agenda_item.start_time = datetime.now(UTC) - timedelta(minutes=5)
+        agenda_item.end_time = datetime.now(UTC) + timedelta(hours=1)
+        agenda_item.save()
+        participation = SessionParticipation.objects.create(
+            session=session, user=waiter, status=SessionParticipationStatus.WAITING
+        )
+
+        result = _service().fill_freed_seats(session_id=session.pk)
+
+        participation.refresh_from_db()
+        assert participation.status == SessionParticipationStatus.WAITING.value
+        assert not result.promoted
+        assert not result.offered
+
+    def test_offer_that_would_outlive_the_start_seats_the_waiter(
+        self, session, event, agenda_item, waiter
+    ):
+        session.participants_limit = 1
+        session.category = ProposalCategoryFactory(
+            event=event,
+            promotion_mode=PromotionMode.OFFER_CLAIM.value,
+            offer_claim_window=timedelta(hours=2),
+        )
+        session.save()
+        agenda_item.start_time = datetime.now(UTC) + timedelta(hours=1)
+        agenda_item.end_time = datetime.now(UTC) + timedelta(hours=3)
+        agenda_item.save()
+        participation = SessionParticipation.objects.create(
+            session=session, user=waiter, status=SessionParticipationStatus.WAITING
+        )
+
+        result = _service().fill_freed_seats(session_id=session.pk)
+
+        participation.refresh_from_db()
+        assert participation.status == SessionParticipationStatus.CONFIRMED.value
+        assert result.promoted == [participation.pk]
+        assert not result.offered
+
     def test_promotes_within_membership_allowance(
         self, session, waiter, enrollment_config
     ):
@@ -290,6 +331,32 @@ class TestOfferClaimAndExpiry:
         participation.refresh_from_db()
         assert participation.status == SessionParticipationStatus.CONFIRMED.value
         assert participation.claimed_at is not None
+
+    def test_claim_view_past_the_deadline_changes_nothing(
+        self, client, session, event, waiter
+    ):
+        participation = self._offer(session, event, waiter)
+        participation.offer_expires_at = datetime.now(UTC) - timedelta(minutes=1)
+        participation.save()
+
+        response = client.post(
+            reverse(
+                "web:chronology:offer-claim",
+                kwargs={"token": participation.claim_token},
+            )
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            messages=[
+                (messages.ERROR, "This offer has expired or was already claimed.")
+            ],
+            url=reverse("web:index"),
+        )
+        participation.refresh_from_db()
+        assert participation.status == SessionParticipationStatus.OFFERED.value
+        assert participation.claimed_at is None
 
     def test_claim_view_releases_a_spot_overlapping_a_seat_already_held(
         self, client, session, event, waiter
@@ -508,6 +575,21 @@ class TestOfferClaimAndExpiry:
             m.subject.startswith("Your offer") or "expired" in m.subject.lower()
             for m in mailoutbox
         )
+
+    def test_expire_before_the_deadline_changes_nothing(
+        self, session, event, waiter, mailoutbox, django_capture_on_commit_callbacks
+    ):
+        participation = self._offer(session, event, waiter)
+        mailoutbox.clear()
+
+        with django_capture_on_commit_callbacks(execute=True):
+            result = _service().expire_offer(participation_id=participation.pk)
+
+        participation.refresh_from_db()
+        assert participation.status == SessionParticipationStatus.OFFERED.value
+        assert not result.promoted
+        assert not result.offered
+        assert not mailoutbox
 
     def test_expire_offers_command_sweeps_lapsed_offers(self, session, event, waiter):
         participation = self._offer(session, event, waiter)

@@ -1,19 +1,28 @@
 """Business invariants for waiting-list promotion.
 
-Pure, IO-free selection logic consumed only by the `WaitlistPromotionService`
-mill. Decides which waiting parties get a freed seat, honouring strict FIFO and
-the whole-party rule (a party is promoted only when all its still-eligible
-members fit at once).
+Pure, IO-free rules consumed only by the `WaitlistPromotionService` mill.
+`select_promotable_parties` picks which waiting parties get a freed seat,
+honouring strict FIFO and the whole-party rule (a party is promoted only when
+all its still-eligible members fit at once). `decide_freed_seat` says what the
+picked parties get, and `decide_claim` what a claim on an offered seat does.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Literal
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, ClassVar, Literal
+
+from ludamus.pacts.enrollment import PromotionMode
 
 if TYPE_CHECKING:
     from datetime import datetime
 
-    from ludamus.pacts.enrollment import PromotionStateDTO, WaitingParticipantDTO
+    from ludamus.pacts.enrollment import (
+        ClaimFailure,
+        OfferDTO,
+        PromotionStateDTO,
+        WaitingParticipantDTO,
+    )
 
 # How long a "no membership" answer stands before the ticketing API is asked
 # again. Someone who buys a membership mid-event waits at most this long for
@@ -126,6 +135,112 @@ def select_promotable_parties(
             slots_by_owner[owner] -= count
 
     return selected
+
+
+@dataclass(frozen=True, slots=True)
+class SessionStarted:
+    """The session has begun: a seat freed now stays empty."""
+
+
+@dataclass(frozen=True, slots=True)
+class NobodyFits:
+    """No waiting party fits the seats and passes left: nothing is written."""
+
+
+@dataclass(frozen=True, slots=True)
+class SeatsConfirmed:
+    """The parties are seated at once."""
+
+    parties: list[list[WaitingParticipantDTO]]
+
+
+@dataclass(frozen=True, slots=True)
+class SeatsOffered:
+    """The parties' seats are held until each claims its offer or it lapses."""
+
+    parties: list[list[WaitingParticipantDTO]]
+    expires_at: datetime
+
+
+type FreedSeatDecision = SessionStarted | NobodyFits | SeatsConfirmed | SeatsOffered
+
+
+def decide_freed_seat(state: PromotionStateDTO, *, now: datetime) -> FreedSeatDecision:
+    """Decide who gets the seats a session has free, and how.
+
+    `state` is read under the session lock. An offer that could outlive the
+    start would hold the seat empty through the session, so the party is
+    seated instead.
+    """
+    if now >= state.start_time:
+        return SessionStarted()
+    if not (parties := select_promotable_parties(state)):
+        return NobodyFits()
+    expires_at = now + state.offer_claim_window
+    if state.promotion_mode is PromotionMode.AUTO or expires_at > state.start_time:
+        return SeatsConfirmed(parties)
+    return SeatsOffered(parties, expires_at)
+
+
+def offer_lapsed(expires_at: datetime, *, now: datetime) -> bool:
+    """Say whether an offer is past its deadline; the deadline itself counts."""
+    return now > expires_at
+
+
+@dataclass(frozen=True, slots=True)
+class ClaimExpired:
+    """The claim came after the deadline: the sweep drops the offer."""
+
+    reason: ClassVar[ClaimFailure | None] = "expired"
+    refill: ClassVar[bool] = False
+
+
+@dataclass(frozen=True, slots=True)
+class HostReleased:
+    """Someone in the offer now hosts the session: the whole offer is dropped."""
+
+    hosting: frozenset[int]
+    reason: ClassVar[ClaimFailure | None] = "host"
+    refill: ClassVar[bool] = True
+
+
+@dataclass(frozen=True, slots=True)
+class ClashReleased:
+    """Someone in the offer holds an overlapping seat: the offer is dropped."""
+
+    clashing: frozenset[int]
+    reason: ClassVar[ClaimFailure | None] = "conflict"
+    refill: ClassVar[bool] = True
+
+
+@dataclass(frozen=True, slots=True)
+class Claimed:
+    """The whole party takes its seats."""
+
+    reason: ClassVar[ClaimFailure | None] = None
+    refill: ClassVar[bool] = False
+
+
+type ClaimDecision = ClaimExpired | HostReleased | ClashReleased | Claimed
+
+
+def decide_claim(
+    offer: OfferDTO, *, clashing: frozenset[int], now: datetime
+) -> ClaimDecision:
+    """Decide what a claim on `offer` does.
+
+    `clashing` holds the people in the offer who have a seat that overlaps
+    it, read under the same locks as the offer. A party moves as one, as it
+    was promoted and as it declines: one host or one clash releases the whole
+    offer, and `refill` says the seats go to the next party.
+    """
+    if offer_lapsed(offer.offer_expires_at, now=now):
+        return ClaimExpired()
+    if hosting := offer.host_ids.intersection(offer.user_ids):
+        return HostReleased(hosting)
+    if clashing:
+        return ClashReleased(clashing)
+    return Claimed()
 
 
 def is_valid_window_period(*, start_time: datetime, end_time: datetime) -> bool:
