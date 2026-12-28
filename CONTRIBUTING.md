@@ -22,7 +22,7 @@ isn't.
 
 ## Before a pull request
 
-Run `mise run check` and `mise run test:py`. CI runs the rest.
+Run `mise run check`. CI runs the rest.
 
 ## Bugs
 

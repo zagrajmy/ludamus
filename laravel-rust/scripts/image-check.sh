@@ -123,6 +123,7 @@ wait_for "Postgres accepting connections" 60 \
 
 say "Migrations, as a command of their own"
 docker run --rm "${HARDENED[@]}" "$IMAGE" zagrajmy-rust migrate --force
+docker run --rm "${HARDENED[@]}" "$IMAGE" zagrajmy-rust migrate --force
 tables="$(docker exec "$NAME-db" psql -U postgres -d image_check -At \
   -c "select count(*) from information_schema.tables where table_name in ('rust_job', 'django_session', 'sphere')")"
 [ "$tables" = 3 ] || fail "the migrations left $tables of rust_job, django_session and sphere"
@@ -156,6 +157,18 @@ status="$(page -o "$ENV_FILE.html" -w '%{http_code}' "$ORIGIN/about/")"
 [ "$status" = 200 ] || fail "/about/ answered $status"
 grep -q 'data-server-rendered="true"' "$ENV_FILE.html" \
   || fail "/about/ came back without server-rendered markup"
+say "Shared static file and hashed page assets"
+check_asset() {
+  local response
+  response="$(page -o /dev/null -w '%{http_code} %{size_download} %{content_type}' "$ORIGIN$1")"
+  [[ "$response" =~ ^200[[:space:]][1-9][0-9]*[[:space:]] && "$response" == *"$2"* ]] || fail "$1 returned $response"
+}
+check_asset /static/favicon.svg image/svg
+for ext in js css; do
+  asset="$(grep -oE "/build/assets/[[:alnum:]_.-]+[.]$ext" "$ENV_FILE.html" | sort -u | sed -n '1p')"
+  [ -n "$asset" ] || fail "missing $ext URL"
+  if [ "$ext" = js ]; then check_asset "$asset" javascript; else check_asset "$asset" text/css; fi
+done
 served="$(page -o /dev/null -D - "$ORIGIN/about/" | tr -d '\r' | grep -i '^x-served-by:')"
 [ "$served" = 'x-served-by: rust' ] || fail "/about/ said: $served"
 

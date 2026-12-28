@@ -1,7 +1,7 @@
 ---
 # The Laravel Rust slice (laravel-rust/): its own gates, then the repo's
 # unmodified Playwright suite against the release server, the way
-# `mise run rust:e2e` (laravel-rust/harness/e2e.ts) runs it on a workstation.
+# `node laravel-rust/harness/e2e.ts --rust` (laravel-rust/harness/e2e.ts) runs it on a workstation.
 name: Laravel Rust
 
 on:
@@ -11,12 +11,20 @@ on:
     branches: ["main", "laravel-rust", "claude/laravel-rust-*"]
     paths:
       - "laravel-rust/**"
+      - "src/ludamus/**"
+      - "docker/rust.Dockerfile*"
+      - "aube*.yaml"
+      - "mise.toml"
       - "tests/e2e/**"
       - ".github/actions/rust-e2e/**"
       - ".github/workflows/laravel-rust.yml"
   pull_request:
     paths:
       - "laravel-rust/**"
+      - "src/ludamus/**"
+      - "docker/rust.Dockerfile*"
+      - "aube*.yaml"
+      - "mise.toml"
       - "tests/e2e/**"
       - ".github/actions/rust-e2e/**"
       - ".github/workflows/laravel-rust.yml"
@@ -82,7 +90,7 @@ jobs:
         run: openssl version
       # The pages import Django's client scripts from src/ludamus/client/src
       # and resolve their packages from its node_modules.
-      - name: Django client packages
+      - name: Shared client packages
         run: aube install
       - working-directory: laravel-rust
         run: npm ci
@@ -178,8 +186,7 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
-  # What every e2e job starts from, made once: Django's seed on each database
-  # and the pages (.github/actions/rust-e2e puts them in place).
+  # Isolated compatibility fixture generator at db_main.0212.
   seed:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -207,6 +214,11 @@ jobs:
         && 'postgres://postgres:postgres@localhost:5432/e2e' || '' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The historical generator uses relative dates and signed sessions.
+          # Never use its server or bundles in the candidate image.
+          ref: 77c2dd11aa42496f79838b6a500c794563d403cc
+          persist-credentials: false
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.local/share/aube/store
@@ -220,25 +232,8 @@ jobs:
       - name: Install system packages
         timeout-minutes: 8
         run: mise bootstrap packages apply --yes
-      # The pages build beside the seed: each uses one core or two of the four.
-      - name: Seed (Django's migrations and bootstrap scripts), and the pages
-        timeout-minutes: 10
-        env:
-          WITH_PAGES: ${{ matrix.database == 'sqlite' }}
-          # Source maps for the `coverage` job (laravel-rust/vite.config.ts).
-          E2E_COVERAGE: "1"
-        run: |
-          if [ "$WITH_PAGES" = true ]; then
-            (cd laravel-rust && npm ci && npm run build:ssr) > pages.log 2>&1 &
-            pages=$!
-          fi
-          mise exec -- bash laravel-rust/scripts/reseed.sh
-          if [ "$WITH_PAGES" = true ]; then
-            status=0
-            wait "$pages" || status=$?
-            cat pages.log
-            [ "$status" = 0 ]
-          fi
+      - name: Generate only the disposable browser fixtures
+        run: mise exec -- bash laravel-rust/scripts/reseed.sh
       # Every ignored file the prep wrote, so one it starts to write ships too.
       - name: Pack the seed
         run: |
@@ -259,25 +254,29 @@ jobs:
           path: seed/
           if-no-files-found: error
           retention-days: 3
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c
+      - run: aube install
+      - working-directory: laravel-rust
+        env:
+          E2E_COVERAGE: "1"
+        run: npm ci && npm run build:ssr
       - name: Pack the pages and the SSR bundle
-        if: matrix.database == 'sqlite'
         run: |
           tar -czf pages.tgz laravel-rust/public/build \
             laravel-rust/bootstrap/ssr laravel-rust/resources/js/i18n
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: matrix.database == 'sqlite'
         with:
           name: laravel-rust-pages
           path: pages.tgz
           if-no-files-found: error
           retention-days: 3
 
-  # The rollout's shape (laravel-rust/RELEASE.md, Rollout): the Rust server in
-  # front of real Django, on Postgres. First everything forced to Django, with
-  # specs from the suite that sign in, enrol, write in the panel, upload and
-  # mint an MCP token; then one sphere on each backend by the flag.
-  front-door:
-    needs: [server, seed]
+  early-actions:
+    needs: [server, seed, pages]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     services:
@@ -300,32 +299,11 @@ jobs:
       E2E_DATABASE_URL: postgres://postgres:postgres@localhost:5432/e2e
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # Python and Poetry: Django runs behind the front door.
-      - uses: ./.github/actions/toolchain
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c
       - uses: ./.github/actions/rust-e2e
         with:
           database: postgres
           database-url: ${{ env.E2E_DATABASE_URL }}
-      # Offline: the fixture PostHog's Python SDK produced still matches it.
-      - name: The flag fixture against PostHog's SDK
-        run: mise exec -- poetry run python laravel-rust/scripts/rollout_oracle.py --check
-      - name: Suite specs through the front door, forced to Django
-        env:
-          E2E_ROLLOUT_FORCE: django
-        # One worker: signup-age and enroll-states both take a seat in the
-        # seed's "Seat Available Demo" and count the seats left.
-        run: >-
-          node laravel-rust/harness/e2e.ts --front-door
-          signup-age.auth.spec.ts enroll-states.auth.spec.ts
-          panel-crud.spec.ts avatar-upload.auth.spec.ts mcp-token.spec.ts
-          --project=chromium --project=chromium-auth --workers=1
-      - name: One sphere on each backend
-        env:
-          E2E_ROLLOUT_RUST_HOSTS: council.localhost:8000
-          E2E_SPECS_DIR: ${{ github.workspace }}/laravel-rust/harness/specs
-        run: >-
-          node laravel-rust/harness/e2e.ts --front-door
-          rollout-front-door.auth.spec.ts --project=chromium-auth
       # Needs no front door, only a seeded job that runs harness/specs.
       - name: What people press before the scripts run
         env:
@@ -336,12 +314,12 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: front-door-results
+          name: early-actions-results
           path: laravel-rust/harness/results/
           retention-days: 14
 
   e2e:
-    needs: [server, seed]
+    needs: [server, seed, pages]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:

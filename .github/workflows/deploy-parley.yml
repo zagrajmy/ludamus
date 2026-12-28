@@ -1,7 +1,7 @@
 name: Deploy Parley
 
 # Parley's Worker, deployed with Alchemy from workers/parley/alchemy.run.ts.
-# Called by deploy-production.yml and deploy-staging.yml ahead of the app,
+# Called by the Rust release workflows ahead of the app,
 # which calls endpoints only the new Worker may have. Alchemy diffs the
 # bundled source and settings against its state, so a deploy with nothing
 # changed in the Worker plans as a noop and uploads nothing.

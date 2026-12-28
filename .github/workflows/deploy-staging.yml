@@ -1,4 +1,4 @@
-name: Deploy to staging
+name: Legacy staging rollback (dispatch at v1 only)
 
 on:
   workflow_dispatch:
@@ -26,6 +26,7 @@ concurrency:
 
 jobs:
   resolve-staging:
+    if: github.ref == 'refs/tags/v1'
     name: Resolve staging target
     runs-on: ubuntu-latest
     permissions:

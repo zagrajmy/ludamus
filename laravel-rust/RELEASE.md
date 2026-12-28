@@ -1,41 +1,9 @@
-# Releasing the Rust rewrite
+# Rust runtime operations
 
-How production moves from Django to this server, sphere by sphere behind a
-feature flag ([Rollout](#rollout)), and stays there: the end state has no
-Django at all. Each item below was checked against the code on
-branch `laravel-rust` (19 December 2026) and names the file or test that shows
-it. Where something was not checked, it says so.
-
-## End state
-
-- This server serves every route the product keeps. `DJANGO_UPSTREAM` is
-  unset, so nothing is proxied, and the `rust-backend` flag is deleted.
-- It owns the database schema, its migrations and every background job.
-- The Django admin is not ported. Admin work goes through the maintainer MCP
-  endpoint (`/mcp/`, `src/mcp/`) and the console commands in
-  `src/console.rs`.
-
-## What must be true before the last stage
-
-| # | Condition | State | Where it shows |
-| --- | --- | --- | --- |
-| 1 | Runs on Postgres 16, as production does. | Done. `Cargo.toml` enables `database-postgres`; CI's `gates` job runs every integration test on Postgres 16 (`TEST_POSTGRES_URL`) and the e2e matrix runs every spec on Postgres as well as SQLite. | `.github/workflows/laravel-rust.yml`, `tests/support/mod.rs` |
-| 2 | Every page and action users reach has a Rust route. | Not done. Done for routes, not for what the pages hold. `PARITY.md` compares Django's resolver with `src/routes/web.rs` one route and method at a time: none is missing, and the routes not carried over are the Django admin, htmx partials the React pages replaced, and legacy redirects. That count is of routes, not of what each page does: behaviour is what the Playwright suite (row 11) and the code review of 19 December checked. The review found two features missing inside ported pages, both ported since: +N guests on the enroll page, and the board's tag filter and listing header image. A comparison of page contents with Django's templates and client scripts then found about 80 more differences, about 40 of them missing features; see [Missing inside ported pages](#missing-inside-ported-pages). What the review left open is listed under [Open review findings](#open-review-findings). | `PARITY.md`, `scripts/parity.mjs`, `src/routes/web.rs` |
-| 3 | Every reaction Django runs after a write, and every periodic sweep, runs here. | Done. `PARITY.md` lists every sweep, DBOS workflow, `on_commit` hook and signal receiver of Django against `Job` and `Sweep`: none is missing. `rust_job` runs mail, announcement fan-out, offer expiry, chat membership and revocation, staff thread posts, Stripe refunds, promotional mail, fault reports, the Konwencik export and the sweeps in `Job::kind`. Encounter mails (with ICS), the shadowban signup notice, listing-changed notices, and the party-enrolled and seat-held notices run here; encounter mail bodies match Django's for 32 of 32 compared cases. A job that runs longer than its lease renews it, so a second worker does not run it again. | `src/jobs/`, `src/encounter_mail.rs`, `tests/jobs.rs` (`a_renewed_lease_…`) |
-| 4 | Sign-in works without Django. | Done. Auth0 login, callback and logout; sessions in Django's `django_session`, signed with `SECRET_KEY`. | `tests/auth0_callback.rs` |
-| 5 | Behind Cloudflare and the reverse proxy: right client IP, scheme and host. | Done. `CF-Connecting-IP` for the client; production trusts `X-Forwarded-Proto` and, as `USE_X_FORWARDED_HOST`, `X-Forwarded-Host`; a host outside `ALLOWED_HOSTS` gets 400. | `tests/production.rs` (`a_host_outside_allowed_hosts_…`) |
-| 6 | Uploaded media in production storage. | Done. With `GS_BUCKET_NAME`, `GS_CREDENTIALS_JSON` and `GS_LOCATION` set, uploads go to the same bucket, object names (`GS_LOCATION/<name>`), content types and public URLs as django-storages, over the GCS JSON API. Checked against a local fake of that API, not against Google. | `src/gcs.rs`, `tests/media.rs` |
-| 7 | A container image and a deploy workflow. | Partly done. `docker/rust.Dockerfile` builds one image that runs the server and the SSR sidecar under `scripts/container.mjs` as uid 1000 on a read-only root filesystem; `scripts/image-check.sh` runs it against Postgres (migrate, `/healthz/`, a server-rendered page, a proxied request, a killed sidecar coming back, SIGTERM to exit 0). CI's `image` job builds the Dockerfile and runs that check on every push, and passes. `deploy-rust-staging.yml` and `deploy-rust-production.yml` build, push and deploy to a Coolify app of their own. Not done: neither deploy workflow has ever run, and the Coolify apps do not exist ([Before the first deploy](#before-the-first-deploy)). | `.github/workflows/laravel-rust.yml` (`image`), `.github/workflows/deploy-rust-coolify.yml` |
-| 8 | One wide log event per request, and errors reported. | Done, not yet seen against PostHog itself. One JSON `wide_event` line per request and a `job_event` per job run on stdout, in Django's `JsonFormatter` shape and field names; tokens in paths are named, never shown; 5xx are reported to PostHog. Records at INFO and above ship to PostHog Logs over OTLP, as Django's `log_shipping.py` does. Unlike Django, wide events are tail-sampled before they ship: errors, refusals, warnings, slow requests, staff, flagged people and money always go, the rest at `LOG_SAMPLE_RATE`. A full queue drops other records to keep an error, and the errors of a failed batch are sent again. Standard output keeps every event. Checked against a local receiver only. Other log lines keep the framework's JSON shape. | `src/wide_event.rs`, `src/log_shipping.rs`, `tests/log_shipping.rs`, `tests/server.rs` |
-| 9 | Builds without the Django tree. | Not done. The image build still copies Django's client scripts and `locale/` (`vite.config.ts`, `scripts/catalog.mjs`). | `docker/rust.Dockerfile` |
-| 10 | Wizard state survives more than one instance. | Not done. The framework's own session (wizard state, CSRF token) is in files on a volume, so one instance only, as Coolify runs today. | `docker/compose/rust.prod.yaml` (`sessions_volume`) |
-| 11 | The Playwright suite passes against this server alone. | Done in CI. The `e2e` jobs run the whole suite against this server on SQLite and on Postgres 16, four shards each; all eight pass on the branch head. Playwright retries a failed test twice in CI, so a test that passes on a retry does not fail the job. | CI `e2e` jobs, `harness/e2e.ts` |
-| 12 | Admin work has a home. | Done. `PARITY.md` lists each add, change, delete and list of Django's admin against a maintainer MCP tool: none is missing (permission groups and fields only sign-in writes are not carried over). Beside the tools for staff, superuser and active flags, team roles, notices, chat reports and statements of reasons, `records/` answers `list_*`, `create_*` and `update_*` for the models no page edits, and `deletes.rs` has `soft_delete`, `restore_deleted`, `preview_hard_delete` and `hard_delete`; a hard delete also removes the media files and chat rooms the rows leave behind. | `src/mcp/tools/`, `src/cascade.rs`, `tests/mcp.rs` |
-| 13 | Every production setting is honoured or refused by name. | Done, with the mismatches listed under [Production settings](#production-settings). The server reads Django's env file and will not start on a setting it cannot honour, naming the variable, never its value. | `src/django_env.rs`, `tests/production.rs` |
-| 14 | Cookies match Django's byte for byte. | Done for `sessionid`, `csrftoken`'s flags on `XSRF-TOKEN`, `django_language` and `ludamus.privacy` under production settings. The framework also sets its own `zagrajmy_session`. | `src/django_cookie.rs`, `tests/production.rs` |
-| 15 | `/healthz/` answers as Django's does. | Done. `SELECT 1`, kept 5 s, `{"status":"ok"}` or 503 `{"status":"error"}`, `never_cache`, no HTTPS redirect, `ALLOWED_HOSTS` still applies. | `src/http/handlers/healthz.rs`, `tests/server.rs` |
-| 16 | A stop does not lose work. | Done. On SIGTERM the request in flight is answered and the process exits 0; a job cut off mid-run is claimed again once its lease lapses. | `tests/server.rs`, `tests/jobs.rs` (`a_lapsed_claim_is_taken_again`) |
-| 17 | Mail goes out. | Done. `EMAIL_URL` is read as django-environ's `email_url` reads it; production's `smtp+tls://…` (Resend over SMTP, `STARTTLS` required) sends through lettre with the same credentials. Every scheme Django accepts means the same here or stops the boot with the reason: `memorymail://`, unknown schemes, options Django ignores (`?tls=`, `?ssl=`, `?timeout=`), a user without a password, a `filemail://host/…` whose host Django drops. Unset, the default is `consolemail://`. A refused send stays in `rust_job` and retries. Differences: `smtp+ssl://` really uses TLS (Django's settings never read `EMAIL_USE_SSL`, so Django sends it in plain text), and an SMTP exchange times out after 30 s (Django sets none). | `src/mail_url.rs`, `tests/mail_transport.rs` |
+Use [the cutover runbook](../docs/DEPLOYMENT.md) for current readiness,
+deployment and rollback. The fallback proxy remains available for controlled
+migration. Unset DJANGO_UPSTREAM for a standalone server. Check webhook,
+job and authentication ownership before removing the upstream.
 
 ### Open review findings
 
@@ -80,18 +48,17 @@ area:
 
 ## Data and schema ownership
 
-Today Django's migrations are still the source of truth, and this server reads
-and writes Django's tables. It has migrations of its own
-(`database/migrations/`, run by `zagrajmy-rust migrate --force`): the first is
-a baseline, Django's schema as its migrations leave it on each database
-(`database/schema/django-baseline.{sqlite,pgsql}.sql`), which builds an empty
-database and only records itself on one Django built; the second makes
-`rust_job`. The test fixtures (`tests/fixtures/schema.sql`,
-`schema.pg.sql`) are still generated from Django
-(`scripts/schema-fixture.mjs`, `scripts/schema-fixture-pg.sh`), and
-`tests/schema.rs` fails when the baseline differs from them, so a Django
-migration that lands before the freeze is copied into the baseline. The write
-lock in `src/write.rs` touches `django_migrations`.
+The candidate freezes the shared schema at db_main.0212_sphere_provisioning.
+Apply every legacy migration through that revision on existing installations
+before the switch. Preserve the corresponding history in the last legacy
+revision. Keep all session and bookkeeping tables, including django_migrations
+used by src/write.rs. No history rows are needed on a fresh Rust installation.
+
+Run `zagrajmy-rust migrate --force` once per release. An empty database gets
+the SQL baseline, followed by the Rust job, index and provisioning migrations.
+On a populated database the baseline records itself without recreating tables.
+The migration tests compare both paths with tests/fixtures/schema.sql and
+schema.pg.sql. Add new forward migrations for changes after the freeze.
 
 The server adds `rust_notification_recent` to the shared `notification` table
 for the navbar and history page. The baseline and its fixtures stay unchanged.
@@ -117,34 +84,6 @@ to record an invalid one.
 
 To undo this addition on either database, put `DROP INDEX rust_notification_recent`
 in a new forward migration before rolling back the application.
-
-What replaces them:
-
-1. **Freeze.** In the rollout's last stage, Django's last migration on
-   `main` is the
-   baseline. No Django migration merges after that.
-2. **Baseline.** Dump the production schema (Postgres, `pg_dump
-   --schema-only`) at that migration and commit it under
-   `laravel-rust/database/schema/` as the baseline. The test fixture is
-   generated from the baseline from then on, not from a Django database.
-   Done for the schema of today's `main` on both databases; the dump from
-   production at the frozen migration is still to replace it.
-3. **Migrations here.** Every later change is a numbered, reversible SQL
-   migration in `laravel-rust/database/migrations/`, run by the framework's
-   migrator (`migrate`), recorded in its own table. `rust_job` becomes the
-   first migration instead of a boot-time `CREATE TABLE IF NOT EXISTS`.
-   Done: `rust_job` is the migration after the baseline. The framework's
-   migrations run only forward, so "reversible" means a later migration
-   that undoes one, written before the change ships.
-4. **`django_migrations` and Django's other bookkeeping tables**
-   (`django_content_type`, `auth_permission`, `django_admin_log`) stay
-   untouched until nothing reads them. Then one migration drops them, and
-   `src/write.rs` takes its lock on a table of its own.
-5. **`django_session`** stays as the session table, since signed-in people
-   keep their sessions through the switch. Renaming it is a later migration
-   with a code change in `src/django_session.rs`.
-
-Steps 2 and 3 are done as far as they can be before the freeze; 1, 4 and 5 are not.
 
 ## Production settings
 
@@ -240,8 +179,8 @@ and `not_icontains` on those two, at 100 % (or no percentage). Anything else
 (a partial percentage, variants, cohorts, regex, other properties, group
 flags, experience continuity) refuses the whole definition, so a flag this
 server would evaluate differently from PostHog never decides anything. The
-supported set is compared with PostHog's Python SDK, offline:
-`scripts/rollout_oracle.py --check` (19 definitions on 5 spheres, 8 refused).
+supported set has regression tests in the Rust suite.
+Run `cargo test --locked --test rollout` in laravel-rust.
 
 The maintainer's page `/rollout/` (staff or superuser, English only) shows
 what the current host would get and why, and sets or clears the cookie: host
@@ -318,94 +257,6 @@ sets `ROLLOUT_SWEEPS=rust` and Django's staging app `SCHEDULER_MODE=cron`.
 Not checked: what Django's DBOS timers already armed (offer expiries) do once
 its app runs under `SCHEDULER_MODE=cron`; this server's `expire_offers_sweep`
 covers offers by their deadline either way.
-
-### Before the first deploy
-
-On a shared database, deploy Django through `db_main.0212_sphere_provisioning`
-before starting Rust. Verify wildcard DNS, TLS and ingress for new sphere
-hosts and a shared session cookie. Test the handoff from `/pricing/` to the
-new subdomain’s event editor before routing public traffic to Rust.
-
-Complete these steps once per environment, `staging` first and
-`production-coolify` after verification:
-
-1. **Coolify.** [Provision with Alchemy](../infra/coolify/README.md).
-   It creates a separate Rust Docker Image app on port 8000 with persistent
-   session storage. Verify GHCR credentials, the Docker image health check,
-   restart policy `unless-stopped`, stop grace 30 s and one instance (row 10).
-   With disk media, mount Django's existing media volume on `/app/media` too.
-2. **Networking.** The two apps on one Coolify network, so this server
-   reaches Django by its internal name: that URL is `DJANGO_UPSTREAM`
-   (`http://<django-app-name>:8000`). Keep Django's public domains where
-   they are until stage b.
-3. **GitHub Environment variables:** `RUST_APP_UUID` (the new app's id),
-   `DJANGO_UPSTREAM`; per stage `ROLLOUT_FORCE`, `ROLLOUT_DEFAULT`,
-   `ROLLOUT_HOOKS`, `ROLLOUT_SWEEPS`. **Secret:**
-   `POSTHOG_FEATURE_FLAGS_KEY`. Everything else is what Django's deploy
-   already reads there (`.env.schema`).
-4. **PostHog.** In each project: a feature flags secure API key (the
-   secret above; the public `POSTHOG_API_KEY` cannot read definitions), and
-   a boolean flag `rust-backend` with no release condition (off for
-   everyone), person-based, no variants, no experience continuity.
-5. **Package visibility.** The first run of the workflow creates the
-   `-rust` package; give the Coolify host's pull token access to it.
-
-`deploy-rust-staging.yml` and `deploy-rust-production.yml` are
-`workflow_dispatch` only. They run the [Alchemy release stack](../infra/coolify/release.run.ts)
-against `RUST_APP_UUID`. It validates settings with Varlock, builds
-`docker/rust.Dockerfile`, pushes `ghcr.io/zagrajmy/ludamus-rust:sha-<sha>`,
-syncs the runtime environment, pins the tag and waits for deployment and
-Docker health. With `RUN_MIGRATIONS=1`, the container records the baseline
-and creates `rust_job` before it serves. For rollback, dispatch with the
-previous full SHA. This changes code, not the current environment settings
-or database schema. Django has its own workflows.
-
-### Stages
-
-What to watch at every stage, in PostHog Logs (both backends ship there):
-
-- This server's view of both: `event = "wide_event"` with
-  `backend = "rust"` or `"django"`, grouped by `sphere_id` and `status`.
-  A proxied request appears twice, here with `backend = "django"` and in
-  Django's own event, so compare rates, not counts.
-- `backend = "django" and status in (502, 504)`: the proxy could not reach
-  Django or Django did not answer.
-- `backend = "rust" and status >= 500`, and `rollout_reason`: a sphere
-  that is `default` when it should be `flag` means the definition did not
-  load; the log has `the rollout flag was not refreshed` with the reason.
-- `job_event` with `outcome = "error"`, and `rust_job` rows not draining.
-
-| Stage | Enter | Step back |
-| --- | --- | --- |
-| **a. Staging on Rust** | Run `deploy-rust-staging.yml` with `ROLLOUT_FORCE=rust`, `ROLLOUT_SWEEPS=rust`; Django's staging app `SCHEDULER_MODE=cron`. Move `test.zagrajmy.net` and its sphere hosts to the Rust app. Leave it a week of normal use. | Set `ROLLOUT_FORCE=django` in Coolify and restart the app (seconds), or move the domains back. Give sweeps back: `ROLLOUT_SWEEPS` unset, Django's `SCHEDULER_MODE=dbos`. |
-| **b. Production at 0 %** | Run `deploy-rust-production.yml` with `ROLLOUT_FORCE` unset, `ROLLOUT_DEFAULT=django`, flag off. Check `/healthz/` on the app's own URL, then move the production domains (apex and every sphere host) from Django's app to the Rust app. Every answer now says `x-served-by: django`. Watch 502/504 and latency against the week before. | Move the domains back to Django's app. Django was never stopped. |
-| **c. One sphere** | Staff first: on that sphere's host open `/rollout/`, choose Rust, use the sphere. Then add a release condition to the flag: `sphere_host` equals that host, 100 %. It takes effect within `ROLLOUT_POLL_SECONDS`. | Remove the condition (30 s). If PostHog is unreachable: `ROLLOUT_FORCE=django` and restart. |
-| **d. More spheres** | Add hosts to the condition's value list, a few at a time; then `ROLLOUT_HOOKS` class by class (`mail`, `parley`, `mcp`, `stripe` last), each a deploy. | Remove hosts; put the class back. A hook retried by its sender after the switch back lands on Django. |
-| **e. Everything, then no Django** | Flag on for all (a condition with no property at 100 %), `ROLLOUT_HOOKS=rust`. After a quiet week: one change sets `ROLLOUT_SWEEPS=rust` here and `SCHEDULER_MODE=cron` on Django. After another: freeze Django's migrations (Data and schema ownership), `ROLLOUT_FORCE=rust`, then unset `DJANGO_UPSTREAM`, stop Django's app, delete the flag and `POSTHOG_FEATURE_FLAGS_KEY`. | Until Django's app is deleted: start it, set `DJANGO_UPSTREAM` and `ROLLOUT_FORCE=django`, give the sweeps back. Jobs pending in `rust_job` still drain here. After a migration of this server's own changed a table Django reads, run the migration that undoes it first. |
-
-Stepping back never needs a deploy of code: the flag for a sphere,
-`ROLLOUT_FORCE` for everything, the domains for the front door itself. Data
-written by either backend is in Django's tables and shape, so the other reads
-it. `/admin/` stays on Django at every stage until its app is gone (rule 3).
-
-### What was run, and what was not
-
-Run, on SQLite and Postgres 16: the decision ladder, the proxy (headers,
-cookies, redirects, a 6 MiB streamed upload, a streamed download, 502, 504),
-sweeps ownership, the flag against PostHog's SDK, a poll outage, the cookie.
-Run through Playwright with real Django behind the front door, on SQLite and
-on Postgres: five suite specs forced to Django (27 tests) and
-`rollout-front-door.auth.spec.ts` with one sphere on each backend (3 tests).
-Run in Docker: `docker/rust.Dockerfile` built whole, then
-`scripts/image-check.sh` on the image. The one difference from CI's build:
-the two build stages were given the sandbox proxy's certificate so npm and
-cargo could download; the runtime stage was the Dockerfile's, unchanged.
-
-Not run: the CI jobs added with this (`front-door`, and `image`'s run
-step), which were linted with actionlint and whose commands were run by
-hand as above; either deploy workflow; anything against Coolify, PostHog or
-Cloudflare; a real Auth0 round trip through the proxy; Stripe's or the
-Workers' real calls through it; a sphere flip under real traffic.
 
 ## Dropped on purpose
 

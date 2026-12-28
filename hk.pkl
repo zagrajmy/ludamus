@@ -14,11 +14,6 @@ exclude = List("pkl", ".claude/skills/**", ".agents/skills/**")
 local linters = new Mapping<String, Step> {
   // File hygiene
   //
-  // The 500KB ceiling is there to keep large authored files — images, dumps,
-  // vendored bundles — out of the tree. `poetry.lock` is neither authored nor
-  // optional: Poetry generates it, every dependency it pins adds hashes for
-  // every wheel, and mutmut's `libcst` + `setproctitle` took it past the line.
-  // Same reasoning already exempts `**/*.lock` from codespell below.
   // `django.po` is makemessages' output and grows with every translated
   // string; the Polish catalog crossed the line once Parley's copy joined
   // main's.
@@ -26,7 +21,6 @@ local linters = new Mapping<String, Step> {
     // The differential fixtures are a few hundred Hypothesis cases per rule
     // drawn from Django's Python, replayed by laravel-rust/src/enrollment.rs.
     exclude = List(
-      "poetry.lock",
       "src/ludamus/locale/*/LC_MESSAGES/django.po",
       "laravel-rust/tests/fixtures/differential/*.json",
     )
@@ -39,12 +33,8 @@ local linters = new Mapping<String, Step> {
   ["end-of-file-fixer"] = Builtins.newlines
   ["trailing-whitespace"] = Builtins.trailing_whitespace
 
-  // Python
-  ["black"] = Builtins.black
-  ["ruff"] = Builtins.ruff
   ["codespell"] {
     glob = List("**/*")
-    // exclude mirrors [tool.codespell].skip in pyproject.toml
     exclude = List(
       "**/node_modules/**",
       "tests/e2e/**",
@@ -63,14 +53,7 @@ local linters = new Mapping<String, Step> {
       "src/ludamus/content/privacy-policy.md",
       "src/ludamus/content/terms-of-service.md",
     )
-    check = "codespell --toml=pyproject.toml {{files}}"
-  }
-
-  // Django templates — lint + format check in one djlint run (mirrors the djlint mise task)
-  ["djlint"] {
-    glob = List("src/**/*.html")
-    check = "djlint {{files}} --lint --check --format-css --format-js --profile=django"
-    fix = "djlint {{files}} --lint --reformat --format-css --format-js --profile=django"
+    check = "codespell {{files}}"
   }
 
   // Frontend — oxfmt (Tailwind sorting via .oxfmtrc.json), run as an aube devDep
@@ -155,15 +138,9 @@ hooks {
   }
   // The fast part of CI's checks job, on the files being pushed. A hook
   // rather than a line in AGENTS.md, because a step that can be skipped is.
-  // The two type checks read whole projects, so they take no file list; hk
-  // runs each once, and only when the push touches a file of its kind.
   ["pre-push"] {
     steps {
       ...linters
-      ["mypy"] {
-        glob = List("src/**/*.py")
-        check = "mise run lint:mypy"
-      }
       ["ts-check"] {
         glob = List("**/*.ts", "**/*.tsx", "**/*.mts")
         check = "mise run ts-check"

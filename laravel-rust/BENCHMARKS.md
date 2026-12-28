@@ -1,3 +1,5 @@
+> Historical reference from the two-backend checkout. Use [current verification commands](../docs/LOCAL_DEV.md) for Rust. Legacy commands require the [0212 checkout](https://github.com/zagrajmy/ludamus/tree/77c2dd11aa42496f79838b6a500c794563d403cc).
+
 # Benchmarks
 
 Measured on 2026-12-14 (UTC) on one shared machine. "Before" is commit

@@ -13,14 +13,37 @@ on:
 permissions:
   contents: read
 
-# NOTE: its own group, not staging-deploy: Django's staging deploy goes to a
-# different Coolify app and must not cancel this one.
 concurrency:
-  group: staging-rust-deploy
+  group: staging-deploy
   cancel-in-progress: false
 
 jobs:
+  revision:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a full revision from main before using deployment secrets
+        env:
+          REVISION: ${{ inputs.sha || github.sha }}
+        run: |
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$REVISION" HEAD
+
+  parley:
+    needs: revision
+    uses: ./.github/workflows/deploy-parley.yml
+    with:
+      environment: staging
+      stage: staging
+      sha: ${{ inputs.sha || github.sha }}
+    secrets: inherit
+
   deploy:
+    needs: parley
     permissions:
       contents: read
       packages: write
