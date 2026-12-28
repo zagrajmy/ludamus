@@ -152,7 +152,9 @@ class EnrollSessionDTO(BaseModel):
     host_ids: frozenset[int]
     # None while the session is not on the timetable.
     agenda_item: EnrollAgendaDTO | None
-    is_publicly_scheduled: bool
+    # True for a scheduled session on a track the public programme leaves out;
+    # always False for a session with no agenda item.
+    is_hidden: bool
     event: EventDTO
     seats: SessionCardStatsDTO
     eligible_windows: list[EnrollmentWindowSnapshot]

@@ -21,9 +21,8 @@ from ludamus.pacts.enrollment import (
 from ludamus.specs.enrollment import (
     Claimed,
     ClaimExpired,
-    ClashReleased,
-    HostReleased,
     NobodyFits,
+    Released,
     SeatsConfirmed,
     SeatsOffered,
     SessionStarted,
@@ -232,8 +231,6 @@ class TestClaim:
         decision = decide_claim(offer, clashing=clashing, now=_NOW)
 
         assert decision == ClaimExpired()
-        assert decision.reason == "expired"
-        assert not decision.refill
 
     @given(offer=_offers, clashing=_people)
     @example(offer=_offer(expires_in=timedelta(0)), clashing=frozenset())
@@ -259,9 +256,7 @@ class TestClaim:
 
         decision = decide_claim(offer, clashing=clashing, now=_NOW)
 
-        assert decision == HostReleased(hosting=hosting)
-        assert decision.reason == "host"
-        assert decision.refill
+        assert decision == Released("host", hosting)
 
     @given(offer=_offers, clashing=st.frozensets(st.sampled_from(_USERS), min_size=1))
     @example(offer=_offer(hosts=frozenset({4})), clashing=frozenset({1}))
@@ -277,9 +272,7 @@ class TestClaim:
 
         decision = decide_claim(offer, clashing=clashing, now=_NOW)
 
-        assert decision == ClashReleased(clashing=clashing)
-        assert decision.reason == "conflict"
-        assert decision.refill
+        assert decision == Released("conflict", clashing)
 
     @given(offer=_offers)
     @example(offer=_offer())
@@ -296,8 +289,6 @@ class TestClaim:
         decision = decide_claim(offer, clashing=frozenset(), now=_NOW)
 
         assert decision == Claimed()
-        assert decision.reason is None
-        assert not decision.refill
 
     @given(offer=_offers, clashing=_people)
     @example(offer=_offer(expires_in=timedelta(0)), clashing=frozenset())

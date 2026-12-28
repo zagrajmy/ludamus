@@ -29,10 +29,12 @@ class SessionModalComponentView(View):
     ) -> HttpResponse:
         event = read_public_event(self.request, event_slug)
         shadowbanned_ids, banned_by, event_banned = self._safety(event)
+        viewer_user_id, viewer_user_ids = self._viewer_user_ids()
         dto = request.services.session_modal.read(
             event_id=event.pk,
             session_id=SessionId(session_id),
-            viewer_user_ids=self._viewer_user_ids(),
+            viewer_user_id=viewer_user_id,
+            viewer_user_ids=viewer_user_ids,
             editor_user_id=self.request.context.current_user_id,
         )
         if dto is None:
@@ -71,6 +73,7 @@ class SessionModalComponentView(View):
             is_full=data.is_full,
             user_enrolled=data.user_enrolled,
             user_waiting=data.user_waiting,
+            holds_for_others=dto.viewer_holds_for_others,
         )
         # SAFETY: a banned host must see the deniable controls every banned
         # viewer sees, or the difference gives the ban away.
@@ -146,7 +149,9 @@ class SessionModalComponentView(View):
             )
         return shadowbanned_ids, banned_by, event_banned
 
-    def _viewer_user_ids(self) -> list[UserId]:
+    def _viewer_user_ids(self) -> tuple[UserId | None, list[UserId]]:
+        # The viewer's own id, then everyone whose seat lets the viewer open a
+        # hidden session. Only the first is the viewer's to give up.
         if (slug := self.request.context.current_user_slug) is not None:
             user_id = self.request.context.current_user_id
             ids = [user_id] if user_id is not None else []
@@ -154,8 +159,9 @@ class SessionModalComponentView(View):
                 companion.pk
                 for companion in self.request.services.companions.list_companions(slug)
             )
-            return ids
-        return self._anonymous_viewer_user_ids()
+            return user_id, ids
+        anonymous = self._anonymous_viewer_user_ids()
+        return (anonymous[0] if anonymous else None), anonymous
 
     def _anonymous_viewer_user_ids(self) -> list[UserId]:
         session = self.request.session

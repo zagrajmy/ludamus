@@ -33,6 +33,7 @@ from ludamus.pacts.enrollment_member import (
 )
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.party import (
+    ENROLL_WITHOUT_PARTY,
     EnrollmentPartiesDTO,
     EnrollmentPartyMemberDTO,
     PartyConsentMode,
@@ -87,7 +88,7 @@ def _session(*, windows=None, limit=4, enrolled=0, **overrides):
             end_time=datetime(2026, 7, 1, 12, tzinfo=UTC),
             space="Hall > Room",
         ),
-        "is_publicly_scheduled": True,
+        "is_hidden": False,
         "event": event_dto(pk=5),
         "seats": _seats(limit=limit, enrolled=enrolled),
         "eligible_windows": [_window()] if windows is None else windows,
@@ -207,6 +208,13 @@ def _led_party(*, consent=PartyConsentMode.ACCEPT_BY_DEFAULT, **member):
     )
 
 
+def _selection_by_party(*, own, others):
+    def select(**kwargs):
+        return own if kwargs["requested_party"] == ENROLL_WITHOUT_PARTY else others
+
+    return select
+
+
 def _page(repo=None, peers=None, **query):
     repo = repo or FakeSeats()
     peers = peers or _peers()
@@ -246,9 +254,33 @@ class TestReadPageRefusals:
         )
 
     def test_a_scheduled_session_hidden_from_the_public(self):
-        repo = FakeSeats(session=_session(is_publicly_scheduled=False))
+        repo = FakeSeats(session=_session(is_hidden=True))
 
         assert self._code(repo) == MemberEnrollErrorCode.SESSION_NOT_FOUND
+
+    def test_a_hidden_session_only_a_party_member_holds_is_not_found(self):
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_MEMBER.pk: Status.CONFIRMED}
+        )
+
+        assert (
+            self._code(repo, _peers(parties=_led_party()))
+            == MemberEnrollErrorCode.SESSION_NOT_FOUND
+        )
+
+    def test_a_hidden_session_with_an_invalid_party_is_still_not_found(self):
+        repo = FakeSeats(session=_session(is_hidden=True))
+        peers = _peers(parties=EnrollmentPartiesDTO(choices=[], requested_invalid=True))
+
+        assert self._code(repo, peers) == MemberEnrollErrorCode.SESSION_NOT_FOUND
+
+    def test_a_banned_viewer_with_an_invalid_party_is_still_banned(self):
+        peers = _peers(
+            parties=EnrollmentPartiesDTO(choices=[], requested_invalid=True),
+            banned=True,
+        )
+
+        assert self._code(peers=peers) == MemberEnrollErrorCode.BANNED
 
     def test_an_unscheduled_session_the_viewer_holds_nothing_on(self):
         repo = FakeSeats(session=_session(agenda_item=None))
@@ -493,6 +525,76 @@ class TestAllowanceRefusal:
         assert refusal == AllowanceRefusal(
             user_id=_COMPANION.pk, name="Kid", used=2, allowed=5, available=0
         )
+
+
+class TestSessionHiddenFromThePublic:
+    def test_a_seat_holder_still_cancels(self):
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_VIEWER.pk: Status.CONFIRMED}
+        )
+
+        requests, _ = _plan(repo, _peers(), {_VIEWER.pk: "cancel"})
+
+        assert requests == [EnrollRequest(_VIEWER, EnrollmentChoice.CANCEL)]
+
+    def test_a_companions_waiting_place_is_still_cancelled(self):
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_COMPANION.pk: Status.WAITING}
+        )
+
+        requests, _ = _plan(
+            repo, _peers(parties=_led_party()), {_COMPANION.pk: "cancel"}
+        )
+
+        assert requests == [EnrollRequest(_COMPANION, EnrollmentChoice.CANCEL)]
+
+    def test_a_companions_place_is_cancelled_from_inside_another_leaders_party(self):
+        others = EnrollmentPartiesDTO(
+            choices=[],
+            selected=SelectedEnrollmentPartyDTO(
+                pk=_PARTY_ID,
+                name="Ekipa",
+                leader_name="Zofia",
+                is_own_led=False,
+                members=[],
+            ),
+        )
+        own = EnrollmentPartiesDTO(choices=[], companions=[_COMPANION])
+        peers = _peers()
+        peers.parties.enrollment_selection.side_effect = _selection_by_party(
+            own=own, others=others
+        )
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_COMPANION.pk: Status.WAITING}
+        )
+
+        requests, _ = _plan(repo, peers, {_COMPANION.pk: "cancel"})
+
+        assert requests == [EnrollRequest(_COMPANION, EnrollmentChoice.CANCEL)]
+
+    def test_a_stranger_companion_without_a_place_still_finds_nothing(self):
+        others = EnrollmentPartiesDTO(choices=[])
+        own = EnrollmentPartiesDTO(choices=[], companions=[_COMPANION])
+        peers = _peers()
+        peers.parties.enrollment_selection.side_effect = _selection_by_party(
+            own=own, others=others
+        )
+        repo = FakeSeats(session=_session(is_hidden=True))
+
+        with pytest.raises(MemberEnrollError) as excinfo:
+            _page(repo, peers)
+
+        assert excinfo.value.code == MemberEnrollErrorCode.SESSION_NOT_FOUND
+
+    def test_nobody_new_joins(self):
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_VIEWER.pk: Status.CONFIRMED}
+        )
+
+        with pytest.raises(MemberEnrollError) as excinfo:
+            _plan(repo, _peers(parties=_led_party()), {_COMPANION.pk: "enroll"})
+
+        assert excinfo.value.code == MemberEnrollErrorCode.NO_ELIGIBLE_WINDOW
 
 
 class TestSubmitRefusals:

@@ -55,6 +55,7 @@ def _expected_session_dto(agenda_item, enrollment_config) -> AnonymousSessionCon
         event_id=session.event.id,
         event_slug=session.event.slug,
         has_agenda_item=True,
+        is_hidden=False,
         participants_limit=participants_limit,
         eligible_windows=eligible_windows,
         allows_anonymous_enrollment=True,
@@ -564,6 +565,52 @@ class TestSessionEnrollmentAnonymousPageView:
         )
         user = User.objects.get(id=user.id)
         assert user.name == name
+        assert not SessionParticipation.objects.all().exists()
+
+    def test_post_cancel_on_a_track_made_private(
+        self, agenda_item, anonymous_user_factory, client, sphere, enrollment_config
+    ):
+        user = anonymous_user_factory()
+        _prepare_anonymous_enrollable_session(enrollment_config)
+        _activate_anonymous_client(
+            client,
+            sphere=sphere,
+            event=enrollment_config.event,
+            user_code=_anonymous_user_code(user),
+        )
+        agenda_item.session.tracks.add(
+            Track.objects.create(
+                event=agenda_item.session.event,
+                name="Backstage",
+                slug="backstage",
+                is_public=False,
+            )
+        )
+        SessionParticipation.objects.create(
+            session=agenda_item.session,
+            user=user,
+            status=SessionParticipationStatus.CONFIRMED,
+        )
+
+        response = client.post(
+            self.get_url(agenda_item.session.id, agenda_item.session.event.slug),
+            data={"name": "johny", "action": "cancel"},
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            messages=[(
+                messages.SUCCESS,
+                (
+                    "Successfully cancelled enrollment in session: "
+                    f"{agenda_item.session.title}"
+                ),
+            )],
+            url=reverse(
+                "web:chronology:event", kwargs={"slug": agenda_item.space.event.slug}
+            ),
+        )
         assert not SessionParticipation.objects.all().exists()
 
     def test_post_cancel_without_name_preserves_display_name(
