@@ -62,7 +62,7 @@ export function WaitingList({
           {t("Choose what happens when a seat becomes available for someone on the waiting list.")}
         </p>
         <div className="space-y-6">
-          <fieldset>
+          <fieldset className="mb-4">
             <Legend>{t("When a seat becomes available")}</Legend>
             <ChoiceList>
               {choices.map(([value, label], index) => (

@@ -193,7 +193,7 @@ export default function CfpEdit({
           <div className="card mt-6">
             <div className="card-body">
               <h3 className="text-lg font-semibold text-foreground mb-2">{t("Availability")}</h3>
-              <p className="text-sm text-foreground-muted mb-6">
+              <p className="text-sm text-foreground-muted mb-4">
                 {t(
                   "Ask proposers when they could run this. Where the event has availability windows, they pick from those; otherwise they pick parts of a day (a morning, an evening, and so on) taken from the event's own dates, so there is nothing else to set up.",
                 )}
