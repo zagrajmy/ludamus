@@ -1,9 +1,0 @@
-{% comment %}
-Flash (Django `messages`) list. Single source for every page that shows
-flashes — each supplies the shared fixed toaster wrapper,
-components/flash-region.html. Behavior (transient auto-dismiss, dismiss
-button) is wired by src/flash.ts.
-{% endcomment %}
-{% for message in messages %}
-    {% include "components/flash-message.html" with level=message.level_tag text=message only %}
-{% endfor %}
