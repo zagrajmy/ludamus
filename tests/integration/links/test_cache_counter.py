@@ -18,6 +18,7 @@ DATABASE_CACHE = {
 }
 
 
+@freeze_time(START)
 def test_hits_add_up_within_a_window():
     cache.clear()
 
@@ -26,6 +27,7 @@ def test_hits_add_up_within_a_window():
     assert counts == [1, 1 + 1, 1 + 1 + 1]
 
 
+@freeze_time(START)
 def test_a_window_closing_between_add_and_incr_opens_the_next(monkeypatch):
     cache.clear()
     real_add = cache.add
