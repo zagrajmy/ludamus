@@ -49,6 +49,10 @@ shellcheck = "prefix:0.12.0"
 hadolint = "prefix:2.16.1"
 "github:reteps/dockerfmt" = "1.0.0"
 pipx = "1.21.8"
+# The laravel-rust/ server. mise runs rustup for it, and installs rustup if
+# needed. docker/rust.Dockerfile's `rust:` image must be the same version. CI
+# jobs that compile no Rust skip it with MISE_DISABLE_TOOLS.
+rust = { version = "1.100.1", profile = "minimal", components = "clippy,rustfmt" }
 
 [env]
 _.python.venv = { path = ".venv", create = true }
