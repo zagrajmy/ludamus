@@ -983,6 +983,45 @@ class TestSessionModalComponentView:
             },
         )
 
+    @pytest.mark.usefixtures("enrollment_config")
+    def test_a_companions_seat_is_not_the_viewers_own(
+        self, authenticated_client, agenda_item, event, party_companion
+    ):
+        gm = UserFactory(username="modal-gm", email="modal-gm@example.com")
+        session = agenda_item.session
+        session.presenter = gm
+        session.save(update_fields=["presenter_id"])
+        participation = SessionParticipation.objects.create(
+            session=session,
+            user=party_companion,
+            status=SessionParticipationStatus.CONFIRMED,
+        )
+
+        response = authenticated_client.get(_url(event, session.pk))
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            template_name=_TEMPLATE,
+            context_data={
+                "data": _expected_session_data(
+                    agenda_item=agenda_item,
+                    session=session,
+                    presenter=gm,
+                    is_enrollment_available=True,
+                    enrolled_count=1,
+                    session_participations=[_participation(participation)],
+                ),
+                "event": EventDTO.model_validate(event),
+                "event_banned": False,
+                "enroll_actions": _ENROLL,
+                "enroll_opens_at": None,
+                "hosting": False,
+                "host_enroll_url": None,
+                "map_pk": None,
+            },
+        )
+
     def test_viewer_on_waiting_list_reaches_the_context(
         self, authenticated_client, active_user, agenda_item, event
     ):

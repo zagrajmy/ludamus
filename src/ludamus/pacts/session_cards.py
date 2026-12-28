@@ -145,6 +145,7 @@ class SessionModalRepositoryProtocol(Protocol):
         *,
         event_id: EventId,
         session_id: SessionId,
+        viewer_user_id: UserId | None,
         viewer_user_ids: list[UserId],
         editor_user_id: UserId | None,
     ) -> SessionModalDTO | None: ...
@@ -156,6 +157,7 @@ class SessionModalServiceProtocol(Protocol):
         *,
         event_id: EventId,
         session_id: SessionId,
+        viewer_user_id: UserId | None,
         viewer_user_ids: list[UserId],
         editor_user_id: UserId | None,
     ) -> SessionModalDTO | None: ...

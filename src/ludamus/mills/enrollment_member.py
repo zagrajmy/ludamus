@@ -162,8 +162,11 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
         )
         # Not found and the ban come before the party refusal, so a bad party
         # value never tells a stranger a hidden session exists. An invalid
-        # party leaves the household as the viewer alone.
-        if session.is_hidden and not statuses:
+        # party leaves the household as the viewer alone. Only the viewer's own
+        # seat and a companion's open a hidden session: a party member booked
+        # it for themselves.
+        own_ids = {viewer.pk, *(companion.pk for companion in parties.companions)}
+        if session.is_hidden and own_ids.isdisjoint(statuses):
             raise MemberEnrollError(MemberEnrollErrorCode.SESSION_NOT_FOUND)
         self._refuse_banned(session, query)
         if parties.requested_invalid:

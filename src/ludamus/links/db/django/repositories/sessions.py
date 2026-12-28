@@ -229,12 +229,11 @@ def field_value_dto(fv: SessionFieldValue) -> SessionFieldValueDTO:
 
 
 def _session_modal_dto(
-    session: Session, *, viewer_user_ids: list[UserId], editor_user_id: UserId | None
+    session: Session, *, viewer_user_id: UserId | None, editor_user_id: UserId | None
 ) -> SessionModalDTO:
     now = datetime.now(tz=UTC)
     agenda_item = session.agenda_item
     participations = list(session.session_participations.all())
-    viewer_ids = set(viewer_user_ids)
     field_values = sorted(
         (
             field_value_dto(fv)
@@ -265,12 +264,12 @@ def _session_modal_dto(
         field_values=field_values,
         **closed_if_hidden(session, session_card_stats(session)).model_dump(),
         viewer_enrolled=any(
-            participation.user_id in viewer_ids
+            participation.user_id == viewer_user_id
             and participation.status == SessionParticipationStatus.CONFIRMED
             for participation in participations
         ),
         viewer_waiting=any(
-            participation.user_id in viewer_ids
+            participation.user_id == viewer_user_id
             and participation.status == SessionParticipationStatus.WAITING
             for participation in participations
         ),
@@ -293,6 +292,7 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
         *,
         event_id: EventId,
         session_id: SessionId,
+        viewer_user_id: UserId | None,
         viewer_user_ids: list[UserId],
         editor_user_id: UserId | None,
     ) -> SessionModalDTO | None:
@@ -307,7 +307,7 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
         except Session.DoesNotExist:
             return None
         return _session_modal_dto(
-            session, viewer_user_ids=viewer_user_ids, editor_user_id=editor_user_id
+            session, viewer_user_id=viewer_user_id, editor_user_id=editor_user_id
         )
 
     @staticmethod

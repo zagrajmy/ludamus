@@ -289,6 +289,16 @@ class TestReadPageRefusals:
 
         assert self._code(repo) == MemberEnrollErrorCode.SESSION_NOT_FOUND
 
+    def test_a_hidden_session_only_a_party_member_holds_is_not_found(self):
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_MEMBER.pk: Status.CONFIRMED}
+        )
+
+        assert (
+            self._code(repo, _peers(parties=_led_party()))
+            == MemberEnrollErrorCode.SESSION_NOT_FOUND
+        )
+
     def test_a_hidden_session_with_an_invalid_party_is_still_not_found(self):
         repo = FakeSeats(session=_session(is_hidden=True))
         peers = _peers(parties=EnrollmentPartiesDTO(choices=[], requested_invalid=True))
