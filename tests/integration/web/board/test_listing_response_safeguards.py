@@ -3,9 +3,10 @@ from unittest.mock import ANY
 
 from django.contrib.messages import constants
 from django.urls import reverse
+from freezegun import freeze_time
 
 from ludamus.links.db.django.models import ListingResponse, Shadowban
-from ludamus.pacts.listing import ListingContact
+from ludamus.pacts.listing import ListingContact, ListingStatus
 from tests.integration.conftest import ListingFactory, UserFactory
 from tests.integration.utils import FormErrorsMatcher, assert_response
 from tests.integration.web.board.expected import (
@@ -103,6 +104,8 @@ class TestShadowbannedResponders:
 RESPOND_LIMIT = 10
 
 
+# A throttle window follows the clock; frozen, a test cannot cross one.
+@freeze_time()
 def test_the_eleventh_response_within_a_minute_waits(
     authenticated_client, active_user, sphere
 ):
@@ -133,5 +136,31 @@ def test_the_eleventh_response_within_a_minute_waits(
         messages=((constants.SUCCESS, "The author will see you're interested."),)
         * RESPOND_LIMIT,
         template_name="board/detail.html",
+    )
+    assert ListingResponse.objects.filter(user=active_user).count() == RESPOND_LIMIT
+
+
+@freeze_time()
+def test_a_throttled_response_to_a_closed_listing_is_told_on_the_page(
+    authenticated_client, active_user, sphere
+):
+    open_listings = ListingFactory.create_batch(RESPOND_LIMIT, sphere=sphere)
+    closed = ListingFactory(sphere=sphere, status=ListingStatus.CLOSED)
+    for listing in open_listings:
+        authenticated_client.post(_respond(listing), {"contact": ListingContact.EMAIL})
+
+    response = authenticated_client.post(
+        _respond(closed), {"contact": ListingContact.EMAIL}
+    )
+
+    assert_response(
+        response,
+        HTTPStatus.FOUND,
+        messages=(
+            *((constants.SUCCESS, "The author will see you're interested."),)
+            * RESPOND_LIMIT,
+            (constants.ERROR, "You're going too fast. Try again in 1\xa0minute."),
+        ),
+        url=_detail(closed),
     )
     assert ListingResponse.objects.filter(user=active_user).count() == RESPOND_LIMIT

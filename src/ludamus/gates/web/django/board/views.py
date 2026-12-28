@@ -251,6 +251,10 @@ class ListingRespondActionView(_BoardGate, LoginRequiredMixin, View):
             form.add_error("contact", _CONTACT_MISSING[exc.contact])
             return _render_detail(request, detail, form)
         except ListingThrottledError as exc:
+            if not detail.can_respond:
+                # The detail page shows no form, so a form error would be lost.
+                messages.error(request, _throttled(exc))
+                return redirect("web:board:detail", pk=pk)
             form.add_error(None, _throttled(exc))
             return _render_detail(request, detail, form)
         except ListingStatusError:
