@@ -3,11 +3,10 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 from django.db import transaction
-from django.db.models import Count, Exists, F, OuterRef, Prefetch, Q, QuerySet, Subquery
+from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet, Subquery
 from django.utils.timezone import get_current_timezone
 
 from ludamus.links.db.django.models import (
-    SPACE_MAX_DEPTH,
     AgendaItem,
     Event,
     Facilitator,
@@ -21,10 +20,10 @@ from ludamus.links.db.django.models import (
 from ludamus.links.db.django.repositories.event import (
     event_dto,
     location_data,
-    public_scheduled_sessions,
     session_card_stats,
 )
 from ludamus.links.db.django.repositories.facilitators import FacilitatorRepository
+from ludamus.links.db.django.repositories.querysets import with_scheduled_card_relations
 from ludamus.links.db.django.repositories.session_offers import (
     event_slot_pks,
     split_offers,
@@ -32,6 +31,10 @@ from ludamus.links.db.django.repositories.session_offers import (
 from ludamus.links.db.django.repositories.storage import (
     save_replacing_files,
     with_original_names,
+)
+from ludamus.links.db.django.session_visibility import (
+    closed_if_hidden,
+    scheduled_sessions_open_to,
 )
 from ludamus.links.db.django.users import user_dto
 from ludamus.pacts.availability import (
@@ -137,78 +140,6 @@ def annotate_session_participation_counts(
     )
 
 
-def with_session_card_relations(queryset: QuerySet[Session]) -> QuerySet[Session]:
-    # Everything a card needs whether or not it is on the timetable —
-    # agenda_item included, because the card projector asks every session
-    # whether it has one, and answering that per row is a query. Only its
-    # space chain is scheduled-only: a scheduled queryset composes
-    # with_scheduled_location on top, an unscheduled one must not, or it pays
-    # SPACE_MAX_DEPTH LEFT JOINs that are NULL on every row.
-    return queryset.select_related(
-        "presenter", "agenda_item", "event", "event__sphere", "category"
-    ).prefetch_related(
-        "session_participations__user",
-        "field_values__field",
-        "event__enrollment_configs",
-        "tracks",
-    )
-
-
-def with_scheduled_location(queryset: QuerySet[Session]) -> QuerySet[Session]:
-    # str(space) walks the whole ancestor chain, so eager-load every level up to
-    # the max nesting depth to avoid per-row parent queries.
-    return queryset.select_related(
-        "agenda_item__space" + "__parent" * (SPACE_MAX_DEPTH - 1)
-    )
-
-
-def with_scheduled_card_relations(queryset: QuerySet[Session]) -> QuerySet[Session]:
-    """Load everything a scheduled session's card prints, including its room."""
-    # Named so a scheduled caller cannot half-remember the pairing: forgetting
-    # with_scheduled_location silently costs SPACE_MAX_DEPTH parent queries per
-    # row, which no test would catch. Unscheduled callers take the base alone.
-    return with_scheduled_location(with_session_card_relations(queryset))
-
-
-def review_inbox_proposals(event_id: int) -> QuerySet[Session]:
-    """Every unscheduled proposal of one event, for an organizer to review."""
-    # Scoped by event_id, not category__event_id: Session.category is nullable,
-    # so joining through it drops a proposal that has no category from both the
-    # review queue and its own author's list. public_scheduled_sessions filters
-    # the same way.
-    # agenda_item__isnull is what "still a proposal" means here, and it is not
-    # the same question as status: a scheduled session commonly keeps PENDING,
-    # so status alone would pull an author's whole programme into their
-    # proposals list. It also scopes the queue to what the review screen can
-    # act on — accepting creates an AgendaItem and a Session has only one, so a
-    # pending session already on the timetable cannot be accepted there. Those
-    # belong to the panel, whose status machine knows about them.
-    return (
-        with_session_card_relations(
-            Session.objects.filter(
-                event_id=event_id,
-                status=SessionStatus.PENDING,
-                agenda_item__isnull=True,
-            )
-        )
-        .prefetch_related(
-            Prefetch(
-                "availability",
-                queryset=SessionAvailability.objects.order_by("day", "part"),
-            ),
-            "time_slots",
-        )
-        .order_by("-creation_time")
-    )
-
-
-def own_pending_proposals(*, event_id: int, presenter_id: int) -> QuerySet[Session]:
-    """Narrow the review queue to one author's own proposals."""
-    # Keyword-only: both arguments are ints and either order type-checks, but
-    # transposing them shows one user another user's proposals.
-    return review_inbox_proposals(event_id).filter(presenter_id=presenter_id)
-
-
 def field_value_dto(fv: SessionFieldValue) -> SessionFieldValueDTO:
     return SessionFieldValueDTO(
         allow_custom=fv.field.allow_custom,
@@ -226,12 +157,15 @@ def field_value_dto(fv: SessionFieldValue) -> SessionFieldValueDTO:
 
 
 def _session_modal_dto(
-    session: Session, *, viewer_user_ids: list[UserId], editor_user_id: UserId | None
+    session: Session,
+    *,
+    viewer_user_id: UserId | None,
+    viewer_user_ids: list[UserId],
+    editor_user_id: UserId | None,
 ) -> SessionModalDTO:
     now = datetime.now(tz=UTC)
     agenda_item = session.agenda_item
     participations = list(session.session_participations.all())
-    viewer_ids = set(viewer_user_ids)
     field_values = sorted(
         (
             field_value_dto(fv)
@@ -260,15 +194,24 @@ def _session_modal_dto(
         ],
         location=location_data(agenda_item.space),
         field_values=field_values,
-        **session_card_stats(session).model_dump(),
+        **closed_if_hidden(session, session_card_stats(session)).model_dump(),
         viewer_enrolled=any(
-            participation.user_id in viewer_ids
+            participation.user_id == viewer_user_id
             and participation.status == SessionParticipationStatus.CONFIRMED
             for participation in participations
         ),
         viewer_waiting=any(
-            participation.user_id in viewer_ids
+            participation.user_id == viewer_user_id
             and participation.status == SessionParticipationStatus.WAITING
+            for participation in participations
+        ),
+        viewer_holds_for_others=any(
+            participation.user_id in viewer_user_ids
+            and participation.user_id != viewer_user_id
+            and participation.status in {
+                SessionParticipationStatus.CONFIRMED,
+                SessionParticipationStatus.WAITING,
+            }
             for participation in participations
         ),
         viewer_is_host=(
@@ -290,20 +233,25 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
         *,
         event_id: EventId,
         session_id: SessionId,
+        viewer_user_id: UserId | None,
         viewer_user_ids: list[UserId],
         editor_user_id: UserId | None,
     ) -> SessionModalDTO | None:
-        # The same queryset the schedule is built from: the modal is public and
-        # unauthenticated, so re-deciding visibility here would leave a session
-        # hidden from the event page readable by anyone walking session ids.
+        # The queryset the schedule is built from, plus the hidden sessions
+        # the viewer holds a place at: the modal is public and unauthenticated,
+        # so anything wider would leave a session hidden from the event page
+        # readable by anyone walking session ids.
         try:
             session = with_scheduled_card_relations(
-                public_scheduled_sessions(event_id)
+                scheduled_sessions_open_to(event_id, viewer_user_ids)
             ).get(pk=session_id)
         except Session.DoesNotExist:
             return None
         return _session_modal_dto(
-            session, viewer_user_ids=viewer_user_ids, editor_user_id=editor_user_id
+            session,
+            viewer_user_id=viewer_user_id,
+            viewer_user_ids=viewer_user_ids,
+            editor_user_id=editor_user_id,
         )
 
     @staticmethod
@@ -518,7 +466,7 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
         # Through the session's own event FK, not its category: category is
         # nullable, so the category join raised NotFoundError — a 500 on the
         # accept page — for a proposal that has no category but does have an
-        # event. Same reasoning as review_inbox_proposals above.
+        # event. Same reasoning as review_inbox_proposals in querysets.
         try:
             event = Event.objects.select_related("proposal_settings").get(
                 event_sessions__id=session_id
