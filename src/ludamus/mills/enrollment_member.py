@@ -41,7 +41,7 @@ from ludamus.pacts.enrollment_member import (
 )
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.ids import EventId, UserId
-from ludamus.pacts.party import PartyConsentMode
+from ludamus.pacts.party import ENROLL_WITHOUT_PARTY, PartyConsentMode
 from ludamus.pacts.party import PartyMembershipStatus as MembershipStatus
 
 if TYPE_CHECKING:
@@ -58,9 +58,13 @@ if TYPE_CHECKING:
         MemberEnrollSubmission,
         MemberSubmitProtocol,
     )
-    from ludamus.pacts.party import PartyServiceProtocol, SelectedEnrollmentPartyDTO
+    from ludamus.pacts.party import (
+        EnrollmentPartiesDTO,
+        PartyServiceProtocol,
+        SelectedEnrollmentPartyDTO,
+    )
     from ludamus.pacts.safety import EventBanServiceProtocol, ShadowbanServiceProtocol
-    from ludamus.pacts.user import UserDTO
+    from ludamus.pacts.user import CompanionDTO, UserDTO
 
 logger = logging.getLogger(__name__)
 
@@ -97,11 +101,13 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
 
     def read_page(self, query: MemberEnrollQuery) -> MemberEnrollPageDTO:
         session = self._read_session(query)
-        parties = self._peers.parties.enrollment_selection(
-            viewer_pk=query.viewer_id, requested_party=query.requested_party
+        parties = self._with_placed_companions(
+            session,
+            self._peers.parties.enrollment_selection(
+                viewer_pk=query.viewer_id, requested_party=query.requested_party
+            ),
+            viewer_id=query.viewer_id,
         )
-        if parties.requested_invalid:
-            raise MemberEnrollError(MemberEnrollErrorCode.INVALID_PARTY)
         enrollment = self._peers.enrollment
         viewer = enrollment.read_viewer(query.viewer_slug)
         members = self._party_members(session, parties.selected)
@@ -115,6 +121,17 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
         statuses = self._repository.read_statuses(
             session_id=session.pk, user_ids=user_ids
         )
+        # Not found and the ban come before the party refusal, so a bad party
+        # value never tells a stranger a hidden session exists. An invalid
+        # party leaves the household as the viewer alone. Only the viewer's own
+        # seat and a companion's open a hidden session: a party member booked
+        # it for themselves.
+        own_ids = {viewer.pk, *(companion.pk for companion in parties.companions)}
+        if session.is_hidden and own_ids.isdisjoint(statuses):
+            raise MemberEnrollError(MemberEnrollErrorCode.SESSION_NOT_FOUND)
+        self._refuse_banned(session, query)
+        if parties.requested_invalid:
+            raise MemberEnrollError(MemberEnrollErrorCode.INVALID_PARTY)
         conflicted = frozenset(
             self._repository.conflicted_user_ids(
                 session_id=session.pk, user_ids=user_ids
@@ -178,20 +195,50 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
             )
         except NotFoundError:
             raise MemberEnrollError(MemberEnrollErrorCode.SESSION_NOT_FOUND) from None
-        if session.agenda_item is not None:
-            if not session.is_publicly_scheduled:
-                raise MemberEnrollError(MemberEnrollErrorCode.SESSION_NOT_FOUND)
-        elif not self._repository.read_statuses(
+        if session.is_hidden:
+            # A place taken before the session left the public programme can
+            # still be given back, so the page opens as it does with every
+            # window deleted: nobody new gets in.
+            closed: dict[str, list[EnrollmentWindowSnapshot]] = {"eligible_windows": []}
+            return session.model_copy(update=closed)
+        if session.agenda_item is None and not self._repository.read_statuses(
             session_id=session.pk, user_ids=[query.viewer_id]
         ):
             raise MemberEnrollError(MemberEnrollErrorCode.NO_ENROLLMENT_CONFIG)
+        return session
+
+    def _with_placed_companions(
+        self,
+        session: EnrollSessionDTO,
+        parties: EnrollmentPartiesDTO,
+        *,
+        viewer_id: int,
+    ) -> EnrollmentPartiesDTO:
+        # Inside a party someone else leads the roster drops the viewer's own
+        # companions. On a hidden session the viewer still reaches the ones
+        # who hold a place there, to give it back; nobody new gets in.
+        if not session.is_hidden or parties.requested_invalid or parties.companions:
+            return parties
+        own = self._peers.parties.enrollment_selection(
+            viewer_pk=viewer_id, requested_party=ENROLL_WITHOUT_PARTY
+        ).companions
+        placed = self._repository.read_statuses(
+            session_id=session.pk, user_ids=[companion.pk for companion in own]
+        )
+        update: dict[str, list[CompanionDTO]] = {
+            "companions": [companion for companion in own if companion.pk in placed]
+        }
+        return parties.model_copy(update=update)
+
+    def _refuse_banned(
+        self, session: EnrollSessionDTO, query: MemberEnrollQuery
+    ) -> None:
         # Hard event ban: bounce back to the (fake-full) event page without
         # revealing the ban.
         if self._peers.event_bans.is_banned(
             event_id=EventId(session.event.pk), user_id=UserId(query.viewer_id)
         ):
             raise MemberEnrollError(MemberEnrollErrorCode.BANNED)
-        return session
 
     def _party_members(
         self, session: EnrollSessionDTO, selected: SelectedEnrollmentPartyDTO | None

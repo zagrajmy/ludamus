@@ -83,6 +83,40 @@ class TestFillFreedSeats:
         ).exists()
         assert len(mailoutbox) == 1
 
+    def test_offer_to_a_managed_party_emails_its_manager_once_after_commit(
+        self, session, event, mailoutbox, django_capture_on_commit_callbacks
+    ):
+        manager = UserFactory(username="offer-mgr", email="offer-mgr@example.com")
+        party = Party.objects.create(leader=manager, name="Crew")
+        session.participants_limit = 2
+        session.category = ProposalCategoryFactory(
+            event=event, promotion_mode=PromotionMode.OFFER_CLAIM.value
+        )
+        session.save()
+        crew = []
+        for name in ("crew-a", "crew-b"):
+            participation = SessionParticipation.objects.create(
+                session=session,
+                user=UserFactory(
+                    username=name,
+                    email=f"{name}@example.com",
+                    user_type=UserType.CONNECTED,
+                    manager=manager,
+                ),
+                party_id=party.pk,
+                status=SessionParticipationStatus.WAITING,
+            )
+            crew.append(participation.pk)
+
+        with django_capture_on_commit_callbacks(execute=False) as callbacks:
+            result = _service().fill_freed_seats(session_id=session.pk)
+
+        assert sorted(result.offered) == sorted(crew)
+        assert not mailoutbox
+        for callback in callbacks:
+            callback()
+        assert [m.to for m in mailoutbox] == [["offer-mgr@example.com"]]
+
     def test_offered_seat_is_held_not_offered_twice(self, session, event, waiter):
         session.participants_limit = 1
         session.category = ProposalCategoryFactory(

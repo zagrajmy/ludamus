@@ -24,6 +24,23 @@ class TestClosedEnrollment:
     def test_an_open_window_survives_the_end_time(self):
         assert _actions(is_ended=True) is not None
 
+    def test_a_companions_seat_leaves_only_the_group_link(self):
+        actions = _actions(is_enrollment_available=False, holds_for_others=True)
+
+        assert not actions.submit_value
+        assert actions.group_label == "Manage the seats you booked for others…"
+
+    def test_an_ended_session_has_no_seat_to_release_for_a_companion(self):
+        assert (
+            _actions(
+                is_enrollment_available=False, is_ended=True, holds_for_others=True
+            )
+            is None
+        )
+
+    def test_no_seat_for_anyone_leaves_nothing_once_closed(self):
+        assert _actions(is_enrollment_available=False) is None
+
 
 class TestConfirmation:
     def test_cancelling_a_full_session_warns_about_the_handover(self):
