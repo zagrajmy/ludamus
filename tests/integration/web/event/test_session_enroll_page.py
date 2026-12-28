@@ -347,6 +347,36 @@ class TestSessionEnrollPageView:
             url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
         )
 
+    @pytest.mark.usefixtures("enrollment_config")
+    def test_post_cancel_on_a_track_made_private(
+        self, agenda_item, authenticated_client, event, active_user
+    ):
+        agenda_item.session.tracks.add(
+            Track.objects.create(
+                event=event, name="Backstage", slug="backstage", is_public=False
+            )
+        )
+        SessionParticipation.objects.create(
+            user=active_user,
+            session=agenda_item.session,
+            status=SessionParticipationStatus.CONFIRMED,
+        )
+
+        response = authenticated_client.post(
+            self._get_url(agenda_item.session.pk, agenda_item.session.event.slug),
+            data={f"user_{active_user.id}": "cancel"},
+        )
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            messages=[(messages.SUCCESS, f"Cancelled: {active_user.name}")],
+            url=reverse("web:chronology:event", kwargs={"slug": event.slug}),
+        )
+        assert not SessionParticipation.objects.filter(
+            user=active_user, session=agenda_item.session
+        ).exists()
+
     def test_post_cancel_when_enrollment_inactive(
         self, agenda_item, authenticated_client, event, faker, time_zone, active_user
     ):
