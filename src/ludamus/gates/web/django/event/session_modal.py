@@ -73,6 +73,7 @@ class SessionModalComponentView(View):
             is_full=data.is_full,
             user_enrolled=data.user_enrolled,
             user_waiting=data.user_waiting,
+            holds_for_others=dto.viewer_holds_for_others,
         )
         # SAFETY: a banned host must see the deniable controls every banned
         # viewer sees, or the difference gives the ban away.

@@ -112,6 +112,9 @@ class SessionModalDTO(SessionCardStatsDTO):
     field_values: list[SessionFieldValueDTO]
     viewer_enrolled: bool
     viewer_waiting: bool
+    # A companion the viewer manages holds a place; the viewer's own is not
+    # counted here.
+    viewer_holds_for_others: bool
     viewer_is_host: bool = False
     can_edit: bool
     is_ongoing: bool

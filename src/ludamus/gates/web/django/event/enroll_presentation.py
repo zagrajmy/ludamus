@@ -23,6 +23,7 @@ class SeatBadge:
 class EnrollActions:
     # What the one-click form posts, and how its button reads. The template
     # renders these — it never decides which action the viewer gets.
+    # Empty when there is nothing to post and only the group page link shows.
     submit_value: str
     submit_label: str
     submit_icon: str
@@ -74,25 +75,35 @@ def build_enroll_actions(
     is_full: bool,
     user_enrolled: bool,
     user_waiting: bool,
+    # A seat the viewer booked for a companion. It is not the viewer's own, so
+    # it never earns a cancel button, only the way to the page that releases it.
+    holds_for_others: bool = False,
 ) -> EnrollActions | None:
     # A shut window hides the ways *in*, never the way out: the seat of someone
     # who cannot attend belongs to the next person waiting. Once the session is
     # over there is nothing left to hand over. `is_ended` is deliberately not
     # consulted while a window is open — an organizer who leaves one open past
     # the end time keeps the controls that go with it.
+    # Seats booked for companions and party members can only be released on
+    # the group page, so it stays reachable after the window shuts — under a
+    # label that no longer invites anyone in.
+    group_label = (
+        _("Enroll with others…")
+        if is_enrollment_available
+        else _("Manage the seats you booked for others…")
+    )
     if not is_enrollment_available and (
         is_ended or not (user_enrolled or user_waiting)
     ):
+        if holds_for_others and not is_ended:
+            return EnrollActions(
+                submit_value="",
+                submit_label="",
+                submit_icon="",
+                group_label=group_label,
+            )
         return None
     if user_enrolled or user_waiting:
-        # Seats booked for companions and party members can only be released
-        # on the group page, so it stays reachable after the window shuts —
-        # under a label that no longer invites anyone in.
-        group_label = (
-            _("Enroll with others…")
-            if is_enrollment_available
-            else _("Manage the seats you booked for others…")
-        )
         if user_enrolled:
             return EnrollActions(
                 submit_value="cancel",
@@ -164,6 +175,7 @@ def build_enroll_footer(
     is_full: bool,
     user_enrolled: bool,
     user_waiting: bool,
+    holds_for_others: bool = False,
 ) -> EnrollFooter:
     """Decide the footer once, for every path that renders it.
 
@@ -176,6 +188,7 @@ def build_enroll_footer(
         is_full=is_full,
         user_enrolled=user_enrolled,
         user_waiting=user_waiting,
+        holds_for_others=holds_for_others,
     )
     # A session with no seat to take never waits for a window, and one that
     # has ended is done waiting. Derived here rather than taken as a fact, so

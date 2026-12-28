@@ -229,7 +229,11 @@ def field_value_dto(fv: SessionFieldValue) -> SessionFieldValueDTO:
 
 
 def _session_modal_dto(
-    session: Session, *, viewer_user_id: UserId | None, editor_user_id: UserId | None
+    session: Session,
+    *,
+    viewer_user_id: UserId | None,
+    viewer_user_ids: list[UserId],
+    editor_user_id: UserId | None,
 ) -> SessionModalDTO:
     now = datetime.now(tz=UTC)
     agenda_item = session.agenda_item
@@ -273,6 +277,15 @@ def _session_modal_dto(
             and participation.status == SessionParticipationStatus.WAITING
             for participation in participations
         ),
+        viewer_holds_for_others=any(
+            participation.user_id in viewer_user_ids
+            and participation.user_id != viewer_user_id
+            and participation.status in {
+                SessionParticipationStatus.CONFIRMED,
+                SessionParticipationStatus.WAITING,
+            }
+            for participation in participations
+        ),
         viewer_is_host=(
             editor_user_id is not None and editor_user_id in session_host_ids(session)
         ),
@@ -307,7 +320,10 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
         except Session.DoesNotExist:
             return None
         return _session_modal_dto(
-            session, viewer_user_id=viewer_user_id, editor_user_id=editor_user_id
+            session,
+            viewer_user_id=viewer_user_id,
+            viewer_user_ids=viewer_user_ids,
+            editor_user_id=editor_user_id,
         )
 
     @staticmethod
