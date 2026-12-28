@@ -36,7 +36,10 @@ from ludamus.links.db.django.models import (
 from ludamus.links.db.django.repositories.event import session_card_stats
 from ludamus.links.db.django.repositories.sessions import session_host_ids
 from ludamus.links.db.django.safety import ShadowbanRepository
-from ludamus.links.db.django.session_visibility import is_publicly_scheduled
+from ludamus.links.db.django.session_visibility import (
+    closed_if_hidden,
+    is_publicly_scheduled,
+)
 from ludamus.links.db.django.users import user_dto
 from ludamus.pacts.enrollment import (
     OCCUPYING_PARTICIPATION_STATUSES,
@@ -667,15 +670,13 @@ class AnonymousEnrollmentRepository(
         event = session.event
         stats = session_card_stats(session)
         has_agenda_item = hasattr(session, "agenda_item")
-        if has_agenda_item and not is_publicly_scheduled(
-            event_id=event.pk, session_id=session.pk
-        ):
-            raise NotFoundError
         return AnonymousSessionDTO(
             session_id=session.pk,
             event_id=event.pk,
             event_slug=event.slug,
             has_agenda_item=has_agenda_item,
+            is_hidden=has_agenda_item
+            and not is_publicly_scheduled(event_id=event.pk, session_id=session.pk),
             participants_limit=session.participants_limit,
             eligible_windows=_enrollment_window_snapshots(
                 event.get_eligible_enrollment_configs(session)
@@ -776,8 +777,10 @@ class MemberEnrollmentRepository(SeatRepository, MemberEnrollmentRepositoryProto
                 if agenda_item is not None
                 else None
             ),
-            is_publicly_scheduled=agenda_item is not None
-            and is_publicly_scheduled(event_id=session.event_id, session_id=session.pk),
+            is_hidden=agenda_item is not None
+            and not is_publicly_scheduled(
+                event_id=session.event_id, session_id=session.pk
+            ),
             event=EventDTO.model_validate(session.event),
             seats=session_card_stats(session),
             eligible_windows=_enrollment_window_snapshots(
@@ -787,11 +790,12 @@ class MemberEnrollmentRepository(SeatRepository, MemberEnrollmentRepositoryProto
 
     @staticmethod
     def read_seats(session_id: int) -> SessionCardStatsDTO:
-        return session_card_stats(
+        session = (
             Session.objects.select_related("event", "agenda_item")
             .prefetch_related("event__enrollment_configs", "session_participations")
             .get(id=session_id)
         )
+        return closed_if_hidden(session, session_card_stats(session))
 
     @staticmethod
     def overlapping_user_ids(*, session_id: int, user_ids: list[int]) -> set[int]:

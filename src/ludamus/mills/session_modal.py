@@ -28,6 +28,7 @@ class SessionModalService(SessionModalServiceProtocol):
         *,
         event_id: EventId,
         session_id: SessionId,
+        viewer_user_id: UserId | None,
         viewer_user_ids: list[UserId],
         editor_user_id: UserId | None,
     ) -> SessionModalDTO | None:
@@ -35,6 +36,7 @@ class SessionModalService(SessionModalServiceProtocol):
             return self._sessions.read_modal(
                 event_id=event_id,
                 session_id=session_id,
+                viewer_user_id=viewer_user_id,
                 viewer_user_ids=viewer_user_ids,
                 editor_user_id=editor_user_id,
             )
