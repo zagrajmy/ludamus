@@ -32,6 +32,10 @@ on:
         default: false
         type: boolean
 
+env:
+  # Nothing here compiles Rust.
+  MISE_DISABLE_TOOLS: rust
+
 jobs:
   deploy:
     name: Build image and deploy to Coolify
