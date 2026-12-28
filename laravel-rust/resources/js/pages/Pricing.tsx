@@ -213,12 +213,8 @@ export default function Pricing({
             <h2 id="technical-partner" className="text-2xl font-bold">
               {t("Technical Partner")}
             </h2>
-            <p className="text-warm-200">
-              {t("We embed in your organizing team to help make your convention a success.")}
-            </p>
-            <div>
-              <p className="text-3xl font-bold tracking-tight">{t("Let’s talk")}</p>
-            </div>
+            <p className="text-3xl font-bold tracking-tight">{t("Quote on request")}</p>
+            <p className="text-warm-200">{t("We work alongside your organizing team.")}</p>
             <ul className="list-disc space-y-2 pl-5 text-warm-200">
               <li>{freeFeatures}</li>
               <li>{t("Build custom software and integrations")}</li>

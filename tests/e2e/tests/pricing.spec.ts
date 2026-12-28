@@ -15,10 +15,11 @@ test("pricing lives on the root site and either plan leads to setup", async ({ p
       "/organize/setup/",
     );
   }
-  await expect(main.getByRole("link", { name: "Tell us about your convention" })).toHaveAttribute(
-    "href",
-    "mailto:kontakt@zagrajmy.net",
-  );
+  const partner = main.getByRole("region", { name: "Technical Partner" });
+  await expect(partner.getByText("Quote on request", { exact: true })).toBeVisible();
+  await expect(
+    partner.getByRole("link", { name: "Tell us about your convention" }),
+  ).toHaveAttribute("href", "mailto:kontakt@zagrajmy.net");
   await main
     .getByRole("region", { name: "Free events" })
     .getByRole("link", { name: "Create event" })
