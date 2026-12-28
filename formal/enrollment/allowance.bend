@@ -5,7 +5,7 @@
 # MemberEnrollmentService.allowance_refusal (can_enroll_users) before any
 # lock, as an early answer. MemberEnrollmentService.submit then locks the
 # Session row and, through lock_seat_holders, the User rows of the people it
-# seats and of their pass owner, and asks again (_recheck_allowance); that
+# seats and of their pass owner, and asks again (MemberSubmitService.take); that
 # answer decides. Two
 # requests into two sessions share the owner's row, so the second asks only
 # once the first has committed. promotion's owner_slots_remaining is read

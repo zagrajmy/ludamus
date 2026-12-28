@@ -1,10 +1,6 @@
 import pytest
 
-from ludamus.mills.enrollment_member_options import (
-    can_join_waitlist,
-    person_field,
-    skip_reason,
-)
+from ludamus.mills.enrollment_member_options import can_join_waitlist, person_field
 from ludamus.mills.enrollment_windows import EnrollmentPolicy
 from ludamus.pacts.enrollment import (
     EnrollmentWindowSnapshot,
@@ -17,6 +13,7 @@ from ludamus.pacts.enrollment_member import (
     RosterMember,
     SkipReason,
 )
+from ludamus.specs.enrollment_submit import skip_reason
 from tests.unit.factories import user_dto
 
 Label = EnrollOptionLabel
