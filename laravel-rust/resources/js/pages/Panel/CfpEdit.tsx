@@ -113,7 +113,7 @@ export default function CfpEdit({
                     placeholder={t("Describe this category for proposers.")}
                   />
                 </Labelled>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Labelled
                     name="start_time"
                     label={t("Submissions open")}
@@ -138,7 +138,7 @@ export default function CfpEdit({
                   "Bounds on what a proposal submitted through the call for proposals may ask for. Your own forms in this panel are not limited by them.",
                 )}
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Labelled
                   name="min_participants_limit"
                   label={t("Minimum participants")}

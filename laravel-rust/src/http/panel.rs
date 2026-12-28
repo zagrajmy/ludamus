@@ -154,7 +154,12 @@ impl SpherePanel {
 
     pub(crate) async fn load(request: &Request, writes: impl Into<Writes>) -> laravel::Result<Result<Self, Refusal>> {
         let context = Context::load(request).await?;
-        Ok(admit(request, context, writes.into(), SPHERE_OUTSIDER)?.map(|(context, _)| Self { context }))
+        let outsider = if request.uri().path().starts_with("/multiverse/") {
+            SPHERE_OUTSIDER
+        } else {
+            EVENT_OUTSIDER
+        };
+        Ok(admit(request, context, writes.into(), outsider)?.map(|(context, _)| Self { context }))
     }
 
     pub(crate) async fn events(&self) -> laravel::Result<Vec<EventOption>> {
