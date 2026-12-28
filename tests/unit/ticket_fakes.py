@@ -1,7 +1,8 @@
 """In-memory stand-ins for the ticket and plan repositories, Stripe and mail.
 
 The ticket type and order fakes share one `TicketBook`, so seats sold and held
-are counted from the orders the way the real repository's query counts them.
+are counted from the orders the way the real repository's query counts them,
+and an order moves only from a status its `allowed_from` names.
 
 `tests.unit.ticket_fixtures` wires them into the ticket services.
 """
@@ -312,6 +313,8 @@ class FakeOrders:
         )
 
     def move(self, *, pk, to, allowed_from, changes, forget_guest_client):
+        if self._book.orders[pk].status not in allowed_from:
+            return False
         if forget_guest_client:
             self._book.guest_clients[pk] = ""
         self._update(pk, status=to, **changes)

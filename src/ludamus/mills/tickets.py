@@ -5,10 +5,11 @@ to the event the gate resolved, order references to their event and to
 whoever may see them (`_viewable`), order ids to the panel's event. Stripe's
 ids arrive only in signed webhooks.
 
-An order moves only along `specs.tickets.ORDER_TRANSITIONS`. A webhook locks
-the order and `specs.tickets.decide_webhook` names all that follows from its
-status, so a redelivered or reordered webhook changes nothing. Every write is
-still guarded by the status it moves from, as a second check.
+An order moves only along `specs.tickets.ORDER_TRANSITIONS`, and every write
+is guarded by the status it moves from, so a redelivered or reordered webhook
+finds the order already past it and changes nothing. A webhook also locks the
+order, and `specs.tickets.decide_webhook` names all that follows from its
+status.
 """
 
 from __future__ import annotations
@@ -564,14 +565,7 @@ class TicketSalesService(TicketSalesServiceProtocol):
                 logger.warning("Ticket checkout not expired: order=%s", order.pk)
                 return AbandonOutcome.UNCONFIRMED
         with self._transaction.atomic():
-            # SAFETY: read again under the order's lock: the webhook may have
-            # settled the order while Stripe was asked to expire the session.
-            locked = self._repos.orders.lock_by_reference(reference=reference)
-            expired = (
-                locked is not None
-                and locked.status is OrderStatus.PENDING
-                and _move(self._repos.orders, pk=order.pk, to=OrderStatus.EXPIRED)
-            )
+            expired = _move(self._repos.orders, pk=order.pk, to=OrderStatus.EXPIRED)
         logger.info("Ticket checkout abandoned: order=%s expired=%s", order.pk, expired)
         return AbandonOutcome.CANCELLED if expired else AbandonOutcome.SETTLED
 
@@ -595,27 +589,23 @@ class TicketSalesService(TicketSalesServiceProtocol):
                     WebhookOutcome.ACCOUNT_UPDATED if known else WebhookOutcome.NOT_OURS
                 )
             case RefundEvent():
-                return self._refunded(event)
+                order = self._repos.orders.lock_by_payment_intent(
+                    payment_intent_id=event.payment_intent_id
+                )
             case CheckoutEvent():
-                return self._checkout(event)
-        return WebhookOutcome.NOT_OURS
-
-    def _refunded(self, event: RefundEvent) -> WebhookOutcome:
-        order = self._repos.orders.lock_by_payment_intent(
-            payment_intent_id=event.payment_intent_id
-        )
-        return self._settle(order, event=event)
-
-    def _checkout(self, event: CheckoutEvent) -> WebhookOutcome:
-        order = self._repos.orders.lock_by_checkout(session_id=event.session_id)
+                order = self._repos.orders.lock_by_checkout(session_id=event.session_id)
+            case _:
+                return WebhookOutcome.NOT_OURS
+        if order is None:
+            return WebhookOutcome.NOT_OURS
         return self._settle(order, event=event)
 
     def _settle(
-        self, order: OrderDTO | None, *, event: CheckoutEvent | RefundEvent
+        self, order: OrderDTO, *, event: CheckoutEvent | RefundEvent
     ) -> WebhookOutcome:
-        if order is None:
-            return WebhookOutcome.NOT_OURS
-        decision = decide_webhook(order.status, event, now=datetime.now(tz=UTC))
+        decision = decide_webhook(
+            order.status, event, buyer_email=order.email, now=datetime.now(tz=UTC)
+        )
         match decision:
             case Unchanged():
                 logger.info(
@@ -661,23 +651,19 @@ class TicketSalesService(TicketSalesServiceProtocol):
             )
             self._warn_if_oversold(order)
         if decision.mail is not None:
-            self._send_link(
-                order,
-                email=decision.changes.get("email", ""),
-                paid=decision.mail is LinkMail.PAID,
-            )
+            self._send_link(order, mail=decision.mail)
 
-    def _send_link(self, order: OrderDTO, *, email: str, paid: bool) -> None:
-        if not (email := email or order.email):
+    def _send_link(self, order: OrderDTO, *, mail: LinkMail) -> None:
+        if not mail.recipient:
             logger.warning("Ticket order has no email to send it to: %s", order.pk)
             return
         self._mailer.send_order_link(
             OrderLinkMail(
                 order_pk=order.pk,
-                email=email,
+                email=mail.recipient,
                 event=_mail_event(order),
                 reference=order.reference,
-                paid=paid,
+                paid=mail.paid,
                 buyer_id=order.buyer_id,
             )
         )
