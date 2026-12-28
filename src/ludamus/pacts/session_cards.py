@@ -112,6 +112,9 @@ class SessionModalDTO(SessionCardStatsDTO):
     field_values: list[SessionFieldValueDTO]
     viewer_enrolled: bool
     viewer_waiting: bool
+    # A companion the viewer manages holds a place; the viewer's own is not
+    # counted here.
+    viewer_holds_for_others: bool
     viewer_is_host: bool = False
     can_edit: bool
     is_ongoing: bool
@@ -145,6 +148,7 @@ class SessionModalRepositoryProtocol(Protocol):
         *,
         event_id: EventId,
         session_id: SessionId,
+        viewer_user_id: UserId | None,
         viewer_user_ids: list[UserId],
         editor_user_id: UserId | None,
     ) -> SessionModalDTO | None: ...
@@ -156,6 +160,7 @@ class SessionModalServiceProtocol(Protocol):
         *,
         event_id: EventId,
         session_id: SessionId,
+        viewer_user_id: UserId | None,
         viewer_user_ids: list[UserId],
         editor_user_id: UserId | None,
     ) -> SessionModalDTO | None: ...

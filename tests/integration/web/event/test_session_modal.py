@@ -74,6 +74,9 @@ _LEAVE = EnrollActions(
     group_label="Enroll with others…",
 )
 _CLOSED_GROUP_LABEL = "Manage the seats you booked for others…"
+_CLOSED_GROUP_ONLY = EnrollActions(
+    submit_value="", submit_label="", submit_icon="", group_label=_CLOSED_GROUP_LABEL
+)
 _CLOSED_CANCEL = replace(
     _CANCEL,
     confirm=(
@@ -936,6 +939,130 @@ class TestSessionModalComponentView:
                 "event": EventDTO.model_validate(event),
                 "event_banned": False,
                 "enroll_actions": _CLOSED_CANCEL,
+                "enroll_opens_at": None,
+                "hosting": False,
+                "host_enroll_url": None,
+                "map_pk": None,
+            },
+        )
+
+    @pytest.mark.usefixtures("enrollment_config")
+    def test_private_track_session_opens_for_a_viewer_holding_a_place(
+        self, authenticated_client, active_user, agenda_item, event
+    ):
+        session = agenda_item.session
+        session.tracks.add(
+            Track.objects.create(
+                event=event, name="Backstage", slug="backstage", is_public=False
+            )
+        )
+        participation = SessionParticipation.objects.create(
+            session=session, user=active_user, status=SessionParticipationStatus.WAITING
+        )
+
+        response = authenticated_client.get(_url(event, session.pk))
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            template_name=_TEMPLATE,
+            context_data={
+                "data": _expected_session_data(
+                    agenda_item=agenda_item,
+                    session=session,
+                    presenter=active_user,
+                    can_edit=True,
+                    user_waiting=True,
+                    waiting_count=1,
+                    session_participations=[_participation(participation)],
+                ),
+                "event": EventDTO.model_validate(event),
+                "event_banned": False,
+                "enroll_actions": _CLOSED_LEAVE,
+                "enroll_opens_at": None,
+                "hosting": False,
+                "host_enroll_url": None,
+                "map_pk": None,
+            },
+        )
+
+    @pytest.mark.usefixtures("enrollment_config")
+    def test_a_companions_seat_is_not_the_viewers_own(
+        self, authenticated_client, agenda_item, event, party_companion
+    ):
+        gm = UserFactory(username="modal-gm", email="modal-gm@example.com")
+        session = agenda_item.session
+        session.presenter = gm
+        session.save(update_fields=["presenter_id"])
+        participation = SessionParticipation.objects.create(
+            session=session,
+            user=party_companion,
+            status=SessionParticipationStatus.CONFIRMED,
+        )
+
+        response = authenticated_client.get(_url(event, session.pk))
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            template_name=_TEMPLATE,
+            context_data={
+                "data": _expected_session_data(
+                    agenda_item=agenda_item,
+                    session=session,
+                    presenter=gm,
+                    is_enrollment_available=True,
+                    enrolled_count=1,
+                    session_participations=[_participation(participation)],
+                ),
+                "event": EventDTO.model_validate(event),
+                "event_banned": False,
+                "enroll_actions": _ENROLL,
+                "enroll_opens_at": None,
+                "hosting": False,
+                "host_enroll_url": None,
+                "map_pk": None,
+            },
+        )
+
+    def test_a_companions_seat_stays_reachable_once_enrollment_closes(
+        self,
+        authenticated_client,
+        agenda_item,
+        enrollment_config,
+        event,
+        party_companion,
+    ):
+        enrollment_config.end_time = datetime.now(UTC) - timedelta(hours=1)
+        enrollment_config.save()
+        gm = UserFactory(username="modal-gm", email="modal-gm@example.com")
+        session = agenda_item.session
+        session.presenter = gm
+        session.save(update_fields=["presenter_id"])
+        participation = SessionParticipation.objects.create(
+            session=session,
+            user=party_companion,
+            status=SessionParticipationStatus.CONFIRMED,
+        )
+
+        response = authenticated_client.get(_url(event, session.pk))
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            template_name=_TEMPLATE,
+            context_data={
+                "data": _expected_session_data(
+                    agenda_item=agenda_item,
+                    session=session,
+                    presenter=gm,
+                    is_enrollment_available=False,
+                    enrolled_count=1,
+                    session_participations=[_participation(participation)],
+                ),
+                "event": EventDTO.model_validate(event),
+                "event_banned": False,
+                "enroll_actions": _CLOSED_GROUP_ONLY,
                 "enroll_opens_at": None,
                 "hosting": False,
                 "host_enroll_url": None,

@@ -226,11 +226,19 @@ class AnonymousEnrollmentService(AnonymousEnrollmentServiceProtocol):
             raise AnonymousEnrollmentError(
                 AnonymousEnrollmentErrorCode.SESSION_NOT_FOUND
             ) from None
+        hidden = raw_session.is_hidden
+        # Before every other refusal: numeric session ids are enumerable, so a
+        # hidden session answers a stranger exactly as a missing one does. A
+        # place taken before it was hidden can still be given back.
+        if hidden and not self._holds_place(request):
+            raise AnonymousEnrollmentError(
+                AnonymousEnrollmentErrorCode.SESSION_NOT_FOUND
+            )
         policy = EnrollmentPolicy.for_anonymous(raw_session.eligible_windows)
         session = AnonymousSessionContextDTO.from_session(
             session=raw_session,
             allows_anonymous_enrollment=(
-                raw_session.has_agenda_item and policy.can_enroll
+                raw_session.has_agenda_item and not hidden and policy.can_enroll
             ),
             effective_participants_limit=policy.effective_participants_limit(
                 participants_limit=raw_session.participants_limit
@@ -245,6 +253,20 @@ class AnonymousEnrollmentService(AnonymousEnrollmentServiceProtocol):
                 event_slug=self._anonymous_event_slug(request),
             )
         return session
+
+    def _holds_place(self, request: AnonymousEnrollmentRequestDTO) -> bool:
+        if not request.code:
+            return False
+        try:
+            user = self.get_user_by_code(request.code)
+        except NotFoundError:
+            return False
+        return (
+            self._enrollment_repository.read_participation_status(
+                session_id=request.session_id, user_id=user.pk
+            )
+            is not None
+        )
 
     def _require_open(
         self,
