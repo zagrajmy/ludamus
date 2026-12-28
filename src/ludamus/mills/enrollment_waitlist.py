@@ -24,9 +24,8 @@ from ludamus.pacts.party import HeldSeatNotification
 from ludamus.specs.enrollment import (
     Claimed,
     ClaimExpired,
-    ClashReleased,
-    HostReleased,
     NobodyFits,
+    Released,
     SeatsConfirmed,
     SeatsOffered,
     SessionStarted,
@@ -39,6 +38,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from ludamus.pacts.enrollment import (
+        ClaimFailure,
         OfferDTO,
         OfferExpirySchedulerProtocol,
         ParticipationPromotionRepositoryProtocol,
@@ -257,10 +257,14 @@ class WaitlistPromotionService:
             # The offer was checked when it was made, but a timetable move can
             # put a seat its people already hold on top of it since. Read
             # under the seat locks the offer read took.
+            # NOTE: the read comes before the rules on purpose. A successful
+            # claim needs it, and the order of the checks belongs to
+            # `decide_claim`, not here.
             clashing = self._participations.conflicted_user_ids(
                 session_id=offer.session_id, user_ids=offer.user_ids
             )
             decision = decide_claim(offer, clashing=frozenset(clashing), now=now)
+            reason: ClaimFailure | None
             match decision:
                 case ClaimExpired():
                     logger.info(
@@ -268,34 +272,29 @@ class WaitlistPromotionService:
                         offer.session_id,
                         offer.user_ids,
                     )
-                case HostReleased(hosting=hosting):
+                    reason, refill = "expired", False
+                case Released(cause=cause, people=people):
                     self._participations.drop(offer.participant_ids)
                     logger.info(
-                        "Claim on session %s released the offer of %s: %s host it",
+                        "Claim on session %s released the offer of %s: %s %s",
                         offer.session_id,
                         offer.user_ids,
-                        sorted(hosting),
+                        sorted(people),
+                        "host it" if cause == "host" else "hold overlapping seats",
                     )
-                case ClashReleased(clashing=overlapping):
-                    self._participations.drop(offer.participant_ids)
-                    logger.info(
-                        "Claim on session %s released the offer of %s: %s overlap "
-                        "seats already held",
-                        offer.session_id,
-                        offer.user_ids,
-                        sorted(overlapping),
-                    )
+                    reason, refill = cause, True
                 case Claimed():
                     self._participations.mark_claimed(
                         offer.participant_ids, claimed_at=now
                     )
+                    reason, refill = None, False
                 case _:
                     assert_never(decision)
-        if decision.refill:
+        if refill:
             self.fill_freed_seats(session_id=offer.session_id)
         return ClaimResult(
-            success=decision.reason is None,
-            reason=decision.reason,
+            success=reason is None,
+            reason=reason,
             session_id=offer.session_id,
             event_slug=offer.event_slug,
         )

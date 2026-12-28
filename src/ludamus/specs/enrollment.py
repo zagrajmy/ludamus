@@ -10,7 +10,7 @@ picked parties get, and `decide_claim` what a claim on an offered seat does.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar, Literal
+from typing import TYPE_CHECKING, Literal
 
 from ludamus.pacts.enrollment import PromotionMode
 
@@ -18,7 +18,6 @@ if TYPE_CHECKING:
     from datetime import datetime
 
     from ludamus.pacts.enrollment import (
-        ClaimFailure,
         OfferDTO,
         PromotionStateDTO,
         WaitingParticipantDTO,
@@ -191,37 +190,25 @@ def offer_lapsed(expires_at: datetime, *, now: datetime) -> bool:
 class ClaimExpired:
     """The claim came after the deadline: the sweep drops the offer."""
 
-    reason: ClassVar[ClaimFailure | None] = "expired"
-    refill: ClassVar[bool] = False
-
 
 @dataclass(frozen=True, slots=True)
-class HostReleased:
-    """Someone in the offer now hosts the session: the whole offer is dropped."""
+class Released:
+    """Someone in the offer hosts the session or holds an overlapping seat.
 
-    hosting: frozenset[int]
-    reason: ClassVar[ClaimFailure | None] = "host"
-    refill: ClassVar[bool] = True
+    The whole offer is dropped and its seats go to the next party. `people`
+    are the ones in the offer who caused it.
+    """
 
-
-@dataclass(frozen=True, slots=True)
-class ClashReleased:
-    """Someone in the offer holds an overlapping seat: the offer is dropped."""
-
-    clashing: frozenset[int]
-    reason: ClassVar[ClaimFailure | None] = "conflict"
-    refill: ClassVar[bool] = True
+    cause: Literal["host", "conflict"]
+    people: frozenset[int]
 
 
 @dataclass(frozen=True, slots=True)
 class Claimed:
     """The whole party takes its seats."""
 
-    reason: ClassVar[ClaimFailure | None] = None
-    refill: ClassVar[bool] = False
 
-
-type ClaimDecision = ClaimExpired | HostReleased | ClashReleased | Claimed
+type ClaimDecision = ClaimExpired | Released | Claimed
 
 
 def decide_claim(
@@ -232,14 +219,14 @@ def decide_claim(
     `clashing` holds the people in the offer who have a seat that overlaps
     it, read under the same locks as the offer. A party moves as one, as it
     was promoted and as it declines: one host or one clash releases the whole
-    offer, and `refill` says the seats go to the next party.
+    offer.
     """
     if offer_lapsed(offer.offer_expires_at, now=now):
         return ClaimExpired()
     if hosting := offer.host_ids.intersection(offer.user_ids):
-        return HostReleased(hosting)
+        return Released("host", hosting)
     if clashing:
-        return ClashReleased(clashing)
+        return Released("conflict", clashing)
     return Claimed()
 
 
