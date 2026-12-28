@@ -54,7 +54,13 @@
                 </span>
             {% endif %}
             <div class="flex items-center gap-1">
-                {% if actions.badge %}
+                {% if not actions.submit_value %}
+                    {# A seat booked for someone else on a shut window: nothing to #}
+                    {# post for the viewer, only the page that releases it. #}
+                    <a href="{{ enroll_url }}" class="btn btn-secondary text-sm">
+                        {% icon "user-group" class="w-4 h-4" variant="mini" %} {{ actions.group_label }}
+                    </a>
+                {% elif actions.badge %}
                     {# Already holding a seat or a place: a plain action to give #}
                     {# it back, with the group page as a separate link. #}
                     <form method="post"

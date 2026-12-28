@@ -33,11 +33,13 @@ from ludamus.links.db.django.repositories.event import (
     public_scheduled_sessions,
     session_card_stats,
 )
+from ludamus.links.db.django.repositories.querysets import (
+    own_pending_proposals,
+    review_inbox_proposals,
+)
 from ludamus.links.db.django.repositories.sessions import (
     annotate_session_participation_counts,
     field_value_dto,
-    own_pending_proposals,
-    review_inbox_proposals,
 )
 from ludamus.links.db.django.users import user_dto
 from ludamus.pacts.availability import (
