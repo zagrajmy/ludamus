@@ -89,11 +89,12 @@ mod tickets {
     async fn seed() -> laravel::Result<()> {
         crate::support::build_schema().await?;
         db::query!(
-            "INSERT INTO django_site (id, name, domain) VALUES (1, 'Shop', 'shop.test');
+            "INSERT INTO django_site (id, name, domain) VALUES (1, 'Shop', 'shop.test'), (2, 'Root', 'zagrajmy.test');
              INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
                    encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
                    parley_events_enabled, parley_organizers_enabled, require_session_space)
-             VALUES (1, 'Shop', 1, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);
+             VALUES (1, 'Shop', 1, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE),
+                    (2, 'Root', 2, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);
              INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
                    auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                    cover_image_original_name, logo_original_name, address, visibility, publication_time)
