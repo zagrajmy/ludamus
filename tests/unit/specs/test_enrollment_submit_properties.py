@@ -23,15 +23,14 @@ from ludamus.specs.enrollment_submit import (
     Cancelled,
     GuestChange,
     Held,
+    Joined,
     NothingToChange,
     PassesSpent,
-    Seated,
     SeatLimits,
     SeatsShort,
     Skipped,
     SubmitState,
     Taken,
-    Waitlisted,
     decide_submit,
     guest_change,
 )
@@ -157,11 +156,6 @@ class TestGuestChange:
         assert change.leaving >= 0
         assert not (change.arriving and change.leaving)
         assert bool(change) is (target != current)
-
-    @given(current=st.integers(0, 9))
-    @example(current=2)
-    def test_no_target_changes_no_guest(self, current: int) -> None:
-        assert guest_change(target=None, current=current) == GuestChange()
 
 
 class TestRefusals:
@@ -320,7 +314,7 @@ class TestRefusals:
 
         decision = _taken([_ask(1, EnrollmentChoice.WAITLIST)], _state(limits=full))
 
-        assert decision.people == (Waitlisted(_USERS[1], fresh=True),)
+        assert decision.people == (Joined(_USERS[1], Status.WAITING, fresh=True),)
 
 
 class TestPeople:
@@ -433,7 +427,7 @@ class TestPeople:
 
         assert decision.people == (
             Skipped(_USERS[1], SkipReason.TIME_CONFLICT),
-            Waitlisted(_USERS[2], fresh=True),
+            Joined(_USERS[2], Status.WAITING, fresh=True),
         )
 
     @given(
@@ -466,7 +460,9 @@ class TestPeople:
 
         decision = _taken([_ask(1)], _state(statuses=statuses))
 
-        assert decision.people == (Seated(_USERS[1], fresh=status is None),)
+        assert decision.people == (
+            Joined(_USERS[1], Status.CONFIRMED, fresh=status is None),
+        )
 
     @given(status=st.none() | st.sampled_from([Status.CONFIRMED, Status.OFFERED]))
     @example(status=None)
@@ -480,7 +476,9 @@ class TestPeople:
             [_ask(1, EnrollmentChoice.WAITLIST)], _state(statuses=statuses)
         )
 
-        assert decision.people == (Waitlisted(_USERS[1], fresh=status is None),)
+        assert decision.people == (
+            Joined(_USERS[1], Status.WAITING, fresh=status is None),
+        )
 
 
 class TestWhoIsTold:
@@ -496,7 +494,7 @@ class TestWhoIsTold:
             _state(statuses={4: Status.WAITING, 5: Status.CONFIRMED}),
         )
 
-        assert decision.signed_up == ((1, "user-1"), (2, "user-2"), (3, "user-3"))
+        assert decision.signed_up == (_USERS[1], _USERS[2], _USERS[3])
 
     def test_a_party_member_newly_seated_or_waiting_is_told_which(self) -> None:
         decision = _taken(

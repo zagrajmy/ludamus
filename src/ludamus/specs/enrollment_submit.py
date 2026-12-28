@@ -39,14 +39,12 @@ class GuestChange:
         return bool(self.arriving or self.leaving)
 
 
-def guest_change(*, target: int | None, current: int) -> GuestChange:
+def guest_change(*, target: int, current: int) -> GuestChange:
     """Turn the headcount the form posted into guests arriving or leaving.
 
     The form posts an absolute target, so a replayed submit is a no-op
-    instead of more guests. No target leaves the headcount as it is.
+    instead of more guests.
     """
-    if target is None:
-        return GuestChange()
     return GuestChange(
         arriving=max(target - current, 0), leaving=max(current - target, 0)
     )
@@ -128,20 +126,12 @@ class Skipped:
 
 
 @dataclass(frozen=True, slots=True)
-class Seated:
-    """The person takes a seat."""
+class Joined:
+    """The person takes a seat (CONFIRMED) or a waiting place (WAITING)."""
 
     user: UserDTO
+    status: SessionParticipationStatus
     # No row before this submit.
-    fresh: bool
-    party_member: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class Waitlisted:
-    """The person takes a place on the waiting list."""
-
-    user: UserDTO
     fresh: bool
     party_member: bool = False
 
@@ -153,7 +143,7 @@ class Held:
     user: UserDTO
 
 
-type PersonOutcome = Cancelled | Skipped | Seated | Waitlisted | Held
+type PersonOutcome = Cancelled | Skipped | Joined | Held
 
 
 @dataclass(frozen=True, slots=True)
@@ -170,60 +160,30 @@ class Taken:
         return tuple(person.user for person in self.people if isinstance(person, Held))
 
     @property
-    def signed_up(self) -> tuple[tuple[int, str], ...]:
+    def signed_up(self) -> tuple[UserDTO, ...]:
         # Only a brand-new row or a held seat is a sign-up worth warning a
         # presenter about.
         return tuple(
-            (person.user.pk, person.user.full_name)
+            person.user
             for person in self.people
-            if isinstance(person, Held)
-            or (isinstance(person, Seated | Waitlisted) and person.fresh)
+            if isinstance(person, Held) or (isinstance(person, Joined) and person.fresh)
         )
 
     @property
     def announced(self) -> tuple[tuple[UserDTO, bool], ...]:
         # Party members newly seated for them, with whether they only wait.
         return tuple(
-            (person.user, isinstance(person, Waitlisted))
+            (person.user, person.status == SessionParticipationStatus.WAITING)
             for person in self.people
-            if isinstance(person, Seated | Waitlisted)
-            and person.fresh
-            and person.party_member
+            if isinstance(person, Joined) and person.fresh and person.party_member
         )
 
 
 type SubmitDecision = NothingToChange | PassesSpent | SeatsShort | Taken
 
 
-def skip_reason(
-    *,
-    user_id: int,
-    host_ids: frozenset[int],
-    shadowbanned: bool,
-    conflicted: bool,
-    choice: EnrollmentChoice,
-    holds_row: bool,
-    needs_accept: bool,
-) -> SkipReason | None:
-    """Name why a submit leaves this person where they are, if it does.
-
-    Returns:
-        The reason the person is skipped, or None when they are seated.
-    """
-    if user_id in host_ids:
-        return SkipReason.SESSION_HOST
-    # Shadowbanned: skipped with a neutral reason that reveals nothing.
-    if shadowbanned:
-        return SkipReason.NOT_AVAILABLE
-    if choice == EnrollmentChoice.ENROLL and conflicted:
-        return SkipReason.TIME_CONFLICT
-    if needs_accept and holds_row:
-        return SkipReason.MANAGES_OWN
-    return None
-
-
 def _already_so(request: EnrollRequest, statuses: Mapping[int, str]) -> bool:
-    # A held seat is never "already so": skip_reason says why it is skipped.
+    # A held seat is never "already so": `_person` says why it is skipped.
     if request.needs_accept:
         return False
     status = _STATUS_BY_CHOICE.get(request.choice)
@@ -267,22 +227,23 @@ def _person(request: EnrollRequest, state: SubmitState) -> PersonOutcome:
         if holds_row:
             return Cancelled(user)
         return Skipped(user, SkipReason.NO_ENROLLMENT_TO_CANCEL)
-    reason = skip_reason(
-        user_id=user.pk,
-        host_ids=state.host_ids,
-        shadowbanned=user.pk in state.shadowbanned,
-        conflicted=user.pk in state.conflicted,
-        choice=request.choice,
-        holds_row=holds_row,
-        needs_accept=request.needs_accept,
-    )
-    if reason is not None:
-        return Skipped(user, reason)
+    if user.pk in state.host_ids:
+        return Skipped(user, SkipReason.SESSION_HOST)
+    # Shadowbanned: skipped with a neutral reason that reveals nothing.
+    if user.pk in state.shadowbanned:
+        return Skipped(user, SkipReason.NOT_AVAILABLE)
+    if request.choice == EnrollmentChoice.ENROLL and user.pk in state.conflicted:
+        return Skipped(user, SkipReason.TIME_CONFLICT)
     if request.needs_accept:
+        if holds_row:
+            return Skipped(user, SkipReason.MANAGES_OWN)
         return Held(user)
-    if request.choice == EnrollmentChoice.ENROLL:
-        return Seated(user, fresh=not holds_row, party_member=request.is_party_member)
-    return Waitlisted(user, fresh=not holds_row, party_member=request.is_party_member)
+    return Joined(
+        user,
+        status=_STATUS_BY_CHOICE[request.choice],
+        fresh=not holds_row,
+        party_member=request.is_party_member,
+    )
 
 
 def decide_submit(

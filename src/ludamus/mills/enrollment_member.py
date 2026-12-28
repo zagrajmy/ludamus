@@ -388,13 +388,13 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
                 freed += status in OCCUPYING_PARTICIPATION_STATUSES
         return cancels + self._route(page, wants_in, freed)
 
+    @staticmethod
     def _route(
-        self, page: MemberEnrollPageDTO, wants_in: list[RosterMember], freed: int
+        page: MemberEnrollPageDTO, wants_in: list[RosterMember], freed: int
     ) -> list[EnrollRequest]:
         # Fill seats first in household order, overflow to the waiting list.
         session = page.session
-        available = SeatDesk.room(
-            self._actor_policy(page, session.eligible_windows),
+        available = SeatDesk.limits(
             SessionSeatingDTO(
                 title=session.title,
                 participants_limit=session.participants_limit,
@@ -402,8 +402,8 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
                 enrolled_count=session.seats.enrolled_count,
                 eligible_windows=session.eligible_windows,
             ),
-            freed=freed,
-        )
+            actor_configured=page.actor_configured,
+        ).member_room(freed=freed)
         fields = {item.user.pk: item for item in page.fields}
         member_pks = _member_pks(page)
         routed: list[EnrollRequest] = []
@@ -424,14 +424,6 @@ class MemberEnrollmentService(MemberEnrollmentServiceProtocol):
             available -= choice == EnrollmentChoice.ENROLL
             routed.append(_request(member, choice, member_pks))
         return routed
-
-    @staticmethod
-    def _actor_policy(
-        page: MemberEnrollPageDTO, windows: list[EnrollmentWindowSnapshot]
-    ) -> EnrollmentPolicy:
-        return EnrollmentPolicy.for_actor(
-            windows, is_configured_user=page.actor_configured
-        )
 
     def read_footer(self, *, session_id: int, viewer_id: int) -> EnrollFooterDTO:
         session_statuses = self._repository.read_statuses(
