@@ -345,7 +345,8 @@ enum Update {
 async fn hiding(event_id: i64, track_id: i64) -> laravel::Result<Hiding> {
     let hidden: Option<Hiding> = db::query!(
         "SELECT COUNT(*) AS sessions,
-                COALESCE(SUM((SELECT COUNT(*) FROM session_participant p WHERE p.session_id = s.id)), 0) AS sign_ups
+                CAST(COALESCE(SUM((SELECT COUNT(*) FROM session_participant p WHERE p.session_id = s.id)), 0) AS BIGINT)
+                    AS sign_ups
            FROM session s
           WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
             AND EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id)
@@ -465,9 +466,11 @@ pub(crate) async fn update(
             return Ok(Update::NameTaken);
         }
         // SAFETY: read under the lock: a track made public meanwhile still asks first.
-        let public = track_by_slug(event_id, &track.slug)
+        // By id: a rename meanwhile changes the slug.
+        let public = db::query!("SELECT is_public FROM track WHERE id = {track_id} AND event_id = {event_id}")
+            .scalar::<bool>()
             .await?
-            .is_some_and(|track| track.is_public);
+            .unwrap_or(false);
         if public && !cleaned.is_public && !confirmed {
             let hidden = hiding(event_id, track_id).await?;
             if hidden.sessions > 0 {

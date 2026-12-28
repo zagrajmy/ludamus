@@ -274,7 +274,7 @@ export default function TimeSlots({
               />
               <SlotField
                 name="end_date"
-                label={t("End Date")}
+                label={t("End date")}
                 type="date"
                 value={date}
                 error={errors.end_date}

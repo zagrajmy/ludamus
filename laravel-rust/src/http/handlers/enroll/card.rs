@@ -111,7 +111,9 @@ pub(super) async fn card(context: &Context, session: &SessionRow) -> laravel::Re
             row.facilitator_name
         },
         host_avatar: pictures(session.presenter_id.as_slice()).await?.into_values().next(),
-        presenter: session.presenter_id.map(|_| session.host.clone()),
+        presenter: session
+            .presenter_id
+            .map(|_| crate::http::shell::display_name(&session.host, &session.host)),
         space: space_path(session.event_id, row.space_id).await?,
         description_html: if session.description.is_empty() {
             String::new()

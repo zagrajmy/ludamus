@@ -100,6 +100,9 @@ msgstr "Upewnij się, że ta wartość ma co najwyżej 5000 znaków."
 msgid "Ensure this value has at most 50000 characters."
 msgstr "Upewnij się, że ta wartość ma co najwyżej 50000 znaków."
 
+msgid "End date"
+msgstr "Data końcowa"
+
 # django.po holds this text twice, apart only in whitespace; the dashboard says the longer one.
 msgctxt "dashboard"
 msgid "%(counter)s spot left"

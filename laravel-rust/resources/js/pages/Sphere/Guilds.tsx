@@ -21,7 +21,7 @@ function GuildMark({ name, logo, size }: { name: string; logo: string; size: str
         className={`${size} shrink-0 rounded-full bg-bg-tertiary ring-1 ring-border flex items-center justify-center text-xs font-bold text-foreground-muted`}
         aria-hidden="true"
       >
-        {name.slice(0, 2).toUpperCase()}
+        {[...name].slice(0, 2).join("").toUpperCase()}
       </span>
     );
   }
