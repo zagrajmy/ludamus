@@ -27,20 +27,22 @@ from ludamus.pacts.ids import SessionId, UserId
 from ludamus.pacts.party import PartyEnrolledNotification
 from ludamus.specs.enrollment_submit import (
     Cancelled,
+    GuestChange,
     Held,
+    Joined,
     NothingToChange,
     PassesSpent,
-    Seated,
     SeatsShort,
     Skipped,
     SubmitState,
     Taken,
-    Waitlisted,
     decide_submit,
     guest_change,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from ludamus.mills.enrollment_member import MemberEnrollmentPeers
     from ludamus.pacts.enrollment import SessionSeatingDTO
     from ludamus.pacts.enrollment_member import (
@@ -81,12 +83,18 @@ class MemberSubmitService(MemberSubmitProtocol):
             taken = self._taken(
                 page, self._decide(page, submission, requests, guests_target, seating)
             )
-            outcome = MemberEnrollOutcome()
             for person in taken.people:
-                self._write_person(page, seating, person, outcome)
-            self._write_guests(page, taken, outcome)
+                self._write_person(page, seating, person)
+            self._write_guests(page, taken)
+            guest_total = (
+                self._repository.guest_count(
+                    session_id=page.session.pk, host_id=page.viewer.pk
+                )
+                if taken.guests
+                else None
+            )
         self._after_commit(page, taken)
-        return outcome
+        return _outcome(taken, guest_total=guest_total)
 
     def _decide(
         self,
@@ -97,17 +105,18 @@ class MemberSubmitService(MemberSubmitProtocol):
         seating: SessionSeatingDTO,
     ) -> SubmitDecision:
         session_id = page.session.pk
-        # Read under the session lock, so a replayed submit is a no-op
-        # instead of more guests. No guests box: nothing to read.
-        guests = guest_change(
-            target=guests_target,
-            current=(
-                0
-                if guests_target is None
-                else self._repository.guest_count(
+        # No guests box: the headcount stays as it is. Otherwise it is read
+        # under the session lock, so a replayed submit is a no-op instead of
+        # more guests.
+        guests = (
+            GuestChange()
+            if guests_target is None
+            else guest_change(
+                target=guests_target,
+                current=self._repository.guest_count(
                     session_id=session_id, host_id=page.viewer.pk
-                )
-            ),
+                ),
+            )
         )
         user_ids: list[int] = [request.user.pk for request in requests]
         # The viewer always: they host the guests and own the passes spent.
@@ -175,33 +184,22 @@ class MemberSubmitService(MemberSubmitProtocol):
         page: MemberEnrollPageDTO,
         seating: SessionSeatingDTO,
         person: PersonOutcome,
-        outcome: MemberEnrollOutcome,
     ) -> None:
         session_id = page.session.pk
         match person:
             case Cancelled(user=user):
                 self._repository.release(session_id=session_id, user_id=user.pk)
-                outcome.cancelled.append(user.full_name)
-            case Skipped(user=user, reason=reason):
-                outcome.skipped.append(SkippedPerson(user.full_name, reason))
-            case Seated(user=user):
+            case Skipped():
+                pass
+            case Joined(user=user, status=status):
                 # The latest submit's grouping wins: the seat promotes with
                 # the party it was (re-)enrolled through.
                 self._repository.seat(
                     session_id=session_id,
                     user_id=user.pk,
-                    status=SessionParticipationStatus.CONFIRMED,
+                    status=status,
                     party_id=page.party_id,
                 )
-                outcome.enrolled.append(user.full_name)
-            case Waitlisted(user=user):
-                self._repository.seat(
-                    session_id=session_id,
-                    user_id=user.pk,
-                    status=SessionParticipationStatus.WAITING,
-                    party_id=page.party_id,
-                )
-                outcome.waitlisted.append(user.full_name)
             case Held(user=user):
                 # The promotion service owns a hold (OFFERED row, claim token,
                 # expiry, notification); this transaction wraps it, so the
@@ -215,13 +213,10 @@ class MemberSubmitService(MemberSubmitProtocol):
                         actor_name=page.viewer.full_name,
                     )
                 )
-                outcome.held.append(user.full_name)
             case _:
                 assert_never(person)
 
-    def _write_guests(
-        self, page: MemberEnrollPageDTO, taken: Taken, outcome: MemberEnrollOutcome
-    ) -> None:
+    def _write_guests(self, page: MemberEnrollPageDTO, taken: Taken) -> None:
         session_id = page.session.pk
         if taken.guests.arriving:
             self._peers.enrollment.create_guests(
@@ -238,10 +233,6 @@ class MemberSubmitService(MemberSubmitProtocol):
                 host_id=page.viewer.pk,
                 count=taken.guests.leaving,
             )
-        if taken.guests:
-            outcome.guest_total = self._repository.guest_count(
-                session_id=session_id, host_id=page.viewer.pk
-            )
 
     def _after_commit(self, page: MemberEnrollPageDTO, taken: Taken) -> None:
         session = page.session
@@ -250,7 +241,7 @@ class MemberSubmitService(MemberSubmitProtocol):
             self._peers.waitlist_promotion.fill_freed_seats(session_id=session.pk)
         self._peers.shadowban.notify_signups(
             session_id=SessionId(session.pk),
-            signed_up=[(UserId(pk), name) for pk, name in taken.signed_up],
+            signed_up=[(UserId(user.pk), user.full_name) for user in taken.signed_up],
         )
         for member, waitlisted in taken.announced:
             self._peers.parties.announce_member_enrolled(
@@ -263,3 +254,31 @@ class MemberSubmitService(MemberSubmitProtocol):
                     waitlisted=waitlisted,
                 )
             )
+
+
+def _outcome(taken: Taken, *, guest_total: int | None) -> MemberEnrollOutcome:
+    people = taken.people
+    return MemberEnrollOutcome(
+        enrolled=_joined(people, SessionParticipationStatus.CONFIRMED),
+        waitlisted=_joined(people, SessionParticipationStatus.WAITING),
+        held=[user.full_name for user in taken.held],
+        cancelled=[
+            person.user.full_name for person in people if isinstance(person, Cancelled)
+        ],
+        skipped=[
+            SkippedPerson(person.user.full_name, person.reason)
+            for person in people
+            if isinstance(person, Skipped)
+        ],
+        guest_total=guest_total,
+    )
+
+
+def _joined(
+    people: Sequence[PersonOutcome], status: SessionParticipationStatus
+) -> list[str]:
+    return [
+        person.user.full_name
+        for person in people
+        if isinstance(person, Joined) and person.status == status
+    ]
