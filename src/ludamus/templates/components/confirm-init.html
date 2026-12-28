@@ -1,0 +1,26 @@
+{% load csp_tags %}
+{% comment %}
+src/confirm.ts asks before a [data-confirm] form is sent, but it only runs once
+the page has loaded. Until then this holds the submit, so a delete never goes
+out unasked, and confirm.ts sends it again once it can ask.
+{% endcomment %}
+<script{% nonce %}>
+    (function() {
+        var held = null;
+
+        function hold(event) {
+            if (!event.target.getAttribute("data-confirm")) return;
+            event.preventDefault();
+            held = {
+                form: event.target,
+                submitter: event.submitter
+            };
+        }
+
+        document.addEventListener("submit", hold, true);
+        window.takeHeldSubmit = function() {
+            document.removeEventListener("submit", hold, true);
+            return held;
+        };
+    })();
+</script>
