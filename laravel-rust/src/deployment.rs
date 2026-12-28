@@ -63,14 +63,31 @@ pub(crate) fn trusted_hosts(settings: &Deployment) -> Vec<String> {
         .collect()
 }
 
-/// Django's `BOARD_PUBLIC`, which is `IS_STAGING` read by django-environ: the board is linked
-/// from the account and command menus on staging only.
-#[must_use]
-pub(crate) fn board_public(settings: &Deployment) -> bool {
+/// Django's `IS_STAGING`, as django-environ reads it.
+fn is_staging(settings: &Deployment) -> bool {
     matches!(
         settings.is_staging.trim().to_lowercase().as_str(),
         "true" | "on" | "ok" | "y" | "yes" | "1"
     )
+}
+
+/// Django's `BOARD_PUBLIC`, which is `IS_STAGING`: the board is linked from the account and
+/// command menus on staging only.
+#[must_use]
+pub(crate) fn board_public(settings: &Deployment) -> bool {
+    is_staging(settings)
+}
+
+/// Django's `branding`: the tab icon tells staging, production and a laptop apart.
+#[must_use]
+pub(crate) fn favicon(settings: &Deployment) -> &'static str {
+    if is_staging(settings) {
+        "favicon-staging.svg"
+    } else if settings.env == "production" {
+        "favicon.svg"
+    } else {
+        "favicon-dev.svg"
+    }
 }
 
 #[must_use]
