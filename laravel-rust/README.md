@@ -11,6 +11,8 @@ proposal-settings row on GET as Django does. Open the database read-write
 
 ## Run it
 
+`mise install` in the repository root installs the pinned Rust and Node.
+
 ```sh
 # .env: set APP_KEY (base64:<32 random bytes>) and DJANGO_SECRET_KEY
 cp .env.example .env
