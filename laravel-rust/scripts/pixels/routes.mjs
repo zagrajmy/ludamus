@@ -16,8 +16,9 @@ const INVALID_TOKEN = "pixels-invalid-token";
 const eventWith = (table) =>
   `SELECT e.slug FROM event e WHERE e.sphere_id = ${SPHERE} ORDER BY (SELECT COUNT(*) FROM ${table} c WHERE c.event_id = e.id) DESC, e.id LIMIT 1`;
 
+// NOTE: the alias keeps two columns named `slug` apart; node:sqlite returns one key for both.
 const child = (table, column, extra = "") =>
-  `SELECT e.slug, c.${column} FROM ${table} c JOIN event e ON e.id = c.event_id WHERE e.sphere_id = ${SPHERE} ${extra} ORDER BY c.id LIMIT 1`;
+  `SELECT e.slug, c.${column} AS child FROM ${table} c JOIN event e ON e.id = c.event_id WHERE e.sphere_id = ${SPHERE} ${extra} ORDER BY c.id LIMIT 1`;
 
 const PANEL_EVENT = "sunhaven-festival";
 const PUBLIC_EVENT = "autumn-open";

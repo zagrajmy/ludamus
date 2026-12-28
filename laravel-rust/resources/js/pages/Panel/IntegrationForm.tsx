@@ -132,7 +132,6 @@ export default function IntegrationForm({
         aria-invalid={errors[name] !== undefined}
         aria-describedby={disabled ? `id_${name}_help id_${name}_errors` : `id_${name}_errors`}
       >
-        {!disabled && <option value="">---------</option>}
         {choices.map((choice) => (
           <option key={choice.value} value={choice.value}>
             {choice.label}

@@ -7,7 +7,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::avatar::gravatar;
+use crate::avatar::pictures;
 use crate::http::context::Context;
 use crate::http::handlers::feed::placeholder_cover_url;
 use crate::seats::SessionRow;
@@ -22,7 +22,7 @@ pub(super) struct EnrollCard {
     when: Option<String>,
     pub(super) host: String,
     host_avatar: Option<String>,
-    has_presenter: bool,
+    presenter: Option<String>,
     space: String,
     description_html: String,
     min_age: i64,
@@ -35,7 +35,6 @@ pub(super) struct CardRow {
     placeholders: bool,
     min_age: i64,
     facilitator_name: String,
-    presenter_email: Option<String>,
     space_id: Option<i64>,
 }
 
@@ -74,11 +73,10 @@ pub(super) async fn card(context: &Context, session: &SessionRow) -> laravel::Re
     let row: CardRow = db::query!(
         "SELECT s.cover_image AS cover_image, e.cover_image AS event_cover,
                 e.use_session_cover_placeholders AS placeholders, s.min_age AS min_age,
-                s.facilitator_name AS facilitator_name, u.email AS presenter_email, a.space_id AS space_id
+                s.facilitator_name AS facilitator_name, a.space_id AS space_id
            FROM session s
            JOIN event e ON e.id = s.event_id
            LEFT JOIN agenda_item a ON a.session_id = s.id
-           LEFT JOIN \"user\" u ON u.id = s.presenter_id
           WHERE s.id = {session_id}"
     )
     .select_one_as()
@@ -112,8 +110,8 @@ pub(super) async fn card(context: &Context, session: &SessionRow) -> laravel::Re
         } else {
             row.facilitator_name
         },
-        host_avatar: row.presenter_email.as_deref().and_then(gravatar),
-        has_presenter: session.presenter_id.is_some(),
+        host_avatar: pictures(session.presenter_id.as_slice()).await?.into_values().next(),
+        presenter: session.presenter_id.map(|_| session.host.clone()),
         space: space_path(session.event_id, row.space_id).await?,
         description_html: if session.description.is_empty() {
             String::new()

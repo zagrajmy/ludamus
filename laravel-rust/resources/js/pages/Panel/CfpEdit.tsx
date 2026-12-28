@@ -70,14 +70,14 @@ export default function CfpEdit({
     });
   };
   const actions = (
-    <div className="flex items-center space-x-3">
+    <>
       <Button href={`${base}/`} variant="secondary">
         {t("Cancel")}
       </Button>
       <Button form="cfp-edit-form" icon={checkOutline} disabled={busy}>
         {t("Save")}
       </Button>
-    </div>
+    </>
   );
   return (
     <PanelLayout
@@ -89,7 +89,7 @@ export default function CfpEdit({
       actions={actions}
     >
       <div className="panel-bleed">
-        <form id="cfp-edit-form" method="post" onSubmit={submit} className="max-w-2xl space-y-6">
+        <form id="cfp-edit-form" method="post" onSubmit={submit} className="max-w-2xl">
           <CsrfField />
           <div className="card">
             <div className="card-body">
@@ -128,7 +128,7 @@ export default function CfpEdit({
               </div>
             </div>
           </div>
-          <div className="card">
+          <div className="card mt-6">
             <div className="card-body">
               <h3 className="text-lg font-semibold text-foreground mb-2">
                 {t("Participant Limits")}
@@ -190,7 +190,7 @@ export default function CfpEdit({
             )}
             fieldsUrl={`${base}/session-fields/`}
           />
-          <div className="card">
+          <div className="card mt-6">
             <div className="card-body">
               <h3 className="text-lg font-semibold text-foreground mb-2">{t("Availability")}</h3>
               <p className="text-sm text-foreground-muted mb-6">

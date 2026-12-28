@@ -188,6 +188,7 @@ pub(crate) async fn create(Params(slug): Params<String>, request: Request) -> la
 pub(crate) struct TrackInput {
     name: Option<String>,
     is_public: Option<String>,
+    confirmed_hiding: Option<String>,
     #[serde(default)]
     space_pks: Vec<String>,
     #[serde(default)]
@@ -326,6 +327,66 @@ async fn free_slug(event_id: i64, name: &str, except: Option<i64>) -> laravel::R
     .await
 }
 
+/// Django's `TrackHidingDTO`: what a track turned private takes off the programme.
+#[derive(db::FromRow)]
+struct Hiding {
+    sessions: i64,
+    sign_ups: i64,
+}
+
+enum Update {
+    Saved,
+    NameTaken,
+    Hides(Hiding),
+}
+
+/// Django's `hiding_impact`: the track's scheduled sessions that no private track hides
+/// already, and the places held on them, waiting ones included.
+async fn hiding(event_id: i64, track_id: i64) -> laravel::Result<Hiding> {
+    let hidden: Option<Hiding> = db::query!(
+        "SELECT COUNT(*) AS sessions,
+                COALESCE(SUM((SELECT COUNT(*) FROM session_participant p WHERE p.session_id = s.id)), 0) AS sign_ups
+           FROM session s
+          WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
+            AND EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id)
+            AND EXISTS (SELECT 1 FROM session_tracks st WHERE st.session_id = s.id AND st.track_id = {track_id})
+            AND NOT EXISTS (SELECT 1 FROM session_tracks st JOIN track t ON t.id = st.track_id
+                             WHERE st.session_id = s.id AND t.is_public = FALSE)"
+    )
+    .select_one_as()
+    .await?;
+    Ok(hidden.unwrap_or(Hiding {
+        sessions: 0,
+        sign_ups: 0,
+    }))
+}
+
+/// The two lines `track-edit.html` shows before the save is repeated.
+fn asks_to_hide(panel: &Panel, hidden: &Hiding) -> laravel::Error {
+    let line = |singular, plural, count: i64| {
+        let text = panel.context.locale.n(singular, plural, count.unsigned_abs());
+        text.replace("%(counter)s", &count.to_string())
+    };
+    InvalidInput::new()
+        .with(
+            "hiding_sessions",
+            line(
+                "Making this track private hides %(counter)s scheduled session.",
+                "Making this track private hides %(counter)s scheduled sessions.",
+                hidden.sessions,
+            ),
+        )
+        .with(
+            "hiding_sign_ups",
+            line(
+                "%(counter)s person holds a place there. Save again to confirm.",
+                "%(counter)s people hold a place there. Save again to confirm.",
+                hidden.sign_ups,
+            ),
+        )
+        .into()
+}
+
 fn to_list(panel: &Panel) -> Response {
     Redirect::to(panel.url("tracks/")).into_response()
 }
@@ -393,6 +454,7 @@ pub(crate) async fn update(
         return not_found(&panel);
     };
     let input: TrackInput = request.parse()?;
+    let confirmed = checked(input.confirmed_hiding.as_deref());
     let cleaned = clean(&panel, input, Some(track.id)).await?;
     let event_id = panel.event.id;
     let now = stored(laravel::now().timestamp());
@@ -400,7 +462,17 @@ pub(crate) async fn update(
     let written = write::transaction(async |tx| {
         write::lock_row("event", event_id).await?;
         if name_taken(event_id, &cleaned.name, Some(track_id)).await? {
-            return Ok(false);
+            return Ok(Update::NameTaken);
+        }
+        // SAFETY: read under the lock: a track made public meanwhile still asks first.
+        let public = track_by_slug(event_id, &track.slug)
+            .await?
+            .is_some_and(|track| track.is_public);
+        if public && !cleaned.is_public && !confirmed {
+            let hidden = hiding(event_id, track_id).await?;
+            if hidden.sessions > 0 {
+                return Ok(Update::Hides(hidden));
+            }
         }
         // NOTE: Django re-derives the slug only on a rename.
         let new_slug = if cleaned.name == track.name {
@@ -417,11 +489,21 @@ pub(crate) async fn update(
         .update()
         .await?;
         assign(tx, track_id, &cleaned).await?;
-        Ok(true)
+        Ok(Update::Saved)
     })
     .await?;
-    if !written {
-        return Err(taken_name(&panel));
+    match written {
+        Update::Saved => {}
+        Update::NameTaken => return Err(taken_name(&panel)),
+        Update::Hides(hidden) => {
+            crate::note!(
+                event_id,
+                track_id,
+                sessions = hidden.sessions,
+                "private track save needs confirming"
+            );
+            return Err(asks_to_hide(&panel, &hidden));
+        }
     }
     crate::note!(event_id, track_id, user_id = panel.user_id, "track updated");
     inertia::flash("success", panel.t("Track updated successfully."))?;

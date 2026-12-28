@@ -14,15 +14,23 @@ import { Table } from "../../tessera/Table";
 
 const th = "px-6 py-3 text-left text-xs font-semibold text-foreground tracking-wider";
 
-/** A guild's mark, or nothing: the name beside it says which guild it is. */
-export function GuildMark({ logo, size }: { logo: string; size: string }) {
-  if (!logo) return null;
+function GuildMark({ name, logo, size }: { name: string; logo: string; size: string }) {
+  if (!logo) {
+    return (
+      <span
+        className={`${size} shrink-0 rounded-full bg-bg-tertiary ring-1 ring-border flex items-center justify-center text-xs font-bold text-foreground-muted`}
+        aria-hidden="true"
+      >
+        {name.slice(0, 2).toUpperCase()}
+      </span>
+    );
+  }
   return (
     <img
       src={`/media/${logo}`}
       alt=""
       loading="lazy"
-      className={`${size} shrink-0 object-contain`}
+      className={`${size} shrink-0 rounded-full bg-white object-contain p-0.5 ring-1 ring-border`}
     />
   );
 }
@@ -81,7 +89,7 @@ export default function Guilds({
               >
                 <td className="px-6 py-4 text-sm font-medium text-foreground">
                   <span className="flex items-center gap-3">
-                    <GuildMark logo={guild.logo} size="size-8" />
+                    <GuildMark name={guild.name} logo={guild.logo} size="size-8" />
                     {guild.name}
                   </span>
                 </td>

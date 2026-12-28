@@ -86,8 +86,7 @@ pub(crate) async fn index(request: Request) -> laravel::Result<Response> {
 pub(crate) async fn mark_read(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(viewer) = context.viewer.as_ref() else {
-        let login = format!("/crowd/auth0/do/login?next={}", context.path);
-        return Ok(Redirect::to(login).into_response());
+        return Ok(context.sign_in_first());
     };
     let user_id = viewer.id;
     let now = context.now_stored();
@@ -107,8 +106,7 @@ pub(crate) async fn mark_read(request: Request) -> laravel::Result<Response> {
 pub(crate) async fn open(Params(notification_id): Params<i64>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(viewer) = context.viewer.as_ref() else {
-        let login = format!("/crowd/auth0/do/login?next={}", context.path);
-        return Ok(Redirect::to(login).into_response());
+        return Ok(context.sign_in_first());
     };
     let user_id = viewer.id;
     let now = context.now_stored();

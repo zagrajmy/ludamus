@@ -248,6 +248,7 @@ const LINKS: &[Link] = &[
     link("shadowban", "target_id", "user", OnDelete::Cascade),
     link("space", "event_id", "event", OnDelete::Cascade),
     link("space", "parent_id", "space", OnDelete::Cascade),
+    link("sphere", "provisioned_by_id", "user", OnDelete::SetNull),
     link("sphere", "site_id", "django_site", OnDelete::Protect),
     link("sphere_invitation", "accepted_by_id", "user", OnDelete::SetNull),
     link("sphere_invitation", "created_by_id", "user", OnDelete::SetNull),
@@ -694,4 +695,49 @@ pub(crate) async fn delete(table: &'static str, id: i64) -> laravel::Result<Dele
     let rows = remove(&found).await?;
     leftovers.enqueue().await?;
     Ok(Deletion::Deleted(rows, leftovers))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::LINKS;
+
+    const SCHEMA: &str = include_str!("../database/schema/django-baseline.sqlite.sql");
+
+    /// Every `(table, column, parent)` the schema declares as a foreign key.
+    fn foreign_keys() -> BTreeSet<(&'static str, &'static str, &'static str)> {
+        let mut keys = BTreeSet::new();
+        for (declaration, _) in SCHEMA
+            .split("CREATE TABLE \"")
+            .skip(1)
+            .filter_map(|rest| rest.split_once(");"))
+        {
+            let Some((table, columns)) = declaration.split_once('"') else {
+                continue;
+            };
+            for column in columns.split(", ") {
+                if let Some((column, reference)) = column.split_once("REFERENCES \"")
+                    && let Some(name) = column.split('"').nth(1)
+                    && let Some((parent, _)) = reference.split_once('"')
+                {
+                    keys.insert((table, name, parent));
+                }
+            }
+        }
+        keys
+    }
+
+    #[test]
+    fn every_foreign_key_of_the_schema_is_followed() {
+        let followed: BTreeSet<_> = LINKS
+            .iter()
+            .map(|link| (link.table, link.column, link.parent))
+            .collect();
+        let keys = foreign_keys();
+        assert_eq!(
+            keys.symmetric_difference(&followed).collect::<Vec<_>>(),
+            Vec::<&_>::new()
+        );
+    }
 }

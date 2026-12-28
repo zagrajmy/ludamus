@@ -375,6 +375,14 @@ function Rsvp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
             <a href={encounter.loginUrl} className="btn btn-primary w-full text-center">
               {t("Join with account")}
             </a>
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-border" />
+              </div>
+              <div className="relative flex justify-center text-xs">
+                <span className="px-2 text-foreground-secondary bg-bg-secondary">{t("or")}</span>
+              </div>
+            </div>
             <p className="text-xs text-foreground-secondary text-center">
               {t("Don't want to log in? Save the date instead:")}
             </p>

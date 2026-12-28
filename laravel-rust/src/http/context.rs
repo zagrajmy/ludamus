@@ -419,6 +419,12 @@ impl Context {
             .map_or_else(|| self.path.clone(), |query| format!("{}?{query}", self.path))
     }
 
+    /// Django's `redirect_to_login`: the page that says why a sign-in is needed, then back here.
+    pub(crate) fn sign_in_first(&self) -> Response {
+        let next = crate::percent::path(&self.full_path());
+        Redirect::to(format!("/crowd/login-required/?next={next}")).into_response()
+    }
+
     #[must_use]
     pub(crate) fn local(&self, stored: &str) -> Option<laravel::time::ZonedDateTime> {
         parse_stored(stored).map(|timestamp| timestamp.to_zoned_datetime(self.zone.clone()))
