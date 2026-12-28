@@ -50,6 +50,10 @@ impl inertia::Middleware for HandleInertiaRequests {
             "page".to_owned(),
             json!({ "component": object.component, "props": { "shell": { "locale": locale, "posthog": posthog, "signedOut": signed_out } } }),
         );
+        data.insert(
+            "favicon".to_owned(),
+            json!(crate::deployment::favicon(&crate::deployment::settings())),
+        );
         view("app", data)
             .with_html("inertia", page.body())
             .with_html("inertia_head", page.head())

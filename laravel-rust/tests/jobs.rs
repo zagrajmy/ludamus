@@ -660,6 +660,34 @@ mod runner {
         Ok(())
     }
 
+    fn copied_database_app() -> Application {
+        jobs_app_with(vec![("ROOT_DOMAIN", "staging.test".to_owned())])
+    }
+
+    /// Django's `absolute_url(…, domain=settings.ROOT_DOMAIN)`: on staging's copy of production's
+    /// database site 1 is production, and a mail that linked there would leave staging.
+    #[laravel::test(app = copied_database_app)]
+    async fn a_mailed_link_names_root_domain_not_the_first_site(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        db::query!("UPDATE \"user\" SET email_verified = FALSE WHERE id = 1")
+            .update()
+            .await?;
+
+        run_sweep(Sweep::VerificationReminders, 0).await?;
+
+        let mails = mails().await?;
+        assert_eq!(mails.len(), 1);
+        assert!(
+            mails
+                .iter()
+                .all(|mail| mail.contains("https://staging.test/crowd/email/link/") && !mail.contains("jobs.test")),
+            "{mails:?}"
+        );
+        Ok(())
+    }
+
     /// Django's `EmailLinkPageView`: the mailed link shows what it would do and changes nothing
     /// on GET; the POST promotes the pending address and tells the replaced, proven one; a spent
     /// or forged link changes nothing.
