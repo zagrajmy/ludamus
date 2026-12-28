@@ -122,10 +122,7 @@ pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result
     )
     .select_as()
     .await?;
-    let root_domain = db::query!("SELECT domain FROM django_site WHERE id = 1")
-        .scalar::<String>()
-        .await?
-        .unwrap_or_default();
+    let root_domain = crate::http::context::root_domain().await?;
     let mut announced: u64 = 0;
     for event in pending {
         write::transaction(async |_| {

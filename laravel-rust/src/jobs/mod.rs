@@ -559,12 +559,9 @@ async fn perform_asked(job: &Job) -> laravel::Result<()> {
     }
 }
 
-/// Django's `absolute_url(…, domain=ROOT_DOMAIN)`: the first site's domain.
+/// Django's `absolute_url(…, domain=ROOT_DOMAIN)`, without a path.
 pub(crate) async fn root_origin() -> laravel::Result<String> {
-    let domain = db::query!("SELECT domain FROM django_site WHERE id = 1")
-        .scalar::<String>()
-        .await?
-        .unwrap_or_default();
+    let domain = crate::http::context::root_domain().await?;
     Ok(crate::deployment::link_origin(&domain))
 }
 

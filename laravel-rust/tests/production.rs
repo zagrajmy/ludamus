@@ -288,6 +288,75 @@ mod production {
         Ok(())
     }
 
+    /// Staging runs on a copy of production's database, so site 1 is production's root. Django reads
+    /// the root sphere by `ROOT_DOMAIN`; a link or a sign-in that followed site 1 would leave staging.
+    #[laravel::test(app = staging_app)]
+    async fn the_root_sphere_is_the_one_root_domain_names(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "UPDATE django_site SET domain = 'copied-from.test' WHERE id = 1;
+             INSERT INTO django_site (id, name, domain) VALUES (2, 'Staging', 'root.test'), (3, 'Con', 'con.root.test');
+             INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
+                   encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
+                   parley_events_enabled, parley_organizers_enabled, require_session_space)
+             VALUES (2, 'Staging', 2, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE),
+                    (3, 'Con', 3, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);"
+        )
+        .unprepared()
+        .await?;
+        let get = |host, url| app.get(url).header("host", host).header("x-forwarded-proto", "https");
+
+        let page = get(HOST, "/about/").await;
+        page.assert_status(200);
+        let props = page.assert_inertia().page().props.clone();
+        assert_eq!(props["shell"]["links"]["home"], "https://root.test/");
+        assert_eq!(props["shell"]["links"]["pricing"], "https://root.test/pricing/");
+
+        let own = get(HOST, "/crowd/auth0/do/login").await;
+        assert!(
+            own.headers()["location"]
+                .to_str()
+                .is_ok_and(|url| url.starts_with("https://tenant.test/authorize?")),
+            "the root's own sign-in goes to Auth0: {:?}",
+            own.headers()["location"]
+        );
+        let other = get("con.root.test", "/crowd/auth0/do/login").await;
+        assert!(
+            other.headers()["location"]
+                .to_str()
+                .is_ok_and(|url| url.starts_with("https://root.test/crowd/auth0/do/login")),
+            "another sphere's sign-in goes through the root: {:?}",
+            other.headers()["location"]
+        );
+        Ok(())
+    }
+
+    /// Django's `branding`: the tab icon tells staging, production and a laptop apart.
+    async fn tab_icon(app: &Application) -> laravel::Result<String> {
+        seed().await?;
+        let page = app
+            .get("/about/")
+            .header("host", HOST)
+            .header("x-forwarded-proto", "https")
+            .await;
+        page.assert_status(200);
+        let html = page.text();
+        let (_, rest) = html.split_once("type=\"image/svg+xml\" href=\"").expect("a tab icon");
+        Ok(rest.split('"').next().unwrap_or_default().to_owned())
+    }
+
+    #[laravel::test(app = staging_app)]
+    async fn staging_has_its_own_tab_icon(app: Application) -> laravel::Result<()> {
+        assert_eq!(tab_icon(&app).await?, "/static/favicon-staging.svg");
+        Ok(())
+    }
+
+    #[laravel::test(app = production_app)]
+    async fn production_has_the_brands_tab_icon(app: Application) -> laravel::Result<()> {
+        assert_eq!(tab_icon(&app).await?, "/static/favicon.svg");
+        Ok(())
+    }
+
     #[laravel::test(app = django_env_file_app)]
     async fn pricing_estimates_paid_orders_and_rejects_invalid_input(app: Application) -> laravel::Result<()> {
         seed().await?;
