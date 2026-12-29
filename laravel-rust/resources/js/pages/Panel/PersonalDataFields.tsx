@@ -80,8 +80,7 @@ export default function PersonalDataFields({
               {fields.map((field) => (
                 <tr key={field.slug} className="hover:bg-bg-tertiary">
                   <td className="px-6 py-4 text-sm font-medium text-foreground max-w-xs truncate">
-                    {field.name}
-                    <VisibilityBadge isPublic={field.flags.includes("public")} />
+                    {field.name} <VisibilityBadge isPublic={field.flags.includes("public")} />{" "}
                     {field.flags.includes("required") && (
                       <span className={`${tag} bg-warning-bg text-warning-text`}>
                         {t("Required")}
@@ -93,12 +92,12 @@ export default function PersonalDataFields({
                     {field.fieldType === "select" && (
                       <>
                         {" "}
-                        <span className="text-foreground-muted">({field.options})</span>
+                        <span className="text-foreground-muted">({field.options})</span>{" "}
                         {field.flags.includes("multiple") && (
                           <span className={`${tag} bg-info-bg text-info-text`}>
                             {t("Multiple")}
                           </span>
-                        )}
+                        )}{" "}
                         {field.flags.includes("custom") && (
                           <span className={`${tag} bg-success-bg text-success-text`}>
                             {t("Custom")}

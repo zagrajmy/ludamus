@@ -80,7 +80,7 @@ export default function Cfp({
                       className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${BADGE[category.status]}`}
                     >
                       {category.statusLabel}
-                    </span>
+                    </span>{" "}
                     {category.window !== null && <span className="ml-2">{category.window}</span>}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">

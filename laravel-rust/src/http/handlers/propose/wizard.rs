@@ -15,8 +15,6 @@ use crate::{markdown, write};
 
 pub(super) const STEP_KEYS: [&str; 5] = ["personal", "category", "days", "details", "review"];
 
-pub(super) const LOGIN_URL: &str = "/crowd/login-required/";
-
 /// The half-finished proposal, as Django keeps it under `propose_<slug>`.
 #[derive(Serialize, Deserialize, Default, Clone, Debug)]
 pub(super) struct State {
@@ -237,9 +235,7 @@ impl Wizard {
         };
         let (description, allows_anonymous) = settings(event.id).await?;
         if context.viewer.is_none() && !allows_anonymous {
-            return Ok(Err(
-                Redirect::to(format!("{LOGIN_URL}?next={}", context.path)).into_response()
-            ));
+            return Ok(Err(context.sign_in_first()));
         }
         if !(event.is_open && event.is_window_open) {
             let to = if event.is_open {

@@ -50,11 +50,11 @@ async fn call_tool(actor: &Actor, id: &Value, params: &Map<String, Value>) -> la
         Some(arguments) => arguments.as_object(),
     };
     let (Some(Value::String(name)), Some(arguments)) = (name, arguments) else {
-        audit(actor, name, "invalid-params");
+        audit(actor, name, "invalid-params", &empty);
         return Ok(error_response(id, INVALID_PARAMS, "Invalid tool call params"));
     };
     let Some(outcome) = tools::call(actor, name, arguments).await else {
-        audit(actor, params.get("name"), "unknown-tool");
+        audit(actor, params.get("name"), "unknown-tool", &empty);
         return Ok(error_response(id, INVALID_PARAMS, &format!("Unknown tool: {name}")));
     };
     let (label, text, is_error) = match outcome? {
@@ -62,13 +62,31 @@ async fn call_tool(actor: &Actor, id: &Value, params: &Map<String, Value>) -> la
         Err(ToolError::NotFound) => ("error", "Resource not found".to_owned(), true),
         Err(ToolError::Message(message)) => ("error", message, true),
     };
-    audit(actor, params.get("name"), label);
+    audit(actor, params.get("name"), label, arguments);
     Ok(text_result(id, &text, is_error))
 }
 
-/// Django's audit line (#480), one per `tools/call`. Arguments stay out of it: Django logs
-/// them redacted per tool, and this keeps none.
-fn audit(actor: &Actor, name: Option<&Value>, outcome: &str) {
+/// What a call was aimed at: the ids it named and how many rows each list held. A maintainer's
+/// token carries no sphere or event, so without these the line never says where a write went.
+/// Everything else a call carries can be personal and stays out.
+fn target(arguments: &Map<String, Value>) -> Map<String, Value> {
+    arguments
+        .iter()
+        .filter_map(|(key, value)| {
+            let aimed = match value {
+                Value::Number(_) if key == "id" || key.ends_with("_id") => value.clone(),
+                Value::Array(ids) if key.ends_with("_ids") && ids.iter().all(Value::is_number) => value.clone(),
+                Value::Array(rows) => json!({ "count": rows.len() }),
+                Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Object(_) => return None,
+            };
+            Some((key.clone(), aimed))
+        })
+        .collect()
+}
+
+/// Django's audit line (#480), one per `tools/call`.
+fn audit(actor: &Actor, name: Option<&Value>, outcome: &str, arguments: &Map<String, Value>) {
+    let aimed_at = Value::Object(target(arguments));
     crate::note!(
         user_id = actor.user_id,
         scope = actor.scope.as_str(),
@@ -76,6 +94,7 @@ fn audit(actor: &Actor, name: Option<&Value>, outcome: &str) {
         event_id = actor.event_id,
         tool = ?name,
         outcome,
+        aimed_at = %aimed_at,
         "mcp.tools_call"
     );
 }

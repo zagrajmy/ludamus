@@ -35,11 +35,7 @@ pub(crate) struct ChoiceInput {
 /// The signed-in maintainer's id: staff and superusers; everyone else gets a 404.
 async fn maintainer(context: &Context) -> laravel::Result<Result<i64, Response>> {
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(Err(Redirect::to(format!(
-            "/crowd/login-required/?next={}",
-            context.path
-        ))
-        .into_response()));
+        return Ok(Err(context.sign_in_first()));
     };
     let user_id = viewer.id;
     let allowed = db::query!(

@@ -2,9 +2,10 @@ import fs from "node:fs";
 
 import { managerState } from "./helpers/auth";
 import { expect, test } from "./helpers/fixtures";
+import { signInAskedBy } from "./helpers/sign-in";
 
 // What a person without a session, or with a mistyped address, can still do:
-// reach a page that says why they were stopped and carries them on.
+// sign in and come back, or reach a page that says what is wrong and carries them on.
 
 const WALLED = [
   { page: "the event settings of the panel", path: "/panel/event/sunhaven-festival/settings/" },
@@ -14,22 +15,10 @@ const WALLED = [
 ];
 
 for (const { page: name, path } of WALLED) {
-  test(`a signed-out visitor opening ${name} is told to log in and offered the way`, async ({
+  test(`a signed-out visitor opening ${name} is sent to log in and comes back to it`, async ({
     page,
-  }, testInfo) => {
-    await page.goto(path);
-
-    await expect(page.getByRole("heading", { level: 1, name: "Login Required" })).toBeVisible();
-    await expect(page.getByText("You need to be logged in to access this page.")).toBeVisible();
-    const logIn = page.getByRole("main").getByRole("link", { name: "Log in", exact: true });
-    const target = new URL((await logIn.getAttribute("href")) ?? "", page.url());
-    expect(target.pathname).toBe("/crowd/auth/do/login");
-    expect(target.searchParams.get("next")).toBe(path);
-    await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/");
-    await testInfo.attach("signin-wall.json", {
-      body: JSON.stringify({ asked: path, wall: page.url(), logIn: target.href }),
-      contentType: "application/json",
-    });
+  }) => {
+    expect(await signInAskedBy(page, () => page.goto(path))).toBe(path);
   });
 }
 
@@ -44,12 +33,7 @@ test("a signed-out visitor reaches a session's enrollment page, logs in and land
   const sessionId = ((await dialog.getAttribute("id")) ?? "").replace("session-", "");
   const enrollment = `/event/enroll-states/session/${sessionId}/enrollment/`;
 
-  await page.goto(enrollment);
-  await expect(page.getByRole("heading", { level: 1, name: "Login Required" })).toBeVisible();
-  const logIn = page.getByRole("main").getByRole("link", { name: "Log in", exact: true });
-  const next = new URL((await logIn.getAttribute("href")) ?? "", page.url()).searchParams.get(
-    "next",
-  );
+  const next = await signInAskedBy(page, () => page.goto(enrollment));
   expect(next).toBe(enrollment);
 
   // NOTE: the identity provider is outside the suite; its answer is the session cookie,
@@ -58,20 +42,14 @@ test("a signed-out visitor reaches a session's enrollment page, logs in and land
     cookies: Parameters<typeof context.addCookies>[0];
   };
   await context.addCookies(signedIn.cookies);
-  await page.goto(next ?? "/");
-  await expect(page.getByRole("heading", { level: 1, name: "Seat Available Demo" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Join this session" })).toBeVisible();
+  const back = await context.newPage();
+  await back.goto(next);
+  await expect(back.getByRole("heading", { level: 1, name: "Seat Available Demo" })).toBeVisible();
+  await expect(back.getByRole("button", { name: "Join this session" })).toBeVisible();
   await testInfo.attach("signin-return.json", {
-    body: JSON.stringify({ enrollment, landed: page.url() }),
+    body: JSON.stringify({ enrollment, landed: back.url() }),
     contentType: "application/json",
   });
-});
-
-test("a signed-out visitor backs out of the login wall to the home page", async ({ page }) => {
-  await page.goto("/board/create/");
-  await page.getByRole("link", { name: "Back to Home" }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByRole("navigation").first()).toBeVisible();
 });
 
 test("a mistyped address says the page is missing and leads home", async ({ page }, testInfo) => {

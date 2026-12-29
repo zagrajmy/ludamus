@@ -42,6 +42,7 @@ from ludamus.links.db.django.models import (
     Announcement,
     Connection,
     Encounter,
+    EncounterInvitee,
     EnrollmentConfig,
     Event,
     EventMap,
@@ -93,7 +94,7 @@ from ludamus.pacts.listing import ListingContact, ListingSeeking, ListingStatus
 from ludamus.pacts.integrations import IntegrationImplementationId, IntegrationKind
 from ludamus.pacts.sessions import PROGRAMME_DAYS, SessionStatus
 from ludamus.pacts.user import AgeBand, AvatarSource, UserType
-from ludamus.pacts.encounter import EncountersPolicy
+from ludamus.pacts.encounter import EncountersPolicy, InviteeStatus
 from ludamus.pacts.enrollment import SessionParticipationStatus
 from ludamus.pacts.event import EventVisibility
 from ludamus.pacts.notifications import NotificationKind
@@ -1325,6 +1326,20 @@ def _create_host_pictures_scenario(sphere: Sphere, *, manager: User) -> None:
         min_age=0,
         status=SessionStatus.PENDING,
     )
+    # Taken off the timetable after the host had signed up for it: it waits for
+    # a review again and keeps its seats. Driven by proposal-people.spec.ts.
+    shelved = Session.objects.create(
+        event=event,
+        facilitator_name="Shelved GM",
+        title="Portrait Shelved Demo",
+        slug="portrait-shelved-demo",
+        description="A proposal that people already signed up for.",
+        duration="PT2H",
+        participants_limit=4,
+        min_age=0,
+        status=SessionStatus.PENDING,
+    )
+    _seat(shelved, host, SessionParticipationStatus.CONFIRMED)
 
 
 # A public track holding a scheduled session with one seat taken: making it
@@ -1360,6 +1375,60 @@ def _create_public_track_event(sphere: Sphere) -> None:
         session,
         _flow_user("e2e-willow-player", name="Willow Player"),
         SessionParticipationStatus.CONFIRMED,
+    )
+
+
+# A track that went private after people had signed up. They must still reach
+# the session to give the place back; to anyone else it does not exist. Driven
+# by private-track-holder.auth.spec.ts, one session for each attempt.
+def _create_private_track_event(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Rowan Hall Weekend",
+        slug="rowan-hall",
+        description="A weekend with a track behind the curtain.",
+        start_offset=timedelta(days=27),
+        duration_hours=8,
+        publication_offset=timedelta(days=2),
+        enrollment_banner="Enrollment is open",
+    )
+    venue = _create_venue(event, name="Rowan House", slug="rowan-house")
+    area = _create_area(venue, name="Rowan Floor", slug="rowan-floor")
+    track = Track.objects.create(
+        event=event, name="Backstage", slug="backstage", is_public=False
+    )
+    holder = _flow_user_state("e2e-backstage-holder", name="Backstage Holder")
+    for attempt in range(_E2E_ATTEMPTS):
+        session = _scheduled_session(
+            event,
+            _create_space(
+                area,
+                name=f"Rowan Room {attempt}",
+                slug=f"rowan-room-{attempt}",
+                capacity=5,
+            ),
+            title=f"Curtain Call {attempt}",
+            slug=f"curtain-call-{attempt}",
+            presenter="Rowan GM",
+            description="A session behind the curtain.",
+            seats=5,
+            hour=2 * attempt,
+        )
+        session.tracks.add(track)
+        _seat(session, holder, SessionParticipationStatus.CONFIRMED)
+
+
+# Someone whose photo and an event whose cover replaced-pictures.spec.ts swaps.
+def _create_replaced_pictures_scenario(sphere: Sphere) -> None:
+    _flow_user_state("e2e-photo-swapper", name="Photo Swapper")
+    _create_event(
+        sphere,
+        name="Fresh Paint Fair",
+        slug="fresh-paint",
+        description="An event that changes its cover.",
+        start_offset=timedelta(days=29),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
     )
 
 
@@ -2937,6 +3006,45 @@ def _flow_user_state(slug: str, *, name: str) -> User:
     return user
 
 
+# Sign-up here has shut. The viewer holds nothing, but their companion has a
+# seat, so the dialog leads to the page that gives it back. The event also words
+# its rosters "taking part". Driven by session-dialog-companion-seat.auth.spec.ts.
+def _create_companion_seat_event(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Quiet Harbour Days",
+        slug="quiet-harbour",
+        description="Sign-up is over; the seats are set.",
+        start_offset=timedelta(days=33),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    event.use_participants_label = True
+    event.save(update_fields=["use_participants_label"])
+    venue = _create_venue(event, name="Harbour House", slug="harbour-house")
+    area = _create_area(venue, name="Harbour Floor", slug="harbour-floor")
+    space = _create_space(area, name="Harbour Table", slug="harbour-table", capacity=4)
+    manager = _flow_user_state("e2e-harbour-manager", name="Marta Harbour")
+    companion = User.objects.create_user(
+        username="connected|e2e-harbour-companion",
+        slug="e2e-harbour-companion",
+        name="Olek Harbour",
+        user_type=UserType.CONNECTED,
+        manager=manager,
+    )
+    session = _scheduled_session(
+        event,
+        space,
+        title="Rope and Lantern",
+        slug="rope-and-lantern",
+        presenter="Harbour GM",
+        description="A calm evening by the water.",
+        seats=4,
+        hour=0,
+    )
+    _seat(session, companion, SessionParticipationStatus.CONFIRMED)
+
+
 # A visitor without an account signs up with a code. One session has room, the
 # other's only seat is taken, so the code's second signup lands on the waiting
 # list. Driven by anonymous-enrollment.spec.ts.
@@ -3989,6 +4097,8 @@ def main() -> None:
     _create_panel_crud_event(sphere)
     _create_track_setup_event(sphere)
     _create_public_track_event(sphere)
+    _create_private_track_event(sphere)
+    _create_replaced_pictures_scenario(sphere)
     _create_host_pictures_scenario(sphere, manager=manager)
     _create_guild_roster_event(sphere)
     _create_merge_event(
@@ -4027,6 +4137,7 @@ def main() -> None:
     _create_party_seats_event(sphere)
     _create_party_history_scenario(sphere)
     _create_tally_night_event(sphere)
+    _create_companion_seat_event(sphere)
     _create_capacity_lab_event(sphere)
     _create_review_desk_event(sphere)
     _create_window_lab_event(sphere)
@@ -4298,6 +4409,15 @@ def _seed_feed_cards_sphere(tester: User) -> None:
             is_public=True,
             share_code=code,
         )
+    # A guest without an account said yes from their calendar: they hold a spot
+    # though they never signed up. Driven by feed-invited-guest.spec.ts.
+    evening = Encounter.objects.get(share_code="FEED01")
+    EncounterInvitee.objects.create(
+        encounter=evening,
+        creator=tester,
+        email="guest-without-account@e2e.test",
+        status=InviteeStatus.ACCEPTED.value,
+    )
 
 
 if __name__ == "__main__":

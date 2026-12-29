@@ -49,6 +49,9 @@ pub(super) struct Hero {
     pub(super) is_ended: bool,
     pub(super) is_proposal_active: bool,
     is_unlisted: bool,
+    // Django's `use_participants_label`: whether a roster says who plays or who takes part.
+    #[ts(type = "\"playing\" | \"taking-part\"")]
+    roster_wording: String,
     pub(super) pills: Vec<StatusPill>,
     pub(super) tickets: HeroTickets,
 }
@@ -269,6 +272,7 @@ pub(super) fn hero(
         is_ended: moment.is_ended,
         is_proposal_active: moment.is_proposal_active,
         is_unlisted: event.visibility == "unlisted",
+        roster_wording: event.roster_wording.clone(),
         pills: status_pills(
             context,
             moment.is_live,

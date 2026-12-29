@@ -47,6 +47,11 @@ const AGE_CONFIRMATION_SALT: &str = "crowd.age-confirmation";
 const MIN_ACCOUNT_AGE: u8 = 13;
 const NAME_MAX_LENGTH: usize = 255;
 
+/// Where a visitor signs in and comes back from to `next`.
+pub(crate) fn login_url(next: &str) -> String {
+    format!("{LOGIN_PATH}?next={}", percent::path(next))
+}
+
 fn state_key(state: &str) -> String {
     format!("_state_workos_{state}")
 }
@@ -244,6 +249,14 @@ pub(crate) async fn sign_in_to_claim(request: &Request, token: &str, next: &str)
 /// and goes on to `AuthKit`.
 pub(crate) async fn login(Query(query): Query<LoginQuery>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
+    // NOTE: a script cannot follow a redirect to another site. An Inertia visit gets the same
+    // address to open as a page; any other script learns that it needs a sign-in.
+    if request.header("x-inertia") == Some("true") {
+        return Ok(inertia::location(absolute(&request, &context.full_path()))?.into_response());
+    }
+    if request.header("sec-fetch-mode").is_some_and(|mode| mode != "navigate") {
+        return Err(laravel::abort(401));
+    }
     let now = context.now.as_second();
     let root_domain = context.root_sphere.domain.clone();
     let secure = scheme(&request) == "https";

@@ -51,6 +51,7 @@ function OrganizerShare({
         <ActionDropdown
           id={menuId}
           hover={false}
+          align="start"
           triggerVariant="secondary"
           triggerClassName="w-full"
           trigger={
@@ -151,6 +152,7 @@ function CalendarMenu({
     <ActionDropdown
       id={menuId}
       hover={false}
+      align="start"
       triggerVariant="secondary"
       triggerClassName="w-full"
       trigger={

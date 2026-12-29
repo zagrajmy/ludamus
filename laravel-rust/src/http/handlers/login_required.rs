@@ -1,34 +1,21 @@
-//! Django's `auth_pages`: `login_required_page` (`LOGIN_URL`), where the handlers that need a
-//! signed-in person send a visitor, with the page they asked for in `next`; and
+//! Django's `auth_pages`: the address of `login_required_page`, kept for old links; and
 //! `auth_error_page`, where the login callback sends a sign-in `AuthKit` reports as failed.
 
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 
 use crate::http::context::Context;
+use crate::http::handlers::auth::login_url;
 use crate::http::shell::{set_title, shell};
-use crate::percent;
 
 #[laravel::query]
 pub(crate) struct LoginQuery {
     next: Option<String>,
 }
 
-pub(crate) async fn show(Query(query): Query<LoginQuery>, request: Request) -> laravel::Result<Response> {
-    let context = Context::load(&request).await?;
-    set_title(&context, &context.locale.t("Login Required"), true);
-    let shell = shell(&context).await?;
-    // Django's `login_button.html`: `next`, or this page's own address when there is none.
-    let next = query
-        .next
-        .filter(|next| !next.is_empty())
-        .unwrap_or_else(|| context.absolute_url());
-    let login = format!(
-        "{}?next={}",
-        crate::http::handlers::auth::LOGIN_PATH,
-        percent::path(&next)
-    );
-    Ok(inertia::render("LoginRequired", props! { shell, login }).into_response())
+/// Django's page of this address asks for one more click; here an old link signs in at once.
+pub(crate) async fn show(Query(query): Query<LoginQuery>) -> laravel::Result<Response> {
+    Ok(Redirect::to(login_url(query.next.as_deref().unwrap_or("/"))).into_response())
 }
 
 #[laravel::query]
@@ -71,10 +58,6 @@ pub(crate) async fn auth_error(Query(query): Query<AuthErrorQuery>, request: Req
     }
     set_title(&context, &context.locale.t("Login failed"), true);
     let shell = shell(&context).await?;
-    let login = format!(
-        "{}?next={}",
-        crate::http::handlers::auth::LOGIN_PATH,
-        percent::path("/")
-    );
+    let login = login_url("/");
     Ok(inertia::render("AuthError", props! { shell, login, tracking }).into_response())
 }

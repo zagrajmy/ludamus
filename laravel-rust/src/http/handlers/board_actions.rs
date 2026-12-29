@@ -7,7 +7,7 @@ use laravel::inertia;
 use laravel::prelude::*;
 
 use crate::http::context::Context;
-use crate::http::handlers::board::{BOARD_URL, contact_channels, contact_missing, contact_name, gate, read, sign_in};
+use crate::http::handlers::board::{BOARD_URL, contact_channels, contact_missing, contact_name, gate, read};
 use crate::http::handlers::board_limits;
 use crate::write;
 
@@ -16,7 +16,7 @@ async fn act(request: &Request, id: i64, from: &str, to: &str) -> laravel::Resul
     let context = Context::load(request).await?;
     gate(&context)?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(Err(sign_in(&context)));
+        return Ok(Err(context.sign_in_first()));
     };
     let author_id = viewer.id;
     let sphere_id = context.sphere.id;

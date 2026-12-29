@@ -68,7 +68,7 @@ export default function SpaceCopy({
           <form method="post" onSubmit={submit} className="space-y-4">
             <CsrfField />
             {sole === undefined ? (
-              <Field name="target_event" label={t("Target Event")} error={error}>
+              <Field name="target_event" label={t("Target Event")} error={error} required>
                 <Select required options={targets} />
               </Field>
             ) : (

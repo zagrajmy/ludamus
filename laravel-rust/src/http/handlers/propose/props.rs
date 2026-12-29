@@ -10,11 +10,10 @@ use laravel::time::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 use crate::http::context::Locale;
+use crate::http::handlers::auth::login_url;
 use crate::http::handlers::event::duration_label;
 use crate::http::handlers::propose::offers::Offer;
-use crate::http::handlers::propose::wizard::{
-    Category, LOGIN_URL, Shown, State, Wizard, propose_url, refuse, write_state,
-};
+use crate::http::handlers::propose::wizard::{Category, Shown, State, Wizard, propose_url, refuse, write_state};
 use crate::http::shell::{display_name, set_title, shell};
 use crate::propose_form::{self as form, Errors, Input, OrgField, answered, unfold};
 use crate::{dates, markdown, uploads};
@@ -482,7 +481,7 @@ pub(super) async fn render(
     let login_url = context
         .viewer
         .is_none()
-        .then(|| format!("{LOGIN_URL}?next={}", propose_url(&wizard.event.slug)));
+        .then(|| login_url(&propose_url(&wizard.event.slug)));
     Ok(inertia::render(
         "Propose",
         props! {

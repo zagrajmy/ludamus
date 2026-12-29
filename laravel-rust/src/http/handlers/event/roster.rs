@@ -7,8 +7,8 @@ use ts_rs::TS;
 use crate::http::context::Context;
 use crate::http::handlers::event::faces::{Mask, RosterSeat, roster_seat, seats};
 use crate::http::handlers::event::hero::{access, opens_label};
-use crate::http::handlers::event::rows::{EventRow, SessionRow, effective_limit, session_rows, windows};
-use crate::http::handlers::event::{query_param, timestamp, windows_holding_passes};
+use crate::http::handlers::event::rows::{EventRow, SessionRow, effective_limit, windows};
+use crate::http::handlers::event::{timestamp, windows_holding_passes};
 use crate::markdown;
 use crate::percent;
 
@@ -107,14 +107,13 @@ pub(super) async fn opening(
     Ok(access.opens_at.filter(|_| idle).map(|at| opens_label(context, at)))
 }
 
-pub(super) async fn roster(context: &Context, event: &EventRow, code: Option<&str>) -> laravel::Result<Option<Roster>> {
-    let Some(session_id) = query_param(context, "session").and_then(|raw| raw.parse::<i64>().ok()) else {
-        return Ok(None);
-    };
-    let listed = session_rows(event.id, &context.now_stored(), Some(session_id)).await?;
-    let Some(mut row) = listed.into_iter().next() else {
-        return Ok(None);
-    };
+pub(super) async fn roster(
+    context: &Context,
+    event: &EventRow,
+    mut row: SessionRow,
+    code: Option<&str>,
+) -> laravel::Result<Roster> {
+    let session_id = row.id;
     let mask = Mask::for_viewer(context, event.id).await?;
     let masked = mask.hides(row.presenter_id);
     let seats = if masked {
@@ -124,17 +123,7 @@ pub(super) async fn roster(context: &Context, event: &EventRow, code: Option<&st
     };
     let session_url = format!("{}/event/{}/?session={session_id}", context.sphere_origin(), event.slug);
     let anonymous_seat = match code {
-        Some(code) => {
-            let user_slug = format!("code_{code}");
-            db::query!(
-                "SELECT COUNT(*) FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
-                  WHERE p.session_id = {session_id} AND u.slug = {user_slug} AND u.user_type = 'anonymous'"
-            )
-            .scalar::<i64>()
-            .await?
-            .unwrap_or(0)
-                > 0
-        }
+        Some(code) => crate::seats::code_holds_place(session_id, code).await?,
         None => false,
     };
     // Django's modal: a viewer banned from the event gets no action at all.
@@ -150,7 +139,7 @@ pub(super) async fn roster(context: &Context, event: &EventRow, code: Option<&st
     } else {
         opening(context, event.id, &row, footer.as_ref()).await?
     };
-    Ok(Some(Roster {
+    Ok(Roster {
         session_id,
         description_html: markdown::to_html(&row.description),
         fields: crate::http::handlers::field_answers::read(context.locale, session_id, true).await?,
@@ -183,5 +172,5 @@ pub(super) async fn roster(context: &Context, event: &EventRow, code: Option<&st
             None => None,
         },
         edit_url: crate::http::handlers::session_edit::edit_url(context, &event.slug, session_id).await?,
-    }))
+    })
 }

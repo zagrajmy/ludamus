@@ -60,12 +60,12 @@ pub(crate) async fn is_open(context: &Context) -> laravel::Result<bool> {
                         UNION ALL
                         SELECT ses.event_id, p.status <> 'confirmed'
                           FROM session_participant p JOIN session ses ON ses.id = p.session_id
-                         WHERE p.user_id = {user_id}
+                         WHERE p.user_id = {user_id} AND ses.deleted_at IS NULL
                         UNION ALL
                         SELECT ses.event_id, FALSE
                           FROM facilitator f JOIN session_facilitators sf ON sf.facilitator_id = f.id
                           JOIN session ses ON ses.id = sf.session_id
-                         WHERE f.user_id = {user_id}
+                         WHERE f.user_id = {user_id} AND ses.deleted_at IS NULL
                     ) rooms
                     JOIN event e ON e.id = rooms.event_id
                     JOIN sphere s ON s.id = e.sphere_id
@@ -255,12 +255,13 @@ pub(crate) async fn moderated_rooms(context: &Context, user_id: i64) -> laravel:
             AND NOT EXISTS (
                   SELECT 1 FROM session ses
                     JOIN session_participant p ON p.session_id = ses.id
-                   WHERE ses.event_id = e.id AND p.user_id = {user_id})
+                   WHERE ses.event_id = e.id AND ses.deleted_at IS NULL AND p.user_id = {user_id})
             AND NOT EXISTS (
                   SELECT 1 FROM session ses
                     JOIN session_facilitators sf ON sf.session_id = ses.id
                     JOIN facilitator f ON f.id = sf.facilitator_id
-                   WHERE ses.event_id = e.id AND ses.status = 'accepted' AND f.user_id = {user_id})
+                   WHERE ses.event_id = e.id AND ses.deleted_at IS NULL
+                     AND ses.status = 'accepted' AND f.user_id = {user_id})
          UNION ALL
          SELECT e.id, e.name, e.slug, e.start_time, 'session', ses.id, ses.title,
                 ses.status = 'accepted' AND e.end_time > {writable_after}, 1, ses.title
