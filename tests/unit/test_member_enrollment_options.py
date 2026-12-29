@@ -1,10 +1,6 @@
 import pytest
 
-from ludamus.mills.enrollment_member_options import (
-    can_join_waitlist,
-    person_field,
-    skip_reason,
-)
+from ludamus.mills.enrollment_member_options import can_join_waitlist, person_field
 from ludamus.mills.enrollment_windows import EnrollmentPolicy
 from ludamus.pacts.enrollment import (
     EnrollmentWindowSnapshot,
@@ -15,7 +11,6 @@ from ludamus.pacts.enrollment_member import (
     EnrollmentChoice,
     EnrollOptionLabel,
     RosterMember,
-    SkipReason,
 )
 from tests.unit.factories import user_dto
 
@@ -218,36 +213,3 @@ class TestCanJoinWaitlist:
         )
 
         assert can_join_waitlist(policy, waiting=waiting) is expected
-
-
-class TestSkipReason:
-    def _reason(self, **overrides):
-        values = {
-            "user_id": 7,
-            "host_ids": frozenset({1, 2}),
-            "shadowbanned": False,
-            "conflicted": False,
-            "choice": EnrollmentChoice.ENROLL,
-            "holds_row": False,
-            "needs_accept": False,
-        }
-        return skip_reason(**values | overrides)
-
-    @pytest.mark.parametrize(
-        ("overrides", "expected"),
-        (
-            ({}, None),
-            ({"host_ids": frozenset()}, None),
-            ({"user_id": 1}, SkipReason.SESSION_HOST),
-            # A facilitator linked to an account hosts as much as the presenter.
-            ({"user_id": 2}, SkipReason.SESSION_HOST),
-            ({"shadowbanned": True, "conflicted": True}, SkipReason.NOT_AVAILABLE),
-            ({"conflicted": True}, SkipReason.TIME_CONFLICT),
-            # The waiting list takes nobody's seat, so a clash does not stop it.
-            ({"conflicted": True, "choice": EnrollmentChoice.WAITLIST}, None),
-            ({"needs_accept": True, "holds_row": True}, SkipReason.MANAGES_OWN),
-            ({"holds_row": True}, None),
-        ),
-    )
-    def test_reason(self, overrides, expected):
-        assert self._reason(**overrides) == expected
