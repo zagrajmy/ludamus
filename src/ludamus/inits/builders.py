@@ -16,7 +16,7 @@ from django.conf import settings
 
 from ludamus.inits.config import credentials_key
 from ludamus.inits.repositories import Repositories
-from ludamus.links.cache import DjangoCache
+from ludamus.links.cache import DjangoCache, DjangoCacheCounter
 from ludamus.links.db.django.encounter_invites import DjangoEncounterInviteMailer
 from ludamus.links.db.django.notifications import DjangoUserNotifier
 from ludamus.links.db.django.transaction import DjangoTransaction
@@ -219,6 +219,7 @@ def build_case_mail_retention() -> CaseMailRetentionService:
 
 def build_listings() -> ListingService:
     repos = Repositories()
+    enforce_limits: bool = settings.BOARD_LIMITS_ENFORCED
     return ListingService(
         transaction=DjangoTransaction(),
         listings=repos.listings,
@@ -227,6 +228,10 @@ def build_listings() -> ListingService:
         tags=repos.tags,
         parties=repos.parties,
         notifier=DjangoUserNotifier(),
+        shadowbans=repos.shadowban,
+        counter=DjangoCacheCounter(),
+        cache=DjangoCache(),
+        enforce_limits=enforce_limits,
     )
 
 

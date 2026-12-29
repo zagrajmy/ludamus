@@ -1,4 +1,5 @@
 import hashlib
+from time import time
 
 from django.core.cache import cache
 
@@ -18,22 +19,24 @@ class DjangoCache:
 
 
 class DjangoCacheCounter(CounterProtocol):
-    """A fixed window per key: the first hit starts it, the rest add to it.
+    """A fixed window per key, aligned to the clock.
 
-    `add` never resets a running window. `incr` is atomic where the backend
-    has a native one (Redis, locmem); the database cache production uses
+    The window number sits in the cache key, so a window ends on schedule
+    whatever expiry the backend gives a row after `incr`: Django's `incr`
+    rewrites the row with the default timeout where the backend has no
+    native one, as the database cache production uses does. That cache also
     reads then writes, so a burst of parallel hits can undercount by a few.
     """
 
     @staticmethod
     def hit(key: str, *, window_seconds: int) -> int:
-        cache.add(key, 0, window_seconds)
+        windowed = f"{key}:{int(time()) // window_seconds}"
+        cache.add(windowed, 0, window_seconds)
         try:
-            return int(cache.incr(key))
+            return int(cache.incr(windowed))
         except ValueError:
-            # NOTE: the window closed between add and incr; this hit opens
-            # the next one.
-            cache.add(key, 1, window_seconds)
+            # NOTE: the row expired between add and incr; this hit starts it again.
+            cache.add(windowed, 1, window_seconds)
             return 1
 
 
