@@ -31,6 +31,7 @@ from ludamus.links.db.django.repositories.storage import (
     save_replacing_files,
     with_original_names,
 )
+from ludamus.links.db.django.users import display_avatar_url
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.listing import (
     ListingBoardRowDTO,
@@ -143,6 +144,7 @@ def _dto(listing: _Listing) -> ListingDTO:
         sphere_id=listing.sphere_id,
         author_id=listing.author_id,
         author_name=listing.author.full_name,
+        author_slug=listing.author.slug,
         seeking=ListingSeeking(listing.seeking),
         title=listing.title,
         what=listing.what,
@@ -208,9 +210,15 @@ class ListingRepository(ListingRepositoryProtocol):
 
     @staticmethod
     def board_rows(
-        *, sphere_id: int, seeking: ListingSeeking | None, statuses: list[ListingStatus]
+        *,
+        sphere_id: int,
+        seeking: ListingSeeking | None,
+        statuses: list[ListingStatus],
+        hidden_author_ids: set[int],
     ) -> list[ListingBoardRowDTO]:
-        listings = Listing.objects.filter(sphere_id=sphere_id, status__in=statuses)
+        listings = Listing.objects.filter(
+            sphere_id=sphere_id, status__in=statuses
+        ).exclude(author_id__in=hidden_author_ids)
         if seeking is not None:
             listings = listings.filter(seeking=seeking)
         rows = list(
@@ -235,6 +243,14 @@ class ListingRepository(ListingRepositoryProtocol):
             )
             for pk, status, title, what in rows
         ]
+
+    @staticmethod
+    def created_since(*, author_id: int, since: datetime) -> list[datetime]:
+        return list(
+            Listing.objects.filter(
+                author_id=author_id, creation_time__gt=since
+            ).values_list("creation_time", flat=True)
+        )
 
     @staticmethod
     def read_many(pks: list[int]) -> list[ListingDTO]:
@@ -313,6 +329,8 @@ def _response_dto(response: _Response) -> ListingResponseDTO:
         listing_id=response.listing_id,
         user_id=response.user_id,
         user_name=response.user.full_name,
+        user_slug=response.user.slug,
+        avatar_url=display_avatar_url(response.user),
         message=response.message,
         stage=stage,
         decline_message=response.decline_message,

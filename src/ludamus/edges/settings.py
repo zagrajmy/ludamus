@@ -100,6 +100,9 @@ env = environ.Env(
     IN_TESTS=(bool, False),
     # Escalate django-zeal N+1 findings to errors (pytest) vs log-only (e2e).
     ZEAL_RAISE=(bool, False),
+    # Off only for the e2e server, whose specs publish many listings a minute
+    # as one user.
+    BOARD_LIMITS_ENFORCED=(bool, True),
 )
 
 
@@ -178,6 +181,8 @@ if DEBUG:
     INSTALLED_APPS.append("django_browser_reload")
     MIDDLEWARE.append("django_browser_reload.middleware.BrowserReloadMiddleware")
 
+
+BOARD_LIMITS_ENFORCED = env("BOARD_LIMITS_ENFORCED")
 
 # django-zeal flags every N+1 as it happens (a related-field lazy load
 # repeated across a loop). Active everywhere except production: the dev

@@ -7,10 +7,11 @@ import type { OwnResponse } from "../../generated/OwnResponse";
 
 import { Icon } from "../../components/Icon";
 import { arrowLeftOutline } from "../../components/icons";
+import { ShadowbanButton } from "../../components/ShadowbanDialog";
 import { type Translate, translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
-import { Field, FieldError, FieldScope, HelpText } from "../../tessera/Field";
+import { Field, FieldError, FieldScope, FormErrors, HelpText } from "../../tessera/Field";
 import { Legend } from "../../tessera/Label";
 import { Radio } from "../../tessera/Radio";
 import { Textarea } from "../../tessera/Textarea";
@@ -90,6 +91,7 @@ function RespondForm({ id, contacts, t }: { id: number; contacts: Choice[]; t: T
   };
   return (
     <form onSubmit={submit} className="flex flex-col border-t border-border pt-4">
+      <FormErrors errors={[errors.form]} />
       <Field
         name="message"
         label={t("Message")}
@@ -286,6 +288,15 @@ export default function Detail({
               >
                 {t("Log in to respond")}
               </a>
+            </div>
+          )}
+          {listing.hideAuthor !== null && (
+            <div className="border-t border-border pt-4">
+              <ShadowbanButton
+                person={{ slug: listing.hideAuthor, name: card.authorName }}
+                label={t("Hide this person")}
+                t={t}
+              />
             </div>
           )}
         </aside>
