@@ -144,9 +144,17 @@ struct Cleaned {
 fn clean(context: &Context, input: ReportInput) -> Result<Cleaned, InvalidInput> {
     let t = |msgid: &str| context.locale.t(msgid);
     let mut errors = InvalidInput::new();
-    let url = clean_url(input.url.as_deref().unwrap_or_default());
+    let given = input.url.as_deref().map_or("", str::trim);
+    let url = clean_url(given);
     if url.is_none() {
-        errors.add("url", t("Enter a valid URL."));
+        errors.add(
+            "url",
+            t(if given.is_empty() {
+                "This field is required."
+            } else {
+                "Enter a valid URL."
+            }),
+        );
     }
     let category = input
         .category

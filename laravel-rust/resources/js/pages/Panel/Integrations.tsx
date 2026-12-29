@@ -84,7 +84,7 @@ export default function Integrations({
                         className="text-primary hover:text-primary/80 mr-4"
                       >
                         {t("Edit")}
-                      </Link>
+                      </Link>{" "}
                       <Link
                         href={`${base}/${integration.id}/delete/`}
                         className="text-danger hover:text-danger/80"

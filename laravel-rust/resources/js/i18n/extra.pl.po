@@ -111,3 +111,7 @@ msgstr[0] "%(counter)s wolne miejsce"
 msgstr[1] "%(counter)s wolne miejsca"
 msgstr[2] "%(counter)s wolnych miejsc"
 msgstr[3] "%(counter)s wolnego miejsca"
+
+# Django's own catalog says it.
+msgid "Null characters are not allowed."
+msgstr "Znaki null są niedozwolone."

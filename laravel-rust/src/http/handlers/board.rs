@@ -397,10 +397,6 @@ pub(crate) fn gate(context: &Context) -> laravel::Result<()> {
     }
 }
 
-pub(crate) fn sign_in(context: &Context) -> Response {
-    Redirect::to(format!("/crowd/login-required/?next={}", context.path)).into_response()
-}
-
 /// Django's `_search_key`: ASCII and case-folded, so "MORK" finds "Mörk".
 pub(crate) fn search_key(text: &str) -> String {
     text.ascii().to_lowercase()
@@ -513,7 +509,7 @@ pub(crate) async fn mine(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     gate(&context)?;
     let Some(author_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
-        return Ok(sign_in(&context));
+        return Ok(context.sign_in_first());
     };
     let sphere_id = context.sphere.id;
     let rows: Vec<ListingRow> = db::default_connection()?
@@ -590,7 +586,7 @@ pub(crate) async fn create(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     gate(&context)?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(sign_in(&context));
+        return Ok(context.sign_in_first());
     };
     let channels = contact_channels(viewer.id).await?;
     let contacts = contact_choices(&context, &channels);
@@ -797,7 +793,7 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     gate(&context)?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(sign_in(&context));
+        return Ok(context.sign_in_first());
     };
     let input: ListingInput = request.validate().await?;
     let led = led_parties(&context, viewer.id).await?;

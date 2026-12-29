@@ -23,17 +23,19 @@ use crate::http::handlers::event::cards::{Location, cards_and_days, location_map
 use crate::http::handlers::event::hero::{Access, Hero, HeroTickets, access, hero};
 use crate::http::handlers::event::roster::roster;
 use crate::http::handlers::event::rows::{
-    CardGuild, EventRow, FieldValueRow, Held, SessionRow, Window, event_row, field_values, guild_marks, held,
-    locations, session_rows, windows,
+    EventRow, FieldValueRow, Held, SessionRow, Which, Window, event_row, field_values, held, linked_session, locations,
+    session_rows, windows,
 };
-use crate::http::handlers::review_queue::{QueueEvent, own_proposals, review_queue};
+use crate::http::handlers::review_queue::{QueueEvent, ReviewQueue, own_proposals, review_queue};
 use crate::http::shell::{Preview, page_title, set_preview, shell, show_title, summary};
 use crate::{dates, markdown};
 
 pub(crate) use cards::{Card, Pill, card_pills, closed_cards, duration_label};
 pub(crate) use faces::{
-    Flags, Mask, RosterSeat, SIMULACRA_FILL, SeatRow, flags, roster_seat, seats, shadowban_warnings, viewer_seat,
+    Face, Flags, Mask, RosterSeat, SIMULACRA_FILL, SeatRow, card_faces, flags, roster_seat, seats, shadowban_warnings,
+    viewer_seat,
 };
+pub(crate) use rows::{CardGuild, guild_marks};
 
 /// Django's `COMPACT_SCHEDULE_MIN_SESSIONS`: from this many sessions the schedule is a ledger.
 const COMPACT_MIN_SESSIONS: usize = 20;
@@ -238,9 +240,12 @@ async fn windows_holding_passes(context: &Context, event_id: i64, windows: &[Win
     Ok(holding)
 }
 
-async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programme> {
+/// The programme's sessions, with the hidden one the visitor's link opens, if any, at the end.
+async fn programme(context: &Context, event_id: i64, hidden: Option<SessionRow>) -> laravel::Result<Programme> {
     let windows = windows(event_id).await?;
-    let mut rows = session_rows(event_id, &context.now_stored(), None).await?;
+    let mut rows = session_rows(event_id, &context.now_stored(), Which::Listed).await?;
+    let compact = rows.len() >= COMPACT_MIN_SESSIONS;
+    rows.extend(hidden);
     let passes = windows_holding_passes(context, event_id, &windows);
     if rows.is_empty() {
         let mask = Mask::for_viewer(context, event_id).await?;
@@ -262,7 +267,6 @@ async fn programme(context: &Context, event_id: i64) -> laravel::Result<Programm
         None => Held::default(),
     };
     let mask = Mask::for_viewer(context, event_id).await?;
-    let compact = rows.len() >= COMPACT_MIN_SESSIONS;
     let mut seats_by_session: HashMap<i64, Vec<SeatRow>> = HashMap::new();
     if !compact {
         for seat in seats(event_id, None).await? {
@@ -334,6 +338,24 @@ fn preview_page(context: &Context, event: &EventRow, title: &str, shared: Option
     );
 }
 
+/// The review queue and the visitor's own proposals. As in Django's
+/// `_get_pending_sessions_context`, an organizer sees the review queue only while the call for
+/// proposals runs, and never their own section.
+async fn queues(context: &Context, event: &EventRow) -> laravel::Result<(Option<ReviewQueue>, Option<ReviewQueue>)> {
+    let queue_event = QueueEvent {
+        id: event.id,
+        slug: &event.slug,
+        placeholder_covers: event.use_session_cover_placeholders,
+    };
+    if !context.has_panel_access() {
+        return Ok((None, own_proposals(context, &queue_event).await?));
+    }
+    if !proposal_window_open(context, event) {
+        return Ok((None, None));
+    }
+    Ok((review_queue(context, &queue_event).await?, None))
+}
+
 pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(event) = open_event(&context, &slug).await? else {
@@ -342,14 +364,24 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     };
     let wants_roster_only = request.header("x-inertia-partial-data") == Some("roster");
     let anonymous_code = crate::http::handlers::anonymous::code(&context, &request).await?;
-    let roster = roster(&context, &event, anonymous_code.as_deref()).await?;
+    let linked = linked_session(&context, event.id, anonymous_code.as_deref()).await?;
+    let hidden = linked.clone().filter(|row| !row.listed);
+    let roster = match linked {
+        Some(row) => Some(roster(&context, &event, row, anonymous_code.as_deref()).await?),
+        None => None,
+    };
     if wants_roster_only {
         return Ok(laravel::inertia::render("Event", props! { roster }).into_response());
     }
 
     let moment = event_moment(&context, &event);
-    let mut programme = programme(&context, event.id).await?;
-    let rows = std::mem::take(&mut programme.rows);
+    let mut programme = programme(&context, event.id, hidden).await?;
+    let mut rows = std::mem::take(&mut programme.rows);
+    let hidden_session = rows.pop_if(|row| !row.listed).and_then(|row| {
+        cards_and_days(&context, vec![row], &programme, event.use_session_cover_placeholders)
+            .0
+            .pop()
+    });
     let (cards, days) = cards_and_days(&context, rows, &programme, event.use_session_cover_placeholders);
     let compact = programme.compact;
     let tag_fields = tag_fields(event.id, &cards).await?;
@@ -371,23 +403,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
     let has_enrollable_sessions = cards.iter().any(|card| card.seating.takes_enrollment);
     let signed_in = context.viewer.is_some();
     let notices = programme.access.banners;
-    let queue_event = QueueEvent {
-        id: event.id,
-        slug: &event.slug,
-        placeholder_covers: event.use_session_cover_placeholders,
-    };
-    // NOTE: as Django's `_get_pending_sessions_context`, an organizer sees the review queue
-    // only while the call for proposals runs, and never their own section.
-    let (review_queue, own_proposals) = if context.has_panel_access() {
-        let queue = if proposal_window_open(&context, &event) {
-            review_queue(&context, &queue_event).await?
-        } else {
-            None
-        };
-        (queue, None)
-    } else {
-        (None, own_proposals(&context, &queue_event).await?)
-    };
+    let (review_queue, own_proposals) = queues(&context, &event).await?;
 
     Ok(laravel::inertia::render(
         "Event",
@@ -402,6 +418,7 @@ pub(crate) async fn show(Params(slug): Params<String>, request: Request) -> lara
             signedIn => signed_in,
             anonymousCode => anonymous_code,
             sessions => cards,
+            hiddenSession => hidden_session,
             reviewQueue => review_queue,
             ownProposals => own_proposals,
             roster,

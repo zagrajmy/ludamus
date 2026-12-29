@@ -105,7 +105,7 @@ export default function Guilds({
                     >
                       <Icon icon={pencilSquareOutline} className="w-4 h-4 mr-1" />
                       {t("Edit")}
-                    </a>
+                    </a>{" "}
                     <a
                       href={`/multiverse/panel/guilds/${guild.id}/do/delete/`}
                       className="text-danger hover:text-danger/80 inline-flex items-center"

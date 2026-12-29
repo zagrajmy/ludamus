@@ -45,6 +45,8 @@ pub(crate) struct EncounterRow {
     creator_id: i64,
     creator_name: String,
     rsvp_count: i64,
+    // Invitees without an account who accepted: they hold a spot though they never signed up.
+    accepted_guests: i64,
 }
 
 #[derive(Serialize, TS, db::FromRow)]
@@ -185,7 +187,8 @@ fn attendance(encounter: &EncounterRow, is_mine: bool, has_started: bool) -> Att
             max: encounter.max_participants,
         };
     }
-    match encounter.max_participants.saturating_sub(encounter.rsvp_count).max(0) {
+    let taken = encounter.rsvp_count.saturating_add(encounter.accepted_guests);
+    match encounter.max_participants.saturating_sub(taken).max(0) {
         0 => Attendance::Full,
         left => Attendance::SpotsLeft { left },
     }
@@ -269,7 +272,12 @@ pub(crate) async fn encounters(context: &Context, list: EncounterList) -> larave
                 encounter.share_code AS share_code, encounter.header_image AS header_image,
                 encounter.is_public AS is_public, encounter.creator_id AS creator_id,
                 COALESCE(NULLIF(creator.name, ''), creator.username, '') AS creator_name,
-                (SELECT COUNT(*) FROM encounter_rsvp rsvp WHERE rsvp.encounter_id = encounter.id) AS rsvp_count
+                (SELECT COUNT(*) FROM encounter_rsvp rsvp WHERE rsvp.encounter_id = encounter.id) AS rsvp_count,
+                (SELECT COUNT(*) FROM encounter_invitee i
+                  WHERE i.encounter_id = encounter.id AND i.status = 'accepted'
+                    AND NOT EXISTS (SELECT 1 FROM encounter_rsvp r JOIN \"user\" u ON u.id = r.user_id
+                                     WHERE r.encounter_id = encounter.id AND lower(u.email) = lower(i.email))
+                ) AS accepted_guests
            FROM encounter JOIN \"user\" creator ON creator.id = encounter.creator_id
           WHERE encounter.sphere_id = {sphere_id}
             AND (encounter.is_public = TRUE OR encounter.creator_id = {viewer_id}

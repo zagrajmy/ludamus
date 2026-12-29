@@ -59,6 +59,7 @@ type Props = {
   signedIn: boolean;
   anonymousCode: string | null;
   sessions: Session[];
+  hiddenSession: Session | null;
   roster: Roster | null;
   reviewQueue: ReviewQueueProps | null;
   ownProposals: ReviewQueueProps | null;
@@ -107,7 +108,8 @@ const EnrolledBanner = memo(function EnrolledBanner({
                   >
                     {session.title}
                   </a>
-                  {` · ${session.whenLabel} · ${session.startLabel}–${session.endLabel}`}
+                  {` · ${session.dateLabel} · `}
+                  <span className="tabular-nums">{session.hoursLabel}</span>
                 </li>
               ))}
             </ul>
@@ -177,6 +179,7 @@ export default function Event({
   signedIn,
   anonymousCode,
   sessions,
+  hiddenSession,
   roster,
   reviewQueue,
   ownProposals,
@@ -197,7 +200,7 @@ export default function Event({
   const [view, setView] = useState<View>(() => viewOf(initialSearch));
   const shownView = useDeferredValue(view);
   const [selected, setSelected] = useState<Session | null>(
-    () => sessions.find((session) => session.id === roster?.sessionId) ?? null,
+    () => hiddenSession ?? sessions.find((session) => session.id === roster?.sessionId) ?? null,
   );
   const [dialogs, setDialogs] = useState<{ session: Session; generation: number }[]>(() =>
     selected === null ? [] : [{ session: selected, generation: 0 }],
@@ -352,14 +355,16 @@ export default function Event({
         for (const [id, dialog] of dialogNodes.current) {
           if (dialog.open && String(id) !== named) closeSessionDialog(dialog);
         }
-        const session = sessions.find((candidate) => String(candidate.id) === named);
+        const session = [...sessions, ...(hiddenSession === null ? [] : [hiddenSession])].find(
+          (candidate) => String(candidate.id) === named,
+        );
         if (session === undefined) {
           setSelected(null);
         } else {
           openSession(session);
         }
       }),
-    [openSession, sessions],
+    [openSession, sessions, hiddenSession],
   );
 
   useEffect(() => {
@@ -510,6 +515,7 @@ export default function Event({
             slug={hero.slug}
             signedIn={signedIn}
             anonymous={anonymousCode !== null}
+            takingPart={hero.rosterWording === "taking-part"}
             onClose={closeSession}
             nodeRef={(node) => {
               if (node !== null) dialogNodes.current.set(session.id, node);

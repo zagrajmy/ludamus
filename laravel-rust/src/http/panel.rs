@@ -9,6 +9,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
+use crate::http::handlers::auth0::login_url;
 use crate::http::shell::{Shell, set_title, shell};
 use crate::percent;
 
@@ -242,9 +243,7 @@ pub(crate) enum Refusal {
 impl From<Refusal> for Response {
     fn from(refusal: Refusal) -> Self {
         match refusal {
-            Refusal::SignIn(next) => {
-                Redirect::to(format!("/crowd/login-required/?next={}", percent::path(&next))).into_response()
-            }
+            Refusal::SignIn(next) => Redirect::to(login_url(&next)).into_response(),
             Refusal::Elsewhere(response) => response,
         }
     }

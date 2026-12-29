@@ -110,7 +110,7 @@ function Notifications({
         )}
       </div>
       {notifications.items.length === 0 && (
-        <p className="px-3.5 py-3 text-sm text-foreground-secondary">
+        <p className="px-3.5 py-4 text-sm text-foreground-secondary">
           {t("No notifications yet.")}
         </p>
       )}

@@ -6,7 +6,7 @@
 //! write names the order by its secret reference, scoped to the event and to an order that
 //! is still a guest's or already the viewer's.
 
-use crate::percent;
+use crate::http::handlers::auth0::login_url;
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;
@@ -28,8 +28,6 @@ const SALT: &str = "ludamus.ticket-order-claim";
 const LINK_HOURS: i64 = 24;
 /// Django's `CLAIM_MAIL_INTERVAL`, in minutes.
 const MAIL_INTERVAL_MINUTES: i64 = 10;
-/// Django's `LOGIN_URL`.
-const LOGIN_URL: &str = "/crowd/login-required/";
 
 #[derive(db::FromRow)]
 struct ClaimEvent {
@@ -89,7 +87,7 @@ fn order_url(slug: &str, reference: &str) -> String {
 }
 
 fn to_login(next: &str) -> Response {
-    Redirect::to(format!("{LOGIN_URL}?next={}", percent::path(next))).into_response()
+    Redirect::to(login_url(next)).into_response()
 }
 
 /// Django's `OrderTicketRepository.claim`: the order and its tickets move to the account,
@@ -144,17 +142,13 @@ impl Mailable for ClaimMail {
 }
 
 /// Django's `address_languages`: the account at that address speaks its language; an address
-/// with no account is mailed in the site's.
+/// with no account is mailed in English.
 async fn address_locale(address: &str) -> laravel::Result<Locale> {
     let language: Option<String> =
         db::query!("SELECT language FROM \"user\" WHERE email = {address} ORDER BY id LIMIT 1")
             .scalar::<String>()
             .await?;
-    Ok(if language.as_deref() == Some("en") {
-        Locale::En
-    } else {
-        Locale::Pl
-    })
+    Ok(Locale::of(&language.unwrap_or_default()))
 }
 
 /// Django's `DjangoTicketMailer.send_claim_confirmation`, sent at once as Django sends it.

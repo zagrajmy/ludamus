@@ -261,6 +261,7 @@ export function Durations({ t, initial }: { t: T; initial: string[] }) {
             type="button"
             size="btn-sm"
             icon={plusOutline}
+            iconClassName="w-4 h-4 mr-1"
             onClick={add}
           >
             {t("Add")}
