@@ -142,7 +142,7 @@ export default function Detail({
   signedIn: boolean;
   openForDays: number;
 }) {
-  const { t } = translator(shell.locale);
+  const { t, tc, n } = translator(shell.locale);
   const { card } = listing;
   const [busy, setBusy] = useState(false);
   const act = (verb: string) =>
@@ -195,7 +195,7 @@ export default function Detail({
           <div>
             <p className="flex flex-wrap items-center gap-x-3 text-sm font-medium text-coral-700 dark:text-coral-300">
               {seekingLabel(card, t)}
-              <StatusBadge card={card} t={t} />
+              <StatusBadge card={card} />
             </p>
             <h1 className="mt-1 break-words text-2xl font-bold text-foreground">{card.title}</h1>
             <p className="mt-2 break-words text-lg text-foreground-secondary">{card.what}</p>
@@ -221,7 +221,9 @@ export default function Detail({
             {fact(t("When"), card.when)}
             {(card.medium || card.place) &&
               fact(t("Where"), [card.medium, card.place].filter(Boolean).join(" · "))}
-            {listing.seats !== null && listing.seats > 0 && fact(t("Seats"), listing.seats)}
+            {listing.seats !== null &&
+              listing.seats > 0 &&
+              fact(tc("listing", "Seats"), listing.seats)}
             {fact(t("Posted by"), card.authorName)}
             {listing.partyMembers.length > 0 &&
               fact(t("Already in the party"), listing.partyMembers.join(", "))}
@@ -238,11 +240,11 @@ export default function Detail({
                 <>
                   {button("close", t("Close listing"))}
                   <p className="text-xs text-foreground-muted">
-                    {t(
+                    {n(
+                      "Open listings close %(days)s day after publishing; you can reopen yours.",
                       "Open listings close %(days)s days after publishing; you can reopen yours.",
-                      {
-                        days: openForDays,
-                      },
+                      openForDays,
+                      { days: openForDays },
                     )}
                   </p>
                 </>

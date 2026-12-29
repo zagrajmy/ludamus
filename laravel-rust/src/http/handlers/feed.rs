@@ -212,7 +212,7 @@ pub(crate) fn encounter_items(context: &Context, now: &ZonedDateTime, encounters
                     },
                     leaf: dates::leaf(context.locale, &start, end.as_ref(), now),
                     organizer_name: if is_mine { None } else { present(encounter.creator_name) },
-                    place: if is_mine { present(encounter.place) } else { None },
+                    place: present(encounter.place),
                     game: present(encounter.game),
                     is_mine,
                     is_public: encounter.is_public,

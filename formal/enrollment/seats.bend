@@ -15,7 +15,7 @@ type Seats is Data:
 
 type Op is Data:
   # Lock the Session row, then check the seats left before writing `want`
-  # occupying rows: MemberEnrollmentService.submit (_check_capacity; enroll,
+  # occupying rows: MemberSubmitService.take (decide_submit; enroll,
   # held seats, guests, a whole batch), AnonymousEnrollmentService.enroll
   # (SeatDesk.lock_session, SeatDesk.room), fill_freed_seats
   # (lock_and_read_state, select_promotable_parties against seats_left).

@@ -39,7 +39,7 @@ export default function Create({
   openForDays: number;
   values: ListingFormValues | null;
 }) {
-  const { t, n } = translator(shell.locale);
+  const { t, tc, n } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Record<string, string>;
   const [busy, setBusy] = useState(false);
   const [header, setHeader] = useState<Picked>({ file: null, clear: false });
@@ -108,8 +108,8 @@ export default function Create({
                 label={t("Looking for")}
                 required
                 options={[
-                  { value: "players", label: t("Players") },
-                  { value: "gm", label: t("GM") },
+                  { value: "players", label: tc("listing seeking", "Players") },
+                  { value: "gm", label: tc("listing seeking", "GM") },
                 ]}
                 checked={values?.seeking ? [values.seeking] : []}
                 error={errors.seeking}
@@ -145,7 +145,7 @@ export default function Create({
               </div>
               <Field
                 name="seats"
-                label={t("Seats")}
+                label={tc("listing", "Seats")}
                 help={t("Only informs; nobody is turned away when they fill up.")}
                 error={errors.seats}
               >

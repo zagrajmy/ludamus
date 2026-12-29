@@ -52,33 +52,34 @@ export default function DiscountEdit({
       title={t("Edit discount")}
       subtitle={`${chrome.event.name} · ${form.facilitator}`}
     >
-      <form method="post" action={action} onSubmit={submit} className="card max-w-xl">
-        <CsrfField />
-        <div className="card-body space-y-4">
-          <Field name="kind" label={t("Kind")} error={errors.kind}>
-            <Select defaultValue={form.kind} options={kinds} />
-          </Field>
-          <Field name="value" label={t("Value")} error={errors.value}>
-            <Input
-              type="number"
-              inputMode="decimal"
-              step="any"
-              min="0.01"
-              required
-              defaultValue={form.value}
-            />
-          </Field>
-          <Field name="note" label={t("Note")} error={errors.note}>
-            <Textarea rows={3} maxLength={255} defaultValue={form.note} />
-          </Field>
+      <div className="panel-bleed">
+        <div className="card card-body max-w-xl">
+          <form method="post" action={action} onSubmit={submit} className="space-y-4">
+            <CsrfField />
+            <Field name="kind" label={t("Kind")} error={errors.kind} required>
+              <Select defaultValue={form.kind} options={kinds} />
+            </Field>
+            <Field name="value" label={t("Value")} error={errors.value} required>
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                min="0.01"
+                defaultValue={form.value}
+              />
+            </Field>
+            <Field name="note" label={t("Note")} error={errors.note}>
+              <Textarea rows={3} maxLength={255} defaultValue={form.note} />
+            </Field>
+            <div className="flex justify-end gap-2 pt-4 border-t border-border">
+              <Button href={back} variant="secondary">
+                {t("Cancel")}
+              </Button>
+              <Button disabled={busy}>{t("Save")}</Button>
+            </div>
+          </form>
         </div>
-        <div className="flex justify-end gap-2 border-t border-border px-6 py-3">
-          <Button href={back} variant="secondary">
-            {t("Cancel")}
-          </Button>
-          <Button disabled={busy}>{t("Save")}</Button>
-        </div>
-      </form>
+      </div>
     </PanelLayout>
   );
 }

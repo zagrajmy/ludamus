@@ -1,5 +1,8 @@
 //! Which picture stands for a person (Django's `display_avatar_url`).
 
+use std::collections::HashMap;
+
+use laravel::db;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use ts_rs::TS;
@@ -79,8 +82,47 @@ impl Avatar<'_> {
     }
 }
 
+#[derive(db::FromRow)]
+struct PictureRow {
+    id: i64,
+    source: String,
+    uploaded: String,
+    provider: String,
+    email: String,
+}
+
+/// The picture of each of these accounts, by id; one that has none is left out.
+///
+/// # Errors
+///
+/// Returns the database's error.
+pub(crate) async fn pictures(ids: &[i64]) -> laravel::Result<HashMap<i64, String>> {
+    if ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+    let rows: Vec<PictureRow> = db::query!(
+        "SELECT id, avatar_source AS source, uploaded_avatar AS uploaded, avatar_url AS provider, email
+           FROM \"user\" WHERE id IN ({...ids})"
+    )
+    .select_as()
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|row| {
+            let url = Avatar {
+                source: &row.source,
+                uploaded: &row.uploaded,
+                provider: &row.provider,
+                email: &row.email,
+            }
+            .url()?;
+            Some((row.id, url))
+        })
+        .collect())
+}
+
 #[must_use]
-pub(crate) fn gravatar(email: &str) -> Option<String> {
+fn gravatar(email: &str) -> Option<String> {
     let normalized = email.trim().to_lowercase();
     (!normalized.is_empty()).then(|| {
         let digest = Sha256::digest(normalized.as_bytes());

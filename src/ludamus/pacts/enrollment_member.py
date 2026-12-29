@@ -209,6 +209,17 @@ class MemberEnrollSubmission:
     desired: bool
 
 
+@dataclass(frozen=True)
+class EnrollRequest:
+    """What a submit asks for one person, as planned from the page."""
+
+    user: UserDTO
+    choice: EnrollmentChoice
+    # A real co-member of the selected party: told about seats taken for them.
+    is_party_member: bool = False
+    needs_accept: bool = False
+
+
 class SkipReason(StrEnum):
     NO_ENROLLMENT_TO_CANCEL = auto()
     SESSION_HOST = auto()
@@ -313,6 +324,18 @@ class MemberEnrollmentRepositoryProtocol(SeatRepositoryProtocol, Protocol):
     # Deletes the host's `count` most recent guests, throwaway users and all.
     @staticmethod
     def release_guests(*, session_id: int, host_id: int, count: int) -> None: ...
+
+
+class MemberSubmitProtocol(Protocol):
+    def take(
+        self,
+        *,
+        page: MemberEnrollPageDTO,
+        submission: MemberEnrollSubmission,
+        requests: list[EnrollRequest],
+        guests_target: int | None,
+    ) -> MemberEnrollOutcome:
+        """Decide the planned requests under the seat locks and write them."""
 
 
 class MemberEnrollmentServiceProtocol(Protocol):

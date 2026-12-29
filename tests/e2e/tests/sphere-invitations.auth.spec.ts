@@ -121,6 +121,10 @@ test("a lost link is swapped for a new one and the old one stops working", async
   await expect(visitor.getByText("This invitation link no longer works.")).toBeVisible();
   await visitor.goto(fresh);
   await expect(visitor.getByText("invited you to this sphere's team.")).toBeVisible();
+  await expect(visitor.getByRole("link", { name: "Log in to join" })).toHaveAttribute(
+    "href",
+    /^\/crowd\/auth\/do\/login\?next=/,
+  );
 
   await attachArtifacts(testInfo, {
     name: "sphere-invitation-reissued",

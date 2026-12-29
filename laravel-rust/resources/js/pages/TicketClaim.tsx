@@ -2,7 +2,7 @@ import { router } from "@inertiajs/react";
 
 import type { ClaimPage } from "../generated/ClaimPage";
 
-import { ticketMini } from "../components/icons";
+import { ticketOutline } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
@@ -34,7 +34,7 @@ export default function TicketClaim({ shell, page }: { shell: ShellProps; page: 
         </p>
         <Button
           type="button"
-          icon={ticketMini}
+          icon={ticketOutline}
           fullWidthMobile={false}
           onClick={() => router.post(window.location.pathname)}
         >

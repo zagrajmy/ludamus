@@ -13,6 +13,7 @@ from ludamus.inits.builders import (
     build_encounters,
     build_konwencik_export,
     build_listings,
+    build_member_enrollment,
     build_parley_encounter_chats,
     build_printables_reminder,
     build_sites,
@@ -58,16 +59,9 @@ from ludamus.mills.cover_designs import CoverDesignService
 from ludamus.mills.dashboard import DashboardService, SphereSubscriptionService
 from ludamus.mills.discounts import DiscountsService
 from ludamus.mills.encounter_replies import EncounterReplyService
-from ludamus.mills.enrollment import (
-    EnrollmentService,
-    EnrollmentSettingsService,
-    WaitlistPromotionService,
-)
+from ludamus.mills.enrollment import EnrollmentService, EnrollmentSettingsService
 from ludamus.mills.enrollment_anonymous import AnonymousEnrollmentService
-from ludamus.mills.enrollment_member import (
-    MemberEnrollmentPeers,
-    MemberEnrollmentService,
-)
+from ludamus.mills.enrollment_member import MemberEnrollmentPeers
 from ludamus.mills.errata import ErrataService
 from ludamus.mills.event import (
     EventConfirmationsService,
@@ -177,6 +171,8 @@ if TYPE_CHECKING:
 
     from ludamus.mills.encounter import EncounterService
     from ludamus.mills.encounter_calendar import EncounterGuests
+    from ludamus.mills.enrollment_member import MemberEnrollmentService
+    from ludamus.mills.enrollment_waitlist import WaitlistPromotionService
     from ludamus.mills.konwencik import KonwencikExportService
     from ludamus.mills.listing import ListingService
     from ludamus.mills.team import SphereTeamService
@@ -670,7 +666,7 @@ class Services:
 
     @cached_property
     def member_enrollment(self) -> MemberEnrollmentService:
-        return MemberEnrollmentService(
+        return build_member_enrollment(
             transaction=self._transaction,
             repository=self._repos.member_enrollment,
             peers=MemberEnrollmentPeers(

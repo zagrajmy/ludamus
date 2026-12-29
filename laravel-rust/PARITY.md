@@ -5,16 +5,16 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 
 | Section | ported | not ported | not needed |
 | --- | ---: | ---: | ---: |
-| URL patterns | 399 | 0 | 178 |
+| URL patterns | 402 | 0 | 178 |
 | Scheduled and after-commit work | 30 | 0 | 1 |
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 12 | 0 | 3 |
 | Service methods | 355 | 0 | 9 |
 | Settings | 41 | 0 | 6 |
 | Django admin | 264 | 0 | 13 |
-| Account deletion cascade | 72 | 0 | 2 |
+| Account deletion cascade | 73 | 0 | 2 |
 | Outbound integrations | 12 | 0 | 2 |
-| **All** | 1213 | 0 | 214 |
+| **All** | 1217 | 0 | 214 |
 
 A row is one thing Django has: a route and method, a job, a mail, a command, a
 service method, a setting, an admin action, a cascade link or an outbound call.
@@ -216,6 +216,7 @@ src/routes/web.rs.
 | `ANY /healthz` (`urls.healthz`) | ported | `src/routes/web.rs` |
 | `ANY /language` (`django.views.i18n.set_language`) | ported | `src/routes/web.rs` |
 | `ANY /media/{*}` (`django.views.static.serve`) | ported | `src/routes/web.rs` |
+| `ANY /pricing` (`pricing.pricing_page`) | ported | `src/routes/web.rs` |
 | `ANY /privacy-policy` (`pages.content_page`) | ported | `src/routes/web.rs` |
 | `ANY /terms-of-service` (`pages.content_page`) | ported | `src/routes/web.rs` |
 | `ANY /tools/{}` (`tools.tool_page`) | ported | `src/routes/web.rs` |
@@ -304,6 +305,7 @@ src/routes/web.rs.
 | `GET /notifications` (`notifications.NotificationsPageView`) | ported | `src/routes/web.rs` |
 | `GET /notifications/{}/do/open` (`notifications.NotificationOpenActionView`) | ported | `src/routes/web.rs` |
 | `GET /offer/{}/claim` (`event.offers.SessionOfferClaimView`) | ported | `src/routes/web.rs` |
+| `GET /organize/setup` (`sphere.setup.sphere_setup_page`) | ported | `src/routes/web.rs` |
 | `GET /page//privacy-policy` (`django.views.generic.base.RedirectView`) | ported | `src/routes/web.rs` the legacy `/page/<slug>/` route redirects every slug Django names |
 | `GET /page//terms-of-service` (`django.views.generic.base.RedirectView`) | ported | `src/routes/web.rs` the legacy `/page/<slug>/` route redirects every slug Django names |
 | `GET /page/privacy-policy` (`django.views.generic.base.RedirectView`) | ported | `src/routes/web.rs` the legacy `/page/<slug>/` route redirects every slug Django names |
@@ -494,6 +496,7 @@ src/routes/web.rs.
 | `POST /notifications/do/mark-read` (`event.offers.NotificationsMarkReadView`) | ported | `src/routes/web.rs` |
 | `POST /offer/{}/claim` (`event.offers.SessionOfferClaimView`) | ported | `src/routes/web.rs` |
 | `POST /offer/{}/decline` (`event.offers.SessionOfferDeclineView`) | ported | `src/routes/web.rs` |
+| `POST /organize/setup` (`sphere.setup.sphere_setup_page`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/bans` (`event.panel.views.bans.BansPageView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/bans/{}/do/delete` (`event.panel.views.bans.BanDeleteActionView`) | ported | `src/routes/web.rs` |
 | `POST /panel/event/{}/cfp/{}` (`event.panel.views.proposal_category_settings.ProposalCategorySettingsPageView`) | ported | `src/routes/web.rs` |
@@ -916,7 +919,7 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | `services.panel_time_slots.update` | ported | `GET /panel/event/{}/settings/availability/{}/edit` reached and 1 more |
 | `services.parley_conversations.accept` | ported | `MCP update_event` reached and 121 more |
 | `services.parley_conversations.add_members` | ported | `src/routes/web.rs` the parley conversation views (`_guarded` wraps them, so the resolver shows no name) |
-| `services.parley_conversations.block` | ported | `GET /event/{}/session/{}/enrollment` reached and 95 more |
+| `services.parley_conversations.block` | ported | `GET /event/{}/session/{}/enrollment` reached and 97 more |
 | `services.parley_conversations.create_group` | ported | `src/routes/web.rs` the parley conversation views (`_guarded` wraps them, so the resolver shows no name) |
 | `services.parley_conversations.decline` | ported | `POST /board/{}/responses/{}/do/decline` reached and 2 more |
 | `services.parley_conversations.leave` | ported | `GET /event/{}/session/{}/enrollment` reached and 24 more |
@@ -996,6 +999,9 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | `services.session_fields.list_summaries` | ported | `GET /panel/event/{}/cfp/session-fields` reached |
 | `services.session_fields.read` | ported | `GET /panel/event/{}/cfp/session-fields/{}/edit` reached and 1 more |
 | `services.session_fields.update` | ported | `GET /panel/event/{}/cfp/session-fields/{}/edit` reached and 1 more |
+| `services.session_placement.assign_session` | ported | `MCP assign_session` reached and 2 more |
+| `services.session_placement.revert_change` | ported | `POST /panel/event/{}/timetable/do/revert` reached |
+| `services.session_placement.unassign_session` | ported | `POST /panel/event/{}/timetable/do/unassign` reached |
 | `services.session_self_edit.get_edit_context` | ported | `GET /event/{}/session/{}/edit` reached and 1 more |
 | `services.session_self_edit.update` | ported | `GET /event/{}/session/{}/edit` reached and 1 more |
 | `services.shadowban.add_by_identifier` | ported | `GET /crowd/profile/safety` reached and 1 more |
@@ -1005,7 +1011,7 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | `services.shadowban.list_session_warnings` | ported | `GET /event/{}/session/{}/enrollment` reached and 1 more |
 | `services.shadowban.set_shadowban` | ported | `GET /crowd/profile/safety` reached and 1 more |
 | `services.sites.list_spheres` | ported | `MCP list_spheres` reached |
-| `services.sites.read` | ported | `GET /event/{}` reached and 8 more |
+| `services.sites.read` | ported | `GET /event/{}` reached and 9 more |
 | `services.space_tree.copy_to_event` | ported | `GET /panel/event/{}/venues/{}/do/copy` reached and 1 more |
 | `services.space_tree.create` | ported | `MCP create_space` reached and 4 more |
 | `services.space_tree.delete_space` | ported | `POST /panel/event/{}/venues/{}/do/delete` reached |
@@ -1018,7 +1024,7 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | `services.space_tree.read` | ported | `GET /panel/event/{}/venues/create` reached and 7 more |
 | `services.space_tree.reorder` | ported | `POST /panel/event/{}/venues/do/reorder` reached |
 | `services.space_tree.reorder_programme` | ported | `POST /panel/event/{}/venues/do/reorder-programme` reached |
-| `services.sphere_panel.access` | ported | `GET /command-menu` reached and 241 more |
+| `services.sphere_panel.access` | ported | `GET /command-menu` reached and 242 more |
 | `services.sphere_panel.can_write_programme` | ported | `GET /panel/event/{}/bans` reached and 213 more |
 | `services.sphere_panel.event_chat_on` | ported | `MCP update_event` reached and 3 more |
 | `services.sphere_panel.list_events` | ported | `GET /command-menu` reached and 30 more |
@@ -1058,12 +1064,9 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | `services.ticket_sales.shop` | ported | `GET /event/{}` reached and 1 more |
 | `services.ticket_sales.start_checkout` | ported | `POST /event/{}/tickets/do/buy` reached |
 | `services.timetable_conflicts.list_all_for_track` | ported | `GET /panel/event/{}/timetable/parts/conflicts` reached |
-| `services.timetable.assign_session` | ported | `MCP assign_session` reached and 2 more |
 | `services.timetable.build_grid` | ported | `GET /panel/event/{}/timetable/parts/grid` reached |
 | `services.timetable.change_log` | ported | `GET /panel/event/{}/timetable/log` reached |
-| `services.timetable.revert_change` | ported | `POST /panel/event/{}/timetable/do/revert` reached |
 | `services.timetable.session_detail` | ported | `GET /panel/event/{}/timetable/parts/session/{}` reached |
-| `services.timetable.unassign_session` | ported | `POST /panel/event/{}/timetable/do/unassign` reached |
 | `services.tracks_panel.delete` | ported | `POST /panel/event/{}/tracks/{}/do/delete` reached |
 | `services.tracks_panel.find_or_create` | ported | `MCP create_track` reached |
 | `services.tracks_panel.get_edit_context` | ported | `GET /panel/event/{}/tracks/{}/edit` reached and 1 more |
@@ -1495,6 +1498,7 @@ Every foreign key Django's `Collector` follows from a deleted account, with its
 | `cascade sphere_invitation.created_by_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade sphere_managers.user_id -> user` (`CASCADE`) | ported | `src/cascade.rs` |
 | `cascade sphere_subscription.user_id -> user` (`CASCADE`) | ported | `src/cascade.rs` |
+| `cascade sphere.provisioned_by_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade statement_of_reasons.user_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade ticket_order.buyer_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade ticket.holder_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |

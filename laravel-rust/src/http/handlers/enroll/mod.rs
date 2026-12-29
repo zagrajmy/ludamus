@@ -91,7 +91,7 @@ pub(crate) async fn show(
 ) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     if context.viewer.is_none() {
-        return Ok(Redirect::to(format!("/crowd/login-required/?next={}", context.path)).into_response());
+        return Ok(context.sign_in_first());
     }
     let Some(session) = read_listed_session(&context, &slug, session_id).await? else {
         inertia::flash("error", context.locale.t("Session not found."))?;
@@ -117,7 +117,8 @@ pub(crate) async fn show(
         let viewer_id = context.viewer.as_ref().map_or(0, |viewer| viewer.id);
         return refuse(&context, Some(&session), &Refusal::InvalidParty, false, viewer_id).await;
     };
-    let rows = rows(&page, context.locale);
+    let household: Vec<i64> = page.household.iter().map(|person| person.id).collect();
+    let rows = rows(&page, &crate::avatar::pictures(&household).await?, context.locale);
     let limit = seat_limit(&page.session, &page.windows);
     let card = card(&context, &page.session).await?;
     // Django's `fake_full_seats`: a viewer the presenter shadowbanned sees every seat taken
@@ -171,7 +172,7 @@ pub(crate) async fn submit(
     let context = Context::load(&request).await?;
     let footer = request.header("x-enroll-footer").is_some();
     let Some(viewer_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
-        return Ok(Redirect::to(format!("/crowd/auth/do/login?next={}", context.path)).into_response());
+        return Ok(context.sign_in_first());
     };
     let Some(session) = read_listed_session(&context, &slug, session_id).await? else {
         return refuse(&context, None, &Refusal::NotFound, footer, viewer_id).await;

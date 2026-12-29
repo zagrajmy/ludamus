@@ -6,7 +6,6 @@ use laravel::db;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::avatar::gravatar;
 use crate::enrollment::{self as rules, Choice, Policy, Window};
 use crate::http::context::{Context, Locale};
 use crate::http::shell::display_name;
@@ -359,7 +358,12 @@ impl Holding {
 }
 
 /// Django's `enroll_row_state` and its badge.
-fn row(page: &Page, person: &PersonRow, field: &rules::Field, locale: Locale) -> Row {
+fn row(
+    page: &Page,
+    (person, pictures): (&PersonRow, &HashMap<i64, String>),
+    field: &rules::Field,
+    locale: Locale,
+) -> Row {
     let status = page.statuses.get(&person.id).map(String::as_str);
     let is_host = field.help == rules::Help::SessionHost;
     let member = page.members.get(&person.id);
@@ -409,7 +413,7 @@ fn row(page: &Page, person: &PersonRow, field: &rules::Field, locale: Locale) ->
     Row {
         user_id: person.id,
         name: display_name(&person.name, &person.email),
-        avatar: gravatar(&person.email),
+        avatar: pictures.get(&person.id).cloned(),
         is_viewer,
         badge,
         badge_label: locale.t(label),
@@ -426,13 +430,13 @@ fn row(page: &Page, person: &PersonRow, field: &rules::Field, locale: Locale) ->
 }
 
 /// One row for each person the viewer may enroll.
-pub(super) fn rows(page: &Page, locale: Locale) -> Vec<Row> {
+pub(super) fn rows(page: &Page, pictures: &HashMap<i64, String>, locale: Locale) -> Vec<Row> {
     page.household
         .iter()
         .filter_map(|person| {
             page.fields
                 .get(&person.id)
-                .map(|field| row(page, person, field, locale))
+                .map(|field| row(page, (person, pictures), field, locale))
         })
         .collect()
 }

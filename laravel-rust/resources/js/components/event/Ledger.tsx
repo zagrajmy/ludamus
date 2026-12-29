@@ -11,6 +11,7 @@ import {
   type Day,
   placedByDay,
   type Session,
+  enrolledTone,
   sessionAttributes,
   slotsOf,
   type Tile,
@@ -45,7 +46,7 @@ const LedgerRow = memo(function LedgerRow({
       data-session-card={session.id}
     >
       <div
-        className="session group/row relative flex flex-wrap items-center gap-x-2 rounded-lg px-2 py-2 max-sm:pl-12 sm:flex-nowrap sm:gap-x-3 transition-colors has-[a:hover]:duration-0 has-[a:hover]:bg-bg-tertiary dark:has-[a:hover]:bg-bg-tertiary/50 max-sm:has-[.bookmark-affordance]:pr-11 data-ended:opacity-65 data-ended:has-[a:hover]:opacity-100"
+        className={`session group/row relative flex flex-wrap items-center gap-x-2 rounded-lg px-2 py-2 max-sm:pl-12 sm:flex-nowrap sm:gap-x-3 transition-colors has-[a:hover]:duration-0 has-[a:hover]:bg-bg-tertiary dark:has-[a:hover]:bg-bg-tertiary/50 max-sm:has-[.bookmark-affordance]:pr-11 data-ended:opacity-65 data-ended:has-[a:hover]:opacity-100${enrolledTone(session)}`}
         {...sessionAttributes(session)}
         data-no-morph=""
         data-bookmarked={String(marks.bookmarked)}
@@ -350,7 +351,7 @@ export function Ledger({
                 data-day={day.key}
                 data-folded={open ? undefined : ""}
                 hidden={railSlots[index].length === 0}
-                className="mb-6 border-y border-border bg-bg-secondary px-2 pt-3 pb-2 last:mb-0 sm:rounded-2xl sm:border sm:px-3"
+                className="mb-6 border-y border-border bg-bg-secondary px-2 pt-3 pb-2 sm:rounded-2xl sm:border sm:px-3"
               >
                 <h3 className="mb-2 border-b border-border pb-1 text-sm font-bold uppercase tracking-wide text-foreground-secondary print:break-after-avoid">
                   <DayFold

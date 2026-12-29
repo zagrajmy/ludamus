@@ -13,6 +13,7 @@ import {
   placedByDay,
   type Session,
   sessionAttributes,
+  viewerEnrolled,
   slotsOf,
 } from "./schedule";
 import { CoverHeading } from "./SessionDialog";
@@ -92,7 +93,7 @@ export function Card({
       data-session-card={session.id}
     >
       <div
-        className="session relative flex h-full w-full flex-col rounded-2xl border duration-100 ring-offset-background ring-offset-[.5px] bg-(--card-surface) [--card-surface:var(--color-neutral-50)] dark:[--card-surface:var(--color-neutral-800)] border-border hover:ring-1 hover:ring-neutral-200 dark:hover:ring-neutral-600"
+        className={`session relative flex h-full w-full flex-col rounded-2xl border duration-100 ring-offset-background ring-offset-[.5px] bg-(--card-surface) [--card-surface:var(--color-neutral-50)] dark:[--card-surface:var(--color-neutral-800)] border-border hover:ring-1 hover:ring-neutral-200 dark:hover:ring-neutral-600 hover:[--pb-scale:1.01] ${viewerEnrolled(session) ? "ring-2 ring-coral-400" : ""}`}
         {...sessionAttributes(session)}
       >
         <SessionLink session={session} onOpen={onOpen} className="rounded-2xl" base={linkBase} />
@@ -104,11 +105,11 @@ export function Card({
             floor="min-h-40"
           />
         )}
-        <div className="relative z-10 flex min-h-0 flex-1 flex-col px-4 pb-4 pointer-events-none pt-4">
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col px-4 pb-4 pointer-events-none pt-4 print:px-3 print:pb-3 print:pt-2">
           <header>
             {session.coverUrl === null && (
               <h3
-                className="w-fit overflow-hidden wrap-anywhere text-pretty text-3xl font-bold leading-tight tracking-tight text-foreground-primary"
+                className="w-fit overflow-hidden wrap-anywhere text-pretty text-3xl font-bold leading-tight tracking-tight text-foreground-primary print:text-lg"
                 data-morph="title"
               >
                 {session.title}
@@ -131,7 +132,7 @@ export function Card({
                       />
                     </span>
                     <span
-                      className="shrink-0 max-w-[12rem] truncate text-base font-medium text-foreground-secondary"
+                      className="shrink-0 max-w-48 truncate text-base font-medium text-foreground-secondary"
                       data-morph="host"
                       data-ph-public=""
                     >
@@ -257,7 +258,13 @@ export function CardGrid({
                 const labelId = `${panel}-slot-${slotIndex + 1}`;
                 const ended = slot.items.every((item) => item.session.ended);
                 return (
-                  <div key={slot.hour} className="mb-8" role="group" aria-labelledby={labelId}>
+                  <div
+                    key={slot.hour}
+                    className="mb-8 time-slot-section print:mb-4 print:break-inside-avoid"
+                    role="group"
+                    aria-labelledby={labelId}
+                    data-ended={ended ? "" : undefined}
+                  >
                     <div className="flex min-h-8 items-center gap-4 mb-3 px-2">
                       <div
                         id={labelId}
@@ -285,7 +292,7 @@ export function CardGrid({
                         </a>
                       )}
                     </div>
-                    <div className="session-grid grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+                    <div className="session-grid grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 print:grid-cols-2 print:gap-3">
                       {slot.items.map(({ session, tile }) => (
                         <Card
                           key={`${session.id}-${tile.day}`}

@@ -379,7 +379,11 @@ async fn render_join(context: &Context, token: &str) -> laravel::Result<Response
                 format!("{} ({})", viewer.name, viewer.email)
             }
         }),
-        login_url: format!("/crowd/auth/do/login?next={}", percent::path(&context.path)),
+        login_url: format!(
+            "{}?next={}",
+            crate::http::handlers::auth::LOGIN_PATH,
+            percent::path(&context.path)
+        ),
     };
     // NOTE: rendered in place, never redirected: in a private sphere every other page is a 404
     // to someone not on the team yet. A link that grants nothing is gone.
@@ -402,7 +406,7 @@ pub(crate) async fn join(Params(token): Params<String>, request: Request) -> lar
 pub(crate) async fn accept(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(user_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
-        return Ok(Redirect::to(format!("/crowd/auth/do/login?next={}", percent::path(&context.path))).into_response());
+        return Ok(context.sign_in_first());
     };
     let sphere_id = context.sphere.id;
     let now = context.now_stored();

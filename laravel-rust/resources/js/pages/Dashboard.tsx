@@ -16,7 +16,7 @@ import { ConfirmDialog } from "../tessera/Dialog";
 const ROLE_LINE = "mt-1 text-xs font-semibold";
 
 function RoleLine({ card }: { card: DashboardCard }) {
-  const { t, n } = useT();
+  const { t, n, nc } = useT();
   switch (card.role) {
     case "signed_up":
       return <p className={`${ROLE_LINE} text-success-text`}>{t("You're signed up")}</p>;
@@ -52,7 +52,12 @@ function RoleLine({ card }: { card: DashboardCard }) {
       if (card.spotsRemaining) {
         return (
           <p className={`${ROLE_LINE} text-foreground-secondary`}>
-            {n("%(counter)s spot left", "%(counter)s spots left", card.spotsRemaining)}
+            {nc(
+              "dashboard",
+              "%(counter)s spot left",
+              "%(counter)s spots left",
+              card.spotsRemaining,
+            )}
           </p>
         );
       }
