@@ -57,11 +57,7 @@ from ludamus.mills.cover_designs import CoverDesignService
 from ludamus.mills.dashboard import DashboardService, SphereSubscriptionService
 from ludamus.mills.discounts import DiscountsService
 from ludamus.mills.encounter_replies import EncounterReplyService
-from ludamus.mills.enrollment import (
-    EnrollmentService,
-    EnrollmentSettingsService,
-    WaitlistPromotionService,
-)
+from ludamus.mills.enrollment import EnrollmentService, EnrollmentSettingsService
 from ludamus.mills.enrollment_anonymous import AnonymousEnrollmentService
 from ludamus.mills.enrollment_member import (
     MemberEnrollmentPeers,
@@ -176,6 +172,7 @@ if TYPE_CHECKING:
 
     from ludamus.mills.encounter import EncounterService
     from ludamus.mills.encounter_calendar import EncounterGuests
+    from ludamus.mills.enrollment_waitlist import WaitlistPromotionService
     from ludamus.mills.konwencik import KonwencikExportService
     from ludamus.mills.listing import ListingService
     from ludamus.mills.team import SphereTeamService
