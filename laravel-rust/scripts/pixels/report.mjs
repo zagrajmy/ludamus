@@ -1,10 +1,10 @@
 // report.json (every pair) and a self-contained report.html (worst first, the worst pairs as
 // Django / Rust / diff thumbnails) from the pixel comparison's results.
 
-import { chromium } from "playwright-core";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { chromium } from "playwright-core";
 
 import { comparePngs } from "./compare.mjs";
 

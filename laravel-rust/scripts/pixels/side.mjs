@@ -5,13 +5,13 @@
 //
 // Usage (from pixels.mjs only): unshare -n node side.mjs <django|rust> <out dir>
 
-import { chromium } from "playwright-core";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright-core";
 
 import { installRecorder, recordMotion } from "../motion/record.mjs";
 

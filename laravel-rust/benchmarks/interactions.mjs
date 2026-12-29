@@ -1,7 +1,7 @@
-import { chromium } from "playwright-core";
 // Run on a local event as its organizer. The browser goes offline before
 // measuring. The room move is cancelled without submitting an order.
 import assert from "node:assert/strict";
+import { chromium } from "playwright-core";
 
 const [, , action, url] = process.argv;
 const keys = {
