@@ -393,7 +393,9 @@ function Body({
               </div>
             )}
             {(session.takesEnrollment || live.enrolled > 0) && (
-              <SessionRoster session={session} live={live} takingPart={takingPart} />
+              <span className="relative shrink-0">
+                <SessionRoster session={session} live={live} takingPart={takingPart} />
+              </span>
             )}
           </div>
           <Facts session={session} slug={slug} mapId={roster?.mapId ?? null} />
