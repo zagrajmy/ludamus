@@ -11,10 +11,10 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::avatar::gravatar;
+use crate::avatar;
 use crate::dates;
 use crate::http::context::{Context, parse_stored};
-use crate::http::handlers::event::{Pill, card_pills, duration_label};
+use crate::http::handlers::event::{Flags, Pill, card_pills, duration_label, flags};
 use crate::http::handlers::feed::placeholder_cover_url;
 use crate::http::handlers::propose::{DAY_PARTS, part_window, programme_day};
 use crate::http::shell::display_name;
@@ -30,7 +30,7 @@ struct ProposalRow {
     duration: String,
     cover_image: String,
     host: String,
-    host_email: String,
+    presenter_id: Option<i64>,
 }
 
 #[derive(db::FromRow)]
@@ -62,6 +62,8 @@ pub(crate) struct ProposalCard {
     title: String,
     host: String,
     host_avatar: Option<String>,
+    // Django's `danger_ring`: the viewer shadowbanned the host.
+    host_flagged: bool,
     description: String,
     cover_url: Option<String>,
     duration: String,
@@ -183,7 +185,7 @@ async fn pending_proposals(event_id: i64, presenter: Option<i64>) -> laravel::Re
                 s.participants_limit AS participants_limit, s.min_age AS min_age,
                 s.duration AS duration, s.cover_image AS cover_image,
                 COALESCE(NULLIF(u.name, ''), s.facilitator_name, '') AS host,
-                COALESCE(u.email, '') AS host_email
+                s.presenter_id AS presenter_id
            FROM session s
            LEFT JOIN \"user\" u ON u.id = s.presenter_id
           WHERE s.event_id = {event_id} AND s.status = 'pending' AND s.deleted_at IS NULL
@@ -221,6 +223,12 @@ async fn cards(
     .await?;
     let mut offers = offered_times(context, parts, slots);
     let mut pills = card_pills(event_id).await?;
+    let hosts: Vec<i64> = rows.iter().filter_map(|row| row.presenter_id).collect();
+    let pictures = avatar::pictures(&hosts).await?;
+    let flagged = match &context.viewer {
+        Some(viewer) => flags(viewer.id).await?,
+        None => Flags::new(),
+    };
     Ok(rows
         .into_iter()
         .map(|row| {
@@ -241,9 +249,8 @@ async fn cards(
             ProposalCard {
                 id: row.id,
                 host: display_name(&row.host, &row.host),
-                host_avatar: (!row.host_email.is_empty())
-                    .then(|| gravatar(&row.host_email))
-                    .flatten(),
+                host_avatar: row.presenter_id.and_then(|host| pictures.get(&host).cloned()),
+                host_flagged: row.presenter_id.is_some_and(|host| flagged.contains_key(&host)),
                 description: row.description,
                 cover_url,
                 duration: duration_label(&row.duration),

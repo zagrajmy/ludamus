@@ -18,7 +18,7 @@ import {
   paperAirplaneOutline,
 } from "../../components/icons";
 import { Pagination } from "../../components/Pagination";
-import { translator } from "../../i18n";
+import { translator, useT } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
 import { EmptyState } from "../../tessera/EmptyState";
@@ -255,6 +255,7 @@ function DecisionForm({ detail, t }: { detail: CaseDetail; t: T }) {
 }
 
 function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
+  const { n } = useT();
   return (
     <div className="grid gap-6 items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
       <article aria-labelledby="case-heading" className="flex flex-col gap-5 min-w-0">
@@ -343,9 +344,11 @@ function Detail({ detail, t }: { detail: CaseDetail; t: T }) {
                   </span>
                   {email.attachments > 0 && (
                     <span className="text-xs text-foreground-muted">
-                      {t("%(count)s attachments, kept in the staff mailbox", {
-                        count: email.attachments,
-                      })}
+                      {n(
+                        "%(counter)s attachment, kept in the staff mailbox",
+                        "%(counter)s attachments, kept in the staff mailbox",
+                        email.attachments,
+                      )}
                     </span>
                   )}
                 </li>

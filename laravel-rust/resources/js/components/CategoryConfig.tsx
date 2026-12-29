@@ -55,14 +55,14 @@ export function WaitingList({
     ["offer_claim", t("Hold the seat until the next person confirms")],
   ];
   return (
-    <div className="card">
+    <div className="card mt-6">
       <div className="card-body">
         <h3 className="text-lg font-semibold text-foreground mb-2">{t("Waiting-list seats")}</h3>
         <p className="text-sm text-foreground-muted mb-6">
           {t("Choose what happens when a seat becomes available for someone on the waiting list.")}
         </p>
         <div className="space-y-6">
-          <fieldset>
+          <fieldset className="mb-4">
             <Legend>{t("When a seat becomes available")}</Legend>
             <ChoiceList>
               {choices.map(([value, label], index) => (
@@ -233,7 +233,7 @@ export function Durations({ t, initial }: { t: T; initial: string[] }) {
     if (iso && !durations.includes(iso)) setDurations([...durations, iso]);
   };
   return (
-    <div className="card">
+    <div className="card mt-6">
       <div className="card-body">
         <h3 className="text-lg font-semibold text-foreground mb-2">{t("Allowed Durations")}</h3>
         <p className="text-sm text-foreground-muted mb-6">
@@ -316,7 +316,7 @@ export function SessionFieldPicker({
   );
   if (fields.length === 0) {
     return (
-      <div className="bg-bg-tertiary rounded-xl border border-border p-6 text-center">
+      <div className="bg-bg-tertiary rounded-xl border border-border p-6 mt-6 text-center">
         <p className="text-sm text-foreground-muted mb-2">
           {t("No session fields defined for this event.")}
         </p>
@@ -365,7 +365,7 @@ export function SessionFieldPicker({
   );
   const row = "flex items-center gap-3 py-2 px-3 bg-bg-tertiary rounded-lg";
   return (
-    <div className="card">
+    <div className="card mt-6">
       <div className="card-body">
         <h3 className="text-lg font-semibold text-foreground mb-2">{t("Session Fields")}</h3>
         <p className="text-sm text-foreground-muted mb-6">

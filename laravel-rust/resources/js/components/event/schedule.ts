@@ -133,3 +133,10 @@ export function sessionAttributes(session: Session): Record<string, string> {
   attributesBySession.set(session, attributes);
   return attributes;
 }
+
+/** The viewer, or a companion of theirs, holds a seat here (Django's `user_enrolled`). */
+export const viewerEnrolled = (session: Session) => session.data["data-user-enrolled"] === "true";
+
+/** Django's `_ENROLLED_TONE`: the tint of an agenda row or a room tile the viewer is in. */
+export const enrolledTone = (session: Session) =>
+  viewerEnrolled(session) ? " bg-coral-50/60 dark:bg-coral-950/40" : "";

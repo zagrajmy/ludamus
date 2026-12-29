@@ -23,12 +23,17 @@ const TEXT_KINDS = ["text", "discord"];
 function Check({
   name,
   checked,
+  tessera = false,
   children,
 }: {
   name: string;
   checked: boolean;
+  tessera?: boolean;
   children: ReactNode;
 }) {
+  if (tessera) {
+    return <Checkbox name={name} id={`id_${name}`} defaultChecked={checked} label={children} />;
+  }
   return (
     <label className="flex items-center">
       <Checkbox bare name={name} id={`id_${name}`} defaultChecked={checked} className={box} />
@@ -158,7 +163,9 @@ export default function PersonalDataFieldForm({
                     <span className="block text-sm font-medium text-foreground-secondary mb-1">
                       {t("Field Type")}
                     </span>
-                    {isSelect ? t("Select") : t("Checkbox")}
+                    <div className="w-full bg-bg-tertiary border border-border rounded-lg px-4 py-2 text-foreground-secondary">
+                      {isSelect ? t("Select") : t("Checkbox")}
+                    </div>
                     <p className="mt-1 text-sm text-foreground-muted">
                       {t("Field type cannot be changed after creation.")}
                     </p>
@@ -176,12 +183,24 @@ export default function PersonalDataFieldForm({
                     />
                     <FieldError look="legacy" />
                   </FieldScope>
-                  <p className={hint}>{t("Enter one option per line (for Select fields only).")}</p>
-                  <fieldset className="mt-4 space-y-3" disabled={!isSelect}>
-                    <Check name="is_multiple" checked={field.flags.includes("multiple")}>
+                  <p className={hint}>
+                    {editing
+                      ? t("Enter one option per line.")
+                      : t("Enter one option per line (for Select fields only).")}
+                  </p>
+                  <fieldset className="mt-4 flex flex-col gap-3" disabled={!isSelect}>
+                    <Check
+                      name="is_multiple"
+                      tessera={editing}
+                      checked={field.flags.includes("multiple")}
+                    >
                       {t("Allow multiple selections")}
                     </Check>
-                    <Check name="allow_custom" checked={field.flags.includes("custom")}>
+                    <Check
+                      name="allow_custom"
+                      tessera={editing}
+                      checked={field.flags.includes("custom")}
+                    >
                       {t("Allow custom values")}
                     </Check>
                   </fieldset>

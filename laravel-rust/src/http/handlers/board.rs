@@ -197,7 +197,7 @@ fn when(context: &Context, row: &ListingRow) -> String {
         .starts_at
         .as_deref()
         .and_then(|stored| context.local(stored))
-        .map(|at| crate::dates::render(context.locale, &at, "j E Y, H:i"));
+        .map(|at| crate::dates::render(context.locale, &at, crate::dates::datetime_format(context.locale)));
     match (date, row.when_text.is_empty()) {
         (Some(date), true) => date,
         (Some(date), false) => format!("{date} · {}", row.when_text),

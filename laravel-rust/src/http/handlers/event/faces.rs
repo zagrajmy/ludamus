@@ -9,7 +9,7 @@ use ts_rs::TS;
 
 use crate::avatar::Avatar;
 use crate::dates;
-use crate::http::context::{Context, Locale};
+use crate::http::context::Context;
 use crate::http::handlers::event::rows::{SessionRow, effective_limit};
 use crate::http::handlers::event::timestamp;
 use crate::http::shell::display_name;
@@ -177,20 +177,15 @@ pub(crate) async fn shadowban_warnings(
     if flags.is_empty() {
         return Ok(Vec::new());
     }
-    let format = match context.locale {
-        Locale::Pl => "d.m.Y",
-        Locale::En => "m/d/Y",
-    };
     let mut seen = HashSet::new();
     let mut warnings: Vec<ShadowbanWarning> = seats(event_id, Some(session_id))
         .await?
         .iter()
         .filter(|seat| seen.insert(seat.user_id))
         .filter_map(|seat| {
-            let since = timestamp(flags.get(&seat.user_id)?).to_zoned_datetime(context.zone.clone());
             Some(ShadowbanWarning {
                 face: face(seat, true),
-                since: dates::render(context.locale, &since, format),
+                since: context.short_date(flags.get(&seat.user_id)?),
             })
         })
         .collect();

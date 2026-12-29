@@ -1,5 +1,3 @@
-import { Link } from "@inertiajs/react";
-
 import type { FacilitatorDetail } from "../../generated/FacilitatorDetail";
 import type { FacilitatorPersonalItem } from "../../generated/FacilitatorPersonalItem";
 import type { FacilitatorSession as Session } from "../../generated/FacilitatorSession";
@@ -7,6 +5,7 @@ import type { ShellProps } from "../../layouts/Shell";
 
 import { CsrfField } from "../../components/CsrfField";
 import { GuildMarkImage } from "../../components/GuildAttach";
+import { HeaderCrumbs } from "../../components/HeaderCrumbs";
 import { arrowUturnLeftOutline, pencilSquareOutline } from "../../components/icons";
 import { StatusBadge } from "../../components/StatusBadge";
 import { translator } from "../../i18n";
@@ -63,9 +62,7 @@ export default function FacilitatorDetailPage({
       active="facilitators"
       title={facilitator.displayName}
       subtitle={
-        <Link href={`${base}/`} className="hover:text-foreground">
-          {t("Facilitators")}
-        </Link>
+        <HeaderCrumbs event={chrome.event} back={`${base}/`} backLabel={t("Facilitators")} />
       }
       actions={facilitator.isDeleted ? undefined : edit}
     >

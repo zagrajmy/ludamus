@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::avatar::gravatar;
+use crate::avatar::pictures;
 use crate::http::context::{Context, parse_stored};
 use crate::http::handlers::encounters::calendar::calendar_links;
 use crate::http::handlers::encounters::{EncounterRow, encounter, taken};
@@ -137,14 +137,15 @@ pub(crate) struct EncounterDetail {
 
 #[derive(db::FromRow)]
 pub(super) struct AttendeeRow {
+    pub(super) id: i64,
     pub(super) name: String,
     pub(super) email: String,
 }
 
-pub(super) fn person(name: &str, email: &str) -> EncounterPerson {
+pub(super) fn person(name: &str, email: &str, avatar: Option<&String>) -> EncounterPerson {
     EncounterPerson {
         name: display_name(name, email),
-        avatar: gravatar(email),
+        avatar: avatar.cloned(),
     }
 }
 
@@ -204,11 +205,17 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
     };
     let encounter_id = row.id;
     let attendees: Vec<AttendeeRow> = db::query!(
-        "SELECT u.name AS name, u.email AS email FROM encounter_rsvp r JOIN \"user\" u ON u.id = r.user_id
+        "SELECT u.id AS id, u.name AS name, u.email AS email FROM encounter_rsvp r JOIN \"user\" u ON u.id = r.user_id
           WHERE r.encounter_id = {encounter_id} ORDER BY r.creation_time, r.id"
     )
     .select_as()
     .await?;
+    let shown: Vec<i64> = attendees
+        .iter()
+        .map(|attendee| attendee.id)
+        .chain([row.creator_id])
+        .collect();
+    let pictures = pictures(&shown).await?;
     let standing = standing_of(&context, &row).await?;
     let spots_remaining = if row.max_participants > 0 {
         let taken = taken(encounter_id).await?;
@@ -234,11 +241,11 @@ pub(crate) async fn show(Params(code): Params<String>, request: Request) -> lara
         } else {
             markdown::to_html(&row.description)
         },
-        creator: person(&row.creator_name, &row.creator_email),
+        creator: person(&row.creator_name, &row.creator_email, pictures.get(&row.creator_id)),
         rsvp_count: i64::try_from(attendees.len()).unwrap_or(i64::MAX),
         attendees: attendees
             .iter()
-            .map(|attendee| person(&attendee.name, &attendee.email))
+            .map(|attendee| person(&attendee.name, &attendee.email, pictures.get(&attendee.id)))
             .collect(),
         is_full: row.max_participants > 0 && spots_remaining == 0,
         spots_remaining,

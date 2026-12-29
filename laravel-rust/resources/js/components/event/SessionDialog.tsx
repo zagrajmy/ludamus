@@ -159,11 +159,6 @@ function SessionRoster({ session, live }: { session: Session; live: Live }) {
             </div>
           </section>
         )}
-        {confirmed.length > 0 && waiting.length === 0 && (
-          <div className="text-center py-2 text-foreground-muted">
-            <p className="text-sm">{t("No one on the waiting list.")}</p>
-          </div>
-        )}
         {confirmed.length === 0 && waiting.length === 0 && (
           <div className="flex items-center justify-center p-4 border-2 border-dashed border-border rounded-xl">
             <span className="text-sm text-foreground-muted">
