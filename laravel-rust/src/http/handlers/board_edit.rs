@@ -187,10 +187,7 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
         ring_waiting(id, &listing.title).await
     })
     .await?;
-    // Django's `save_replacing_files`: the replaced blob goes once the row no longer names it.
-    if replaces_header && !before.header_image.is_empty() && before.header_image != header_image {
-        crate::uploads::delete(&before.header_image).await;
-    }
+    crate::uploads::delete_replaced(&before.header_image, listing.header.as_ref()).await;
     crate::note!(listing = id, author = author_id, changed, rung, "listing updated");
     inertia::flash("success", context.locale.t("Listing updated."))?;
     Ok(Redirect::to(format!("{BOARD_URL}{id}/")).into_response())

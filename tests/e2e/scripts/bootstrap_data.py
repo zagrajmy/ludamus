@@ -1345,6 +1345,60 @@ def _create_public_track_event(sphere: Sphere) -> None:
     )
 
 
+# A track that went private after people had signed up. They must still reach
+# the session to give the place back; to anyone else it does not exist. Driven
+# by private-track-holder.auth.spec.ts, one session for each attempt.
+def _create_private_track_event(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Rowan Hall Weekend",
+        slug="rowan-hall",
+        description="A weekend with a track behind the curtain.",
+        start_offset=timedelta(days=27),
+        duration_hours=8,
+        publication_offset=timedelta(days=2),
+        enrollment_banner="Enrollment is open",
+    )
+    venue = _create_venue(event, name="Rowan House", slug="rowan-house")
+    area = _create_area(venue, name="Rowan Floor", slug="rowan-floor")
+    track = Track.objects.create(
+        event=event, name="Backstage", slug="backstage", is_public=False
+    )
+    holder = _flow_user_state("e2e-backstage-holder", name="Backstage Holder")
+    for attempt in range(_E2E_ATTEMPTS):
+        session = _scheduled_session(
+            event,
+            _create_space(
+                area,
+                name=f"Rowan Room {attempt}",
+                slug=f"rowan-room-{attempt}",
+                capacity=5,
+            ),
+            title=f"Curtain Call {attempt}",
+            slug=f"curtain-call-{attempt}",
+            presenter="Rowan GM",
+            description="A session behind the curtain.",
+            seats=5,
+            hour=2 * attempt,
+        )
+        session.tracks.add(track)
+        _seat(session, holder, SessionParticipationStatus.CONFIRMED)
+
+
+# Someone whose photo and an event whose cover replaced-pictures.spec.ts swaps.
+def _create_replaced_pictures_scenario(sphere: Sphere) -> None:
+    _flow_user_state("e2e-photo-swapper", name="Photo Swapper")
+    _create_event(
+        sphere,
+        name="Fresh Paint Fair",
+        slug="fresh-paint",
+        description="An event that changes its cover.",
+        start_offset=timedelta(days=29),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+
+
 # A guild's mark rides on the cards of the people in it: on the presenter's
 # avatar when the session has a presenter with an account, else on the first
 # co-facilitator who has one. Driven by event-guild-marks.spec.ts.
@@ -3961,6 +4015,8 @@ def main() -> None:
     _create_panel_crud_event(sphere)
     _create_track_setup_event(sphere)
     _create_public_track_event(sphere)
+    _create_private_track_event(sphere)
+    _create_replaced_pictures_scenario(sphere)
     _create_host_pictures_scenario(sphere, manager=manager)
     _create_guild_roster_event(sphere)
     _create_merge_event(

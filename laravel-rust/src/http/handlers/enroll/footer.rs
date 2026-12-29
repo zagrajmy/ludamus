@@ -6,9 +6,9 @@ use ts_rs::TS;
 
 use crate::enrollment::Policy;
 use crate::http::context::Context;
-use crate::http::handlers::enroll::read_listed_session;
+use crate::http::handlers::enroll::read_open_session;
 use crate::http::handlers::event::{RosterSeat, flags, roster_seat, seats, viewer_seat};
-use crate::seats::{SessionRow, counts, eligible_windows, host_ids, passes, seat_limit, statuses};
+use crate::seats::{SessionRow, counts, host_ids, member_windows, passes, seat_limit, statuses};
 
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -34,7 +34,7 @@ pub(super) async fn sync(
     error: String,
 ) -> laravel::Result<Sync> {
     let now = &context.now_stored();
-    let windows = eligible_windows(session, now).await?;
+    let windows = member_windows(session, now).await?;
     let (enrolled, waiting) = counts(session.id).await?;
     let status = statuses(session.id, &[viewer_id]).await?.remove(&viewer_id);
     let seated = seats(session.event_id, Some(session.id)).await?;
@@ -169,11 +169,11 @@ pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> la
     let Some(viewer) = context.viewer.as_ref() else {
         return Ok(None);
     };
-    let Some(session) = read_listed_session(context, slug, session_id).await? else {
+    let Some(session) = read_open_session(context, slug, session_id).await? else {
         return Ok(None);
     };
     let now = context.now_stored();
-    let windows = eligible_windows(&session, &now).await?;
+    let windows = member_windows(&session, &now).await?;
     let configured = passes(session.event_id, &viewer.email, &now).await? > 0;
     let policy = Policy::for_actor(&windows, configured);
     let (enrolled, _) = counts(session.id).await?;

@@ -116,10 +116,11 @@ pub(crate) async fn save(sphere_id: i64, patch: &SpherePatch) -> laravel::Result
     } = patch;
     let replaces_logo = logo.is_some();
     let (logo_path, logo_name) = logo.clone().unwrap_or_default();
-    write::transaction(async |_tx| {
+    let before = write::transaction(async |_tx| {
         // SAFETY: two saves at once must not both read the chat as it was before either.
         write::lock_row("sphere", sphere_id).await?;
         let was = chat_settings(sphere_id).await?;
+        let before = settings(sphere_id).await?.logo;
         let closes = closes_chat(
             &was,
             chat.unwrap_or(was.parley_enabled),
@@ -149,9 +150,11 @@ pub(crate) async fn save(sphere_id: i64, patch: &SpherePatch) -> laravel::Result
         if chat.is_some_and(|chat| chat != was.parley_enabled) {
             crate::parley_owned::sphere_chat_switched(sphere_id).await?;
         }
-        Ok(())
+        Ok(before)
     })
-    .await
+    .await?;
+    uploads::delete_replaced(&before, logo.as_ref()).await;
+    Ok(())
 }
 
 async fn settings(sphere_id: i64) -> laravel::Result<SettingsRow> {

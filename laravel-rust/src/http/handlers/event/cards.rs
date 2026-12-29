@@ -524,7 +524,7 @@ pub(crate) async fn closed_cards(
     session_ids: &HashSet<i64>,
     placeholder_covers: bool,
 ) -> laravel::Result<Vec<Card>> {
-    let mut programme = programme(context, event_id).await?;
+    let mut programme = programme(context, event_id, None).await?;
     programme.access.open_window_ids.clear();
     if programme.compact {
         // A long programme is a ledger on the event page and loads no seats; these cards show faces.

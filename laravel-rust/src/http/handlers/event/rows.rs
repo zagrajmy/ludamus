@@ -6,6 +6,9 @@ use laravel::db;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::http::context::Context;
+use crate::http::handlers::event::query_param;
+use crate::seats::{code_holds_place, household_holds_place};
 use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
@@ -37,7 +40,7 @@ pub(super) struct Window {
     pub(super) restrict_to_configured_users: bool,
 }
 
-#[derive(db::FromRow)]
+#[derive(Clone, db::FromRow)]
 pub(super) struct SessionRow {
     pub(super) id: i64,
     pub(super) title: String,
@@ -60,6 +63,8 @@ pub(super) struct SessionRow {
     pub(super) waiting: i64,
     pub(super) max_percentage: Option<i64>,
     pub(super) eligible_windows: String,
+    /// Whether the public programme lists it; a hidden one is read for its holders alone.
+    pub(super) listed: bool,
     pub(super) bookmarks: i64,
     pub(super) tracks: Option<String>,
 }
@@ -216,12 +221,59 @@ pub(super) async fn windows(event_id: i64) -> laravel::Result<Vec<Window>> {
     .await
 }
 
+/// Which sessions of an event to read.
+#[derive(Clone, Copy)]
+pub(super) enum Which {
+    /// Everything the public programme lists.
+    Listed,
+    /// One session, when the public programme lists it.
+    ListedOne(i64),
+    /// One session on the agenda, even on a private track.
+    EvenHidden(i64),
+}
+
+/// The session a `?session=<id>` link names: from the public programme, or a hidden one whose
+/// place the visitor or a companion holds. A place taken before a track went private must stay
+/// reachable, or its holder could never give it back.
+pub(super) async fn linked_session(
+    context: &Context,
+    event_id: i64,
+    code: Option<&str>,
+) -> laravel::Result<Option<SessionRow>> {
+    let Some(session_id) = query_param(context, "session").and_then(|raw| raw.parse::<i64>().ok()) else {
+        return Ok(None);
+    };
+    let now = context.now_stored();
+    let listed = session_rows(event_id, &now, Which::ListedOne(session_id)).await?;
+    if let Some(row) = listed.into_iter().next() {
+        return Ok(Some(row));
+    }
+    let holds = match (&context.viewer, code) {
+        (Some(viewer), _) => household_holds_place(session_id, viewer.id).await?,
+        (None, Some(code)) => code_holds_place(session_id, code).await?,
+        (None, None) => false,
+    };
+    if !holds {
+        return Ok(None);
+    }
+    let hidden = session_rows(event_id, &now, Which::EvenHidden(session_id)).await?;
+    Ok(hidden.into_iter().next().map(|row| SessionRow {
+        // Django's `closed_if_hidden`: nobody new gets in, so no window counts.
+        eligible_windows: String::new(),
+        listed: false,
+        ..row
+    }))
+}
+
 /// The sessions the schedule lists, as the Node port's `listScheduledCards` reads them: one
 /// statement for the rows and their seat counts, the rest keyed by event. The roster needs
 /// the requested session's seat counts only. Bookmarks and track names are for programme cards.
-pub(super) async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) -> laravel::Result<Vec<SessionRow>> {
-    let every_session = only.is_none();
-    let only = only.unwrap_or(0);
+pub(super) async fn session_rows(event_id: i64, now: &Stamp, which: Which) -> laravel::Result<Vec<SessionRow>> {
+    let (every_session, only, hidden_too) = match which {
+        Which::Listed => (true, 0, false),
+        Which::ListedOne(id) => (false, id, false),
+        Which::EvenHidden(id) => (false, id, true),
+    };
     db::query!(
         "SELECT s.id AS id, s.title AS title, s.description AS description,
                 s.participants_limit AS participants_limit, s.presenter_id AS presenter_id,
@@ -242,7 +294,7 @@ pub(super) async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) 
                   WHERE ec.event_id = s.event_id AND ec.start_time < {now} AND {now} < ec.end_time
                     AND s.participants_limit <> 0
                     AND (ec.limit_to_end_time = FALSE OR a.start_time < ec.end_time)) AS eligible_windows,
-                COALESCE(saved.bookmarks, 0) AS bookmarks,
+                COALESCE(saved.bookmarks, 0) AS bookmarks, TRUE AS listed,
                 listed.tracks AS tracks
            FROM session s
            JOIN agenda_item a ON a.session_id = s.id
@@ -268,9 +320,9 @@ pub(super) async fn session_rows(event_id: i64, now: &Stamp, only: Option<i64>) 
               GROUP BY st.session_id) listed ON listed.session_id = s.id
           WHERE s.event_id = {event_id} AND s.deleted_at IS NULL
             AND ({every_session} OR s.id = {only})
-            AND NOT EXISTS (
+            AND ({hidden_too} OR NOT EXISTS (
               SELECT 1 FROM session_tracks pst JOIN track pt ON pt.id = pst.track_id
-               WHERE pst.session_id = s.id AND pt.is_public = FALSE)
+               WHERE pst.session_id = s.id AND pt.is_public = FALSE))
           ORDER BY a.start_time, s.id
           LIMIT 2000"
     )

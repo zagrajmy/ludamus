@@ -290,13 +290,13 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
     };
     let context = &panel.context;
     let sphere_id = context.sphere.id;
-    if find(sphere_id, id).await?.is_none() {
+    let Some(before) = find(sphere_id, id).await? else {
         return not_found(context);
-    }
+    };
     let input: GuildInput = request.validate().await?;
-    let (name, logo) = clean(context, &input).await?;
-    let replaces = logo.is_some();
-    let (logo, logo_name) = logo.unwrap_or_default();
+    let (name, new_logo) = clean(context, &input).await?;
+    let replaces = new_logo.is_some();
+    let (logo, logo_name) = new_logo.clone().unwrap_or_default();
     let now = context.now_stored();
     db::query!(
         "UPDATE guild SET name = {name}, modification_time = {now},
@@ -306,6 +306,7 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
     )
     .update()
     .await?;
+    uploads::delete_replaced(&before.logo, new_logo.as_ref()).await;
     inertia::flash("success", context.locale.t("Guild updated."))?;
     Ok(Redirect::to(format!("{LIST_URL}{id}/edit/")).into_response())
 }
