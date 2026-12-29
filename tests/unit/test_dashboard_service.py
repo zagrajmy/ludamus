@@ -31,7 +31,8 @@ class FakeSubscriptionsRepo:
         self.pending = list(pending)
         self.recipients = list(recipients)
         self.announced: list[tuple[int, datetime]] = []
-        self.subscribed: set[tuple[int, int]] = set()
+        self.bells: set[tuple[int, int]] = set()
+        self.emails: set[tuple[int, int]] = set()
         self.swept_at: list[datetime] = []
 
     def lock_subscriber_age_band(self, user_id):
@@ -42,11 +43,17 @@ class FakeSubscriptionsRepo:
         _ = sphere_id
         return self.recipients
 
-    def subscribe(self, *, sphere_id, user_id):
-        self.subscribed.add((sphere_id, user_id))
+    def subscribe(self, *, sphere_id, user_id, email):
+        self.bells.add((sphere_id, user_id))
+        if email:
+            self.emails.add((sphere_id, user_id))
 
     def unsubscribe(self, *, sphere_id, user_id):
-        self.subscribed.discard((sphere_id, user_id))
+        self.bells.discard((sphere_id, user_id))
+        self.emails.discard((sphere_id, user_id))
+
+    def stop_email(self, *, sphere_id, user_id):
+        self.emails.discard((sphere_id, user_id))
 
     def list_pending_announcements(self, *, now):
         self.swept_at.append(now)
@@ -133,9 +140,16 @@ def _announcement():
     )
 
 
+CONSENTED_AT = NOW - timedelta(days=30)
+
+
 def _recipient(user_id, email, age_band=AgeBand.SIXTEEN_PLUS):
     return SubscriptionRecipientDTO(
-        subscription_id=1000 + user_id, user_id=user_id, email=email, age_band=age_band
+        subscription_id=1000 + user_id,
+        user_id=user_id,
+        email=email,
+        age_band=age_band,
+        email_consent_time=CONSENTED_AT,
     )
 
 
@@ -153,9 +167,12 @@ class TestSphereSubscriptionService:
         repo = FakeSubscriptionsRepo(age_band=AgeBand.THIRTEEN_TO_FIFTEEN)
 
         with pytest.raises(SubscriptionAgeRestrictedError):
-            _service(repo, FakeNotifier()).subscribe(sphere_id=3, user_id=USER_ID)
+            _service(repo, FakeNotifier()).subscribe(
+                sphere_id=3, user_id=USER_ID, email=True
+            )
 
-        assert not repo.subscribed
+        assert not repo.bells
+        assert not repo.emails
 
     def test_an_event_with_no_subscribers_is_stamped_and_never_revisited(self):
         # Otherwise the sweep would re-read it on every tick forever, and the
@@ -200,31 +217,59 @@ class TestSphereSubscriptionService:
 
         assert [n.recipient_user_id for n in notifier.sent] == [2]
 
-    def test_subscribe_then_unsubscribe_leaves_no_subscription(self):
+    def test_subscribing_without_email_turns_on_the_bell_alone(self):
+        repo = FakeSubscriptionsRepo()
+
+        _service(repo, FakeNotifier()).subscribe(
+            sphere_id=3, user_id=USER_ID, email=False
+        )
+
+        assert repo.bells == {(3, USER_ID)}
+        assert not repo.emails
+
+    def test_subscribe_with_email_then_unsubscribe_turns_both_off(self):
         repo = FakeSubscriptionsRepo()
         service = _service(repo, FakeNotifier())
 
-        service.subscribe(sphere_id=3, user_id=USER_ID)
-        assert repo.subscribed == {(3, USER_ID)}
+        service.subscribe(sphere_id=3, user_id=USER_ID, email=True)
+        assert repo.bells == {(3, USER_ID)}
+        assert repo.emails == {(3, USER_ID)}
 
         service.unsubscribe(sphere_id=3, user_id=USER_ID)
-        assert not repo.subscribed
+        assert not repo.bells
+        assert not repo.emails
 
-    def test_each_email_carries_its_recipients_own_way_out(self):
+    def test_each_notification_carries_its_recipients_consent(self):
+        without_email = _recipient(2, "b@example.test").model_copy(
+            update={"email_consent_time": None}
+        )
+        repo = FakeSubscriptionsRepo(
+            pending=[_announcement()],
+            recipients=[_recipient(1, "a@example.test"), without_email],
+        )
+        notifier = FakeNotifier()
+
+        _service(repo, notifier).announce_published_events(now=NOW)
+
+        assert [n.email_consent_time for n in notifier.sent] == [CONSENTED_AT, None]
+
+    def test_the_link_in_an_email_stops_that_recipients_email_and_not_the_bell(self):
         recipients = [_recipient(1, "a@example.test"), _recipient(2, "b@example.test")]
         repo = FakeSubscriptionsRepo(pending=[_announcement()], recipients=recipients)
-        repo.subscribed = {(3, 1), (3, 2)}
+        repo.bells = {(3, 1), (3, 2)}
+        repo.emails = {(3, 1), (3, 2)}
         notifier = FakeNotifier()
         service = _service(repo, notifier)
         service.announce_published_events(now=NOW)
 
         service.unsubscribe_by_token(notifier.sent[0].unsubscribe_token)
 
-        assert repo.subscribed == {(3, 2)}
+        assert repo.emails == {(3, 2)}
+        assert repo.bells == {(3, 1), (3, 2)}
 
     def test_reading_a_token_unsubscribes_nobody(self):
         repo = FakeSubscriptionsRepo()
-        repo.subscribed = {(3, USER_ID)}
+        repo.emails = {(3, USER_ID)}
         token = FakeTokens.dumps(
             SphereUnsubscribeTokenPayload(
                 user_id=USER_ID, sphere_id=3, sphere_name="Kapitularz"
@@ -235,16 +280,16 @@ class TestSphereSubscriptionService:
 
         assert payload is not None
         assert payload.sphere_name == "Kapitularz"
-        assert repo.subscribed == {(3, USER_ID)}
+        assert repo.emails == {(3, USER_ID)}
 
     def test_forged_token_unsubscribes_nobody(self):
         repo = FakeSubscriptionsRepo()
-        repo.subscribed = {(3, USER_ID)}
+        repo.emails = {(3, USER_ID)}
 
         result = _service(repo, FakeNotifier()).unsubscribe_by_token("forged")
 
         assert result is None
-        assert repo.subscribed == {(3, USER_ID)}
+        assert repo.emails == {(3, USER_ID)}
 
 
 class TestDashboardService:

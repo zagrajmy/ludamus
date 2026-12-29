@@ -3,7 +3,7 @@ import type { SphereSubscription } from "../../generated/SphereSubscription";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { Icon } from "../../components/Icon";
-import { bellOutline, bellSlashOutline } from "../../components/icons";
+import { bellOutline, bellSlashOutline, envelopeOutline } from "../../components/icons";
 import { translator } from "../../i18n";
 import { ProfileLayout, postForm } from "../../layouts/Profile";
 import { Button } from "../../tessera/Button";
@@ -69,7 +69,7 @@ export default function Notifications({
       <h2 className="font-semibold text-sm mb-1">{t("Spheres you follow")}</h2>
       <p className="text-sm text-foreground-muted mb-4">
         {t(
-          "Announcements from the spheres you follow ring the bell. Mute a subscription to stop its announcements; unmute it to get them again.",
+          "Announcements and new events from the spheres you follow ring the bell. Mute a subscription to silence its bell; unmute it to hear it again. Emails stop from the link in each email.",
         )}
       </p>
       <div className="flex flex-col">
@@ -78,7 +78,7 @@ export default function Notifications({
             <Icon icon={bellOutline} className="w-10 h-10 mx-auto text-foreground-muted" />
             <p className="font-medium text-foreground-muted my-2">{t("No subscriptions yet")}</p>
             <p className="text-sm text-foreground-muted max-w-100 mx-auto">
-              {t("Subscriptions appear here when you visit a sphere.")}
+              {t("Subscriptions appear here when you visit a sphere or subscribe to one.")}
             </p>
           </div>
         ) : (
@@ -93,6 +93,12 @@ export default function Notifications({
                   <span className={BADGE}>
                     <Icon icon={bellSlashOutline} className="w-3.5 h-3.5" />
                     {t("Muted")}
+                  </span>
+                )}
+                {subscription.emails && (
+                  <span className={BADGE}>
+                    <Icon icon={envelopeOutline} className="size-3.5" />
+                    {t("Emails on")}
                   </span>
                 )}
               </p>

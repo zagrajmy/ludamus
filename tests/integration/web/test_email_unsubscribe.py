@@ -6,10 +6,14 @@ import pytest
 from django.core.management import call_command
 from django.urls import reverse
 
-from ludamus.links.db.django.models import SphereSubscription
+from ludamus.links.db.django.models import NotificationSubscription
 from ludamus.links.signed_tokens import DjangoSphereUnsubscribeTokenCodec
 from ludamus.pacts.dashboard import SphereUnsubscribeTokenPayload
-from tests.integration.conftest import EventFactory
+from tests.integration.conftest import (
+    EmailSubscriptionFactory,
+    EventFactory,
+    email_subscriptions,
+)
 from tests.integration.utils import assert_response
 
 _UNSUBSCRIBE_LINK = re.compile(r"Unsubscribe: https://testserver(/\S+)")
@@ -41,7 +45,7 @@ class TestAnnouncementEmailUnsubscribe:
         django_capture_on_commit_callbacks,
     ):
         settings.MAIL_POSTAL_ADDRESS = POSTAL_ADDRESS
-        SphereSubscription.objects.create(sphere=non_root_sphere, user=active_user)
+        EmailSubscriptionFactory(sphere=non_root_sphere, user=active_user)
 
         mail = _announce(
             non_root_sphere, mailoutbox, django_capture_on_commit_callbacks
@@ -62,7 +66,7 @@ class TestAnnouncementEmailUnsubscribe:
         mailoutbox,
         django_capture_on_commit_callbacks,
     ):
-        SphereSubscription.objects.create(sphere=non_root_sphere, user=active_user)
+        EmailSubscriptionFactory(sphere=non_root_sphere, user=active_user)
         mail = _announce(
             non_root_sphere, mailoutbox, django_capture_on_commit_callbacks
         )
@@ -85,7 +89,7 @@ class TestAnnouncementEmailUnsubscribe:
                 "done": False,
             },
         )
-        assert SphereSubscription.objects.filter(user=active_user).exists()
+        assert email_subscriptions().filter(user=active_user).exists()
 
     def test_one_click_post_unsubscribes_without_login_or_csrf(
         self,
@@ -96,7 +100,7 @@ class TestAnnouncementEmailUnsubscribe:
         client,
     ):
         client.handler.enforce_csrf_checks = True
-        SphereSubscription.objects.create(sphere=non_root_sphere, user=active_user)
+        EmailSubscriptionFactory(sphere=non_root_sphere, user=active_user)
         mail = _announce(
             non_root_sphere, mailoutbox, django_capture_on_commit_callbacks
         )
@@ -122,12 +126,15 @@ class TestAnnouncementEmailUnsubscribe:
                 "done": True,
             },
         )
-        assert not SphereSubscription.objects.filter(user=active_user).exists()
+        assert not email_subscriptions().filter(user=active_user).exists()
+        assert NotificationSubscription.objects.filter(
+            user=active_user, sphere=non_root_sphere, muted=False
+        ).exists()
 
     def test_forged_token_is_refused_without_side_effects(
         self, client, non_root_sphere, active_user
     ):
-        SphereSubscription.objects.create(sphere=non_root_sphere, user=active_user)
+        EmailSubscriptionFactory(sphere=non_root_sphere, user=active_user)
         url = reverse("web:email-unsubscribe-confirm", kwargs={"token": "forged"})
 
         response = client.post(url, {"List-Unsubscribe": "One-Click"})
@@ -138,12 +145,12 @@ class TestAnnouncementEmailUnsubscribe:
             template_name="dashboard/unsubscribe.html",
             context_data={"payload": None, "token": "forged", "done": True},
         )
-        assert SphereSubscription.objects.filter(user=active_user).exists()
+        assert email_subscriptions().filter(user=active_user).exists()
 
     def test_post_without_the_one_click_field_changes_nothing(
         self, client, non_root_sphere, active_user
     ):
-        SphereSubscription.objects.create(sphere=non_root_sphere, user=active_user)
+        EmailSubscriptionFactory(sphere=non_root_sphere, user=active_user)
         token = DjangoSphereUnsubscribeTokenCodec().dumps(
             SphereUnsubscribeTokenPayload(
                 user_id=active_user.pk,
@@ -160,4 +167,4 @@ class TestAnnouncementEmailUnsubscribe:
             HTTPStatus.FOUND,
             url=reverse("web:email-unsubscribe", kwargs={"token": token}),
         )
-        assert SphereSubscription.objects.filter(user=active_user).exists()
+        assert email_subscriptions().filter(user=active_user).exists()
