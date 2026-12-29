@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from django.contrib.messages import constants
 from django.urls import reverse
 
@@ -180,3 +181,39 @@ class TestListingReopenActionView:
             (listing.status, listing.opened_at)
             == (ListingStatus.OPEN, RequestTimeMatcher())
         )
+
+
+@pytest.mark.parametrize(
+    ("action", "status"),
+    (("publish", ListingStatus.DRAFT), ("reopen", ListingStatus.CLOSED)),
+)
+def test_a_second_listing_within_a_minute_waits(
+    authenticated_client, active_user, sphere, action, status
+):
+    published = ListingFactory(
+        sphere=sphere, author=active_user, status=ListingStatus.DRAFT, opened_at=None
+    )
+    authenticated_client.post(_url("publish", published), follow=True)
+    listing = ListingFactory(
+        sphere=sphere,
+        author=active_user,
+        status=status,
+        opened_at=(
+            None
+            if status is ListingStatus.DRAFT
+            else datetime.now(UTC) - timedelta(days=2)
+        ),
+    )
+    before = listing_dto(listing)
+
+    response = authenticated_client.post(_url(action, listing))
+
+    assert_response(
+        response,
+        302,
+        messages=(
+            (constants.ERROR, "You're going too fast. Try again in 1\xa0minute."),
+        ),
+        url=_detail(listing),
+    )
+    assert listing_dto(listing) == before

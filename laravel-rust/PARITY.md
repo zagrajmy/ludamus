@@ -10,11 +10,11 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 12 | 0 | 3 |
 | Service methods | 353 | 0 | 9 |
-| Settings | 41 | 0 | 6 |
+| Settings | 42 | 0 | 6 |
 | Django admin | 264 | 0 | 13 |
 | Account deletion cascade | 72 | 0 | 2 |
 | Outbound integrations | 12 | 0 | 2 |
-| **All** | 1214 | 0 | 214 |
+| **All** | 1215 | 0 | 214 |
 
 A row is one thing Django has: a route and method, a job, a mail, a command, a
 service method, a setting, an admin action, a cascade link or an outbound call.
@@ -1098,6 +1098,7 @@ for.
 | `setting AUTH0_CLIENT_ID` | ported | `src/auth0.rs` |
 | `setting AUTH0_CLIENT_SECRET` | ported | `src/auth0.rs` |
 | `setting AUTH0_DOMAIN` | ported | `src/auth0.rs` |
+| `setting BOARD_LIMITS_ENFORCED` | ported | `src/deployment.rs` |
 | `setting CREDENTIALS_ENCRYPTION_KEY` | ported | `src/credentials.rs` |
 | `setting DB_HOST` | ported | `src/django_env.rs` |
 | `setting DB_NAME` | ported | `src/django_env.rs` |

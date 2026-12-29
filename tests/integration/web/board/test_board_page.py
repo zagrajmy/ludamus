@@ -5,14 +5,14 @@ from unittest.mock import ANY
 import pytest
 from django.urls import reverse
 
-from ludamus.links.db.django.models import Tag, TagCategory
+from ludamus.links.db.django.models import Shadowban, Tag, TagCategory
 from ludamus.pacts.listing import (
     BoardCategoryFacetDTO,
     BoardTagFacetDTO,
     ListingSeeking,
     ListingStatus,
 )
-from tests.integration.conftest import ListingFactory
+from tests.integration.conftest import ListingFactory, UserFactory
 from tests.integration.utils import PageMatcher, assert_response, assert_response_404
 from tests.integration.web.board.expected import listing_dto
 
@@ -363,3 +363,42 @@ class TestBoardFilters:
             template_name="board/index.html",
         )
         assert not list(response.context["page_obj"])
+
+
+class TestBoardShadowbans:
+    @pytest.mark.parametrize("banned_by", ("viewer", "author"))
+    def test_a_shadowban_hides_listings_both_ways(
+        self, authenticated_client, active_user, sphere, banned_by
+    ):
+        hidden = ListingFactory(sphere=sphere)
+        shown = ListingFactory(sphere=sphere)
+        owner, target = (
+            (active_user, hidden.author)
+            if banned_by == "viewer"
+            else (hidden.author, active_user)
+        )
+        Shadowban.objects.create(owner=owner, target=target)
+
+        response = authenticated_client.get(URL)
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            context_data=_context(),
+            template_name="board/index.html",
+        )
+        assert list(response.context["page_obj"]) == [listing_dto(shown)]
+
+    def test_a_signed_out_visitor_sees_every_listing(self, client, sphere):
+        listing = ListingFactory(sphere=sphere)
+        Shadowban.objects.create(owner=listing.author, target=UserFactory())
+
+        response = client.get(URL)
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            context_data=_context(),
+            template_name="board/index.html",
+        )
+        assert list(response.context["page_obj"]) == [listing_dto(listing)]

@@ -40,13 +40,14 @@ from tests.unit.test_listing_service.fakes import (
 
 
 class TestCreate:
-    def test_without_publish_at_saves_a_draft_with_its_tags(self):
+    def test_without_publish_saves_a_draft_with_its_tags(self):
         listings = FakeListings()
 
         pk = make_service(listings, **NO_CONTACT).create(
             WRITE | {"sphere_id": SPHERE_PK, "author_id": AUTHOR_PK},
             tag_ids=[5, 6],
-            publish_at=None,
+            now=NOW,
+            publish=False,
         )
 
         assert (
@@ -54,13 +55,14 @@ class TestCreate:
             == (ListingStatus.DRAFT, [5, 6])
         )
 
-    def test_with_publish_at_opens_it_at_that_time(self):
+    def test_with_publish_opens_it_now(self):
         listings = FakeListings()
 
         pk = make_service(listings, **DISCORD_ONLY).create(
             WRITE | {"sphere_id": SPHERE_PK, "author_id": AUTHOR_PK},
             tag_ids=[],
-            publish_at=NOW,
+            now=NOW,
+            publish=True,
         )
 
         assert (
@@ -79,7 +81,8 @@ class TestCreate:
                     "contact": ListingContact.EMAIL,
                 },
                 tag_ids=[],
-                publish_at=NOW,
+                now=NOW,
+                publish=True,
             )
 
         assert exc_info.value.contact is ListingContact.EMAIL
@@ -162,6 +165,7 @@ class TestDetail:
                 is_author=False,
                 own_response=None,
                 can_respond=True,
+                can_hide_author=True,
                 waiting_count=None,
                 open_for_days=30,
                 party_members=[],
@@ -171,6 +175,7 @@ class TestDetail:
                 is_author=False,
                 own_response=responses.rows[1],
                 can_respond=False,
+                can_hide_author=True,
                 waiting_count=None,
                 open_for_days=30,
                 party_members=[],
@@ -372,7 +377,9 @@ class TestSearchBoard:
     def ids_of(self, listings, **filters):
         return (
             make_service(listings)
-            .search_board(sphere_id=SPHERE_PK, filters=_filters(**filters))
+            .search_board(
+                sphere_id=SPHERE_PK, filters=_filters(**filters), viewer_id=None
+            )
             .listing_ids
         )
 
@@ -406,7 +413,7 @@ class TestSearchBoard:
         self, listings
     ):
         result = make_service(listings).search_board(
-            sphere_id=SPHERE_PK, filters=_filters(tag_ids=[HORROR])
+            sphere_id=SPHERE_PK, filters=_filters(tag_ids=[HORROR]), viewer_id=None
         )
 
         assert result == BoardSearchDTO(
@@ -442,7 +449,7 @@ class TestSearchBoard:
 
     def test_picked_category_stays_shown_even_when_it_cannot_narrow(self, listings):
         result = make_service(listings).search_board(
-            sphere_id=SPHERE_PK, filters=_filters(tag_ids=[ONE_SHOT])
+            sphere_id=SPHERE_PK, filters=_filters(tag_ids=[ONE_SHOT]), viewer_id=None
         )
 
         assert (
@@ -456,7 +463,7 @@ class TestSearchBoard:
 
     def test_tag_with_a_picked_descendant_comes_expanded(self, listings):
         result = make_service(listings).search_board(
-            sphere_id=SPHERE_PK, filters=_filters(tag_ids=[COSMIC])
+            sphere_id=SPHERE_PK, filters=_filters(tag_ids=[COSMIC]), viewer_id=None
         )
 
         assert (
