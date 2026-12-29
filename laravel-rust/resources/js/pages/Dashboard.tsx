@@ -225,7 +225,6 @@ function SphereCard({
   );
 }
 
-/** What the confirm dialog asks, decided by the button that opened it. */
 type Asking = {
   sphereId: number;
   title: string;
