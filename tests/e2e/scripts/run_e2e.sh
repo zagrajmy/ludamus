@@ -21,12 +21,18 @@ repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 #   while a navigation is aborted.
 # - discord-proposal.auth.spec.ts: toBeVisible fails when getByText matches
 #   more than one node. Playwright's assertion accepts that page.
+# - panel.spec.ts and timetable.spec.ts: serial suites lose the names earlier
+#   tests stored, so later locators see hasText "".
+# - parley-thread.auth.spec.ts: typing and disconnect checks fail on CI.
 playwright_only=(
   tests/event-schedule-views.spec.ts
   tests/nav-progress.spec.ts
   tests/discord-proposal.auth.spec.ts
+  tests/panel.spec.ts
+  tests/timetable.spec.ts
+  tests/parley-thread.auth.spec.ts
 )
-playwright_only_pattern='event-schedule-views\.spec\.ts|nav-progress\.spec\.ts|discord-proposal\.auth\.spec\.ts'
+playwright_only_pattern='event-schedule-views\.spec\.ts|nav-progress\.spec\.ts|discord-proposal\.auth\.spec\.ts|panel\.spec\.ts|timetable\.spec\.ts|parley-thread\.auth\.spec\.ts'
 
 named_specs=0
 named_playwright=()

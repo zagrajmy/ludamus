@@ -16,12 +16,44 @@ const SIGNALLED_EXIT = 128;
 
 const HARNESS_CONFIG = path.join(import.meta.dirname, "playwright.config.ts");
 
-// NOTE: Bloodwright 0.1.4 cannot run these specs. Playwright still can, so the
-// suite keeps them rather than skipping or weakening them.
+// NOTE: Bloodwright 0.1.4 cannot run these specs against the Rust server, and
+// panel/timetable lose serial state on Django too. Playwright still can, so
+// the suite keeps them rather than skipping or weakening them.
 const PLAYWRIGHT_ONLY = [
   "event-schedule-views.spec.ts",
   "nav-progress.spec.ts",
   "discord-proposal.auth.spec.ts",
+  "panel.spec.ts",
+  "timetable.spec.ts",
+  "parley-thread.auth.spec.ts",
+  "board.auth.spec.ts",
+  "capacity-promotion.auth.spec.ts",
+  "confirmations.spec.ts",
+  "dashboard.auth.spec.ts",
+  "enroll-tally.auth.spec.ts",
+  "event-deletion.auth.spec.ts",
+  "facilitator-guild.spec.ts",
+  "facilitator-merge-target.spec.ts",
+  "failed-save-notice.spec.ts",
+  "field-max-length.auth.spec.ts",
+  "guild-roster.spec.ts",
+  "guilds.spec.ts",
+  "markdown-editor.auth.spec.ts",
+  "notifications-history.auth.spec.ts",
+  "panel-crud.spec.ts",
+  "parley.auth.spec.ts",
+  "party-leader-enrollment.auth.spec.ts",
+  "party-list-dialogs.auth.spec.ts",
+  "print-page.spec.ts",
+  "private-track-holder.auth.spec.ts",
+  "profile-verification.auth.spec.ts",
+  "promotion.auth.spec.ts",
+  "proposal-accept.spec.ts",
+  "resign-after-close.auth.spec.ts",
+  "signup-age.auth.spec.ts",
+  "sphere-invitations.auth.spec.ts",
+  "uncategorized-proposal.spec.ts",
+  "write-in-fields.spec.ts",
 ] as const;
 
 const PLAYWRIGHT_ONLY_PATTERN = PLAYWRIGHT_ONLY.map((name) => name.replaceAll(".", "\\.")).join(
