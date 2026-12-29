@@ -23,7 +23,13 @@ import { EventHero, type Hero } from "../components/event/Hero";
 import { Ledger } from "../components/event/Ledger";
 import { ReviewQueue, type ReviewQueueProps } from "../components/event/ReviewQueue";
 import { RoomLanes } from "../components/event/RoomLanes";
-import { type Day, type Roster, type Session, type TagField } from "../components/event/schedule";
+import {
+  type Day,
+  type Roster,
+  type Session,
+  type TagField,
+  viewerEnrolled,
+} from "../components/event/schedule";
 import { SessionDialog } from "../components/event/SessionDialog";
 import { Icon } from "../components/Icon";
 import {
@@ -391,10 +397,7 @@ export default function Event({
     globalThis.history.pushState(globalThis.history.state, "", url);
   };
 
-  const enrolled = useMemo(
-    () => sessions.filter((session) => session.data["data-user-enrolled"] === "true"),
-    [sessions],
-  );
+  const enrolled = useMemo(() => sessions.filter(viewerEnrolled), [sessions]);
   const listing = compact && shownView === "list" && sessions.length > 0;
   const [keepLedger, setKeepLedger] = useState(listing && visible.size > 0);
   if (keepLedger !== listing && (!listing || visible.size > 0)) {
@@ -483,7 +486,7 @@ export default function Event({
         )}
         {sessions.length > 0 && visible.size === 0 && (
           <div className="text-center py-12 px-4 text-foreground-muted">
-            <Icon icon={funnelOutline} className="w-10 h-10 mx-auto mb-3 opacity-60" />
+            <Icon icon={funnelOutline} className="w-8 h-8 mx-auto mb-2" />
             <p className="font-medium">{t("No sessions match your filters")}</p>
             <Pressable
               className="text-sm mt-2 font-semibold text-primary cursor-pointer"

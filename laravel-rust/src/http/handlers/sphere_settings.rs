@@ -169,16 +169,10 @@ async fn settings(sphere_id: i64) -> laravel::Result<SettingsRow> {
 /// anything takes the manager role.
 pub(crate) fn refusal(context: &Context, request: &Request, writes: bool) -> laravel::Result<Option<Response>> {
     let Some(viewer) = context.viewer.as_ref() else {
-        let login = format!("/crowd/auth0/do/login?next={}", context.path);
-        return Ok(Some(Redirect::to(login).into_response()));
+        return Ok(Some(context.sign_in_first()));
     };
     if !(viewer.is_superuser || viewer.sphere_role.is_some()) {
-        inertia::flash(
-            "error",
-            context
-                .locale
-                .t("You don't have permission to access the sphere panel."),
-        )?;
+        inertia::flash("error", context.locale.t(crate::http::panel::SPHERE_OUTSIDER))?;
         return Ok(Some(Redirect::to("/".to_owned()).into_response()));
     }
     if writes && !viewer.may_write_panel() {

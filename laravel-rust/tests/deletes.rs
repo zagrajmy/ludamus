@@ -893,13 +893,14 @@ mod deletes {
         drop(http);
         Ok(())
     }
-    /// Django's `SET_NULL` on `Sphere.provisioned_by`: the sphere an account set up outlives it.
+    /// The sphere someone set up belongs to its managers and visitors too: it outlives the account.
     #[laravel::test(app = disk_app)]
     async fn a_deleted_account_leaves_the_sphere_it_set_up(app: Application) -> laravel::Result<()> {
         let world = Shared::default();
         seed(&world).await?;
         let http = faked(&world);
-        db::query!("UPDATE sphere SET provisioned_by_id = 3 WHERE id = 2")
+        let spheres = count("SELECT COUNT(*) FROM sphere").await?;
+        db::query!("UPDATE sphere SET provisioned_by_id = 3 WHERE id = 1")
             .update()
             .await?;
 
@@ -912,10 +913,10 @@ mod deletes {
 
         assert_eq!(deleted["result"]["isError"], false, "{deleted}");
         assert_eq!(count("SELECT COUNT(*) FROM \"user\" WHERE id = 3").await?, 0);
+        assert_eq!(count("SELECT COUNT(*) FROM sphere").await?, spheres);
         assert_eq!(
-            count("SELECT COUNT(*) FROM sphere WHERE id = 2 AND provisioned_by_id IS NULL").await?,
-            1,
-            "the sphere stays, set up by nobody"
+            count("SELECT COUNT(*) FROM sphere WHERE provisioned_by_id IS NOT NULL").await?,
+            0
         );
         drop(http);
         Ok(())

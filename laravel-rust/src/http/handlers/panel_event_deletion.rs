@@ -157,7 +157,7 @@ pub(crate) async fn ballot(panel: &Panel) -> laravel::Result<DeletionBallot> {
                 DeletionApproval {
                     name: display_name(&row.name, &row.email),
                     approved_at: at.as_ref().map_or_default(ToString::to_string),
-                    approved_label: at.map_or_default(|at| crate::dates::render(context.locale, &at, "d.m.Y H:i")),
+                    approved_label: context.short_datetime(&row.creation_time),
                 }
             })
             .collect(),

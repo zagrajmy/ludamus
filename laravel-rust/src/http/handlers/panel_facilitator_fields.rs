@@ -10,6 +10,7 @@ use serde_json::{Map, Value, json};
 use ts_rs::TS;
 
 use crate::http::context::Locale;
+use crate::markdown;
 use crate::propose_form::{self as form, Answers, Errors, Input, OrgField, answered, check_fields, unfold};
 use crate::stamp::Stamp;
 
@@ -110,6 +111,15 @@ pub(crate) struct FieldOption {
     label: String,
 }
 
+/// How a choice may be answered: several at once, or with the person's own words.
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export, rename = "PersonalFieldChoice")]
+pub(crate) struct Choice {
+    is_multiple: bool,
+    offers_custom: bool,
+}
+
 /// What the form needs to draw one personal-data field.
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -121,9 +131,12 @@ pub(crate) struct PersonalField {
     question: String,
     // `text`, `select` or `checkbox`, as Django stores it.
     field_type: String,
-    is_multiple: bool,
-    offers_custom: bool,
-    help_text: String,
+    #[serde(flatten)]
+    choice: Choice,
+    is_required: bool,
+    is_public: bool,
+    icon: String,
+    help_html: String,
     max_length: i64,
     options: Vec<FieldOption>,
     #[ts(type = "string | string[] | boolean")]
@@ -179,9 +192,18 @@ pub(crate) fn descriptors_for(prefix: &str, locale: Locale, fields: &[Field], sh
                 name: field.name.clone(),
                 question: field.question.clone(),
                 field_type: field.field_type.clone(),
-                is_multiple: field.answers.multiple,
-                offers_custom: field.offers_custom(),
-                help_text: field.help_text.clone(),
+                choice: Choice {
+                    is_multiple: field.answers.multiple,
+                    offers_custom: field.offers_custom(),
+                },
+                is_required: field.is_required,
+                is_public: field.is_public,
+                icon: field.icon.clone(),
+                help_html: if field.help_text.is_empty() {
+                    String::new()
+                } else {
+                    markdown::to_html(&field.help_text)
+                },
                 max_length: field.max_length,
                 options: field
                     .options

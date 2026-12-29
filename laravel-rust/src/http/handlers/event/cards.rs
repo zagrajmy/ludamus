@@ -6,7 +6,7 @@ use laravel::time::ZonedDateTime;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::avatar::gravatar;
+use crate::avatar::Avatar;
 use crate::dates;
 use crate::http::context::Context;
 use crate::http::handlers::event::days::{Day, Tile, day_pieces, lay_out_days};
@@ -455,9 +455,13 @@ impl<'a> CardShaper<'a> {
             host_flagged: row
                 .presenter_id
                 .is_some_and(|presenter| self.programme.flags.contains_key(&presenter)),
-            host_avatar: (!row.host_email.is_empty())
-                .then(|| gravatar(&row.host_email))
-                .flatten(),
+            host_avatar: Avatar {
+                source: &row.host_avatar_source,
+                uploaded: &row.host_uploaded_avatar,
+                provider: &row.host_provider_avatar,
+                email: &row.host_email,
+            }
+            .url(),
             host,
             cover_url: self.cover(&row),
             min_age: row.min_age,

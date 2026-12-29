@@ -2,7 +2,7 @@
 //! the timetable at a time (and, where the event has rooms, a space) they pick. Accepting
 //! places it, logs the placement, widens the event's dates to fit and tells its people.
 
-use crate::avatar::gravatar;
+use crate::avatar::pictures;
 use crate::bell::{self, Bell};
 use crate::write;
 use std::collections::BTreeMap;
@@ -41,7 +41,7 @@ struct SessionRow {
     contact_email: String,
     contact_language: String,
     facilitator_name: String,
-    presenter_email: Option<String>,
+    presenter_id: Option<i64>,
     event_id: i64,
     event_name: String,
     event_start: Stamp,
@@ -122,14 +122,14 @@ async fn session(context: &Context, slug: &str, session_id: i64) -> laravel::Res
                 s.duration AS duration, s.participants_limit AS participants_limit, s.min_age AS min_age,
                 s.creation_time AS creation_time, s.cover_image AS cover_image,
                 s.contact_email AS contact_email, s.contact_language AS contact_language,
-                s.facilitator_name AS facilitator_name,                 u.email AS presenter_email, e.id AS event_id, e.name AS event_name,
+                s.facilitator_name AS facilitator_name, s.presenter_id AS presenter_id,
+                e.id AS event_id, e.name AS event_name,
                 e.start_time AS event_start, e.publication_time AS publication_time,
                 e.auto_confirm_sessions AS auto_confirm,
                 COALESCE(e.require_session_space, sp.require_session_space) AS space_required
          FROM session s
          JOIN event e ON e.id = s.event_id
          JOIN sphere sp ON sp.id = e.sphere_id
-         LEFT JOIN \"user\" u ON u.id = s.presenter_id
          WHERE s.id = {session_id} AND e.slug = {slug} AND e.sphere_id = {sphere_id}
            AND s.deleted_at IS NULL AND e.deleted_at IS NULL"
     )
@@ -264,11 +264,7 @@ pub(crate) async fn show(
         title: row.title.clone(),
         description: crate::markdown::to_html(&row.description),
         host,
-        host_avatar: row
-            .presenter_email
-            .as_deref()
-            .filter(|email| !email.is_empty())
-            .and_then(gravatar),
+        host_avatar: pictures(row.presenter_id.as_slice()).await?.into_values().next(),
         contact_email: row.contact_email.clone(),
         cover_url: (!row.cover_image.is_empty()).then(|| crate::uploads::url(&row.cover_image)),
         seats: row.participants_limit,

@@ -14,6 +14,7 @@ import {
   checkCircleOutline,
   checkMini,
   clipboardDocumentSolid,
+  clockMini,
   mapPinOutline,
   pencilSquareMini,
   puzzlePieceOutline,
@@ -21,8 +22,9 @@ import {
   shareMini,
   trashMini,
   usersOutline,
+  xMarkMini,
 } from "../components/icons";
-import { translator } from "../i18n";
+import { translator, useT } from "../i18n";
 import { useConfirm } from "../layouts/Profile";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { ActionDropdown, ActionDropdownItem } from "../tessera/ActionDropdown";
@@ -97,8 +99,13 @@ function OrganizerShare({
 }
 
 function Invitees({ encounter, t }: { encounter: EncounterDetail; t: T }) {
+  const { tc } = useT();
   if (encounter.invitees.length === 0) return null;
-  const label = { invited: t("No answer yet"), accepted: t("Going"), declined: t("Declined") };
+  const answer = {
+    invited: { label: t("No answer yet"), icon: clockMini },
+    accepted: { label: t("Going"), icon: checkMini },
+    declined: { label: t("Declined"), icon: xMarkMini },
+  };
   return (
     <section className="card" aria-labelledby="encounter-invited">
       <div className="card-body">
@@ -106,7 +113,7 @@ function Invitees({ encounter, t }: { encounter: EncounterDetail; t: T }) {
           id="encounter-invited"
           className="text-xs text-foreground-secondary uppercase tracking-wide mb-3"
         >
-          {`${t("Invited")} (${encounter.invitees.length})`}
+          {`${tc("invitee list heading", "Invited")} (${encounter.invitees.length})`}
         </h3>
         <ul className="space-y-2">
           {encounter.invitees.map((invitee) => (
@@ -114,8 +121,12 @@ function Invitees({ encounter, t }: { encounter: EncounterDetail; t: T }) {
               <span className="text-foreground truncate" data-ph-block title={invitee.email}>
                 {invitee.email}
               </span>{" "}
-              <span className="text-xs text-foreground-secondary rounded-full bg-bg-tertiary px-2 py-0.5">
-                {label[invitee.status]}
+              <span
+                className="inline-flex min-w-0 items-center gap-1 rounded-2xl font-medium max-w-[200px] bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300 text-xs px-2 py-0.5"
+                title={answer[invitee.status].label}
+              >
+                <Icon icon={answer[invitee.status].icon} className="size-3.5 shrink-0 opacity-80" />
+                <span className="truncate">{answer[invitee.status].label}</span>
               </span>
             </li>
           ))}
@@ -375,6 +386,14 @@ function Rsvp({ encounter, t }: { encounter: EncounterDetail; t: T }) {
             <a href={encounter.loginUrl} className="btn btn-primary w-full text-center">
               {t("Join with account")}
             </a>
+            <div className="relative">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-border" />
+              </div>
+              <div className="relative flex justify-center text-xs">
+                <span className="px-2 text-foreground-secondary bg-bg-secondary">{t("or")}</span>
+              </div>
+            </div>
             <p className="text-xs text-foreground-secondary text-center">
               {t("Don't want to log in? Save the date instead:")}
             </p>

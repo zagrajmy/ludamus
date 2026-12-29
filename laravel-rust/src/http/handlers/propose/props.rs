@@ -45,7 +45,6 @@ pub(super) fn descriptor(
         "fieldType": field.field_type,
         "isMultiple": field.answers.multiple,
         "offersCustom": field.offers_custom(),
-        "controlRequired": field.control_required(),
         "isRequired": field.is_required,
         "isPublic": field.is_public,
         "icon": field.icon,

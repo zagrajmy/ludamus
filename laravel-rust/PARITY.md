@@ -997,6 +997,9 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | `services.session_fields.list_summaries` | ported | `GET /panel/event/{}/cfp/session-fields` reached |
 | `services.session_fields.read` | ported | `GET /panel/event/{}/cfp/session-fields/{}/edit` reached and 1 more |
 | `services.session_fields.update` | ported | `GET /panel/event/{}/cfp/session-fields/{}/edit` reached and 1 more |
+| `services.session_placement.assign_session` | ported | `MCP assign_session` reached and 2 more |
+| `services.session_placement.revert_change` | ported | `POST /panel/event/{}/timetable/do/revert` reached |
+| `services.session_placement.unassign_session` | ported | `POST /panel/event/{}/timetable/do/unassign` reached |
 | `services.session_self_edit.get_edit_context` | ported | `GET /event/{}/session/{}/edit` reached and 1 more |
 | `services.session_self_edit.update` | ported | `GET /event/{}/session/{}/edit` reached and 1 more |
 | `services.shadowban.add_by_identifier` | ported | `GET /crowd/profile/safety` reached and 1 more |
@@ -1059,12 +1062,9 @@ name in src/mcp/tools/mod.rs, a helper by whoever calls it.
 | `services.ticket_sales.shop` | ported | `GET /event/{}` reached and 1 more |
 | `services.ticket_sales.start_checkout` | ported | `POST /event/{}/tickets/do/buy` reached |
 | `services.timetable_conflicts.list_all_for_track` | ported | `GET /panel/event/{}/timetable/parts/conflicts` reached |
-| `services.timetable.assign_session` | ported | `MCP assign_session` reached and 2 more |
 | `services.timetable.build_grid` | ported | `GET /panel/event/{}/timetable/parts/grid` reached |
 | `services.timetable.change_log` | ported | `GET /panel/event/{}/timetable/log` reached |
-| `services.timetable.revert_change` | ported | `POST /panel/event/{}/timetable/do/revert` reached |
 | `services.timetable.session_detail` | ported | `GET /panel/event/{}/timetable/parts/session/{}` reached |
-| `services.timetable.unassign_session` | ported | `POST /panel/event/{}/timetable/do/unassign` reached |
 | `services.tracks_panel.delete` | ported | `POST /panel/event/{}/tracks/{}/do/delete` reached |
 | `services.tracks_panel.find_or_create` | ported | `MCP create_track` reached |
 | `services.tracks_panel.get_edit_context` | ported | `GET /panel/event/{}/tracks/{}/edit` reached and 1 more |

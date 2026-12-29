@@ -74,7 +74,7 @@ export default function TimeSlotEdit({
                 </span>
               </div>
               <FormErrors errors={[errors.__all__]} />
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-6">
                 {fields.map(([key, name, label, type]) => (
                   <FieldScope key={name} name={name} error={errors[name]}>
                     <div>
