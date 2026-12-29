@@ -31,10 +31,14 @@ const text = (double, single) =>
   double === undefined ? single.replaceAll("\\'", "'") : JSON.parse(`"${double}"`);
 const sources = [...files(path.resolve(root, "resources/js")), ...files(path.resolve(root, "src"))];
 const used = new Set();
+// The Rust mails name some texts with their line breaks, which the pages never see.
+const broken = new Set();
 for (const file of sources) {
   const code = readFileSync(file, "utf-8");
   for (const match of code.matchAll(call)) {
-    used.add(normalize(text(match[1], match[2])));
+    const msgid = text(match[1], match[2]);
+    used.add(normalize(msgid));
+    if (file.endsWith(".rs") && msgid.includes("\n")) broken.add(msgid);
   }
   for (const match of code.matchAll(contextual)) {
     used.add(`${match[1]}\u0004${normalize(text(match[2], match[3]))}`);
@@ -88,6 +92,7 @@ for (const [key, value] of trimmedLast(catalog.messages)) {
   const shown = context === null ? normalize(msgid) : `${context}\u0004${normalize(msgid)}`;
   if (named(shown)) {
     messages[shown] = normalize(value);
+    if (broken.has(key)) messages[key] = value;
   }
 }
 for (const [key, forms] of trimmedLast(catalog.plurals)) {

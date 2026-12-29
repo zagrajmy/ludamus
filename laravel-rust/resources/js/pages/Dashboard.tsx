@@ -7,7 +7,7 @@ import type { DashboardSphere } from "../generated/DashboardSphere";
 
 import { CreateControl } from "../components/CreateControl";
 import { CsrfField } from "../components/CsrfField";
-import { bellAlertOutline, checkMini, megaphoneOutline } from "../components/icons";
+import { bellAlertOutline, checkOutline, megaphoneOutline } from "../components/icons";
 import { translator, useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
@@ -108,7 +108,7 @@ function Card({ card }: { card: DashboardCard }) {
       {card.claimUrl !== null && (
         <form method="post" action={card.claimUrl} className="px-4 pb-4">
           <CsrfField />
-          <Button size="sm" fullWidthMobile={false} icon={checkMini} aria-describedby={titleId}>
+          <Button size="sm" fullWidthMobile={false} icon={checkOutline} aria-describedby={titleId}>
             {t("Claim my spot")}
           </Button>
         </form>
@@ -160,7 +160,7 @@ function SphereCard({
           className="mt-auto"
         >
           <CsrfField />
-          <Button variant="secondary" size="sm" fullWidthMobile={false} icon={checkMini}>
+          <Button variant="secondary" size="sm" fullWidthMobile={false} icon={checkOutline}>
             {t("Subscribed")}
           </Button>
         </form>

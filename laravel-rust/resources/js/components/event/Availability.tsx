@@ -2,6 +2,9 @@ import type { Session } from "./schedule";
 
 import { useT } from "../../i18n";
 
+/** From this minimum age on, a session is for adults only and says so in coral. */
+export const ADULT = 18;
+
 const CORAL = "text-coral-600 dark:text-coral-400";
 const TEAL = "text-teal-700 dark:text-teal-400";
 

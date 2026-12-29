@@ -15,6 +15,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use ts_rs::TS;
 
+use crate::dates;
 use crate::django_session::hex;
 use crate::http::context::{Context, parse_stored, stored};
 use crate::http::panel::SpherePanel;
@@ -94,18 +95,14 @@ fn token_hash(token: &str) -> String {
 /// Django's `timeuntil(moment, depth=1)`: the largest whole unit left.
 fn expires_in(context: &Context, expires_at: &str) -> String {
     let left = parse_stored(expires_at).map_or(0, |at| at.as_second().saturating_sub(context.now.as_second()));
-    let (count, singular, plural) = if left >= SECONDS_PER_DAY {
-        (left / SECONDS_PER_DAY, "%(num)d day", "%(num)d days")
+    let (count, unit) = if left >= SECONDS_PER_DAY {
+        (left / SECONDS_PER_DAY, dates::DAY_UNIT)
     } else if left >= SECONDS_PER_HOUR {
-        (left / SECONDS_PER_HOUR, "%(num)d hour", "%(num)d hours")
+        (left / SECONDS_PER_HOUR, dates::HOUR_UNIT)
     } else {
-        (left / SECONDS_PER_MINUTE, "%(num)d minute", "%(num)d minutes")
+        (left / SECONDS_PER_MINUTE, dates::MINUTE_UNIT)
     };
-    let count = u64::try_from(count).unwrap_or(0);
-    context
-        .locale
-        .n(singular, plural, count)
-        .replace("%(num)d", &count.to_string())
+    dates::since_unit(context.locale, unit, count)
 }
 
 /// The `pk:token` the invite action left for this render, if it is still fresh.

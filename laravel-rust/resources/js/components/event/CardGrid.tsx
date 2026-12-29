@@ -2,7 +2,7 @@ import { useT } from "../../i18n";
 import { FIELD_ICONS } from "../field-icons";
 import { Icon } from "../Icon";
 import { clockMini, mapPinMini, plusMini } from "../icons";
-import { CardAvailability } from "./Availability";
+import { ADULT, CardAvailability } from "./Availability";
 import { CardPeople } from "./CardPeople";
 import { DayFold, useDayFolds } from "./DayFold";
 import { Location } from "./Location";
@@ -20,6 +20,9 @@ import { SessionLink } from "./SessionLink";
 
 const PILL =
   "inline-flex min-w-0 items-center gap-1 rounded-2xl font-medium max-w-full bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300 text-sm px-2.5 py-0.5";
+
+const AGE_PILL = "bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300";
+const ADULTS_ONLY_PILL = "bg-coral-100 dark:bg-coral-900/50 text-coral-700 dark:text-coral-300";
 
 function FieldPill({ pill }: { pill: Pill }) {
   const icon = FIELD_ICONS[pill.icon];
@@ -48,7 +51,9 @@ export function TagsCloud({
       ))}
       {session.minAge > 0 && (
         <span
-          className="px-2.5 py-0.5 rounded-2xl text-sm font-medium max-w-full truncate bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300"
+          className={`px-2.5 py-0.5 rounded-2xl text-sm font-medium max-w-full truncate ${
+            session.minAge >= ADULT ? ADULTS_ONLY_PILL : AGE_PILL
+          }`}
           title={`${t("Minimum age")}: ${session.minAge} ${t("years")}`}
         >
           <span className="sr-only">{t("Minimum age")}:</span>

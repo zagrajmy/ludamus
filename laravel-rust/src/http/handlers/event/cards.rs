@@ -94,7 +94,11 @@ pub(crate) struct Card {
     pub(super) end: i64,
     pub(super) start_label: String,
     pub(super) end_label: String,
+    // The day as the filters name it; `date_label` and `hours_label` are Django's
+    // `_session_when.html`, which writes the month in its genitive and no leading zero.
     when_label: String,
+    date_label: String,
+    hours_label: String,
     #[ts(type = "\"available\" | \"ended\" | \"full\" | \"in-progress\" | \"no-enrollment\" | \"unavailable\"")]
     pub(super) status: &'static str,
     #[ts(type = "\"available\" | \"ended\" | \"full\" | \"in-progress\" | \"no-enrollment\" | \"unavailable\"")]
@@ -469,6 +473,12 @@ impl<'a> CardShaper<'a> {
             start_label: dates::render(locale, &local_start, "H:i"),
             end_label: dates::render(locale, &local_end, "H:i"),
             when_label: dates::render(locale, &local_start, "l, j F"),
+            date_label: dates::render(locale, &local_start, "l, j E"),
+            hours_label: format!(
+                "{}–{}",
+                dates::render(locale, &local_start, "G:i"),
+                dates::render(locale, &local_end, "G:i")
+            ),
             status,
             availability,
             seating: Seating {

@@ -108,7 +108,8 @@ const EnrolledBanner = memo(function EnrolledBanner({
                   >
                     {session.title}
                   </a>
-                  {` · ${session.whenLabel} · ${session.startLabel}–${session.endLabel}`}
+                  {` · ${session.dateLabel} · `}
+                  <span className="tabular-nums">{session.hoursLabel}</span>
                 </li>
               ))}
             </ul>

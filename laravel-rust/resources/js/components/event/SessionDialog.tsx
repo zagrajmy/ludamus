@@ -30,6 +30,7 @@ import {
   userPlusMini,
   xMarkMini,
 } from "../icons";
+import { ADULT } from "./Availability";
 import { Bookmark } from "./Bookmark";
 import { Location } from "./Location";
 
@@ -179,10 +180,7 @@ function Facts({ session, slug, mapId }: { session: Session; slug: string; mapId
         <span className="inline-flex items-center gap-1.5 min-w-0">
           <Icon icon={calendarDaysMini} className="size-4 text-foreground-muted/80" />
           <span>
-            {session.whenLabel} ·{" "}
-            <span className="tabular-nums">
-              {session.startLabel}–{session.endLabel}
-            </span>
+            {session.dateLabel} · <span className="tabular-nums">{session.hoursLabel}</span>
           </span>
         </span>
         {session.crumbs.length > 0 && (
@@ -200,7 +198,9 @@ function Facts({ session, slug, mapId }: { session: Session; slug: string; mapId
         )}
         {session.minAge > 0 && (
           <span
-            className="tabular-nums"
+            className={`tabular-nums ${
+              session.minAge >= ADULT ? "font-medium text-coral-700 dark:text-coral-400" : ""
+            }`}
             title={`${t("Minimum age")}: ${session.minAge} ${t("years")}`}
           >
             <span className="sr-only">{t("Minimum age")}:</span>

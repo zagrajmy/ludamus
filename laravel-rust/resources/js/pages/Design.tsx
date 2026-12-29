@@ -131,6 +131,8 @@ function designSession(systems: string[], triggers: string[]): Session {
     startLabel: "",
     endLabel: "",
     whenLabel: "",
+    dateLabel: "",
+    hoursLabel: "",
     status: "available",
     availability: "available",
     takesEnrollment: true,
