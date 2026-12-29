@@ -373,19 +373,8 @@ async fn reimport(ids: (i64, i64, i64), entry_id: i64) -> laravel::Result<bool> 
     let integration_id = entry.integration_id;
     crate::write::transaction(async |tx| {
         let (field_ids, _) = engine::provision_fields(tx, event_id, &settings).await?;
-        db::query!(tx, "SAVEPOINT import_row").update().await?;
         let applied = engine::update_proposal(tx, (event_id, session_id), (&settings, &row), &field_ids, &now).await?;
-        let reason = match &applied {
-            Ok(()) => {
-                db::query!(tx, "RELEASE SAVEPOINT import_row").update().await?;
-                String::new()
-            }
-            Err(why) => {
-                db::query!(tx, "ROLLBACK TO SAVEPOINT import_row").update().await?;
-                db::query!(tx, "RELEASE SAVEPOINT import_row").update().await?;
-                why.clone()
-            }
-        };
+        let reason = applied.as_ref().err().cloned().unwrap_or_default();
         let logged = LogEntry {
             integration_id,
             row_index: i64::try_from(index).unwrap_or_default(),

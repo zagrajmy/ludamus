@@ -1189,6 +1189,92 @@ mod integrations {
         Ok(())
     }
 
+    /// The same rows, run again after an organizer deleted the first one's proposal, say so
+    /// instead of pointing at the deleted proposal.
+    #[laravel::test(app = integrations_app)]
+    async fn a_row_whose_proposal_was_deleted_is_not_called_imported(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = account_connection(&app).await?;
+        let settings = r#"{"questions": {"Title": {"to": "session.title"}}, "unique_key_columns": ["Title"]}"#;
+        with_fake(|fake| {
+            fake.sheets.insert(
+                "deleted-sheet".to_owned(),
+                serde_json::json!([["Title"], ["Dropped"], ["Kept"]]),
+            )
+        });
+        let id = import_integration(events.ours, connection, ("Form", "deleted-sheet"), settings).await?;
+        let run = async || {
+            app.post(format!("{IMPORT_BASE}/{id}/do/run/"))
+                .cookie("sessionid", SESSION_KEY)
+                .await;
+            work().await
+        };
+        run().await?;
+        db::query!("UPDATE session SET deleted_at = '2030-01-01 00:00:00' WHERE title = 'Dropped'")
+            .update()
+            .await?;
+        run().await?;
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM import_log_entry WHERE integration_id = $1 AND title = 'Dropped'
+                   AND status = 'skipped' AND session_id IS NULL AND reason LIKE '%deleted%'",
+                id
+            )
+            .await?,
+            1
+        );
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM session WHERE event_id = $1 AND title IN ('Dropped', 'Kept')",
+                events.ours
+            )
+            .await?,
+            2,
+            "neither is made twice"
+        );
+        Ok(())
+    }
+
+    /// Django's `DataError` on a row's savepoint: a value the column has no room for takes out
+    /// its own row. Only Postgres holds a text to its length, so SQLite imports all three.
+    #[laravel::test(app = integrations_app)]
+    async fn an_over_long_answer_stops_its_own_row_only(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let connection = account_connection(&app).await?;
+        let settings = r#"{"questions": {"Title": {"to": "session.title"}, "Players": {"to": "session.participants_limit"}}, "unique_key_columns": ["Title"]}"#;
+        with_fake(|fake| {
+            fake.sheets.insert(
+                "long-sheet".to_owned(),
+                serde_json::json!([
+                    ["Title", "Players"],
+                    ["First", "4"],
+                    ["L".repeat(400), "4"],
+                    ["Last", "4"]
+                ]),
+            )
+        });
+        let id = import_integration(events.ours, connection, ("Form", "long-sheet"), settings).await?;
+        app.post(format!("{IMPORT_BASE}/{id}/do/run/"))
+            .cookie("sessionid", SESSION_KEY)
+            .await;
+        work().await?;
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM session WHERE event_id = $1 AND title IN ('First', 'Last')",
+                events.ours
+            )
+            .await?,
+            2,
+            "the rows around it are imported"
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM import_log_entry WHERE integration_id = $1", id).await?,
+            3,
+            "every row has its line in the log"
+        );
+        Ok(())
+    }
+
     // --- Sklep Kapitularz: the shop that counts memberships ---
 
     const SHOP_CONFIG: &str = r#"{"base_url": "https://sklep.kapitularz.test/shop/members"}"#;
