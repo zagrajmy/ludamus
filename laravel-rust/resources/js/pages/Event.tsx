@@ -515,7 +515,7 @@ export default function Event({
             slug={hero.slug}
             signedIn={signedIn}
             anonymous={anonymousCode !== null}
-            takingPart={hero.useParticipantsLabel}
+            takingPart={hero.rosterWording === "taking-part"}
             onClose={closeSession}
             nodeRef={(node) => {
               if (node !== null) dialogNodes.current.set(session.id, node);

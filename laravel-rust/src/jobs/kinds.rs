@@ -4,6 +4,8 @@ use laravel::mail::{self, Mailable, Message};
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::stamp::Stamp;
+
 pub(super) const HOUR_MINUTES: i64 = 60;
 
 pub(super) const DAY_MINUTES: i64 = 24 * 60;
@@ -40,11 +42,12 @@ pub enum Job {
         account_id: String,
         payment_intent_id: String,
     },
-    /// Django's `_SphereSubscriptionMail`: a promotional mail that goes only while the
-    /// subscription that asked for it stands and its account is still 16 or older.
+    /// Django's `_SphereSubscriptionMail`: a promotional mail that goes only while the consent
+    /// it was queued under (`consented_at`) stands and its account is still 16 or older.
     PromotionalMail {
         subscription_id: i64,
         user_id: i64,
+        consented_at: Stamp,
         mail: Mail,
     },
     /// Django's `reporting.report_exception`: a server error reported to `PostHog`.

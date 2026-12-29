@@ -17,6 +17,7 @@ from ludamus.pacts.listing import (
 from tests.unit.test_listing_service.fakes import (
     AUTHOR_PK,
     DISCORD_ONLY,
+    NOW,
     SPHERE_PK,
     STRANGER_PK,
     WRITE,
@@ -385,7 +386,8 @@ class TestShownParty:
                     "party_id": 100,
                 },
                 tag_ids=[],
-                publish_at=None,
+                now=NOW,
+                publish=False,
             )
 
         assert not listings.rows

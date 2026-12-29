@@ -8,7 +8,8 @@ use ts_rs::TS;
 
 use crate::avatar::Avatar;
 use crate::dates;
-use crate::http::context::Context;
+use crate::http::context::{Context, Locale};
+
 use crate::http::handlers::event::days::{Day, Tile, day_pieces, lay_out_days};
 use crate::http::handlers::event::faces::{Face, card_faces, seats};
 use crate::http::handlers::event::rows::{
@@ -428,11 +429,6 @@ impl<'a> CardShaper<'a> {
         let answers = answers(self.values_by_session.get(&row.id).map_or_default(Vec::as_slice));
         let tracks = track_names(&row);
         let category = row.category_name.clone().unwrap_or_default();
-        let status = if is_ongoing && !ended {
-            "in-progress"
-        } else {
-            availability
-        };
         let host = display_name(&row.host, &row.host);
         let data = SessionData {
             location,
@@ -474,12 +470,12 @@ impl<'a> CardShaper<'a> {
             end_label: dates::render(locale, &local_end, "H:i"),
             when_label: dates::render(locale, &local_start, "l, j F"),
             date_label: dates::render(locale, &local_start, "l, j E"),
-            hours_label: format!(
-                "{}–{}",
-                dates::render(locale, &local_start, "G:i"),
-                dates::render(locale, &local_end, "G:i")
-            ),
-            status,
+            hours_label: hours_label(locale, &local_start, &local_end),
+            status: if is_ongoing && !ended {
+                "in-progress"
+            } else {
+                availability
+            },
             availability,
             seating: Seating {
                 takes_enrollment,
@@ -498,6 +494,11 @@ impl<'a> CardShaper<'a> {
             description: row.description,
         }
     }
+}
+
+fn hours_label(locale: Locale, start: &ZonedDateTime, end: &ZonedDateTime) -> String {
+    let hour = |at| dates::render(locale, at, "G:i");
+    format!("{}–{}", hour(start), hour(end))
 }
 
 /// The cards and the days they sit on.

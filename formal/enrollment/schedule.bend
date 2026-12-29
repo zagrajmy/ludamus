@@ -36,7 +36,7 @@ type Op is Data:
   # row), SeatDesk.lock_people (lock_seat_holders), conflicted_user_ids, then
   # the write.
   Enroll{side: Side}
-  # MemberEnrollmentService._hold_seats -> hold_seat for an ACCEPT_INVITES
+  # MemberSubmitService.take -> hold_seat for an ACCEPT_INVITES
   # member: inside the same batch, after the same locks and conflict check;
   # an OFFERED row.
   Hold{side: Side}

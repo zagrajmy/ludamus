@@ -501,9 +501,10 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
         Job::PromotionalMail {
             subscription_id,
             user_id,
+            consented_at,
             mail: message,
         } => {
-            if crate::http::handlers::sphere_mail::still_authorized(*subscription_id, *user_id).await? {
+            if crate::http::handlers::sphere_mail::still_authorized((*subscription_id, *user_id), consented_at).await? {
                 mail::to(message.to.as_str()).send(message.clone()).await?;
                 crate::note!(subject = %message.subject, "promotional mail sent");
             } else {

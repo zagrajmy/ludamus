@@ -16,7 +16,7 @@ from django.conf import settings
 
 from ludamus.inits.config import credentials_key
 from ludamus.inits.repositories import Repositories
-from ludamus.links.cache import DjangoCache
+from ludamus.links.cache import DjangoCache, DjangoCacheCounter
 from ludamus.links.db.django.encounter_invites import DjangoEncounterInviteMailer
 from ludamus.links.db.django.notifications import DjangoUserNotifier
 from ludamus.links.db.django.transaction import DjangoTransaction
@@ -29,7 +29,9 @@ from ludamus.links.signed_tokens import (
 from ludamus.mills.dashboard import SphereSubscriptionService
 from ludamus.mills.encounter import EncounterService
 from ludamus.mills.encounter_calendar import EncounterGuests
-from ludamus.mills.enrollment import WaitlistPromotionService
+from ludamus.mills.enrollment_member import MemberEnrollmentService
+from ludamus.mills.enrollment_submit import MemberSubmitService
+from ludamus.mills.enrollment_waitlist import WaitlistPromotionService
 from ludamus.mills.konwencik import KonwencikExportService
 from ludamus.mills.listing import ListingService
 from ludamus.mills.notifications import AnnouncementFanoutService
@@ -47,12 +49,15 @@ from ludamus.mills.user import EmailVerificationService
 from ludamus.pacts.konwencik import KonwencikScheduleRepos
 
 if TYPE_CHECKING:
+    from ludamus.mills.enrollment_member import MemberEnrollmentPeers
     from ludamus.pacts.enrollment import OfferExpirySchedulerProtocol
+    from ludamus.pacts.enrollment_member import MemberEnrollmentRepositoryProtocol
     from ludamus.pacts.parley import (
         ParleyMembershipOutboxProtocol,
         ParleyOwnedChatProtocol,
         ParleyRevocationServiceProtocol,
     )
+    from ludamus.pacts.services import TransactionProtocol
     from ludamus.pacts.sphere import SitesServiceProtocol
 
 
@@ -64,6 +69,23 @@ def build_waitlist_promotion(
         Repositories().participation_promotion,
         DjangoUserNotifier(),
         scheduler,
+    )
+
+
+def build_member_enrollment(
+    *,
+    transaction: TransactionProtocol,
+    repository: MemberEnrollmentRepositoryProtocol,
+    peers: MemberEnrollmentPeers,
+) -> MemberEnrollmentService:
+    # The page service plans a submit; the submit service decides and writes
+    # it under the seat locks, on the same repository and peers.
+    return MemberEnrollmentService(
+        repository=repository,
+        peers=peers,
+        submit=MemberSubmitService(
+            transaction=transaction, repository=repository, peers=peers
+        ),
     )
 
 
@@ -197,6 +219,7 @@ def build_case_mail_retention() -> CaseMailRetentionService:
 
 def build_listings() -> ListingService:
     repos = Repositories()
+    enforce_limits: bool = settings.BOARD_LIMITS_ENFORCED
     return ListingService(
         transaction=DjangoTransaction(),
         listings=repos.listings,
@@ -205,6 +228,10 @@ def build_listings() -> ListingService:
         tags=repos.tags,
         parties=repos.parties,
         notifier=DjangoUserNotifier(),
+        shadowbans=repos.shadowban,
+        counter=DjangoCacheCounter(),
+        cache=DjangoCache(),
+        enforce_limits=enforce_limits,
     )
 
 

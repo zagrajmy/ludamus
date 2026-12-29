@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import logging
 from collections import Counter, defaultdict
+from datetime import datetime
 from typing import TYPE_CHECKING
 
+from pydantic import TypeAdapter, ValidationError
 from unidecode import unidecode
 
 from ludamus.pacts.errors import NotFoundError
+from ludamus.pacts.ids import UserId
 from ludamus.pacts.listing import (
     BoardCategoryFacetDTO,
     BoardSearchDTO,
@@ -27,12 +30,21 @@ from ludamus.pacts.listing import (
     ListingServiceProtocol,
     ListingStatus,
     ListingStatusError,
+    ListingThrottledError,
 )
-from ludamus.specs.listing import LISTING_OPEN_FOR
+from ludamus.specs.listing import (
+    LISTING_CREATE_LIMIT,
+    LISTING_CREATE_WINDOW,
+    LISTING_OPEN_FOR,
+    LISTING_OPEN_LIMITS,
+    LISTING_RESPOND_LIMIT,
+    LISTING_RESPOND_WINDOW,
+)
 
 if TYPE_CHECKING:
-    from datetime import datetime
+    from datetime import timedelta
 
+    from ludamus.pacts.cache import CacheProtocol, CounterProtocol
     from ludamus.pacts.listing import (
         BoardFiltersDict,
         ListingBoardRowDTO,
@@ -47,11 +59,16 @@ if TYPE_CHECKING:
         ListingWriteDict,
     )
     from ludamus.pacts.party import PartyRepositoryProtocol
+    from ludamus.pacts.safety import ShadowbanRepositoryProtocol
     from ludamus.pacts.services import TransactionProtocol
     from ludamus.pacts.tags import TagDTO, TagRepositoryProtocol
     from ludamus.pacts.user import UserRepositoryProtocol
 
 logger = logging.getLogger(__name__)
+
+_SHADOWBANNED: dict[str, bool] = {"is_shadowbanned": True}
+_OPENINGS = TypeAdapter(list[datetime])
+_OPENINGS_KEPT_FOR = max(window for window, _ in LISTING_OPEN_LIMITS)
 
 
 def _search_key(text: str) -> str:
@@ -152,6 +169,135 @@ class _BoardFacets:
         )
 
 
+class _People:
+    def __init__(
+        self, *, users: UserRepositoryProtocol, parties: PartyRepositoryProtocol
+    ) -> None:
+        self._users = users
+        self.parties = parties
+
+    def full_name(self, user_id: int) -> str:
+        return self._users.read_by_id(user_id).full_name
+
+    def contact_channels(self, user_id: int) -> list[ListingContact]:
+        user = self._users.read_by_id(user_id)
+        return [
+            contact
+            for contact, reachable_at in (
+                (ListingContact.DISCORD, user.discord_username),
+                (ListingContact.EMAIL, user.email),
+            )
+            if reachable_at
+        ]
+
+
+class _Limits:
+    """The board's per-user limits; each check raises ListingThrottledError."""
+
+    def __init__(
+        self,
+        *,
+        listings: ListingRepositoryProtocol,
+        counter: CounterProtocol,
+        cache: CacheProtocol,
+        enforce: bool,
+    ) -> None:
+        self._listings = listings
+        self._counter = counter
+        self._cache = cache
+        self._enforce = enforce
+
+    def check_create(self, author_id: int, *, now: datetime) -> None:
+        if not self._enforce:
+            return
+        created = self._listings.created_since(
+            author_id=author_id, since=now - LISTING_CREATE_WINDOW
+        )
+        _refuse(
+            _wait(
+                created,
+                window=LISTING_CREATE_WINDOW,
+                limit=LISTING_CREATE_LIMIT,
+                now=now,
+            ),
+            user_id=author_id,
+            limit="listings created",
+            level=logging.WARNING,
+        )
+
+    def check_open(self, author_id: int, *, now: datetime) -> None:
+        if not self._enforce:
+            return
+        opened = self._openings(author_id)
+        waits = [
+            wait
+            for window, limit in LISTING_OPEN_LIMITS
+            if (wait := _wait(opened, window=window, limit=limit, now=now)) is not None
+        ]
+        _refuse(
+            max(waits, default=None),
+            user_id=author_id,
+            limit="listings published",
+            level=logging.INFO,
+        )
+
+    def record_open(self, author_id: int, *, now: datetime) -> None:
+        # shortcut: the cache sits outside the transaction and a cache clear
+        # forgets every opening; move openings to a table if either matters.
+        if not self._enforce:
+            return
+        kept = [at for at in self._openings(author_id) if at > now - _OPENINGS_KEPT_FOR]
+        self._cache.set(
+            _openings_key(author_id),
+            _OPENINGS.dump_json([*kept, now]),
+            timeout=int(_OPENINGS_KEPT_FOR.total_seconds()),
+        )
+
+    def check_respond(self, user_id: int) -> None:
+        if not self._enforce:
+            return
+        hits = self._counter.hit(
+            f"listing-respond:{user_id}",
+            window_seconds=int(LISTING_RESPOND_WINDOW.total_seconds()),
+        )
+        _refuse(
+            LISTING_RESPOND_WINDOW if hits > LISTING_RESPOND_LIMIT else None,
+            user_id=user_id,
+            limit="listing responses",
+            level=logging.WARNING,
+        )
+
+    def _openings(self, author_id: int) -> list[datetime]:
+        cached = self._cache.get(_openings_key(author_id))
+        if isinstance(cached, str | bytes):
+            try:
+                return _OPENINGS.validate_json(cached)
+            except ValidationError:
+                logger.warning("Discarding malformed listing openings of %s", author_id)
+        return []
+
+
+class _Guard:
+    def __init__(
+        self, *, shadowbans: ShadowbanRepositoryProtocol, limits: _Limits
+    ) -> None:
+        self._shadowbans = shadowbans
+        self.limits = limits
+
+    def banned_user_ids(self, owner_id: int | None) -> set[int]:
+        if owner_id is None:
+            return set()
+        return {*self._shadowbans.banned_user_ids(UserId(owner_id))}
+
+    def banning_owner_ids(self, target_id: int | None) -> set[int]:
+        if target_id is None:
+            return set()
+        return {*self._shadowbans.banning_owner_ids(UserId(target_id))}
+
+    def hidden_author_ids(self, viewer_id: int | None) -> set[int]:
+        return self.banned_user_ids(viewer_id) | self.banning_owner_ids(viewer_id)
+
+
 class ListingService(ListingServiceProtocol):
     def __init__(
         self,
@@ -163,39 +309,50 @@ class ListingService(ListingServiceProtocol):
         tags: TagRepositoryProtocol,
         parties: PartyRepositoryProtocol,
         notifier: ListingNotifierProtocol,
+        shadowbans: ShadowbanRepositoryProtocol,
+        counter: CounterProtocol,
+        cache: CacheProtocol,
+        enforce_limits: bool,
     ) -> None:
         self._transaction = transaction
         self._listings = listings
         self._responses = responses
-        self._users = users
         self._tags = tags
-        self._parties = parties
+        self._people = _People(users=users, parties=parties)
         self._notifier = notifier
+        self._guard = _Guard(
+            shadowbans=shadowbans,
+            limits=_Limits(
+                listings=listings, counter=counter, cache=cache, enforce=enforce_limits
+            ),
+        )
 
     def create(
         self,
         data: ListingCreateDict,
         *,
         tag_ids: list[int],
-        publish_at: datetime | None,
+        now: datetime,
+        publish: bool,
     ) -> int:
+        author_id = data["author_id"]
         with self._transaction.atomic():
             if data["party_id"] is not None:
-                self._check_party(data["author_id"], data["party_id"])
+                self._check_party(author_id, data["party_id"])
+            self._guard.limits.check_create(author_id, now=now)
+            # NOTE: every check runs before `create`, which writes the header
+            # image to storage; a rollback does not delete that file.
+            if publish:
+                self._check_open(author_id, contact=data["contact"], now=now)
             pk = self._listings.create(data)
             self._listings.set_tags(pk=pk, tag_ids=tag_ids)
-            if publish_at is not None:
-                self._open(
-                    pk,
-                    author_id=data["author_id"],
-                    contact=data["contact"],
-                    now=publish_at,
-                )
+            if publish:
+                self._open(pk, author_id=author_id, now=now)
         logger.info(
             "Listing %s created by user %s (%s)",
             pk,
-            data["author_id"],
-            "open" if publish_at else "draft",
+            author_id,
+            "open" if publish else "draft",
         )
         return pk
 
@@ -236,17 +393,33 @@ class ListingService(ListingServiceProtocol):
         is_author = listing.author_id == viewer_id
         if listing.status is ListingStatus.DRAFT and not is_author:
             raise NotFoundError
+        hid_author = listing.author_id in self._guard.banned_user_ids(viewer_id)
+        if hid_author or listing.author_id in self._guard.banning_owner_ids(viewer_id):
+            # A shadowban never shows: to either side the listing looks closed.
+            closed: dict[str, ListingStatus] = {"status": ListingStatus.CLOSED}
+            listing = listing.model_copy(update=closed)
         own_response = (
             self._responses.read_own(listing_id=pk, user_id=viewer_id)
             if viewer_id is not None and not is_author
             else None
         )
+        if (
+            listing.status is ListingStatus.CLOSED
+            and own_response is not None
+            and own_response.stage is ListingResponseStage.WAITING
+        ):
+            # A real close stores this stage; a hidden listing only shows it.
+            not_chosen: dict[str, ListingResponseStage] = {
+                "stage": ListingResponseStage.NOT_CHOSEN
+            }
+            own_response = own_response.model_copy(update=not_chosen)
         return ListingDetailDTO(
             listing=listing,
             is_author=is_author,
             own_response=own_response,
             can_respond=viewer_id is not None
             and _can_respond(listing, user_id=viewer_id, own_response=own_response),
+            can_hide_author=viewer_id is not None and not is_author and not hid_author,
             waiting_count=(
                 self._responses.count_by_tab(pk)[ListingResponseTab.WAITING]
                 if is_author
@@ -266,7 +439,7 @@ class ListingService(ListingServiceProtocol):
         )
 
     def search_board(
-        self, *, sphere_id: int, filters: BoardFiltersDict
+        self, *, sphere_id: int, filters: BoardFiltersDict, viewer_id: int | None
     ) -> BoardSearchDTO:
         # shortcut: search and tags filter in memory over every listing the
         # board could show; move both into SQL once a board holds ~10k.
@@ -274,7 +447,10 @@ class ListingService(ListingServiceProtocol):
         if filters["show_closed"]:
             statuses.append(ListingStatus.CLOSED)
         rows = self._listings.board_rows(
-            sphere_id=sphere_id, seeking=filters["seeking"], statuses=statuses
+            sphere_id=sphere_id,
+            seeking=filters["seeking"],
+            statuses=statuses,
+            hidden_author_ids=self._guard.hidden_author_ids(viewer_id),
         )
         words = _search_key(filters["search"]).split()
         board = _BoardFacets(
@@ -296,15 +472,7 @@ class ListingService(ListingServiceProtocol):
         return self._listings.read_many(pks)
 
     def contact_channels(self, user_id: int) -> list[ListingContact]:
-        user = self._users.read_by_id(user_id)
-        return [
-            contact
-            for contact, reachable_at in (
-                (ListingContact.DISCORD, user.discord_username),
-                (ListingContact.EMAIL, user.email),
-            )
-            if reachable_at
-        ]
+        return self._people.contact_channels(user_id)
 
     def authored(self, *, sphere_id: int, author_id: int) -> list[ListingDTO]:
         return self._listings.list_authored(sphere_id=sphere_id, author_id=author_id)
@@ -316,7 +484,8 @@ class ListingService(ListingServiceProtocol):
             listing = self._read_in(
                 ListingStatus.DRAFT, pk=pk, sphere_id=sphere_id, author_id=author_id
             )
-            self._open(pk, author_id=author_id, contact=listing.contact, now=now)
+            self._check_open(author_id, contact=listing.contact, now=now)
+            self._open(pk, author_id=author_id, now=now)
         logger.info("Listing %s published", pk)
 
     def close(self, *, pk: int, sphere_id: int, author_id: int) -> None:
@@ -333,7 +502,8 @@ class ListingService(ListingServiceProtocol):
             listing = self._read_in(
                 ListingStatus.CLOSED, pk=pk, sphere_id=sphere_id, author_id=author_id
             )
-            self._open(pk, author_id=author_id, contact=listing.contact, now=now)
+            self._check_open(author_id, contact=listing.contact, now=now)
+            self._open(pk, author_id=author_id, now=now)
         logger.info("Listing %s reopened", pk)
 
     def close_stale(self, now: datetime) -> int:
@@ -355,6 +525,7 @@ class ListingService(ListingServiceProtocol):
         message: str,
         contact: ListingContact,
     ) -> None:
+        self._guard.limits.check_respond(user_id)
         with self._transaction.atomic():
             # The lock orders this against a close, which dismisses everyone
             # still waiting, and against a second response from the same user.
@@ -377,7 +548,7 @@ class ListingService(ListingServiceProtocol):
                     recipient_user_id=listing.author_id,
                     listing_id=pk,
                     listing_title=listing.title,
-                    responder_name=self._users.read_by_id(user_id).full_name,
+                    responder_name=self._people.full_name(user_id),
                     message=message,
                 )
             )
@@ -431,19 +602,21 @@ class ListingService(ListingServiceProtocol):
                 raise ListingStatusError
             if party_id is None:
                 party_name = listing.title
-                party_id = self._parties.create(leader_pk=author_id, name=party_name)
+                party_id = self._people.parties.create(
+                    leader_pk=author_id, name=party_name
+                )
             else:
                 party_name = self._check_party(author_id, party_id).name
             self._responses.invite(pk=response_id, party_id=party_id)
             # NOTE: an active member has nothing to accept. Someone with a
             # pending invite still hears that accepting shares their contact.
             already_member = (
-                self._parties.read_active_member_party(
+                self._people.parties.read_active_member_party(
                     member_pk=response.user_id, party_pk=party_id
                 )
                 is not None
             )
-            self._parties.get_or_create_membership(
+            self._people.parties.get_or_create_membership(
                 party_pk=party_id, user_pk=response.user_id
             )
             if not already_member:
@@ -466,9 +639,17 @@ class ListingService(ListingServiceProtocol):
         listing = self._listings.read_authored(
             pk=pk, sphere_id=sphere_id, author_id=author_id
         )
+        shadowbanned = self._guard.banned_user_ids(author_id)
         return ListingResponsesDTO(
             listing=listing,
-            responses=self._responses.list_in_tab(listing_id=pk, tab=tab),
+            responses=[
+                (
+                    response.model_copy(update=_SHADOWBANNED)
+                    if response.user_id in shadowbanned
+                    else response
+                )
+                for response in self._responses.list_in_tab(listing_id=pk, tab=tab)
+            ],
             counts=self._responses.count_by_tab(pk),
             parties=self._listings.led_parties(author_id),
         )
@@ -516,15 +697,40 @@ class ListingService(ListingServiceProtocol):
             raise ListingStatusError
         return listing
 
-    def _open(
-        self, pk: int, *, author_id: int, contact: ListingContact, now: datetime
+    def _check_open(
+        self, author_id: int, *, contact: ListingContact, now: datetime
     ) -> None:
         self._check_contact(author_id, contact)
+        self._guard.limits.check_open(author_id, now=now)
+
+    def _open(self, pk: int, *, author_id: int, now: datetime) -> None:
         self._listings.open(pk=pk, at=now)
+        self._guard.limits.record_open(author_id, now=now)
 
     def _check_contact(self, author_id: int, contact: ListingContact) -> None:
         if contact not in self.contact_channels(author_id):
             raise ListingContactMissingError(contact)
+
+
+def _openings_key(author_id: int) -> str:
+    return f"listing-openings:{author_id}"
+
+
+def _refuse(wait: timedelta | None, *, user_id: int, limit: str, level: int) -> None:
+    if wait is None:
+        return
+    logger.log(level, "User %s is over the %s limit; retry in %s", user_id, limit, wait)
+    raise ListingThrottledError(wait)
+
+
+def _wait(
+    times: list[datetime], *, window: timedelta, limit: int, now: datetime
+) -> timedelta | None:
+    """How long until `times` leaves room in `window` for one more; None if it has."""
+    inside = sorted(at for at in times if at > now - window)
+    if len(inside) < limit:
+        return None
+    return inside[-limit] + window - now
 
 
 def _can_respond(

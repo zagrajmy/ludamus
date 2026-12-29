@@ -28,7 +28,7 @@ pub(super) struct EventRow {
     pub(super) use_session_cover_placeholders: bool,
     pub(super) has_maps: bool,
     pub(super) cover_buttons_at_bottom: bool,
-    pub(super) use_participants_label: bool,
+    pub(super) roster_wording: String,
 }
 
 #[derive(db::FromRow)]
@@ -205,7 +205,7 @@ pub(super) async fn event_row(sphere_id: i64, slug: &str) -> laravel::Result<Opt
                 event.use_session_cover_placeholders AS use_session_cover_placeholders,
                 EXISTS (SELECT 1 FROM event_map WHERE event_map.event_id = event.id) AS has_maps,
                 sphere.event_cover_buttons_at_bottom AS cover_buttons_at_bottom,
-                event.use_participants_label AS use_participants_label
+                CASE WHEN event.use_participants_label THEN 'taking-part' ELSE 'playing' END AS roster_wording
            FROM event JOIN sphere ON sphere.id = event.sphere_id
           WHERE event.sphere_id = {sphere_id} AND event.slug = {slug} AND event.deleted_at IS NULL
           LIMIT 1"

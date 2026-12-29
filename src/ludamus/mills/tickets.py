@@ -7,7 +7,9 @@ ids arrive only in signed webhooks.
 
 An order moves only along `specs.tickets.ORDER_TRANSITIONS`, and every write
 is guarded by the status it moves from, so a redelivered or reordered webhook
-finds the order already past it and changes nothing.
+finds the order already past it and changes nothing. A webhook also locks the
+order, and `specs.tickets.decide_webhook` names all that follows from its
+status.
 """
 
 from __future__ import annotations
@@ -22,14 +24,12 @@ from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.payment_api import (
     AccountEvent,
     CheckoutEvent,
-    CheckoutStage,
     PaymentProviderError,
     PaymentsUnavailableError,
     RefundEvent,
     WebhookOutcome,
 )
 from ludamus.pacts.tickets import (
-    ABANDONED_STATUSES,
     CLAIM_MAIL_INTERVAL,
     DEFAULT_CURRENCY,
     MAX_TICKETS_PER_ORDER,
@@ -68,8 +68,13 @@ from ludamus.specs.tickets import (
     GUEST_HOLDS_PER_CLIENT,
     PANEL_ORDERS_SHOWN,
     WEBHOOK_GRACE,
+    LateRefund,
+    LinkMail,
+    Moved,
+    Unchanged,
     checkout_refusal,
     claimable,
+    decide_webhook,
     estimated_stripe_fees,
     fee_breakdown,
     offer_for,
@@ -192,21 +197,6 @@ def _move(
         changes=changes or {},
         forget_guest_client=to not in UNPAID_HOLD_STATUSES,
     )
-
-
-def _buyer_email(event: CheckoutEvent) -> OrderChanges:
-    return {"email": event.email} if event.email else {}
-
-
-def _record_refund(
-    orders: TicketOrderRepositoryProtocol, *, order: OrderDTO, now: datetime
-) -> bool:
-    if not _move(
-        orders, pk=order.pk, to=OrderStatus.REFUNDED, changes={"refunded_at": now}
-    ):
-        return False
-    logger.info("Ticket order refunded: event=%s order=%s", order.event_id, order.pk)
-    return True
 
 
 def _order_lines(
@@ -599,134 +589,86 @@ class TicketSalesService(TicketSalesServiceProtocol):
                     WebhookOutcome.ACCOUNT_UPDATED if known else WebhookOutcome.NOT_OURS
                 )
             case RefundEvent():
-                return self._refunded(event)
+                order = self._repos.orders.lock_by_payment_intent(
+                    payment_intent_id=event.payment_intent_id
+                )
             case CheckoutEvent():
-                return self._checkout(event)
-        return WebhookOutcome.NOT_OURS
-
-    def _refunded(self, event: RefundEvent) -> WebhookOutcome:
-        order = self._repos.orders.lock_by_payment_intent(
-            payment_intent_id=event.payment_intent_id
-        )
-        if order is None:
-            return WebhookOutcome.NOT_OURS
-        if not event.fully_refunded:
-            logger.info("Ticket order refunded in part: order=%s", order.pk)
-            return WebhookOutcome.PARTLY_REFUNDED
-        if not _record_refund(
-            self._repos.orders, order=order, now=datetime.now(tz=UTC)
-        ):
-            return WebhookOutcome.STALE
-        return WebhookOutcome.REFUNDED
-
-    def _checkout(self, event: CheckoutEvent) -> WebhookOutcome:
-        order = self._repos.orders.lock_by_checkout(session_id=event.session_id)
-        if order is None:
-            return WebhookOutcome.NOT_OURS
-        outcome = self._checkout_stage(order, event=event)
-        # NOTE: mailed once, as the order leaves Checkout, whichever event
-        # moved it: Stripe may deliver a delayed payment's success first.
-        if order.status is OrderStatus.PENDING and outcome in {
-            WebhookOutcome.PAID,
-            WebhookOutcome.AWAITING_PAYMENT,
-        }:
-            self._send_link(
-                order, email=event.email, paid=outcome is WebhookOutcome.PAID
-            )
-        return outcome
-
-    def _checkout_stage(
-        self, order: OrderDTO, *, event: CheckoutEvent
-    ) -> WebhookOutcome:
-        match event.stage:
-            case CheckoutStage.COMPLETED if not event.paid:
-                return self._settle(
-                    pk=order.pk,
-                    to=OrderStatus.AWAITING_PAYMENT,
-                    outcome=WebhookOutcome.AWAITING_PAYMENT,
-                    changes={
-                        "stripe_payment_intent_id": event.payment_intent_id,
-                        **_buyer_email(event),
-                    },
-                )
-            case CheckoutStage.COMPLETED | CheckoutStage.ASYNC_SUCCEEDED:
-                return self._paid(order=order, event=event)
-            case CheckoutStage.ASYNC_FAILED:
-                # Final even if it beats the "completed" that preceded it:
-                # that one then finds the order failed and holds nothing.
-                return self._settle(
-                    pk=order.pk, to=OrderStatus.FAILED, outcome=WebhookOutcome.FAILED
-                )
-            case CheckoutStage.EXPIRED:
-                return self._settle(
-                    pk=order.pk, to=OrderStatus.EXPIRED, outcome=WebhookOutcome.EXPIRED
-                )
+                order = self._repos.orders.lock_by_checkout(session_id=event.session_id)
             case _:
-                assert_never(event.stage)
+                return WebhookOutcome.NOT_OURS
+        if order is None:
+            return WebhookOutcome.NOT_OURS
+        return self._settle(order, event=event)
 
     def _settle(
-        self,
-        *,
-        pk: int,
-        to: OrderStatus,
-        outcome: WebhookOutcome,
-        changes: OrderChanges | None = None,
+        self, order: OrderDTO, *, event: CheckoutEvent | RefundEvent
     ) -> WebhookOutcome:
-        moved = _move(self._repos.orders, pk=pk, to=to, changes=changes)
-        return outcome if moved else WebhookOutcome.STALE
-
-    def _send_link(self, order: OrderDTO, *, email: str, paid: bool) -> None:
-        if not (email := email or order.email):
-            logger.warning("Ticket order has no email to send it to: %s", order.pk)
-            return
-        self._mailer.send_order_link(
-            OrderLinkMail(
-                order_pk=order.pk,
-                email=email,
-                event=_mail_event(order),
-                reference=order.reference,
-                paid=paid,
-                buyer_id=order.buyer_id,
-            )
+        decision = decide_webhook(
+            order.status, event, buyer_email=order.email, now=datetime.now(tz=UTC)
         )
+        match decision:
+            case Unchanged():
+                logger.info(
+                    "Ticket order webhook changed nothing: order=%s outcome=%s",
+                    order.pk,
+                    decision.outcome,
+                )
+            case LateRefund():
+                self._refund_late(order, payment_intent_id=event.payment_intent_id)
+            case Moved():
+                # SAFETY: the status was read under the order's lock, so the
+                # guarded write refuses only if some writer skipped the lock.
+                if not _move(
+                    self._repos.orders,
+                    pk=order.pk,
+                    to=decision.to,
+                    changes=decision.changes,
+                ):
+                    return WebhookOutcome.STALE
+                self._after_move(order, decision=decision)
+            case _:
+                assert_never(decision)
+        return decision.outcome
 
-    def _paid(self, *, order: OrderDTO, event: CheckoutEvent) -> WebhookOutcome:
-        payment_intent_id = event.payment_intent_id
-        if not _move(
-            self._repos.orders,
-            pk=order.pk,
-            to=OrderStatus.PAID,
-            changes={
-                "stripe_payment_intent_id": payment_intent_id,
-                "paid_at": datetime.now(tz=UTC),
-                **_buyer_email(event),
-            },
-        ):
-            if order.status in ABANDONED_STATUSES:
-                return self._refund_late(order, payment_intent_id=payment_intent_id)
-            return WebhookOutcome.STALE
-        self._repos.orders.issue_tickets(
-            order=order,
-            tickets=[
-                {"ticket_type_id": line.ticket_type_id, "code": _ticket_code()}
-                for line in order.lines
-                for _ in range(line.quantity)
-            ],
-        )
+    def _after_move(self, order: OrderDTO, *, decision: Moved) -> None:
         logger.info(
-            "Ticket order paid: event=%s order=%s tickets=%s total=%s fee=%s",
+            "Ticket order %s: event=%s order=%s tickets=%s total=%s fee=%s",
+            decision.to,
             order.event_id,
             order.pk,
             order.ticket_count,
             order.total,
             order.platform_fee,
         )
-        self._warn_if_oversold(order)
-        return WebhookOutcome.PAID
+        if decision.tickets:
+            self._repos.orders.issue_tickets(
+                order=order,
+                tickets=[
+                    {"ticket_type_id": line.ticket_type_id, "code": _ticket_code()}
+                    for line in order.lines
+                    for _ in range(line.quantity)
+                ],
+            )
+            self._warn_if_oversold(order)
+        if decision.mail is not None:
+            self._send_link(order, mail=decision.mail)
 
-    def _refund_late(
-        self, order: OrderDTO, *, payment_intent_id: str
-    ) -> WebhookOutcome:
+    def _send_link(self, order: OrderDTO, *, mail: LinkMail) -> None:
+        if not mail.recipient:
+            logger.warning("Ticket order has no email to send it to: %s", order.pk)
+            return
+        self._mailer.send_order_link(
+            OrderLinkMail(
+                order_pk=order.pk,
+                email=mail.recipient,
+                event=_mail_event(order),
+                reference=order.reference,
+                paid=mail.paid,
+                buyer_id=order.buyer_id,
+            )
+        )
+
+    def _refund_late(self, order: OrderDTO, *, payment_intent_id: str) -> None:
         # Stripe took money for an order we gave up on. Its seats may be gone,
         # so nothing is issued and the money goes straight back; if Stripe
         # refuses, the error answers the webhook and Stripe retries it.
@@ -739,7 +681,6 @@ class TicketSalesService(TicketSalesServiceProtocol):
             order.event_id,
             order.pk,
         )
-        return WebhookOutcome.REFUNDED
 
     def _warn_if_oversold(self, order: OrderDTO) -> None:
         bought = {line.ticket_type_id for line in order.lines}
@@ -861,5 +802,13 @@ class TicketPanelService(TicketPanelServiceProtocol):
                 )
             except PaymentProviderError:
                 return RefundOutcome.PROVIDER_ERROR
-            _record_refund(self._orders, order=order, now=datetime.now(tz=UTC))
+            _move(
+                self._orders,
+                pk=order.pk,
+                to=OrderStatus.REFUNDED,
+                changes={"refunded_at": datetime.now(tz=UTC)},
+            )
+            logger.info(
+                "Ticket order refunded: event=%s order=%s", order.event_id, order.pk
+            )
         return RefundOutcome.REFUNDED

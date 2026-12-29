@@ -1,6 +1,6 @@
 """Listings on the looking-for-group board: who is sought, to do what, when."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING, NotRequired, Protocol, TypedDict
 
@@ -65,6 +65,7 @@ class ListingDTO(BaseModel):
     sphere_id: int
     author_id: int
     author_name: str
+    author_slug: str
     seeking: ListingSeeking
     title: str
     what: str
@@ -149,6 +150,10 @@ class ListingResponseDTO(BaseModel):
     listing_id: int
     user_id: int
     user_name: str
+    user_slug: str
+    avatar_url: str
+    # NOTE: true when the listing's author shadowbanned this person.
+    is_shadowbanned: bool = False
     message: str
     stage: ListingResponseStage
     decline_message: str
@@ -157,6 +162,10 @@ class ListingResponseDTO(BaseModel):
     # NOTE: both contacts are shared only once the responder joined.
     contact: ListingPartyContactDTO | None
     author_contact: ListingPartyContactDTO | None
+
+    @property
+    def name(self) -> str:
+        return self.user_name
 
 
 class ListingResponseCreateDict(TypedDict):
@@ -191,6 +200,7 @@ class ListingDetailDTO(BaseModel):
     is_author: bool
     own_response: ListingResponseDTO | None
     can_respond: bool
+    can_hide_author: bool
     waiting_count: int | None
     open_for_days: int
     party_members: list[str]
@@ -226,6 +236,14 @@ class ListingStatusError(Exception):
     """The listing or response has moved past the state the action starts from."""
 
 
+class ListingThrottledError(Exception):
+    """The user is over a board limit; the action works again after `retry_in`."""
+
+    def __init__(self, retry_in: timedelta) -> None:
+        super().__init__(retry_in)
+        self.retry_in = retry_in
+
+
 class ListingRepositoryProtocol(Protocol):
     @staticmethod
     def create(data: ListingCreateDict) -> int: ...
@@ -243,8 +261,14 @@ class ListingRepositoryProtocol(Protocol):
     def lock_authored(*, pk: int, sphere_id: int, author_id: int) -> ListingDTO: ...
     @staticmethod
     def board_rows(
-        *, sphere_id: int, seeking: ListingSeeking | None, statuses: list[ListingStatus]
+        *,
+        sphere_id: int,
+        seeking: ListingSeeking | None,
+        statuses: list[ListingStatus],
+        hidden_author_ids: set[int],
     ) -> list[ListingBoardRowDTO]: ...
+    @staticmethod
+    def created_since(*, author_id: int, since: datetime) -> list[datetime]: ...
     @staticmethod
     def read_many(pks: list[int]) -> list[ListingDTO]: ...
     @staticmethod
@@ -308,7 +332,8 @@ class ListingServiceProtocol(Protocol):
         data: ListingCreateDict,
         *,
         tag_ids: list[int],
-        publish_at: datetime | None,
+        now: datetime,
+        publish: bool,
     ) -> int: ...
     def update(
         self,
@@ -326,7 +351,7 @@ class ListingServiceProtocol(Protocol):
         self, *, pk: int, sphere_id: int, author_id: int
     ) -> ListingDTO: ...
     def search_board(
-        self, *, sphere_id: int, filters: BoardFiltersDict
+        self, *, sphere_id: int, filters: BoardFiltersDict, viewer_id: int | None
     ) -> BoardSearchDTO: ...
     def read_many(self, pks: list[int]) -> list[ListingDTO]: ...
     def contact_channels(self, user_id: int) -> list[ListingContact]: ...

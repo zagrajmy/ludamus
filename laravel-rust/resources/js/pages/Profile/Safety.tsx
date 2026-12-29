@@ -1,4 +1,3 @@
-import { router } from "@inertiajs/react";
 import { useState } from "react";
 
 import type { Candidate } from "../../generated/Candidate";
@@ -12,16 +11,13 @@ import {
   shieldExclamationOutline,
   userMinusOutline,
 } from "../../components/icons";
+import { ShadowbanDialog, setShadowban } from "../../components/ShadowbanDialog";
 import { type Translate, translator } from "../../i18n";
 import { ProfileLayout, postForm } from "../../layouts/Profile";
 import { Button, IconButton } from "../../tessera/Button";
-import { ConfirmDialog } from "../../tessera/Dialog";
 import { Input } from "../../tessera/Input";
 
 const SAFETY_URL = "/crowd/profile/safety/";
-
-const setBan = (slug: string, banned: boolean) =>
-  router.post(SAFETY_URL, { slug, banned: String(banned) }, { preserveScroll: true });
 
 function Row({
   candidate,
@@ -87,7 +83,7 @@ function Row({
           size="sm"
           fullWidthMobile={false}
           className="shrink-0"
-          onClick={() => setBan(candidate.slug, false)}
+          onClick={() => setShadowban(candidate.slug, false)}
         >
           {t("Remove shadowban")}
         </Button>
@@ -183,22 +179,11 @@ export default function Safety({
           </div>
         </form>
       </div>
-      <ConfirmDialog
-        open={pending !== null}
-        message={[
-          t("Sessions you run always look full to them, so they can never join."),
-          t("You'll also get an email when they sign up at an event you're participating in."),
-          t("We never tell them about it."),
-        ].join("\n\n")}
-        labels={{
-          title: t("Do you want to shadowban %(name)s?", { name: pending?.name ?? "" }),
-          cancel: t("Cancel"),
-          confirm: t("Shadowban"),
-        }}
+      <ShadowbanDialog
+        person={pending}
+        action={t("Shadowban")}
+        t={t}
         onClose={() => setPending(null)}
-        onConfirm={() => {
-          if (pending !== null) setBan(pending.slug, true);
-        }}
       />
     </ProfileLayout>
   );

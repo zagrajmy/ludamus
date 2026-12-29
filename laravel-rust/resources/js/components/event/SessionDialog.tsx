@@ -790,7 +790,6 @@ function OpensLater({ sessionId, label }: { sessionId: number; label: string }) 
   );
 }
 
-// Django draws the seam of the split button in the button's own colors.
 const PRIMARY_SEAM =
   "w-px before:block before:top-0 before:-bottom-0.5 relative before:absolute before:inset-0 after:block after:absolute after:inset-0 after:top-0 after:z-10 after:bg-[hsl(9,90%,69%)] before:bg-[#C54B2F]";
 const SEAM =
@@ -879,7 +878,7 @@ function EnrollFooter({
           {opensLabel !== null && <OpensLater sessionId={session.id} label={opensLabel} />}
           {release && (
             <a href={url} className="btn btn-secondary text-sm">
-              <Icon icon={userGroupMini} className="w-4 h-4" />{" "}
+              <Icon icon={userGroupMini} className="size-4" />{" "}
               {t("Manage the seats you booked for others…")}
             </a>
           )}

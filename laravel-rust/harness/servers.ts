@@ -162,6 +162,9 @@ const djangoDatabaseEnvironment = () => {
   };
 };
 
+// The specs publish many listings a minute as one user (tests/e2e/playwright.config.ts).
+const boardLimitsWouldRefuseTheSpecs = "false";
+
 const djangoEnvironment = () => {
   const { file } = e2eEnvironment();
 
@@ -169,6 +172,7 @@ const djangoEnvironment = () => {
     ...process.env,
     ...Object.fromEntries(file),
     ...djangoDatabaseEnvironment(),
+    BOARD_LIMITS_ENFORCED: boardLimitsWouldRefuseTheSpecs,
     PATH: `${harnessPaths.venvBin}${path.delimiter}${process.env.PATH ?? ""}`,
   };
 };
@@ -264,6 +268,7 @@ const rustEnvironment = (origin: RustOrigin = { appUrl: BASE_URL, port: PORT }) 
     AUTH0_CLIENT_ID: file.get("AUTH0_CLIENT_ID") ?? "",
     AUTH0_CLIENT_SECRET: file.get("AUTH0_CLIENT_SECRET") ?? "",
     AUTH0_DOMAIN: file.get("AUTH0_DOMAIN") ?? "",
+    BOARD_LIMITS_ENFORCED: boardLimitsWouldRefuseTheSpecs,
     CREDENTIALS_ENCRYPTION_KEY: file.get("CREDENTIALS_ENCRYPTION_KEY") ?? "",
     ...databaseEnvironment(),
     DJANGO_SECRET_KEY: secretKey,

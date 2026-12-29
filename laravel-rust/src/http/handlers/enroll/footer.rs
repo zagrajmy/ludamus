@@ -68,7 +68,6 @@ pub(crate) struct Footer {
     #[ts(type = "\"confirmed\" | \"waiting\" | \"offered\" | null")]
     pub(super) status: Option<String>,
     pub(super) available: bool,
-    full: bool,
     ended: bool,
     // A companion the viewer manages has a place here, which only the group page gives back.
     holds_for_others: bool,
@@ -97,12 +96,11 @@ impl Footer {
         self.hosting.is_none() && !self.available && (self.ended || (self.status.is_none() && !self.holds_for_others))
     }
 
-    /// Django's `fake_full_card` for the modal's footer: a full session the viewer holds
-    /// nothing in.
+    /// Django's `fake_full_card` for the modal's footer: a session the viewer holds
+    /// nothing in, shut.
     pub(crate) fn pretending_full(self) -> Self {
         Self {
             status: None,
-            full: true,
             hosting: None,
             action: FooterAction::SessionFull,
             ..self
@@ -179,7 +177,6 @@ pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> la
     let windows = member_windows(&session, &now).await?;
     let configured = passes(session.event_id, &viewer.email, &now).await? > 0;
     let policy = Policy::for_actor(&windows, configured);
-    let (enrolled, _) = counts(session.id).await?;
     let viewer_id = viewer.id;
     let FooterViewer {
         status,
@@ -211,7 +208,6 @@ pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> la
     Ok(Some(Footer {
         status,
         available: policy.can_enroll(),
-        full: session.participants_limit > 0 && enrolled >= seat_limit(&session, &windows),
         ended: session.end_time.as_deref().is_some_and(|end| end <= now.as_str()),
         holds_for_others,
         viewer_id: viewer.id,

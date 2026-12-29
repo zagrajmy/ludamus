@@ -78,6 +78,7 @@ from ludamus.links.db.django.models import (
     Sphere,
     SessionAvailability,
     Listing,
+    ListingResponse,
     Tag,
     TagCategory,
     Ticket,
@@ -1210,8 +1211,9 @@ def _create_roster_details_scenario(sphere: Sphere) -> None:
 
 # A viewer who shadowbanned someone meets that person again: as the host of
 # one session and in a seat of another. The viewer's pages flag the person's
-# avatar and the enrollment page warns before the viewer signs up. Driven by
-# shadowban-flags.auth.spec.ts.
+# avatar and the enrollment page warns before the viewer signs up. On the
+# board the person's listing is hidden from the viewer, and their response to
+# the viewer's listing is flagged. Driven by shadowban-flags.auth.spec.ts.
 def _create_shadowban_flags_scenario(sphere: Sphere) -> None:
     event = _create_event(
         sphere,
@@ -1254,6 +1256,22 @@ def _create_shadowban_flags_scenario(sphere: Sphere) -> None:
         hour=3,
     )
     _seat(seated, flagged, SessionParticipationStatus.CONFIRMED)
+
+    for author, title in ((flagged, "Flagged Table"), (viewer, "Flag Viewer Table")):
+        listing = Listing.objects.create(
+            sphere=sphere,
+            author=author,
+            seeking=ListingSeeking.PLAYERS,
+            title=title,
+            what="A table for the shadowban flags.",
+            when_text="Fridays",
+            contact=ListingContact.EMAIL,
+            status=ListingStatus.OPEN,
+            opened_at=timezone.now(),
+        )
+    ListingResponse.objects.create(
+        listing=listing, user=flagged, contact=ListingContact.EMAIL
+    )
 
 
 # A person whose picture came with their sign-in, not from Gravatar, and whom the

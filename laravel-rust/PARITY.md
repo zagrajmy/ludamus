@@ -10,9 +10,9 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | Mails and notifications | 28 | 0 | 0 |
 | Management commands | 12 | 0 | 3 |
 | Service methods | 353 | 0 | 9 |
-| Settings | 41 | 0 | 6 |
+| Settings | 42 | 0 | 6 |
 | Django admin | 264 | 0 | 13 |
-| Account deletion cascade | 73 | 0 | 2 |
+| Account deletion cascade | 72 | 0 | 2 |
 | Outbound integrations | 12 | 0 | 2 |
 | **All** | 1215 | 0 | 214 |
 
@@ -1098,6 +1098,7 @@ for.
 | `setting AUTH0_CLIENT_ID` | ported | `src/auth0.rs` |
 | `setting AUTH0_CLIENT_SECRET` | ported | `src/auth0.rs` |
 | `setting AUTH0_DOMAIN` | ported | `src/auth0.rs` |
+| `setting BOARD_LIMITS_ENFORCED` | ported | `src/deployment.rs` |
 | `setting CREDENTIALS_ENCRYPTION_KEY` | ported | `src/credentials.rs` |
 | `setting DB_HOST` | ported | `src/django_env.rs` |
 | `setting DB_NAME` | ported | `src/django_env.rs` |
@@ -1495,7 +1496,6 @@ Every foreign key Django's `Collector` follows from a deleted account, with its
 | `cascade sphere_invitation.accepted_by_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade sphere_invitation.created_by_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade sphere_managers.user_id -> user` (`CASCADE`) | ported | `src/cascade.rs` |
-| `cascade sphere_subscription.user_id -> user` (`CASCADE`) | ported | `src/cascade.rs` |
 | `cascade sphere.provisioned_by_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade statement_of_reasons.user_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade ticket_order.buyer_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |

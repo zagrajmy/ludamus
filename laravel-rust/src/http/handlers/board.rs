@@ -1,10 +1,11 @@
 //! The looking-for-group board on the root sphere (Django's `board/views.py` over
-//! `ListingService`): the board with its filters, the add-listing form, a listing's page
-//! and its author's close, reopen and publish. Everywhere but the root sphere the board
+//! `ListingService`): the board with its filters, the add-listing form and a listing's page.
+//! Everywhere but the root sphere the board
 //! is a 404. Every listing id a write names is read back against the sphere and the
 //! signed-in author; anyone else's listing reads as not there.
 //!
-//! Responding, the responses page and party invites live in `board_responses`; editing in
+//! The author's close, reopen and publish live in `board_actions`; the limits on them in
+//! `board_limits`; responding, the responses page and party invites live in `board_responses`; editing in
 //! `board_edit`; the tag facets in `board_facets`.
 
 use crate::http::forms::checked;
@@ -21,7 +22,7 @@ use ts_rs::TS;
 
 use crate::http::context::Context;
 use crate::http::handlers::panel_event_settings::media_url;
-use crate::http::handlers::{board_facets, board_responses};
+use crate::http::handlers::{board_facets, board_limits, board_responses};
 use crate::http::panel::{Choice, pages, query_pairs};
 use crate::http::shell::{Preview, page_title, set_preview, set_title, shell};
 use crate::stamp::Stamp;
@@ -130,6 +131,8 @@ pub(crate) struct ListingDetail {
     // Django's `header_image_url`; `None` when the listing has none.
     header_image_url: Option<String>,
     is_author: bool,
+    // The slug "Hide this person" shadowbans the author by; `None` when it is not offered.
+    hide_author: Option<String>,
     own_response: Option<board_responses::OwnResponse>,
     can_respond: bool,
     // The author's count of people still waiting for an answer.
@@ -164,6 +167,7 @@ pub(crate) struct ListingRow {
     pub(crate) party_id: Option<i64>,
     pub(crate) author_id: i64,
     pub(crate) author_name: String,
+    pub(crate) author_slug: String,
     pub(crate) header_image: String,
     pub(crate) header_image_original_name: String,
 }
@@ -185,7 +189,7 @@ macro_rules! listing_select {
         l.title AS title, l.what AS what, l.description AS description, l.seats AS seats, l.medium AS medium,
         l.place AS place, l.starts_at AS starts_at, l.when_text AS when_text, l.contact AS contact,
         l.party_id AS party_id, l.author_id AS author_id, u.name AS author_name,
-        l.header_image AS header_image, l.header_image_original_name AS header_image_original_name
+        u.slug AS author_slug, l.header_image AS header_image, l.header_image_original_name AS header_image_original_name
    FROM listing l JOIN \"user\" u ON u.id = l.author_id ",
             $where
         )
@@ -405,6 +409,31 @@ pub(crate) struct BoardQuery {
     closed: Option<String>,
 }
 
+/// Django's `board_rows`: the sphere's listings the board shows this viewer. A shadowban either
+/// way takes the author's listings off it.
+async fn board_rows(
+    sphere_id: i64,
+    (seeking, closed): (Option<&str>, bool),
+    viewer_id: Option<i64>,
+) -> laravel::Result<Vec<ListingRow>> {
+    db::default_connection()?
+        .query(listing_select!(
+            "WHERE l.sphere_id = $1 AND (l.status = 'open' OR ($2 AND l.status = 'closed'))
+               AND ($3 IS NULL OR l.seeking = $4)
+               AND NOT EXISTS (SELECT 1 FROM shadowban b
+                                WHERE (b.owner_id = $5 AND b.target_id = l.author_id)
+                                   OR (b.owner_id = l.author_id AND b.target_id = $5))
+             ORDER BY CASE WHEN l.status = 'open' THEN 0 ELSE 1 END, l.opened_at DESC, l.id DESC"
+        ))
+        .bind(sphere_id)
+        .bind(closed)
+        .bind(seeking)
+        .bind(seeking)
+        .bind(viewer_id)
+        .select_as()
+        .await
+}
+
 pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     gate(&context)?;
@@ -426,18 +455,8 @@ pub(crate) async fn index(Query(query): Query<BoardQuery>, request: Request) -> 
     let pairs = query_pairs(context.query.as_deref());
     let tag_ids = board_facets::picked_tag_ids(&pairs);
     let sphere_id = context.sphere.id;
-    let rows: Vec<ListingRow> = db::default_connection()?
-        .query(listing_select!(
-            "WHERE l.sphere_id = $1 AND (l.status = 'open' OR ($2 AND l.status = 'closed'))
-               AND ($3 IS NULL OR l.seeking = $4)
-             ORDER BY CASE WHEN l.status = 'open' THEN 0 ELSE 1 END, l.opened_at DESC, l.id DESC"
-        ))
-        .bind(sphere_id)
-        .bind(closed)
-        .bind(seeking)
-        .bind(seeking)
-        .select_as()
-        .await?;
+    let viewer_id = context.viewer.as_ref().map(|viewer| viewer.id);
+    let rows = board_rows(sphere_id, (seeking, closed), viewer_id).await?;
     let words: Vec<String> = search_key(&q).split_whitespace().map(str::to_owned).collect();
     let searched: Vec<i64> = rows
         .iter()
@@ -764,6 +783,12 @@ pub(crate) const fn contact_name(contact: Contact) -> &'static str {
     }
 }
 
+/// A new listing over a limit: the form's error, with its stored header image removed.
+async fn refused(context: &Context, listing: &Cleaned, throttled: &board_limits::Throttled) -> laravel::Error {
+    discard_header(listing).await;
+    throttled.refusal(context)
+}
+
 pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     gate(&context)?;
@@ -776,6 +801,9 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
     let tags = &listing.tags;
     let publish = input.publish.is_some();
     let author_id = viewer.id;
+    if let Err(throttled) = board_limits::check_create(author_id, context.now).await? {
+        return Err(refused(&context, &listing, &throttled).await);
+    }
     if publish {
         let channels = contact_channels(author_id).await?;
         if !channels.iter().any(|contact| contact_name(*contact) == listing.contact) {
@@ -783,6 +811,9 @@ pub(crate) async fn store(request: Request) -> laravel::Result<Response> {
             let mut errors = InvalidInput::new();
             errors.add("contact", contact_missing(&context, listing.contact));
             return Err(errors.into());
+        }
+        if let Err(throttled) = board_limits::take_opening(author_id, context.now).await? {
+            return Err(refused(&context, &listing, &throttled).await);
         }
     }
     let (header_image, header_name) = listing.header.clone().unwrap_or_default();
@@ -838,20 +869,52 @@ pub(crate) async fn read(sphere_id: i64, id: i64) -> laravel::Result<Option<List
         .await
 }
 
+/// Who of the viewer and an author shadowbanned the other.
+#[derive(Default, db::FromRow)]
+struct Shadowbans {
+    by_viewer: bool,
+    by_author: bool,
+}
+
+async fn shadowbans(viewer_id: i64, author_id: i64) -> laravel::Result<Shadowbans> {
+    Ok(db::query!(
+        "SELECT EXISTS (SELECT 1 FROM shadowban WHERE owner_id = {viewer_id} AND target_id = {author_id}) AS by_viewer,
+                EXISTS (SELECT 1 FROM shadowban WHERE owner_id = {author_id} AND target_id = {viewer_id}) AS by_author"
+    )
+    .select_one_as()
+    .await?
+    .unwrap_or_default())
+}
+
 pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     gate(&context)?;
-    let row = read(context.sphere.id, id).await?.ok_or_else(|| laravel::abort(404))?;
+    let mut row = read(context.sphere.id, id).await?.ok_or_else(|| laravel::abort(404))?;
     let viewer_id = context.viewer.as_ref().map(|viewer| viewer.id);
     let is_author = viewer_id == Some(row.author_id);
-    let status = Status::parse(&row.status);
-    if status == Status::Draft && !is_author {
+    if Status::parse(&row.status) == Status::Draft && !is_author {
         return Err(laravel::abort(404));
     }
+    let shadowbans = match viewer_id {
+        Some(viewer_id) if !is_author => shadowbans(viewer_id, row.author_id).await?,
+        _ => Shadowbans::default(),
+    };
+    if shadowbans.by_viewer || shadowbans.by_author {
+        // A shadowban never shows: to either side the listing looks closed.
+        "closed".clone_into(&mut row.status);
+    }
+    let status = Status::parse(&row.status);
     let own_response = match viewer_id {
         Some(viewer_id) if !is_author => board_responses::own_response(id, viewer_id).await?,
         _ => None,
-    };
+    }
+    .map(|own| {
+        if status == Status::Closed {
+            own.after_close()
+        } else {
+            own
+        }
+    });
     let can_respond = viewer_id
         .is_some_and(|viewer_id| board_responses::can_respond(status, row.author_id, viewer_id, own_response.as_ref()));
     let response_contacts = match viewer_id {
@@ -876,6 +939,7 @@ pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::
             Contact::Email
         },
         is_author,
+        hide_author: (viewer_id.is_some() && !is_author && !shadowbans.by_viewer).then_some(row.author_slug),
         own_response,
         can_respond,
         waiting_count,
@@ -902,85 +966,4 @@ pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::
         props! { shell, listing, responseContacts => response_contacts, signedIn => signed_in, openForDays => OPEN_FOR_DAYS },
     )
     .into_response())
-}
-
-/// Django's `_ListingActionView`: the author's own listing, in the state the action needs.
-async fn act(request: &Request, id: i64, from: &str, to: &str) -> laravel::Result<Result<Context, Response>> {
-    let context = Context::load(request).await?;
-    gate(&context)?;
-    let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(Err(context.sign_in_first()));
-    };
-    let author_id = viewer.id;
-    let sphere_id = context.sphere.id;
-    let row = read(sphere_id, id).await?;
-    let Some(row) = row.filter(|row| row.author_id == author_id) else {
-        return Err(laravel::abort(404));
-    };
-    if row.status != from {
-        inertia::flash(
-            "error",
-            context.locale.t("This listing has already changed. Nothing was done."),
-        )?;
-        return Ok(Err(Redirect::to(format!("{BOARD_URL}{id}/")).into_response()));
-    }
-    if to == "open" {
-        let channels = contact_channels(author_id).await?;
-        if !channels.iter().any(|contact| contact_name(*contact) == row.contact) {
-            inertia::flash("error", contact_missing(&context, &row.contact))?;
-            return Ok(Err(Redirect::to(format!("{BOARD_URL}{id}/")).into_response()));
-        }
-        let now = context.now_stored();
-        db::query!(
-            "UPDATE listing SET status = 'open', opened_at = {now}
-              WHERE id = {id} AND sphere_id = {sphere_id} AND author_id = {author_id} AND status = {from}"
-        )
-        .update()
-        .await?;
-    } else {
-        let now = context.now_stored();
-        write::transaction(async |tx| {
-            let changed = db::query!(
-                tx,
-                "UPDATE listing SET status = {to}
-                  WHERE id = {id} AND sphere_id = {sphere_id} AND author_id = {author_id} AND status = {from}"
-            )
-            .update()
-            .await?;
-            // Django's `ListingService.close`: whoever still waits hears the listing closed.
-            if changed > 0 && to == "closed" {
-                crate::jobs::dismiss_waiting_responders(&[id], &now).await?;
-            }
-            Ok(())
-        })
-        .await?;
-    }
-    crate::note!(listing = id, from, to, "listing status changed by its author");
-    Ok(Ok(context))
-}
-
-async fn action(request: Request, id: i64, from: &str, to: &str) -> laravel::Result<Response> {
-    let context = match act(&request, id, from, to).await? {
-        Ok(context) => context,
-        Err(response) => return Ok(response),
-    };
-    let done = match from {
-        "draft" => context.locale.t("Listing published."),
-        "open" => context.locale.t("Listing closed."),
-        _ => context.locale.t("Listing reopened."),
-    };
-    inertia::flash("success", done)?;
-    Ok(Redirect::to(format!("{BOARD_URL}{id}/")).into_response())
-}
-
-pub(crate) async fn publish(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
-    action(request, id, "draft", "open").await
-}
-
-pub(crate) async fn close(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
-    action(request, id, "open", "closed").await
-}
-
-pub(crate) async fn reopen(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
-    action(request, id, "closed", "open").await
 }

@@ -945,33 +945,6 @@ class Sphere(models.Model):
         return self.logo.url if self.logo else ""
 
 
-class SphereSubscription(models.Model):
-    """A player asking to hear when a sphere announces something.
-
-    Distinct from `SphereMembership`, which grants panel rights: subscribing
-    is a reader's choice and carries no access at all.
-    """
-
-    sphere = models.ForeignKey(
-        Sphere, on_delete=models.CASCADE, related_name="subscriptions"
-    )
-    user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="sphere_subscriptions"
-    )
-    creation_time = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        db_table = "sphere_subscription"
-        constraints = (
-            models.UniqueConstraint(
-                fields=("sphere", "user"), name="sphere_subscription_unique_user"
-            ),
-        )
-
-    def __str__(self) -> str:
-        return f"{self.user_id} subscribes to sphere {self.sphere_id}"
-
-
 class SphereMembership(models.Model):
     sphere = models.ForeignKey(Sphere, on_delete=models.CASCADE)
     user = models.ForeignKey(User, on_delete=models.CASCADE)
@@ -2002,11 +1975,13 @@ class Notification(models.Model):
 
 
 class NotificationSubscription(models.Model):
-    """A user following one sphere for announcement delivery.
+    """A user following one sphere, with the bell and email switched apart.
 
-    Rows are created automatically on a sphere visit and only ever muted, never
-    deleted — the muted flag is the user's choice and auto-subscribe must never
-    overwrite it.
+    A visit or the dashboard creates the row; it is never deleted, so a later
+    visit cannot undo a choice. `muted` turns the bell off. Email is off until
+    the user agrees to it, and that moment is the consent a queued mail must
+    still match when it leaves. Distinct from `SphereMembership`, which grants
+    panel rights: following carries no access at all.
     """
 
     user = models.ForeignKey(
@@ -2016,6 +1991,7 @@ class NotificationSubscription(models.Model):
         Sphere, on_delete=models.CASCADE, related_name="notification_subscriptions"
     )
     muted = models.BooleanField(default=False)
+    email_consent_time = models.DateTimeField(null=True, blank=True)
     source = models.CharField(
         max_length=16, choices=[(item.value, item.name) for item in SubscriptionSource]
     )
