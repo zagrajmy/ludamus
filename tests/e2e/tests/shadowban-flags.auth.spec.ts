@@ -97,12 +97,14 @@ test.describe("The board and people the viewer shadowbanned", () => {
   test("a stranger's listing offers to hide its author, after a confirmation", async ({ page }) => {
     await page.goto("/board/?closed=on&q=Archived+table+01");
     await page.getByRole("link", { name: /Archived table 01/ }).click();
+    const hide = page.getByRole("button", { name: "Hide this person" });
+    await expect(hide).toBeVisible();
     await attachArtifacts(test.info(), {
       name: "listing-hide-author",
       region: page.getByRole("main"),
       facts: { author: "Archive Keeper" },
     });
-    await page.getByRole("button", { name: "Hide this person" }).click();
+    await hide.click();
 
     const confirmation = page.getByRole("alertdialog");
     await expect(confirmation).toContainText("Do you want to shadowban Archive Keeper?");

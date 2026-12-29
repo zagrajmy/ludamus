@@ -37,6 +37,8 @@ pub(crate) struct Deployment {
     pub(crate) git_commit_sha: String,
     #[env("SCHEDULER_MODE", default = "dbos")]
     pub(crate) scheduler_mode: String,
+    #[env("BOARD_LIMITS_ENFORCED", default = "true")]
+    pub(crate) board_limits_enforced: String,
 }
 
 /// Django's `ALLOWED_HOSTS` as the framework's `TrustHosts` patterns: `.example.com` is the domain

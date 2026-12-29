@@ -12,7 +12,7 @@ import { translator } from "../../i18n";
 import { HEADER_TITLE, Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
 import { TesseraCombobox } from "../../tessera/Combobox";
-import { Field, FieldError, FieldScope } from "../../tessera/Field";
+import { Field, FieldError, FieldScope, FormErrors } from "../../tessera/Field";
 import { FileField, type Picked } from "../../tessera/FileInput";
 import { Input } from "../../tessera/Input";
 import { Label } from "../../tessera/Label";
@@ -101,6 +101,7 @@ export default function Create({
         <div className="card">
           <div className="card-body">
             <form onSubmit={submit} className="flex flex-col">
+              <FormErrors errors={[errors.form]} />
               <ChoiceField
                 type="radio"
                 toggle

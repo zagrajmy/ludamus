@@ -828,7 +828,7 @@ fn cover_design_routes(route: &mut Router) {
 
 /// Django's `web:board:*` URLs that are ported.
 fn board_routes(route: &mut Router) {
-    use crate::http::handlers::board;
+    use crate::http::handlers::{board, board_actions};
     route.get("/board/", board::index);
     route.get("/board/create/", board::create);
     route.get("/board/mine/", board::mine);
@@ -836,9 +836,9 @@ fn board_routes(route: &mut Router) {
     route.get("/board/{pk}/", board::show);
     route.get("/board/{pk}/edit/", crate::http::handlers::board_edit::edit);
     route.post("/board/{pk}/edit/", crate::http::handlers::board_edit::update);
-    route.post("/board/{pk}/do/publish", board::publish);
-    route.post("/board/{pk}/do/close", board::close);
-    route.post("/board/{pk}/do/reopen", board::reopen);
+    route.post("/board/{pk}/do/publish", board_actions::publish);
+    route.post("/board/{pk}/do/close", board_actions::close);
+    route.post("/board/{pk}/do/reopen", board_actions::reopen);
     board_response_routes(route);
 }
 
