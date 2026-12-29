@@ -129,6 +129,18 @@ class TestWebhook:
         assert all(len(code) == TICKET_CODE_LENGTH for code in codes)
         assert set("".join(codes)) <= _CODE_ALPHABET
 
+    def test_payment_the_database_refuses_to_record_issues_and_mails_nothing(
+        self, sales, book, types, orders, payments, mailer, monkeypatch
+    ):
+        order = add_order(orders, types.add(), stripe_checkout_session_id="cs_1")
+        monkeypatch.setattr(orders, "move", lambda **_write: False)
+
+        outcome = deliver(sales, payments, checkout_event(CheckoutStage.COMPLETED))
+
+        assert outcome is WebhookOutcome.STALE
+        assert book.orders[order.pk] == order
+        assert mailer.sent == []
+
     def test_redelivered_payment_issues_nothing_more(
         self, sales, book, types, orders, payments
     ):
