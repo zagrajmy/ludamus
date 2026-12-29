@@ -22,6 +22,9 @@ export async function signInAskedBy(page: Page, go: () => Promise<unknown>): Pro
     await expect(page.getByRole("link", { name: "Back to Home" })).toHaveAttribute("href", "/");
     const logIn = page.getByRole("main").getByRole("link", { name: "Log in", exact: true });
     target = new URL((await logIn.getAttribute("href")) ?? "", page.url());
+  } else {
+    // NOTE: a redirect, or the answer Inertia follows as one.
+    expect([302, 409]).toContain((await request.response())?.status());
   }
   expect(target.pathname).toBe(LOGIN);
   return target.searchParams.get("next") ?? "";
