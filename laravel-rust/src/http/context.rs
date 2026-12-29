@@ -96,7 +96,7 @@ pub(crate) struct Context {
     pub(crate) email_nag_dismissed: bool,
 }
 
-async fn sphere_by_domain(domain: &str) -> laravel::Result<Option<Sphere>> {
+pub(crate) async fn sphere_by_domain(domain: &str) -> laravel::Result<Option<Sphere>> {
     db::query!(
         "SELECT sphere.id AS id, sphere.name AS name, sphere.logo AS logo, sphere.encounters_policy AS encounters_policy, django_site.domain AS domain \
          FROM sphere JOIN django_site ON django_site.id = sphere.site_id \
@@ -158,7 +158,7 @@ async fn viewer(user_id: i64, sphere_id: i64) -> laravel::Result<Option<Viewer>>
 }
 
 /// Django's `LocaleMiddleware`: the language cookie, then `Accept-Language`, then Polish.
-fn negotiate(cookie: Option<&str>, header: Option<&str>) -> Locale {
+pub(crate) fn negotiate(cookie: Option<&str>, header: Option<&str>) -> Locale {
     stated(cookie, header).unwrap_or(Locale::Pl)
 }
 

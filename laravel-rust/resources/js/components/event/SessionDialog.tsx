@@ -885,9 +885,13 @@ function EnrollFooter({
               "This session is full — cancelling hands your seat to the next person waiting. Cancel anyway?",
             )
           : ""
-        : t(
-            "Enrollment is closed — once you give up your seat you cannot take it back. Cancel anyway?",
-          )
+        : full
+          ? t(
+              "Enrollment is closed — your seat goes to the next person waiting and you cannot take it back. Cancel anyway?",
+            )
+          : t(
+              "Enrollment is closed — once you give up your seat you cannot take it back. Cancel anyway?",
+            )
       : footer.available
         ? ""
         : t(

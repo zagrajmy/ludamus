@@ -142,17 +142,13 @@ impl Mailable for ClaimMail {
 }
 
 /// Django's `address_languages`: the account at that address speaks its language; an address
-/// with no account is mailed in the site's.
+/// with no account is mailed in English.
 async fn address_locale(address: &str) -> laravel::Result<Locale> {
     let language: Option<String> =
         db::query!("SELECT language FROM \"user\" WHERE email = {address} ORDER BY id LIMIT 1")
             .scalar::<String>()
             .await?;
-    Ok(if language.as_deref() == Some("en") {
-        Locale::En
-    } else {
-        Locale::Pl
-    })
+    Ok(Locale::of(&language.unwrap_or_default()))
 }
 
 /// Django's `DjangoTicketMailer.send_claim_confirmation`, sent at once as Django sends it.

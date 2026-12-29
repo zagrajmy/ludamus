@@ -143,7 +143,7 @@ pub(super) async fn waiting_responders(listing_id: i64) -> laravel::Result<Vec<(
         .await?;
     Ok(rows
         .into_iter()
-        .map(|row| (row.user_id, row.language.as_deref().map_or(Locale::Pl, Locale::of)))
+        .map(|row| (row.user_id, row.language.as_deref().map_or(Locale::En, Locale::of)))
         .collect())
 }
 

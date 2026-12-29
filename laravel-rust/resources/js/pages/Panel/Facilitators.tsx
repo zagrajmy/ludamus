@@ -451,6 +451,7 @@ export default function Facilitators(props: Props) {
                     <Checkbox
                       aria-label={t("Select all facilitators")}
                       checked={selected.length === facilitators.length}
+                      indeterminate={selected.length > 0 && selected.length < facilitators.length}
                       onChange={(event) =>
                         setSelected(
                           event.target.checked

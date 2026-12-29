@@ -6,6 +6,7 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 
 import { installCommandShortcut } from "./command-menu";
 import { trackCsrfToken } from "./csrf";
+import { reportFailedVisits } from "./failed-visits";
 import { keepEnteredFields, setAsideAddedNodes } from "./hydration";
 import { loadCatalog, type Locale } from "./i18n";
 import { installNavProgress } from "./nav-progress";
@@ -46,6 +47,7 @@ void createInertiaApp({
   },
   setup({ el, App, props }) {
     trackCsrfToken(props.initialPage.props.csrfToken);
+    reportFailedVisits();
     const app = createElement(App, props);
     if (el === null) return app;
     if (el.hasAttribute("data-server-rendered")) {
