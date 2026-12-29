@@ -9,6 +9,8 @@ import { PoSyntaxError, parsePo } from "./po.mjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 const source = path.resolve(root, "../src/ludamus/locale/pl/LC_MESSAGES/django.po");
+// Texts of Django's own catalog, and those only the Rust app says.
+const extra = path.resolve(root, "resources/js/i18n/extra.pl.po");
 const target = path.resolve(root, "resources/js/i18n/pl.json");
 
 const normalize = (msgid) => msgid.replace(/\s+/g, " ").trim();
@@ -27,11 +29,9 @@ const call = new RegExp(String.raw`\b[tn]\(\s*${literal}`, "g");
 const contextual = new RegExp(String.raw`\b(?:tc|nc)\(\s*["']([^"']*)["'],\s*${literal}`, "g");
 const text = (double, single) =>
   double === undefined ? single.replaceAll("\\'", "'") : JSON.parse(`"${double}"`);
+const sources = [...files(path.resolve(root, "resources/js")), ...files(path.resolve(root, "src"))];
 const used = new Set();
-for (const file of [
-  ...files(path.resolve(root, "resources/js")),
-  ...files(path.resolve(root, "src")),
-]) {
+for (const file of sources) {
   const code = readFileSync(file, "utf-8");
   for (const match of code.matchAll(call)) {
     used.add(normalize(text(match[1], match[2])));
@@ -41,17 +41,40 @@ for (const file of [
   }
 }
 
-const catalog = (() => {
+// A text often reaches t(...) through a constant, a match arm or a table. So every string literal
+// that is a msgid counts as named, wherever it stands.
+const doubled = String.raw`"((?:[^"\\]|\\[\s\S])*)"`;
+const comment = String.raw`//[^\n]*|/\*[\s\S]*?\*/`;
+const tokens = {
+  // A Rust character ('"') or lifetime ('a) opens no string.
+  rust: new RegExp(String.raw`${comment}|'(?:[^'\\\n]|\\[^\n]+?)'|'\w+|${doubled}`, "g"),
+  script: new RegExp(String.raw`${comment}|${doubled}|'((?:[^'\\\n]|\\.)*)'`, "g"),
+};
+const literals = new Set();
+for (const file of sources) {
+  const token = file.endsWith(".rs") ? tokens.rust : tokens.script;
+  for (const [, double, single] of readFileSync(file, "utf-8").matchAll(token)) {
+    const literal = double ?? single;
+    if (literal !== undefined) {
+      literals.add(normalize(literal.replaceAll(/\\\n\s*/g, "").replaceAll(/\\(["'\\])/g, "$1")));
+    }
+  }
+}
+const named = (shown) =>
+  used.has(shown) || (shown !== "" && shown.split("\u0004").every((part) => literals.has(part)));
+
+const readCatalog = (file) => {
   try {
-    return parsePo(readFileSync(source, "utf-8"));
+    return parsePo(readFileSync(file, "utf-8"));
   } catch (error) {
     if (error instanceof PoSyntaxError) {
-      console.error(`${source}: ${error.message}`);
+      console.error(`${file}: ${error.message}`);
       process.exit(1);
     }
     throw error;
   }
-})();
+};
+const catalog = readCatalog(source);
 // Django matches a template's msgid exactly; where two msgids differ only in
 // whitespace, the one already trimmed is the one an exact lookup finds.
 const trimmedLast = (record) =>
@@ -63,22 +86,33 @@ const plurals = {};
 for (const [key, value] of trimmedLast(catalog.messages)) {
   const [context, msgid] = key.includes("\u0004") ? key.split("\u0004") : [null, key];
   const shown = context === null ? normalize(msgid) : `${context}\u0004${normalize(msgid)}`;
-  if (used.has(shown)) {
+  if (named(shown)) {
     messages[shown] = normalize(value);
   }
 }
 for (const [key, forms] of trimmedLast(catalog.plurals)) {
-  if (used.has(normalize(key))) {
+  if (named(normalize(key))) {
     plurals[normalize(key)] = forms.map(normalize);
   }
+}
+
+const extras = readCatalog(extra);
+for (const [msgid, value] of Object.entries(extras.messages)) {
+  messages[msgid] ??= value;
+}
+for (const [msgid, forms] of Object.entries(extras.plurals)) {
+  plurals[msgid] ??= forms;
 }
 
 const missing = [...used].filter((key) => !(key in messages) && !(key in plurals));
 mkdirSync(path.dirname(target), { recursive: true });
 writeFileSync(target, `${JSON.stringify({ messages, plurals }, null, 1)}\n`);
 console.log(
-  `catalog: ${Object.keys(messages).length} messages, ${Object.keys(plurals).length} plurals, ${missing.length} not in Django's catalog`,
+  `catalog: ${Object.keys(messages).length} messages, ${Object.keys(plurals).length} plurals`,
 );
-if (process.argv.includes("--missing")) {
-  console.log(missing.join("\n"));
+if (missing.length > 0) {
+  console.error(
+    `No Polish text for:\n${missing.join("\n")}\nAdd it to django.po, or to resources/js/i18n/extra.pl.po if Django never says it.`,
+  );
+  process.exit(1);
 }

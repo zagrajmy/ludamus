@@ -143,6 +143,7 @@ export default defineConfig({
         /facilitator-guild\.spec\.ts/,
         /guilds\.spec\.ts/,
         /panel-tracks\.spec\.ts/,
+        /panel-track-goes-private\.spec\.ts/,
         /guild-roster\.spec\.ts/,
         /facilitator-merge\.spec\.ts/,
         /facilitator-merge-target\.spec\.ts/,

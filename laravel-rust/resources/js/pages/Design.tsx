@@ -197,6 +197,7 @@ function proposalCard(preview: DesignPreview): ProposalCard {
     title: session.title,
     host: session.host,
     hostAvatar: null,
+    hostFlagged: false,
     description: session.description,
     coverUrl: null,
     duration: "",

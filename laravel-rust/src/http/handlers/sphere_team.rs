@@ -402,9 +402,7 @@ pub(crate) async fn join(Params(token): Params<String>, request: Request) -> lar
 pub(crate) async fn accept(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(user_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
-        return Ok(
-            Redirect::to(format!("/crowd/auth0/do/login?next={}", percent::path(&context.path))).into_response(),
-        );
+        return Ok(context.sign_in_first());
     };
     let sphere_id = context.sphere.id;
     let now = context.now_stored();

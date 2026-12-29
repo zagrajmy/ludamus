@@ -3,6 +3,7 @@
 //! names is read back against the sphere the host serves, so another sphere's guild reads
 //! as "Guild not found." and nothing is written.
 
+use crate::avatar::pictures;
 use crate::http::forms::checked;
 use crate::slugs;
 use crate::write;
@@ -63,11 +64,14 @@ pub(crate) struct RosterRow {
     name: String,
     // The account's email, or the event an imported presenter row belongs to.
     subtitle: Option<String>,
+    // An account's picture; an imported presenter shows initials.
+    avatar_url: Option<String>,
 }
 
 #[derive(db::FromRow)]
 struct RosterRecord {
     id: i64,
+    user_id: Option<i64>,
     imported: bool,
     name: String,
     subtitle: String,
@@ -96,11 +100,11 @@ fn not_found(context: &Context) -> laravel::Result<Response> {
 
 async fn roster(sphere_id: i64, guild_id: i64) -> laravel::Result<Vec<RosterRow>> {
     let records: Vec<RosterRecord> = db::query!(
-        "SELECT gm.id AS id, FALSE AS imported, u.name AS name, COALESCE(u.email, '') AS subtitle
+        "SELECT gm.id AS id, gm.member_id AS user_id, FALSE AS imported, u.name AS name, COALESCE(u.email, '') AS subtitle
            FROM guild_membership gm JOIN \"user\" u ON u.id = gm.member_id
           WHERE gm.guild_id = {guild_id} AND gm.sphere_id = {sphere_id}
          UNION ALL
-         SELECT f.id, TRUE, f.display_name, e.name
+         SELECT f.id, NULL, TRUE, f.display_name, e.name
            FROM facilitator f JOIN event e ON e.id = f.event_id
           WHERE f.guild_id = {guild_id} AND f.user_id IS NULL AND f.deleted_at IS NULL
             AND e.sphere_id = {sphere_id}
@@ -108,9 +112,12 @@ async fn roster(sphere_id: i64, guild_id: i64) -> laravel::Result<Vec<RosterRow>
     )
     .select_as()
     .await?;
+    let accounts: Vec<i64> = records.iter().filter_map(|record| record.user_id).collect();
+    let pictures = pictures(&accounts).await?;
     Ok(records
         .into_iter()
         .map(|record| RosterRow {
+            avatar_url: record.user_id.and_then(|user_id| pictures.get(&user_id).cloned()),
             id: record.id,
             kind: if record.imported {
                 RosterKind::Imported

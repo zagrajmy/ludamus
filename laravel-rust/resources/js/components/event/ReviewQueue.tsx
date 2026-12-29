@@ -80,7 +80,7 @@ export function Proposal({
             {card.host !== "" && (
               <div className="flex items-center gap-2.5 my-3.5 first:mt-0 min-w-0 flex-nowrap">
                 <span className="shrink-0 relative">
-                  <Avatar name={card.host} url={card.hostAvatar} />
+                  <Avatar name={card.host} url={card.hostAvatar} flagged={card.hostFlagged} />
                 </span>
                 <span className="shrink-0 max-w-[12rem] truncate text-base font-medium text-foreground-secondary">
                   {card.host}

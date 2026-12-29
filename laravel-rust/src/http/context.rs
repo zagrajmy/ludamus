@@ -364,6 +364,16 @@ impl Context {
             .map_or_default(|at| crate::dates::render(self.locale, &at, format))
     }
 
+    /// Django's `SHORT_DATE_FORMAT` in the reader's language and zone.
+    pub(crate) fn short_date(&self, stored: &str) -> String {
+        let format = match self.locale {
+            Locale::Pl => "d-m-Y",
+            Locale::En => "m/d/Y",
+        };
+        self.local(stored)
+            .map_or_default(|at| crate::dates::render(self.locale, &at, format))
+    }
+
     #[must_use]
     pub(crate) const fn is_root_sphere(&self) -> bool {
         self.sphere.id == self.root_sphere.id
@@ -393,6 +403,12 @@ impl Context {
         self.query
             .as_ref()
             .map_or_else(|| self.path.clone(), |query| format!("{}?{query}", self.path))
+    }
+
+    /// Django's `redirect_to_login`: the page that says why a sign-in is needed, then back here.
+    pub(crate) fn sign_in_first(&self) -> Response {
+        let next = crate::percent::path(&self.full_path());
+        Redirect::to(format!("/crowd/login-required/?next={next}")).into_response()
     }
 
     #[must_use]

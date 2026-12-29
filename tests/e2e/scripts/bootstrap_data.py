@@ -92,7 +92,7 @@ from ludamus.links.db.django.models import (
 from ludamus.pacts.listing import ListingContact, ListingSeeking, ListingStatus
 from ludamus.pacts.integrations import IntegrationImplementationId, IntegrationKind
 from ludamus.pacts.sessions import PROGRAMME_DAYS, SessionStatus
-from ludamus.pacts.user import AgeBand, UserType
+from ludamus.pacts.user import AgeBand, AvatarSource, UserType
 from ludamus.pacts.encounter import EncountersPolicy
 from ludamus.pacts.enrollment import SessionParticipationStatus
 from ludamus.pacts.event import EventVisibility
@@ -1270,6 +1270,96 @@ def _create_shadowban_flags_scenario(sphere: Sphere) -> None:
         )
     ListingResponse.objects.create(
         listing=listing, user=flagged, contact=ListingContact.EMAIL
+    )
+
+
+# A person whose picture came with their sign-in, not from Gravatar, and whom the
+# manager shadowbanned. They run one session and wait for an answer on another
+# proposal. Driven by host-pictures.spec.ts.
+def _create_host_pictures_scenario(sphere: Sphere, *, manager: User) -> None:
+    event = _create_event(
+        sphere,
+        name="Portrait Hall",
+        slug="portrait-hall",
+        description="Sessions whose host has a picture.",
+        start_offset=timedelta(days=24),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+        enrollment_banner="Enrollment is open",
+    )
+    # The review block shows only while the call for proposals runs.
+    event.proposal_start_time = timezone.now() - timedelta(days=1)
+    event.proposal_end_time = timezone.now() + timedelta(days=10)
+    event.save(update_fields=["proposal_start_time", "proposal_end_time"])
+    venue = _create_venue(event, name="Portrait Venue", slug="portrait-venue")
+    area = _create_area(venue, name="Portrait Area", slug="portrait-area")
+    space = _create_space(area, name="Portrait Room", slug="portrait-room", capacity=5)
+    host = _flow_user("e2e-portrait-host", name="Pat Portrait")
+    host.avatar_url = "/static/logo.png"
+    host.avatar_source = AvatarSource.PROVIDER.value
+    host.save(update_fields=["avatar_url", "avatar_source"])
+    Shadowban.objects.create(owner=manager, target=host)
+
+    hosted = _scheduled_session(
+        event,
+        space,
+        title="Portrait Host Demo",
+        slug="portrait-host-demo",
+        presenter=host.name,
+        description="A session run by someone with a picture.",
+        seats=5,
+        hour=0,
+    )
+    hosted.presenter = host
+    hosted.save(update_fields=["presenter"])
+    Session.objects.create(
+        event=event,
+        presenter=host,
+        facilitator_name=host.name,
+        contact_email=host.email,
+        title="Portrait Proposal Demo",
+        slug="portrait-proposal-demo",
+        description="A proposal by someone with a picture.",
+        duration="PT2H",
+        participants_limit=4,
+        min_age=0,
+        status=SessionStatus.PENDING,
+    )
+
+
+# A public track holding a scheduled session with one seat taken: making it
+# private takes the session off the programme. Driven by
+# panel-track-goes-private.spec.ts, which makes it public again.
+def _create_public_track_event(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Willow Bend Weekend",
+        slug="willow-bend",
+        description="A weekend whose one track is public.",
+        start_offset=timedelta(days=26),
+        duration_hours=8,
+        publication_offset=timedelta(days=2),
+    )
+    venue = _create_venue(event, name="Willow House", slug="willow-house")
+    area = _create_area(venue, name="Willow Floor", slug="willow-floor")
+    space = _create_space(area, name="Willow Room", slug="willow-room", capacity=5)
+    session = _scheduled_session(
+        event,
+        space,
+        title="River Tales",
+        slug="river-tales",
+        presenter="Willow GM",
+        description="The session on the public track.",
+        seats=5,
+        hour=0,
+    )
+    session.tracks.add(
+        Track.objects.create(event=event, name="Open Stories", slug="open-stories")
+    )
+    _seat(
+        session,
+        _flow_user("e2e-willow-player", name="Willow Player"),
+        SessionParticipationStatus.CONFIRMED,
     )
 
 
@@ -3888,6 +3978,8 @@ def main() -> None:
     _create_konwencik_preview_event(sphere)
     _create_panel_crud_event(sphere)
     _create_track_setup_event(sphere)
+    _create_public_track_event(sphere)
+    _create_host_pictures_scenario(sphere, manager=manager)
     _create_guild_roster_event(sphere)
     _create_merge_event(
         sphere,

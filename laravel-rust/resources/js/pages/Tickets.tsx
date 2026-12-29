@@ -3,7 +3,7 @@ import type { ShopPage } from "../generated/ShopPage";
 
 import { CsrfField } from "../components/CsrfField";
 import { Icon } from "../components/Icon";
-import { checkCircleMini, lockClosedMini } from "../components/icons";
+import { checkCircleMini, lockClosedOutline } from "../components/icons";
 import { type Translate, translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_DESCRIPTION, HEADER_TITLE } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
@@ -138,7 +138,7 @@ export default function Tickets({ shell, page }: { shell: ShellProps; page: Shop
           </ul>
           {page.onSale ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Button size="lg" icon={lockClosedMini}>
+              <Button size="lg" icon={lockClosedOutline}>
                 {t("Continue to payment")}
               </Button>
               <p className="text-sm text-foreground-muted">

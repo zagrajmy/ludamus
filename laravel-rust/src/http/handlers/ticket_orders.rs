@@ -10,7 +10,7 @@ use crate::percent;
 use crate::write;
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::db;
-use laravel::http::{Json, Redirect, StatusCode};
+use laravel::http::{Json, StatusCode};
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -739,7 +739,7 @@ pub(crate) async fn show(
     let Some(order) = order else {
         if viewer_id.is_none() {
             // Claimed into an account: its holder signs in to see it.
-            return Ok(Redirect::to(sign_in_url(&context.path, false)).into_response());
+            return Ok(context.sign_in_first());
         }
         return Err(laravel::abort(404));
     };

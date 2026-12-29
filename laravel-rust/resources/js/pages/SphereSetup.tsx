@@ -50,7 +50,6 @@ export default function SphereSetup({
               name="name"
               label={t("Organization name")}
               required
-              flush
               error={setup.nameError ?? undefined}
             >
               <Input maxLength={255} defaultValue={setup.name} />
@@ -60,7 +59,6 @@ export default function SphereSetup({
                 name="subdomain"
                 label={t("Subdomain")}
                 required
-                flush
                 help={t("Use lowercase letters, numbers, and hyphens.")}
                 error={setup.subdomainError ?? undefined}
               >

@@ -81,6 +81,19 @@ export default function FacilitatorForm({
                         </p>
                       </div>
                       <div>
+                        <dt className="text-xs text-foreground-muted">{t("Organizer")}</dt>
+                        <dd className="text-foreground" data-ph-mask="">
+                          {facilitator.organizer ?? (
+                            <span className="text-foreground-muted">—</span>
+                          )}
+                        </dd>
+                        <p className="mt-1 text-xs text-foreground-muted">
+                          {t(
+                            "The organizer handling this facilitator. Take them on from the facilitator list.",
+                          )}
+                        </p>
+                      </div>
+                      <div>
                         <dt className="text-xs text-foreground-muted">{t("Guild")}</dt>
                         <dd className="text-foreground">
                           {facilitator.guild ? (
@@ -103,19 +116,6 @@ export default function FacilitatorForm({
                             </span>
                           )}
                         </dd>
-                      </div>
-                      <div>
-                        <dt className="text-xs text-foreground-muted">{t("Organizer")}</dt>
-                        <dd className="text-foreground" data-ph-mask="">
-                          {facilitator.organizer ?? (
-                            <span className="text-foreground-muted">—</span>
-                          )}
-                        </dd>
-                        <p className="mt-1 text-xs text-foreground-muted">
-                          {t(
-                            "The organizer handling this facilitator. Take them on from the facilitator list.",
-                          )}
-                        </p>
                       </div>
                     </dl>
                   ) : (
