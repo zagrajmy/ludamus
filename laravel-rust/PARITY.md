@@ -12,9 +12,9 @@ Verdicts the sources cannot settle live in `scripts/parity-notes.mjs`.
 | Service methods | 355 | 0 | 9 |
 | Settings | 41 | 0 | 6 |
 | Django admin | 264 | 0 | 13 |
-| Account deletion cascade | 73 | 0 | 2 |
+| Account deletion cascade | 72 | 0 | 2 |
 | Outbound integrations | 12 | 0 | 2 |
-| **All** | 1217 | 0 | 214 |
+| **All** | 1216 | 0 | 214 |
 
 A row is one thing Django has: a route and method, a job, a mail, a command, a
 service method, a setting, an admin action, a cascade link or an outbound call.
@@ -1497,7 +1497,6 @@ Every foreign key Django's `Collector` follows from a deleted account, with its
 | `cascade sphere_invitation.accepted_by_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade sphere_invitation.created_by_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade sphere_managers.user_id -> user` (`CASCADE`) | ported | `src/cascade.rs` |
-| `cascade sphere_subscription.user_id -> user` (`CASCADE`) | ported | `src/cascade.rs` |
 | `cascade sphere.provisioned_by_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade statement_of_reasons.user_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |
 | `cascade ticket_order.buyer_id -> user` (`SET_NULL`) | ported | `src/cascade.rs` |

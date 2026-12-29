@@ -214,7 +214,7 @@ class CrowdAuthService(CrowdAuthServiceProtocol):
             self._chat.revoke_user(user_id=self._users.read(user_slug).pk)
 
     def confirm_age(self, *, user_slug: str, age_band: AgeBand) -> bool:
-        """Return whether the change dropped promotional subscriptions."""
+        """Return whether the change turned promotional email off."""
         if not age_band.is_confirmed:
             raise AgeBandRequiredError
         with self._transaction.atomic():
@@ -239,7 +239,7 @@ class CrowdAuthService(CrowdAuthServiceProtocol):
 
     def _drop_subscriptions(self, user_slug: str) -> bool:
         user_id = self._users.read(user_slug).pk
-        return self._subscriptions.unsubscribe_everywhere(user_id) > 0
+        return self._subscriptions.stop_email_everywhere(user_id) > 0
 
     def _create_user(
         self, *, username: str, identity: IdentityDTO, data: UserData

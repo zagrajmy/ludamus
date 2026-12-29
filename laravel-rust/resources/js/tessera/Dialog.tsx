@@ -3,6 +3,7 @@ import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useSta
 import { Icon } from "../components/Icon";
 import { bellAlertOutline, exclamationTriangleOutline } from "../components/icons";
 import { Button } from "./Button";
+import { Checkbox } from "./Checkbox";
 import { cx } from "./cx";
 
 const MD = "w-[calc(100%-2rem)] max-w-md p-0";
@@ -158,12 +159,15 @@ export function ConfirmDialog({
   onConfirm,
   variant = "danger",
   icon = "exclamation-triangle",
+  option,
 }: {
   open: boolean;
   message: string;
   labels: { title: string; cancel: string; confirm: string };
   onClose: () => void;
   onConfirm: () => void;
+  /** Django's `data-confirm-option`: an extra the question offers with the action. */
+  option?: { label: string; checked: boolean; onChange: (checked: boolean) => void };
   /** Django's `data-confirm-variant`: the confirm button's look. */
   variant?: "danger" | "primary";
   /** Django's `data-confirm-icon`. */
@@ -198,6 +202,17 @@ export function ConfirmDialog({
           >
             {shown}
           </p>
+          {option !== undefined && (
+            <div className="mt-3">
+              <Checkbox
+                label={option.label}
+                checked={option.checked}
+                onChange={(event) => {
+                  option.onChange(event.currentTarget.checked);
+                }}
+              />
+            </div>
+          )}
         </div>
       </div>
       <div

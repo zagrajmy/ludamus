@@ -204,7 +204,7 @@ class FakeSubscriptions:
         self.held = held
         self.dropped_for = []
 
-    def unsubscribe_everywhere(self, user_id):
+    def stop_email_everywhere(self, user_id):
         self.dropped_for.append(user_id)
         return self.held
 
