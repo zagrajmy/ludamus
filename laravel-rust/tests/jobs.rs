@@ -896,12 +896,14 @@ mod runner {
         run_sweep(Sweep::SphereAnnouncements, 0).await?;
 
         assert_eq!(
-            rows("SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published' AND recipient_id = 2").await?,
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published' AND recipient_id = 2")
+                .await?,
             1,
             "the follower with the bell on is rung"
         );
         assert_eq!(
-            rows("SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published' AND recipient_id = 1").await?,
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published' AND recipient_id = 1")
+                .await?,
             0,
             "the muted one is not"
         );
