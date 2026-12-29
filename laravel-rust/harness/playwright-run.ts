@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { readEnvFile } from "./env-file.ts";
@@ -16,6 +16,18 @@ const SIGNALLED_EXIT = 128;
 
 const HARNESS_CONFIG = path.join(import.meta.dirname, "playwright.config.ts");
 
+// NOTE: Bloodwright 0.1.4 cannot run these specs. Playwright still can, so the
+// suite keeps them rather than skipping or weakening them.
+const PLAYWRIGHT_ONLY = [
+  "event-schedule-views.spec.ts",
+  "nav-progress.spec.ts",
+  "discord-proposal.auth.spec.ts",
+] as const;
+
+const PLAYWRIGHT_ONLY_PATTERN = PLAYWRIGHT_ONLY.map((name) => name.replaceAll(".", "\\.")).join(
+  "|",
+);
+
 export const timestamp = () =>
   new Date()
     .toISOString()
@@ -30,6 +42,102 @@ const withDefaultProjects = (args: readonly string[]) =>
     ? args
     : [...args, ...DEFAULT_PROJECTS.map((project) => `--project=${project}`)];
 
+const isFlag = (arg: string | undefined, name: string) =>
+  arg === name || arg?.startsWith(`${name}=`) === true;
+
+const withoutFlags = (args: readonly string[], names: readonly string[]) =>
+  args.filter(
+    (arg, index) => !names.some((name) => isFlag(arg, name) || isFlag(args[index - 1], name)),
+  );
+
+const shardOf = (args: readonly string[]) => {
+  const joined = args.find((arg) => arg.startsWith("--shard="));
+  if (joined !== undefined) return joined.slice("--shard=".length);
+  const index = args.indexOf("--shard");
+  return index >= 0 ? args[index + 1] : undefined;
+};
+
+const namesSpec = (args: readonly string[]) => args.some((arg) => arg.includes(".spec.ts"));
+
+const namedPlaywrightOnly = (args: readonly string[]) =>
+  PLAYWRIGHT_ONLY.filter((name) => args.some((arg) => arg.includes(name)));
+
+const namedBloodwright = (args: readonly string[]) =>
+  args.filter(
+    (arg) => arg.includes(".spec.ts") && !PLAYWRIGHT_ONLY.some((name) => arg.includes(name)),
+  );
+
+const runsPlaywrightOnly = (args: readonly string[]) => {
+  if (args.includes("--last-failed")) return true;
+  if (namesSpec(args)) return namedPlaywrightOnly(args).length > 0;
+  const shard = shardOf(args);
+  return shard === undefined || shard.startsWith("1/");
+};
+
+const runsBloodwright = (args: readonly string[]) =>
+  !namesSpec(args) || namedBloodwright(args).length > 0;
+
+type Json = Readonly<Record<string, unknown>>;
+
+const isRecord = (value: unknown): value is Json =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const mergeReports = (leftFile: string, rightFile: string, into: string) => {
+  const left: unknown = JSON.parse(readFileSync(leftFile, "utf-8"));
+  const right: unknown = JSON.parse(readFileSync(rightFile, "utf-8"));
+  if (!isRecord(left) || !isRecord(right)) {
+    throw new HarnessError("A runner wrote a JSON report that is not an object.");
+  }
+  const leftSuites = Array.isArray(left.suites) ? left.suites : [];
+  const rightSuites = Array.isArray(right.suites) ? right.suites : [];
+  const leftErrors = Array.isArray(left.errors) ? left.errors : [];
+  const rightErrors = Array.isArray(right.errors) ? right.errors : [];
+  const leftStats = isRecord(left.stats) ? left.stats : {};
+  const rightStats = isRecord(right.stats) ? right.stats : {};
+  const add = (key: string) => {
+    const a = leftStats[key];
+    const b = rightStats[key];
+    return (typeof a === "number" ? a : 0) + (typeof b === "number" ? b : 0);
+  };
+
+  writeFileSync(
+    into,
+    JSON.stringify({
+      ...left,
+      suites: [...leftSuites, ...rightSuites],
+      errors: [...leftErrors, ...rightErrors],
+      stats: {
+        ...leftStats,
+        duration: add("duration"),
+        expected: add("expected"),
+        unexpected: add("unexpected"),
+        flaky: add("flaky"),
+        skipped: add("skipped"),
+      },
+    }),
+  );
+};
+
+const runRunner = async ({
+  binary,
+  args,
+  environment,
+}: {
+  readonly binary: string;
+  readonly args: readonly string[];
+  readonly environment: NodeJS.ProcessEnv;
+}) => {
+  const child = spawn(binary, ["test", "--config", HARNESS_CONFIG, ...args], {
+    cwd: harnessPaths.e2e,
+    env: environment,
+    stdio: "inherit",
+  });
+
+  await once(child, "exit");
+
+  return child.exitCode ?? SIGNALLED_EXIT;
+};
+
 export interface PlaywrightRun {
   readonly exitCode: number;
   readonly reportFile: string;
@@ -41,9 +149,9 @@ export const runPlaywright = async (
   resultsDirectory: string,
   serverEnvironment: NodeJS.ProcessEnv = {},
 ): Promise<PlaywrightRun> => {
-  if (!existsSync(harnessPaths.playwright)) {
+  if (!existsSync(harnessPaths.bloodwright)) {
     throw new HarnessError(
-      `${harnessPaths.playwright} is missing. Run \`mise run test:e2e:install:node\` from the repo root.`,
+      `${harnessPaths.bloodwright} is missing. Run \`mise run test:e2e:install:node\` from the repo root.`,
     );
   }
 
@@ -78,19 +186,77 @@ export const runPlaywright = async (
 
   delete environment.CI;
 
-  const child = spawn(
-    harnessPaths.playwright,
-    ["test", "--config", HARNESS_CONFIG, ...withDefaultProjects(selected)],
-    { cwd: harnessPaths.e2e, env: environment, stdio: "inherit" },
-  );
+  const reportFile = path.join(resultsDirectory, "report.json");
+  let exitCode = 0;
+  let wroteBloodwright = false;
 
-  await once(child, "exit");
+  if (runsBloodwright(selected)) {
+    if (!existsSync(harnessPaths.bloodwright)) {
+      throw new HarnessError(
+        `${harnessPaths.bloodwright} is missing. Run \`mise run test:e2e:install:node\` from the repo root.`,
+      );
+    }
 
-  const exitCode = child.exitCode ?? SIGNALLED_EXIT;
+    const bloodwrightArgs = namesSpec(selected)
+      ? [
+          ...withoutFlags(selected, ["--shard"]).filter((arg) => !arg.includes(".spec.ts")),
+          ...namedBloodwright(selected),
+          `--grep-invert=${PLAYWRIGHT_ONLY_PATTERN}`,
+        ]
+      : [...selected, `--grep-invert=${PLAYWRIGHT_ONLY_PATTERN}`];
+    const bloodwrightCode = await runRunner({
+      binary: harnessPaths.bloodwright,
+      args: withDefaultProjects(bloodwrightArgs),
+      environment,
+    });
+    if (bloodwrightCode !== 0) exitCode = bloodwrightCode;
+    if (existsSync(reportFile)) {
+      renameSync(reportFile, path.join(resultsDirectory, "report-bloodwright.json"));
+      wroteBloodwright = true;
+    }
+  }
+
+  if (runsPlaywrightOnly(selected)) {
+    if (!existsSync(harnessPaths.playwright)) {
+      throw new HarnessError(
+        `${harnessPaths.playwright} is missing. Run \`mise run test:e2e:install:node\` from the repo root.`,
+      );
+    }
+
+    const playwrightFiles = namesSpec(selected)
+      ? namedPlaywrightOnly(selected)
+      : PLAYWRIGHT_ONLY.map((name) => path.join("tests", name));
+    const playwrightArgs = [
+      ...withoutFlags(selected, ["--shard", "--grep-invert"]).filter(
+        (arg) => !arg.includes(".spec.ts"),
+      ),
+      ...playwrightFiles,
+      ...(selected.includes("--last-failed") ? ["--pass-with-no-tests"] : []),
+    ];
+    const playwrightCode = await runRunner({
+      binary: harnessPaths.playwright,
+      args: withDefaultProjects(playwrightArgs),
+      environment,
+    });
+    if (playwrightCode !== 0) exitCode = playwrightCode;
+    if (existsSync(reportFile)) {
+      renameSync(reportFile, path.join(resultsDirectory, "report-playwright.json"));
+    }
+  }
+
+  const bloodwrightReport = path.join(resultsDirectory, "report-bloodwright.json");
+  const playwrightReport = path.join(resultsDirectory, "report-playwright.json");
+  if (wroteBloodwright && existsSync(playwrightReport)) {
+    mergeReports(bloodwrightReport, playwrightReport, reportFile);
+  } else if (wroteBloodwright) {
+    renameSync(bloodwrightReport, reportFile);
+  } else if (existsSync(playwrightReport)) {
+    renameSync(playwrightReport, reportFile);
+  }
 
   return {
     exitCode,
-    reportFile: path.join(resultsDirectory, "report.json"),
+    reportFile,
     resultsDirectory,
   };
 };

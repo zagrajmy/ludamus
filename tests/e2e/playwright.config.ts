@@ -38,6 +38,15 @@ const WEB_COMMAND = "mise run test:e2e:prep && exec mise run test:e2e:serve";
 
 const isCI = !!process.env.CI;
 const skipWebkit = !!process.env.E2E_SKIP_WEBKIT;
+const chromiumSandbox = process.env.E2E_CHROMIUM_SANDBOX === "1";
+// NOTE: Playwright turns chromiumSandbox: false into --no-sandbox. Bloodwright
+// ignores chromiumSandbox and leaves Chromium's sandbox on, which GitHub's
+// Ubuntu runners deny unless CI lifts the AppArmor restriction. Pass the
+// switch on Chromium projects so both runners launch on those hosts.
+const chromiumLaunchOptions = {
+  chromiumSandbox,
+  ...(chromiumSandbox ? {} : { args: ["--no-sandbox"] }),
+};
 
 // CI runs the projects as three groups, each sharded on its own, so a shard's
 // share is one kind of work and the split stays even. "rest" is every project
@@ -103,8 +112,9 @@ export default defineConfig({
     // containers and Ubuntu 23.10+ (GitHub's runners included) deny
     // unprivileged user namespaces, and Chromium refuses to sandbox as root,
     // which is how docker/verification.Dockerfile runs. CI lifts the AppArmor
-    // restriction and sets the flag.
-    launchOptions: { chromiumSandbox: process.env.E2E_CHROMIUM_SANDBOX === "1" },
+    // restriction and sets the flag. Chromium projects add --no-sandbox when
+    // the flag is off, because Bloodwright does not read chromiumSandbox.
+    launchOptions: { chromiumSandbox },
     ...(proxyServer
       ? {
           proxy: {
@@ -125,7 +135,7 @@ export default defineConfig({
     {
       name: "chromium",
       testIgnore: /.*\.auth\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"] },
+      use: { ...devices["Desktop Chrome"], launchOptions: chromiumLaunchOptions },
     },
     {
       name: "firefox",
@@ -207,6 +217,7 @@ export default defineConfig({
       testMatch: /.*\.auth\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
+        launchOptions: chromiumLaunchOptions,
         storageState: path.join(__dirname, ".auth-state.json"),
       },
     },

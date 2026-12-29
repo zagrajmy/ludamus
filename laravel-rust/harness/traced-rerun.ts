@@ -1,3 +1,4 @@
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
 import { runPlaywright } from "./playwright-run.ts";
@@ -27,6 +28,13 @@ export const traceFailures = async (
 
   process.stdout.write("\nRunning the failures again for their traces; the result above stands.\n");
 
+  const tracedDirectory = path.join(resultsDirectory, "traced");
+  const playwrightLastRun = path.join(resultsDirectory, "artifacts", ".last-run.json");
+  if (existsSync(playwrightLastRun)) {
+    mkdirSync(path.join(tracedDirectory, "artifacts"), { recursive: true });
+    copyFileSync(playwrightLastRun, path.join(tracedDirectory, "artifacts", ".last-run.json"));
+  }
+
   await runPlaywright(
     [
       ...withoutShard(args),
@@ -35,7 +43,7 @@ export const traceFailures = async (
       `--max-failures=${TRACED_AT_MOST}`,
       "--trace=on",
     ],
-    path.join(resultsDirectory, "traced"),
+    tracedDirectory,
     serverEnvironment,
   );
 };
