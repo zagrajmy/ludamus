@@ -32,7 +32,7 @@ export function FieldAnswers({ answers }: { answers: FieldAnswer[] }) {
         return (
           <div key={answer.name}>
             <h4 className="text-sm font-semibold mb-1 text-foreground-secondary">
-              {icon !== undefined && <Icon icon={icon} className="w-4 h-4 inline mr-1" />}
+              {icon !== undefined && <Icon icon={icon} className="w-4 h-4 inline mr-1" />}{" "}
               {answer.name}
             </h4>
             {answer.chips ? (

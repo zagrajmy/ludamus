@@ -2988,6 +2988,45 @@ def _flow_user_state(slug: str, *, name: str) -> User:
     return user
 
 
+# Sign-up here has shut. The viewer holds nothing, but their companion has a
+# seat, so the dialog leads to the page that gives it back. The event also words
+# its rosters "taking part". Driven by session-dialog-companion-seat.auth.spec.ts.
+def _create_companion_seat_event(sphere: Sphere) -> None:
+    event = _create_event(
+        sphere,
+        name="Quiet Harbour Days",
+        slug="quiet-harbour",
+        description="Sign-up is over; the seats are set.",
+        start_offset=timedelta(days=33),
+        duration_hours=8,
+        publication_offset=timedelta(days=1),
+    )
+    event.use_participants_label = True
+    event.save(update_fields=["use_participants_label"])
+    venue = _create_venue(event, name="Harbour House", slug="harbour-house")
+    area = _create_area(venue, name="Harbour Floor", slug="harbour-floor")
+    space = _create_space(area, name="Harbour Table", slug="harbour-table", capacity=4)
+    manager = _flow_user_state("e2e-harbour-manager", name="Marta Harbour")
+    companion = User.objects.create_user(
+        username="connected|e2e-harbour-companion",
+        slug="e2e-harbour-companion",
+        name="Olek Harbour",
+        user_type=UserType.CONNECTED,
+        manager=manager,
+    )
+    session = _scheduled_session(
+        event,
+        space,
+        title="Rope and Lantern",
+        slug="rope-and-lantern",
+        presenter="Harbour GM",
+        description="A calm evening by the water.",
+        seats=4,
+        hour=0,
+    )
+    _seat(session, companion, SessionParticipationStatus.CONFIRMED)
+
+
 # A visitor without an account signs up with a code. One session has room, the
 # other's only seat is taken, so the code's second signup lands on the waiting
 # list. Driven by anonymous-enrollment.spec.ts.
@@ -4070,6 +4109,7 @@ def main() -> None:
     _create_party_seats_event(sphere)
     _create_party_history_scenario(sphere)
     _create_tally_night_event(sphere)
+    _create_companion_seat_event(sphere)
     _create_capacity_lab_event(sphere)
     _create_review_desk_event(sphere)
     _create_window_lab_event(sphere)

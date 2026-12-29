@@ -28,6 +28,7 @@ import {
   userGroupMini,
   userGroupOutline,
   userPlusMini,
+  usersMini,
   xMarkMini,
 } from "../icons";
 import { ADULT } from "./Availability";
@@ -88,11 +89,25 @@ function WaitingRow({ seat, position }: { seat: RosterSeat; position: number }) 
 /** The seats as last answered, or as the viewer's click is about to make them. */
 export type Live = Omit<Sync, "error" | "notice" | "session">;
 
-function SessionRoster({ session, live }: { session: Session; live: Live }) {
+function SessionRoster({
+  session,
+  live,
+  takingPart,
+}: {
+  session: Session;
+  live: Live;
+  takingPart: boolean;
+}) {
   const { t, tc } = useT();
+  const people = takingPart
+    ? tc("session roster taking part", "Participants")
+    : tc("session roster playing", "Participants");
   const confirmed = live.confirmed;
   const waiting = live.queue;
-  const tone = live.enrolled >= live.limit ? "text-coral-700 dark:text-coral-400" : "";
+  const tone =
+    live.enrolled >= live.limit
+      ? "text-coral-700 dark:text-coral-400"
+      : "text-teal-700 dark:text-teal-400";
   const count = (
     <>
       {live.enrolled}
@@ -108,40 +123,50 @@ function SessionRoster({ session, live }: { session: Session; live: Live }) {
         data-roster-status={live.status ?? ""}
         className="inline-flex items-center gap-2 min-w-0 rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
-        <span className="sr-only">{tc("session roster playing", "Participants")}</span>
-        <span className="flex -space-x-2" aria-hidden="true">
+        <span className="sr-only">{people}</span>
+        <span className="flex -space-x-2" aria-hidden="true" hidden={confirmed.length === 0}>
           {confirmed.slice(0, STACKED_FACES).map((face, index) => (
             <span key={`${index}-${face.name}`} className="relative shrink-0">
               <Avatar name={face.name} url={face.url} size="size-7" flagged={face.flagged} />
             </span>
           ))}
         </span>
-        <span className="sr-only">{t("Capacity")}:</span>
-        <span className={`font-medium tabular-nums ${tone}`}>{count}</span>
-        <span
-          className="inline-flex items-center gap-1.5"
-          data-roster-waiting-block=""
-          hidden={live.waiting === 0}
-        >
-          <span className="text-foreground-muted/70" aria-hidden="true">
-            ·
-          </span>
-          <span className="text-warning-text">
-            {live.waiting} {t("waiting")}
-          </span>
-        </span>
+        {session.takesEnrollment && (
+          <>
+            {live.enrolled === 0 && (
+              <Icon icon={usersMini} className="size-4 text-foreground-muted/80" />
+            )}
+            <span className="sr-only">{t("Capacity")}:</span>
+            <span className={`font-medium tabular-nums ${tone}`}>{count}</span>
+            <span
+              className="inline-flex items-center gap-1.5"
+              data-roster-waiting-block=""
+              hidden={live.waiting === 0}
+            >
+              <span className="text-foreground-muted/70" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-warning-text">
+                {live.waiting} {t("waiting")}
+              </span>
+            </span>
+          </>
+        )}
       </PopoverTrigger>
       <PopoverContent
         side="bottom"
         align="end"
         sideOffset={8}
-        aria-label={tc("session roster playing", "Participants")}
+        aria-label={people}
         className="z-50 w-80 max-w-[calc(100vw-2rem)] max-h-96 overflow-y-auto rounded-xl border border-border bg-bg-secondary p-4 shadow-(--shadow-elevated)"
       >
         {confirmed.length > 0 && (
           <section>
             <h3 className="font-semibold mb-3 text-foreground-secondary">
-              {tc("session roster playing", "Enrolled")} ({count})
+              {takingPart
+                ? tc("session roster taking part", "Enrolled")
+                : tc("session roster playing", "Enrolled")}{" "}
+              ({count})
             </h3>
             <div className="space-y-2 mb-4">
               {confirmed.map((seat, index) => (
@@ -185,7 +210,10 @@ function Facts({ session, slug, mapId }: { session: Session; slug: string; mapId
         </span>
         {session.crumbs.length > 0 && (
           <span className="flex items-center gap-1.5 min-w-0" data-morph="venue">
-            <Icon icon={mapPinMini} className="size-4 text-foreground-muted/80" />
+            <Icon
+              icon={mapPinMini}
+              className="size-4 text-foreground-muted/80 max-[400px]:hidden"
+            />
             <Location session={session} slug={slug} mapId={mapId} />
           </span>
         )}
@@ -310,11 +338,13 @@ function Body({
   live,
   slug,
   covered,
+  takingPart,
 }: {
   session: Session;
   roster: Roster | null;
   live: Live;
   slug: string;
+  takingPart: boolean;
   covered: boolean;
 }) {
   const { t } = useT();
@@ -363,7 +393,7 @@ function Body({
               </div>
             )}
             {(session.takesEnrollment || live.enrolled > 0) && (
-              <SessionRoster session={session} live={live} />
+              <SessionRoster session={session} live={live} takingPart={takingPart} />
             )}
           </div>
           <Facts session={session} slug={slug} mapId={roster?.mapId ?? null} />
@@ -409,6 +439,7 @@ export function SessionDialog({
   slug,
   signedIn,
   anonymous,
+  takingPart,
   onClose,
   nodeRef,
 }: {
@@ -418,6 +449,7 @@ export function SessionDialog({
   slug: string;
   signedIn: boolean;
   anonymous: boolean;
+  takingPart: boolean;
   onClose: () => void;
   nodeRef: (node: HTMLDialogElement | null) => void;
 }) {
@@ -519,7 +551,14 @@ export function SessionDialog({
             </h3>
             <DialogCloseButton dialogId={dialogId} />
           </div>
-          <Body session={session} roster={loaded} live={live} slug={slug} covered={false} />
+          <Body
+            session={session}
+            roster={loaded}
+            live={live}
+            slug={slug}
+            takingPart={takingPart}
+            covered={false}
+          />
         </>
       ) : (
         <div
@@ -533,7 +572,14 @@ export function SessionDialog({
             dialogId={dialogId}
             floor="cover-hero"
           />
-          <Body session={session} roster={loaded} live={live} slug={slug} covered />
+          <Body
+            session={session}
+            roster={loaded}
+            live={live}
+            slug={slug}
+            takingPart={takingPart}
+            covered
+          />
         </div>
       )}
       {editing === null && editFailed && (
@@ -744,6 +790,12 @@ function OpensLater({ sessionId, label }: { sessionId: number; label: string }) 
   );
 }
 
+// Django draws the seam of the split button in the button's own colors.
+const PRIMARY_SEAM =
+  "w-px before:block before:top-0 before:-bottom-0.5 relative before:absolute before:inset-0 after:block after:absolute after:inset-0 after:top-0 after:z-10 after:bg-[hsl(9,90%,69%)] before:bg-[#C54B2F]";
+const SEAM =
+  "after:content-[''] after:block after:w-px after:h-[calc(100%+2px)] after:bg-border/80";
+
 function EnrollFooter({
   session,
   slug,
@@ -806,7 +858,8 @@ function EnrollFooter({
     );
   }
   if (!footer.available && (footer.ended || !(enrolled || waiting))) {
-    return notice === "" && opensLabel === null ? null : (
+    const release = footer.holdsForOthers && !footer.ended;
+    return notice === "" && opensLabel === null && !release ? null : (
       <div
         className="modal-footer-lg px-6 pt-4 flex items-center justify-end gap-2 border-t border-border shrink-0 bg-bg-secondary"
         data-morph="footer"
@@ -824,6 +877,12 @@ function EnrollFooter({
             </p>
           )}
           {opensLabel !== null && <OpensLater sessionId={session.id} label={opensLabel} />}
+          {release && (
+            <a href={url} className="btn btn-secondary text-sm">
+              <Icon icon={userGroupMini} className="w-4 h-4" />{" "}
+              {t("Manage the seats you booked for others…")}
+            </a>
+          )}
         </div>
       </div>
     );
@@ -932,11 +991,13 @@ function EnrollFooter({
           type="button"
           variant={full ? "secondary" : "primary"}
           size="btn-sm"
-          className="rounded-r-none"
+          icon={full ? clockMini : userPlusMini}
+          className={`rounded-r-none ${full ? "border-r-0" : ""}`}
           onClick={() => void act(value, "")}
         >
           {full ? t("Join waiting list") : t("Enroll")}
         </Button>
+        <span className={full ? SEAM : PRIMARY_SEAM} />
         <a
           href={url}
           className={`btn text-sm rounded-l-none border-l-0 ${variant}`}

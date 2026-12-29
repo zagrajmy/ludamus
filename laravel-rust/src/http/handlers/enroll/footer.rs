@@ -70,6 +70,8 @@ pub(crate) struct Footer {
     pub(super) available: bool,
     full: bool,
     ended: bool,
+    // A companion the viewer manages has a place here, which only the group page gives back.
+    holds_for_others: bool,
     pub(super) viewer_id: i64,
     pub(super) viewer: RosterSeat,
     // Django's `hosting`: set when the viewer runs the session and holds no seat in it.
@@ -92,7 +94,7 @@ impl Footer {
     /// Django's `build_enroll_actions` answering `None` outside the host's own row: no way in
     /// and no seat to give back.
     pub(crate) const fn offers_nothing(&self) -> bool {
-        self.hosting.is_none() && !self.available && (self.ended || self.status.is_none())
+        self.hosting.is_none() && !self.available && (self.ended || (self.status.is_none() && !self.holds_for_others))
     }
 
     /// Django's `fake_full_card` for the modal's footer: a full session the viewer holds
@@ -162,6 +164,7 @@ pub(super) async fn host_enroll_url(viewer_id: i64, slug: &str, session_id: i64)
 #[derive(db::FromRow)]
 struct FooterViewer {
     status: Option<String>,
+    holds_for_others: bool,
     discord: String,
 }
 
@@ -178,9 +181,16 @@ pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> la
     let policy = Policy::for_actor(&windows, configured);
     let (enrolled, _) = counts(session.id).await?;
     let viewer_id = viewer.id;
-    let FooterViewer { status, discord } = db::query!(
+    let FooterViewer {
+        status,
+        holds_for_others,
+        discord,
+    } = db::query!(
         "SELECT (SELECT status FROM session_participant
                   WHERE session_id = {session_id} AND user_id = {viewer_id}) AS status,
+                EXISTS (SELECT 1 FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
+                         WHERE p.session_id = {session_id} AND p.status IN ('confirmed', 'waiting')
+                           AND u.user_type = 'connected' AND u.manager_id = {viewer_id}) AS holds_for_others,
                 COALESCE((SELECT discord_username FROM \"user\" WHERE id = {viewer_id}), '') AS discord"
     )
     .select_one_as()
@@ -203,6 +213,7 @@ pub(crate) async fn footer(context: &Context, slug: &str, session_id: i64) -> la
         available: policy.can_enroll(),
         full: session.participants_limit > 0 && enrolled >= seat_limit(&session, &windows),
         ended: session.end_time.as_deref().is_some_and(|end| end <= now.as_str()),
+        holds_for_others,
         viewer_id: viewer.id,
         viewer: viewer_face,
         hosting,
