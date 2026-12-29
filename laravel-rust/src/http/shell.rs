@@ -7,8 +7,8 @@ use ts_rs::TS;
 
 use crate::analytics::{self, PosthogConfig};
 use crate::http::context::{Context, Locale, Viewer};
+use crate::http::handlers::auth0::login_url;
 use crate::http::handlers::parley;
-use crate::percent;
 
 const NAVBAR_NOTIFICATION_LIMIT: i64 = 10;
 const SUPPORT_EMAIL: &str = "support@zagrajmy.net";
@@ -161,7 +161,7 @@ pub(crate) async fn shell(context: &Context) -> laravel::Result<Shell> {
             about: format!("{root}/about/"),
             pricing: format!("{root}/pricing/"),
             dashboard: format!("{root}/dashboard/"),
-            login: format!("/crowd/auth0/do/login?next={}", percent::path(&context.absolute_url())),
+            login: login_url(&context.absolute_url()),
             logout: "/crowd/auth0/do/logout",
             profile: "/crowd/profile/",
             panel: context.has_panel_access().then_some("/panel/"),

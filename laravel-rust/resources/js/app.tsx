@@ -6,6 +6,7 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 
 import { installCommandShortcut } from "./command-menu";
 import { trackCsrfToken } from "./csrf";
+import { reportFailedVisits } from "./failed-visits";
 import { keepEnteredFields, setAsideAddedNodes } from "./hydration";
 import { loadCatalog, type Locale } from "./i18n";
 import { installNavProgress } from "./nav-progress";
@@ -30,6 +31,7 @@ if (!import.meta.env.SSR) {
   installNavProgress();
   noteEarlyLauncherClicks();
   noteEarlySessionClicks();
+  reportFailedVisits();
 }
 
 await loadCatalog(import.meta.env.SSR ? "pl" : initialLocale());

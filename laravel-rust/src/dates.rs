@@ -387,10 +387,12 @@ const SINCE_CHUNKS: [i64; 4] = [604_800_000, 86_400_000, 3_600_000, 60_000];
 /// Django's `MONTHS_DAYS`: February has 28 days whatever the year.
 const MONTHS_DAYS: [i8; 12] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
-const MINUTE_UNIT: usize = 5;
+pub(crate) const DAY_UNIT: usize = 3;
+pub(crate) const HOUR_UNIT: usize = 4;
+pub(crate) const MINUTE_UNIT: usize = 5;
 
 /// One of Django's `TIME_STRINGS` with its number, kept on one line (`avoid_wrapping`).
-fn since_unit(locale: Locale, unit: usize, count: i64) -> String {
+pub(crate) fn since_unit(locale: Locale, unit: usize, count: i64) -> String {
     let template = match locale {
         Locale::En => SINCE_ENGLISH
             .get(unit)

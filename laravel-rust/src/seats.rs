@@ -29,7 +29,7 @@ pub(crate) struct SessionRow {
 
 impl SessionRow {
     /// Django's `is_publicly_scheduled` turned around: on the agenda, but on a track the public
-    /// programme leaves out. Such a session is not found by anyone enrolling.
+    /// programme leaves out. Such a session is not found by anyone without a place in it.
     pub(crate) const fn hidden(&self) -> bool {
         self.start_time.is_some() && self.on_private_track
     }
@@ -145,6 +145,40 @@ pub(crate) async fn eligible_windows(session: &SessionRow, now: &Stamp) -> larav
             allow_anonymous_enrollment: row.allow_anonymous_enrollment,
         })
         .collect())
+}
+
+/// The windows an account holder may use: none while the session is hidden. Someone placed there
+/// before can still give the place back, but nobody new gets in.
+pub(crate) async fn member_windows(session: &SessionRow, now: &Stamp) -> laravel::Result<Vec<Window>> {
+    if session.hidden() {
+        return Ok(Vec::new());
+    }
+    eligible_windows(session, now).await
+}
+
+/// Whether this person, or a companion they manage, holds a place in the session. Only such a
+/// person opens a hidden session, and to anyone else it is not found.
+pub(crate) async fn household_holds_place(session_id: i64, viewer_id: i64) -> laravel::Result<bool> {
+    let found = db::query!(
+        "SELECT COUNT(*) FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
+          WHERE p.session_id = {session_id}
+            AND (u.id = {viewer_id} OR (u.user_type = 'connected' AND u.manager_id = {viewer_id}))"
+    )
+    .scalar::<i64>()
+    .await?;
+    Ok(found.unwrap_or_default() > 0)
+}
+
+/// Whether the visitor behind this anonymous code holds a place in the session.
+pub(crate) async fn code_holds_place(session_id: i64, code: &str) -> laravel::Result<bool> {
+    let user_slug = format!("code_{code}");
+    let found = db::query!(
+        "SELECT COUNT(*) FROM session_participant p JOIN \"user\" u ON u.id = p.user_id
+          WHERE p.session_id = {session_id} AND u.slug = {user_slug} AND u.user_type = 'anonymous'"
+    )
+    .scalar::<i64>()
+    .await?;
+    Ok(found.unwrap_or_default() > 0)
 }
 
 /// Django's `virtual_config(...).allowed_slots`: the passes the open windows grant this address,

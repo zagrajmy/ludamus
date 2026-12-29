@@ -39,20 +39,28 @@ use crate::http::handlers::enroll::seating::{MAX_GUESTS, take};
 use crate::http::handlers::event::{Mask, SIMULACRA_FILL, shadowban_warnings};
 use crate::http::shell::{set_title, shell};
 use crate::promotion::fill_freed_seats;
-use crate::seats::{SessionRow, read_session, seat_limit, statuses};
+use crate::seats::{SessionRow, household_holds_place, read_session, seat_limit, statuses};
 
 pub(crate) use footer::{Footer, footer};
 
 /// Django's `_read_session` for someone enrolling: the session, unless the public programme
-/// hides it.
-pub(crate) async fn read_listed_session(
+/// hides it from a viewer whose household holds no place there.
+pub(crate) async fn read_open_session(
     context: &Context,
     slug: &str,
     session_id: i64,
 ) -> laravel::Result<Option<SessionRow>> {
-    Ok(read_session(context, slug, session_id)
-        .await?
-        .filter(|session| !session.hidden()))
+    let Some(session) = read_session(context, slug, session_id).await? else {
+        return Ok(None);
+    };
+    if !session.hidden() {
+        return Ok(Some(session));
+    }
+    let holds = match context.viewer.as_ref() {
+        Some(viewer) => household_holds_place(session.id, viewer.id).await?,
+        None => false,
+    };
+    Ok(holds.then_some(session))
 }
 
 /// Django's `NO_ENROLLMENT_CONFIG` for a session off the agenda: only someone who already holds
@@ -93,7 +101,7 @@ pub(crate) async fn show(
     if context.viewer.is_none() {
         return Ok(context.sign_in_first());
     }
-    let Some(session) = read_listed_session(&context, &slug, session_id).await? else {
+    let Some(session) = read_open_session(&context, &slug, session_id).await? else {
         inertia::flash("error", context.locale.t("Session not found."))?;
         return Ok(Redirect::to("/".to_owned()).into_response());
     };
@@ -174,7 +182,7 @@ pub(crate) async fn submit(
     let Some(viewer_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
         return Ok(context.sign_in_first());
     };
-    let Some(session) = read_listed_session(&context, &slug, session_id).await? else {
+    let Some(session) = read_open_session(&context, &slug, session_id).await? else {
         return refuse(&context, None, &Refusal::NotFound, footer, viewer_id).await;
     };
     if off_agenda_for(&session, viewer_id).await? {

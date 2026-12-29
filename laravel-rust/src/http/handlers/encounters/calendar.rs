@@ -138,6 +138,7 @@ pub(crate) async fn ics(Params(code): Params<String>, request: Request) -> larav
         [
             ("content-type", "text/calendar; charset=utf-8".to_owned()),
             ("content-disposition", disposition),
+            ("cache-control", "public, max-age=300".to_owned()),
         ],
         body,
     )

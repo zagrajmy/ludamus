@@ -136,16 +136,21 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
             return page(&context, user_id, Some(uploads::problem(locale, problem))).await;
         }
         let name = file.client_name().chars().take(255).collect::<String>();
-        let stored = uploads::store("users", &name, &bytes).await?;
+        let before = fields(user_id).await?.uploaded_avatar;
+        let photo = (uploads::store("users", &name, &bytes).await?, name);
+        let stored = &photo.0;
         db::query!("UPDATE \"user\" SET uploaded_avatar = {stored}, avatar_source = 'uploaded' WHERE id = {user_id}")
             .update()
             .await?;
+        uploads::delete_replaced(&before, Some(&photo)).await;
         crate::note!(user_id, "avatar photo uploaded");
         locale.t("Photo saved.")
     } else if checked(input.uploaded_avatar_clear.as_deref()) {
+        let before = fields(user_id).await?.uploaded_avatar;
         db::query!("UPDATE \"user\" SET uploaded_avatar = '' WHERE id = {user_id}")
             .update()
             .await?;
+        uploads::delete_replaced(&before, Some(&<(String, String)>::default())).await;
         crate::note!(user_id, "avatar photo removed");
         locale.t("Photo removed.")
     } else if let Some(raw) = input.avatar_source.as_deref().filter(|raw| !raw.is_empty()) {

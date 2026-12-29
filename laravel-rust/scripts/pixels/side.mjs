@@ -7,7 +7,15 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
@@ -263,6 +271,28 @@ const fitHeight = async (page, job) => {
   }
 };
 
+// Runs in the page: every drawn word with its place, in reading order of the markup. Two pages
+// that differ by a word or by a wrapped line say so here, which a count of pixels cannot.
+const drawnWords = () => {
+  const words = [];
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const range = document.createRange();
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    if (node.parentElement?.closest("script, style, noscript, template") !== null) {
+      continue;
+    }
+    for (const match of node.data.matchAll(/\S+/g)) {
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      const box = range.getBoundingClientRect();
+      if (box.width > 1 && box.height > 1 && node.parentElement.checkVisibility()) {
+        words.push([match[0], Math.round(box.x * 10) / 10, Math.round(box.y * 10) / 10]);
+      }
+    }
+  }
+  return words;
+};
+
 // Runs in the page: what a visitor can open here, by role and accessible name.
 const openables = () => {
   const found = [];
@@ -474,6 +504,10 @@ const capture = async (browser, job) => {
     await fitHeight(page, job);
     const file = path.join(out, "shots", `${job.key}.${side}.png`);
     await page.screenshot({ animations: "disabled", caret: "hide", fullPage: true, path: file });
+    writeFileSync(
+      path.join(out, "words", `${job.key}.${side}.json`),
+      JSON.stringify(await page.evaluate(drawnWords)),
+    );
     return {
       contentType,
       controls,
@@ -493,6 +527,7 @@ const capture = async (browser, job) => {
 const main = async () => {
   bringLoopbackUp();
   mkdirSync(path.join(out, "shots"), { recursive: true });
+  mkdirSync(path.join(out, "words"), { recursive: true });
   await startServers();
   let browser = await chromium.launch({ args: ["--no-proxy-server"] });
   send({ ready: true });

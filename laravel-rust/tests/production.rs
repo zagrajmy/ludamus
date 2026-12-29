@@ -231,7 +231,7 @@ mod production {
             .header("host", "www.root.test")
             .header("x-forwarded-proto", "https")
             .await
-            .assert_status(404);
+            .assert_redirect_to("https://root.test/");
         let page = app
             .get("/about/")
             .header("host", "web:8000")
@@ -284,7 +284,7 @@ mod production {
             .header("host", "empty.root.test")
             .header("x-forwarded-proto", "https")
             .await
-            .assert_status(404);
+            .assert_redirect_to("https://root.test/");
         Ok(())
     }
 

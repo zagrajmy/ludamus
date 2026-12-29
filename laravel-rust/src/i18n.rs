@@ -45,10 +45,11 @@ static POLISH: LazyLock<Catalog> = LazyLock::new(|| {
 });
 
 impl Locale {
-    /// The language an account keeps (`user.language`): Polish unless it says English.
+    /// The language an account keeps (`user.language`). An account with none on record
+    /// reads English, as in Django: one nobody knows anything about is likelier to read it.
     #[must_use]
     pub(crate) fn of(language: &str) -> Self {
-        if language == "en" { Self::En } else { Self::Pl }
+        if language == "pl" { Self::Pl } else { Self::En }
     }
 
     /// Polish text for an English msgid, as Django's gettext would give it.

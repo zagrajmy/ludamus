@@ -4,11 +4,11 @@ import type { HeldSeat } from "../generated/HeldSeat";
 import { CsrfField } from "../components/CsrfField";
 import { Icon } from "../components/Icon";
 import {
-  arrowLeftMini,
-  calendarDaysMini,
-  cog6ToothMini,
-  userMinusMini,
-  userPlusMini,
+  arrowLeftOutline,
+  calendarOutline,
+  cog6ToothOutline,
+  userMinusOutline,
+  userPlusOutline,
 } from "../components/icons";
 import { translator } from "../i18n";
 import { Shell, type ShellProps, HEADER_TITLE } from "../layouts/Shell";
@@ -56,7 +56,7 @@ export default function AnonymousEnroll({
         </div>
         <div className="card mb-4">
           <div className="card-header bg-primary text-white flex items-center gap-2">
-            <Icon icon={calendarDaysMini} className="w-5 h-5" />
+            <Icon icon={calendarOutline} className="w-5 h-5" />
             <h3 className="font-semibold mb-0">{session.title}</h3>
           </div>
           <div className="card-body">
@@ -111,7 +111,7 @@ export default function AnonymousEnroll({
           <div
             className={`card-header text-white flex items-center gap-2 ${enrolled ? "bg-warning" : "bg-success"}`}
           >
-            <Icon icon={enrolled ? cog6ToothMini : userPlusMini} className="w-5 h-5" />
+            <Icon icon={enrolled ? cog6ToothOutline : userPlusOutline} className="w-5 h-5" />
             <h3 className="font-semibold mb-0">
               {enrolled ? t("Manage Enrollment") : t("Enroll in Session")}
             </h3>
@@ -156,7 +156,7 @@ export default function AnonymousEnroll({
               )}
               <div className="flex flex-col sm:flex-row justify-end gap-2 mt-4">
                 <a href={`/event/${eventSlug}/`} className="btn btn-secondary">
-                  <Icon icon={arrowLeftMini} className="w-4 h-4" />
+                  <Icon icon={arrowLeftOutline} className="w-4 h-4" />
                   {t("Back to Event")}
                 </a>
                 {enrolled ? (
@@ -165,12 +165,12 @@ export default function AnonymousEnroll({
                     size="btn"
                     name="action"
                     value="cancel"
-                    icon={userMinusMini}
+                    icon={userMinusOutline}
                   >
                     {t("Cancel Enrollment")}
                   </Button>
                 ) : (
-                  <Button size="btn" name="action" value="enroll" icon={userPlusMini}>
+                  <Button size="btn" name="action" value="enroll" icon={userPlusOutline}>
                     {needsName ? t("Complete Enrollment") : t("Enroll Now")}
                   </Button>
                 )}

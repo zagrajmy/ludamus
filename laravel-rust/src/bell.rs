@@ -31,12 +31,17 @@ pub(crate) fn title(text: &str) -> String {
     kept
 }
 
-/// The language to speak to one account in (Django's `speaking_to`).
+/// The language to speak to one account in (Django's `speaking_to`): a companion's
+/// messages are read by the account that manages them.
 pub(crate) async fn language(user_id: i64) -> laravel::Result<Locale> {
-    let language = db::query!("SELECT language FROM \"user\" WHERE id = {user_id}")
-        .scalar::<String>()
-        .await?;
-    Ok(language.map_or(Locale::Pl, |language| Locale::of(&language)))
+    let language = db::query!(
+        "SELECT COALESCE(manager.language, reader.language) FROM \"user\" reader
+           LEFT JOIN \"user\" manager ON manager.id = reader.manager_id
+          WHERE reader.id = {user_id}"
+    )
+    .scalar::<String>()
+    .await?;
+    Ok(Locale::of(&language.unwrap_or_default()))
 }
 
 /// Rings one account's bell, in the caller's transaction.

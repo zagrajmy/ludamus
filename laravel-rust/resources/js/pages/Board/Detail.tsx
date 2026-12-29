@@ -11,9 +11,8 @@ import { ShadowbanButton } from "../../components/ShadowbanDialog";
 import { type Translate, translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
-import { Field, FieldError, FieldScope, FormErrors, HelpText } from "../../tessera/Field";
-import { Legend } from "../../tessera/Label";
-import { Radio } from "../../tessera/Radio";
+import { Field, FormErrors } from "../../tessera/Field";
+import { ChoiceField } from "../../tessera/Radio";
 import { Textarea } from "../../tessera/Textarea";
 import { StatusBadge, TagPill, seekingLabel } from "./Index";
 
@@ -100,29 +99,15 @@ function RespondForm({ id, contacts, t }: { id: number; contacts: Choice[]; t: T
       >
         <Textarea rows={3} maxLength={1000} />
       </Field>
-      <fieldset aria-describedby="id_contact_help">
-        <Legend>{t("Contact")}</Legend>
-        <div className="flex flex-wrap gap-4">
-          {contacts.map((choice) => (
-            <Radio
-              key={choice.value}
-              name="contact"
-              value={choice.value}
-              defaultChecked={contacts.length === 1}
-            >
-              {choice.label}
-            </Radio>
-          ))}
-        </div>
-        <FieldScope
-          name="contact"
-          help={t("Shown to the author once you join their party.")}
-          error={errors.contact}
-        >
-          <HelpText />
-          <FieldError />
-        </FieldScope>
-      </fieldset>
+      <ChoiceField
+        type="radio"
+        name="contact"
+        label={t("Contact")}
+        required
+        options={contacts}
+        help={t("Shown to the author once you join their party.")}
+        error={errors.contact}
+      />
       <Button disabled={busy} className="w-full">
         {t("I'm interested")}
       </Button>

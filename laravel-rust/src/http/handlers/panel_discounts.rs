@@ -12,6 +12,7 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::http::context::Locale;
 use crate::http::handlers::panel_facilitators::ACCREDITATION_TYPES;
 use crate::http::panel::{Choice, Named, Panel, panel, query_pairs, query_value, safe_next};
 
@@ -86,6 +87,14 @@ fn amount(value: f64) -> String {
     format!("{value:.2}")
 }
 
+/// The amount as the page prints it: Polish writes a decimal comma.
+fn shown_amount(panel: &Panel, value: f64) -> String {
+    match panel.context.locale {
+        Locale::En => amount(value),
+        Locale::Pl => amount(value).replace('.', ","),
+    }
+}
+
 fn chosen_accreditation(panel: &Panel) -> String {
     let pairs = query_pairs(panel.context.query.as_deref());
     let wanted = query_value(&pairs, "accreditation");
@@ -131,7 +140,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
                 Some(HeldDiscount {
                     id,
                     kind: DiscountKind::parse(row.kind.as_deref()?)?,
-                    value: amount(row.value.unwrap_or_default()),
+                    value: shown_amount(&panel, row.value.unwrap_or_default()),
                     note: row.note.clone().unwrap_or_default(),
                     from_rules: row.from_rules.unwrap_or_default(),
                 })

@@ -77,8 +77,8 @@ function CalendarMenu({ hero }: { hero: Hero }) {
       triggerClassName="flex items-center gap-2 text-left"
       trigger={
         <>
-          <div className="w-8 h-8 bg-coral-100 dark:bg-coral-900/30 rounded-lg flex items-center justify-center shrink-0">
-            <Icon icon={calendarDaysMini} className="w-4 h-4 text-coral-600" />
+          <div className="size-8 bg-coral-100 dark:bg-coral-900/30 rounded-lg flex items-center justify-center shrink-0">
+            <Icon icon={calendarDaysMini} className="size-4 text-coral-600" />
           </div>
           <div className="text-box-trim-both" data-event-dates="">
             <Dates hero={hero} />
@@ -109,8 +109,8 @@ function Address({ hero }: { hero: Hero }) {
       title={t("View on map ↗")}
       className="group flex items-start gap-2"
     >
-      <div className="w-8 h-8 bg-teal-100 dark:bg-teal-900/30 rounded-lg flex items-center justify-center shrink-0">
-        <Icon icon={mapPinMini} className="w-4 h-4 text-teal-600" />
+      <div className="size-8 bg-teal-100 dark:bg-teal-900/30 rounded-lg flex items-center justify-center shrink-0">
+        <Icon icon={mapPinMini} className="size-4 text-teal-600" />
       </div>
       <div className="font-medium leading-snug pt-1.5 text-foreground group-hover:underline decoration-dotted underline-offset-4">
         {hero.addressLines.map((line, index) => (
@@ -196,8 +196,11 @@ export function EventHero({
                     key={pill.label}
                     className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium ${TONES[pill.tone]}`}
                   >
+                    {pill.tone === "live" && (
+                      <span className="size-2 bg-teal-500 rounded-full live-dot" />
+                    )}
                     {pill.icon !== null && PILL_ICONS[pill.icon] !== undefined && (
-                      <Icon icon={PILL_ICONS[pill.icon]} className="w-4 h-4" />
+                      <Icon icon={PILL_ICONS[pill.icon]} className="size-4" />
                     )}
                     {pill.label}
                   </div>
@@ -213,8 +216,8 @@ export function EventHero({
             <div className="flex flex-col items-start gap-2 text-sm sm:gap-3 lg:col-start-2 lg:row-start-1 lg:row-span-3">
               <CalendarMenu hero={hero} />
               <div className="flex items-center gap-2">
-                <div className="w-8 h-8 bg-bg-tertiary rounded-lg flex items-center justify-center">
-                  <Icon icon={queueListMini} className="w-4 h-4 text-foreground-muted" />
+                <div className="size-8 bg-bg-tertiary rounded-lg flex items-center justify-center">
+                  <Icon icon={queueListMini} className="size-4 text-foreground-muted" />
                 </div>
                 <div className="font-medium leading-none text-foreground tabular-nums whitespace-nowrap">
                   {sessionCount}{" "}

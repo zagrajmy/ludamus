@@ -59,14 +59,20 @@ export function MultiselectFilter({
     searched: false,
   });
   const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const search = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!open) return undefined;
+    search.current?.focus();
     const close = (event: Event) => {
       if (
         event instanceof KeyboardEvent
           ? event.key === "Escape"
           : !root.current?.contains(event.target as Node)
       ) {
+        if (event instanceof KeyboardEvent && root.current?.contains(document.activeElement)) {
+          button.current?.focus();
+        }
         setOpen(false);
       }
     };
@@ -125,6 +131,7 @@ export function MultiselectFilter({
   return (
     <div ref={root} className="relative" data-menu data-multiselect-filter>
       <button
+        ref={button}
         type="button"
         aria-expanded={open}
         aria-haspopup="true"
@@ -142,6 +149,7 @@ export function MultiselectFilter({
       <div data-menu-panel hidden={!open} className="absolute left-0 mt-1 z-40">
         <div className="w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-border bg-bg-secondary p-3 shadow-xl">
           <input
+            ref={search}
             type="text"
             id={`${id}-search`}
             value={query}

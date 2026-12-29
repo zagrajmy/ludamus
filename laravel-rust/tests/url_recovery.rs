@@ -53,6 +53,25 @@ mod url_recovery {
     }
 
     #[laravel::test(app = recovery_app)]
+    async fn an_address_no_sphere_has_leads_to_the_main_site_and_says_why(app: Application) -> laravel::Result<()> {
+        seed().await?;
+
+        for path in ["/", "/event/open-day/", "/no-such-page/"] {
+            let response = app
+                .get(path)
+                .header("host", "mistyped.recovery.test")
+                .header("accept-language", "en")
+                .await;
+
+            response.assert_redirect_to(format!("https://{HOST}/"));
+            response.assert_session_has("inertia.flash_data", serde_json::json!({ "error": "Sphere not found" }));
+        }
+        // A page the main site lacks is still a missing page, not a loop.
+        app.get("/no-such-page/").await.assert_status(404);
+        Ok(())
+    }
+
+    #[laravel::test(app = recovery_app)]
     async fn a_junk_tail_on_a_published_event_moves_to_its_clean_address(app: Application) -> laravel::Result<()> {
         seed().await?;
 

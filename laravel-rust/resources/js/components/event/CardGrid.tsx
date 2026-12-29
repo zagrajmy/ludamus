@@ -1,10 +1,9 @@
 import { useT } from "../../i18n";
-import { Avatar } from "../Avatar";
 import { FIELD_ICONS } from "../field-icons";
-import { GuildNotch } from "../GuildMark";
 import { Icon } from "../Icon";
 import { clockMini, mapPinMini, plusMini } from "../icons";
-import { CardAvailability } from "./Availability";
+import { ADULT, CardAvailability } from "./Availability";
+import { CardPeople } from "./CardPeople";
 import { DayFold, useDayFolds } from "./DayFold";
 import { Location } from "./Location";
 import {
@@ -21,6 +20,9 @@ import { SessionLink } from "./SessionLink";
 
 const PILL =
   "inline-flex min-w-0 items-center gap-1 rounded-2xl font-medium max-w-full bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300 text-sm px-2.5 py-0.5";
+
+const AGE_PILL = "bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300";
+const ADULTS_ONLY_PILL = "bg-coral-100 dark:bg-coral-900/50 text-coral-700 dark:text-coral-300";
 
 function FieldPill({ pill }: { pill: Pill }) {
   const icon = FIELD_ICONS[pill.icon];
@@ -49,7 +51,9 @@ export function TagsCloud({
       ))}
       {session.minAge > 0 && (
         <span
-          className="px-2.5 py-0.5 rounded-2xl text-sm font-medium max-w-full truncate bg-warm-200/80 dark:bg-neutral-700 text-warm-700 dark:text-neutral-300"
+          className={`px-2.5 py-0.5 rounded-2xl text-sm font-medium max-w-full truncate ${
+            session.minAge >= ADULT ? ADULTS_ONLY_PILL : AGE_PILL
+          }`}
           title={`${t("Minimum age")}: ${session.minAge} ${t("years")}`}
         >
           <span className="sr-only">{t("Minimum age")}:</span>
@@ -85,7 +89,6 @@ export function Card({
   onOpen: (session: Session) => void;
   linkBase?: string;
 }) {
-  const { n } = useT();
   return (
     <article
       className="h-full min-w-0 print:break-inside-avoid"
@@ -115,54 +118,7 @@ export function Card({
                 {session.title}
               </h3>
             )}
-            {(session.host !== "" || session.enrolled > 0) && (
-              <div className="flex items-center gap-2.5 my-3.5 first:mt-0 min-w-0 flex-nowrap">
-                {session.host !== "" && (
-                  <>
-                    <span className="shrink-0 relative" data-morph="avatar">
-                      <Avatar
-                        name={session.host}
-                        url={session.hostAvatar}
-                        flagged={session.hostFlagged}
-                      />
-                      <GuildNotch
-                        guild={session.guild}
-                        flagged={session.hostFlagged}
-                        ring="ring-2 ring-(--card-surface)"
-                      />
-                    </span>
-                    <span
-                      className="shrink-0 max-w-48 truncate text-base font-medium text-foreground-secondary"
-                      data-morph="host"
-                      data-ph-public=""
-                    >
-                      {session.host}
-                    </span>
-                  </>
-                )}
-                {session.enrolled > 0 && (
-                  <span
-                    className="shrink-0 flex justify-end grow -space-x-2"
-                    role="img"
-                    aria-label={n(
-                      "%(counter)s participant enrolled",
-                      "%(counter)s participants enrolled",
-                      session.enrolled,
-                    )}
-                  >
-                    {session.faces.map((face, index) => (
-                      <Avatar
-                        key={`${index}-${face.name}`}
-                        name={face.name}
-                        url={face.url}
-                        size="w-7 h-7"
-                        flagged={face.flagged}
-                      />
-                    ))}
-                  </span>
-                )}
-              </div>
-            )}
+            <CardPeople session={session} />
           </header>
           {session.description !== "" && (
             <p className="pointer-events-auto select-text text-sm mb-2 line-clamp-3 text-foreground-primary">
