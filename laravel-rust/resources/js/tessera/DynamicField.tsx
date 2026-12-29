@@ -56,6 +56,7 @@ function FieldLabel({
             className="inline size-[1.4cap] mr-1 align-[calc(-0.2cap_-_1px)] text-foreground-muted"
           />
         )}
+        {icon !== undefined && " "}
         {name || field.question}
         {field.isRequired && (
           <>

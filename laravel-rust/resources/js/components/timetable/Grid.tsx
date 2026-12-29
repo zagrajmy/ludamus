@@ -70,7 +70,7 @@ function SessionBlock({
     >
       <div className="timetable-session-body px-1 py-0.5 flex-1 min-h-0 overflow-hidden">
         <div className={`timetable-session-title font-medium wrap-anywhere ${tone.title}`}>
-          {tone.icon}
+          {tone.icon}{" "}
           {block.confirmed && (
             <span aria-label={t("Schedule confirmed")} title={t("Schedule confirmed")}>
               <Icon icon={lockClosedMini} className="w-3 h-3 inline" />
