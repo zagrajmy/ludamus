@@ -44,7 +44,7 @@
         </section>
         <h2 class="font-semibold text-sm mb-1">{% translate "Spheres you follow" %}</h2>
         <p class="text-sm text-foreground-muted mb-4">
-            {% translate "Announcements from the spheres you follow ring the bell. Mute a subscription to stop its announcements; unmute it to get them again." %}
+            {% translate "Announcements and new events from the spheres you follow ring the bell. Mute a subscription to silence its bell; unmute it to hear it again. Emails stop from the link in each email." %}
         </p>
         <div class="flex flex-col">
             {% for subscription in subscriptions %}
@@ -55,6 +55,12 @@
                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-bg-tertiary text-foreground-muted">
                                 {% icon "bell-slash" class="w-3.5 h-3.5" %}
                                 {% translate "Muted" %}
+                            </span>
+                        {% endif %}
+                        {% if subscription.emails %}
+                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-bg-tertiary text-foreground-muted">
+                                {% icon "envelope" class="w-3.5 h-3.5" %}
+                                {% translate "Emails on" %}
                             </span>
                         {% endif %}
                     </p>
@@ -76,7 +82,7 @@
                     {% icon "bell" class="w-10 h-10 mx-auto text-foreground-muted" %}
                     <p class="font-medium text-foreground-muted my-2">{% translate "No subscriptions yet" %}</p>
                     <p class="text-sm text-foreground-muted max-w-100 mx-auto">
-                        {% translate "Subscriptions appear here when you visit a sphere." %}
+                        {% translate "Subscriptions appear here when you visit a sphere or subscribe to one." %}
                     </p>
                 </div>
             {% endfor %}

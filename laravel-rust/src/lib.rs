@@ -58,6 +58,7 @@ mod sklep_kapitularz;
 mod slugs;
 pub mod stamp;
 mod stripe;
+mod subscriptions;
 mod tag_import;
 mod ticket_checkout;
 mod tickets;

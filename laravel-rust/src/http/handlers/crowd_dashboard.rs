@@ -13,6 +13,7 @@ use crate::http::context::Context;
 use crate::http::handlers::crowd::signed_in;
 use crate::http::shell::{set_title, shell};
 use crate::stamp::Stamp;
+use crate::subscriptions;
 use crate::{dates, promotion, seats, write};
 
 /// Django's `DASHBOARD_*` limits: how much of each section is a glance.
@@ -83,6 +84,7 @@ pub(crate) struct DashboardSphere {
     logo_url: Option<String>,
     upcoming_count: i64,
     is_subscribed: bool,
+    emails: bool,
 }
 
 /// One dated row of any kind, as the queries below select it.
@@ -109,7 +111,8 @@ struct SphereRow {
     domain: String,
     logo: String,
     upcoming: i64,
-    is_subscribed: bool,
+    bell: bool,
+    emails: bool,
 }
 
 /// Django's `card_date_format`, and `j E Y` where the row is history.
@@ -244,6 +247,7 @@ async fn open_encounters(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardR
 /// Django's `list_sphere_feed`: listed events ahead in the spheres the member has ties to: ones
 /// they manage, and (unless private) ones they follow or hold something in.
 async fn sphere_feed(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardRow>> {
+    // NOTE: `NOT muted OR email_consent_time IS NOT NULL` is `subscriptions::follows` as SQL.
     db::query!(
         "SELECT 'open' AS role, 0 AS session_id, e.name AS title,
                 'http' || CASE WHEN site.domain LIKE '%localhost%' THEN '' ELSE 's' END || '://' || site.domain
@@ -257,7 +261,9 @@ async fn sphere_feed(user_id: i64, now: &Stamp) -> laravel::Result<Vec<CardRow>>
             AND e.visibility = 'public' AND e.end_time >= {now}
             AND (sphere.id IN (SELECT sphere_id FROM sphere_managers WHERE user_id = {user_id})
                  OR (sphere.visibility <> 'private' AND (
-                       sphere.id IN (SELECT sphere_id FROM sphere_subscription WHERE user_id = {user_id})
+                       (sphere.site_id <> 1 AND sphere.id IN (
+                          SELECT sphere_id FROM notification_subscription
+                           WHERE user_id = {user_id} AND (NOT muted OR email_consent_time IS NOT NULL)))
                        OR sphere.id IN (SELECT ev.sphere_id FROM session_participant p
                                           JOIN session s ON s.id = p.session_id
                                           JOIN event ev ON ev.id = s.event_id
@@ -283,10 +289,11 @@ async fn discover(user_id: i64, now: &Stamp) -> laravel::Result<Vec<DashboardSph
                   WHERE e.sphere_id = sphere.id AND e.deleted_at IS NULL AND e.publication_time IS NOT NULL
                     AND e.publication_time <= {now} AND e.visibility = 'public' AND e.end_time >= {now})
                   AS upcoming,
-                EXISTS (SELECT 1 FROM sphere_subscription sub
-                         WHERE sub.sphere_id = sphere.id AND sub.user_id = {user_id}) AS is_subscribed
+                (sub.id IS NOT NULL AND NOT sub.muted) AS bell,
+                sub.email_consent_time IS NOT NULL AS emails
            FROM sphere
            JOIN django_site site ON site.id = sphere.site_id
+           LEFT JOIN notification_subscription sub ON sub.sphere_id = sphere.id AND sub.user_id = {user_id}
           WHERE sphere.visibility = 'public' AND sphere.site_id <> 1
          ) AS discoverable
           WHERE upcoming > 0
@@ -303,7 +310,8 @@ async fn discover(user_id: i64, now: &Stamp) -> laravel::Result<Vec<DashboardSph
             url: format!("{}/", crate::deployment::link_origin(&row.domain)),
             logo_url: (!row.logo.is_empty()).then(|| crate::uploads::url(&row.logo)),
             upcoming_count: row.upcoming,
-            is_subscribed: row.is_subscribed,
+            is_subscribed: subscriptions::follows(!row.bell, row.emails),
+            emails: row.emails,
         })
         .collect())
 }
@@ -419,8 +427,13 @@ pub(crate) async fn subscribe(Params(sphere_id): Params<i64>, request: Request) 
         Err(response) => return Ok(response),
     };
     let now = context.now_stored();
+    // NOTE: a request with no body follows the sphere without email.
+    let email = crate::http::handlers::crowd::fields(&request)
+        .unwrap_or_default()
+        .get("email")
+        .is_some_and(|value| value == "on");
     let outcome = write::transaction(async |tx| {
-        // SAFETY: a new age range drops the subscriptions; one made meanwhile must not stay.
+        // SAFETY: a new age range turns email off; consent given meanwhile must not stay.
         write::lock_row("user", user_id).await?;
         let band = db::query!(tx, "SELECT age_band FROM \"user\" WHERE id = {user_id}")
             .scalar::<String>()
@@ -441,18 +454,27 @@ pub(crate) async fn subscribe(Params(sphere_id): Params<i64>, request: Request) 
         }
         db::query!(
             tx,
-            "INSERT INTO sphere_subscription (creation_time, sphere_id, user_id)
-             SELECT {now}, {sphere_id}, {user_id}
-              WHERE NOT EXISTS (SELECT 1 FROM sphere_subscription WHERE sphere_id = {sphere_id} AND user_id = {user_id})"
+            "INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
+             VALUES (FALSE, 'dashboard', {now}, {sphere_id}, {user_id})
+             ON CONFLICT (user_id, sphere_id) DO UPDATE SET muted = FALSE"
         )
-        .insert()
+        .update()
         .await?;
+        if email {
+            db::query!(
+                tx,
+                "UPDATE notification_subscription SET email_consent_time = {now}
+                  WHERE sphere_id = {sphere_id} AND user_id = {user_id} AND email_consent_time IS NULL"
+            )
+            .update()
+            .await?;
+        }
         Ok(Ok(()))
     })
     .await?;
     match outcome {
         Ok(()) => {
-            crate::note!(user_id, sphere_id, "sphere subscribed from the dashboard");
+            crate::note!(user_id, sphere_id, email, "sphere subscribed from the dashboard");
             Ok(Redirect::to(DASHBOARD_URL.to_owned()).into_response())
         }
         Err(StatusCode::FORBIDDEN) => {
@@ -468,17 +490,21 @@ pub(crate) async fn subscribe(Params(sphere_id): Params<i64>, request: Request) 
     }
 }
 
-/// Django's `SphereUnsubscribeActionView`: the member's own subscription, if any.
+/// Django's `SphereUnsubscribeActionView`: the bell and the email of the member's own
+/// subscription go off; the row stays.
 pub(crate) async fn unsubscribe(Params(sphere_id): Params<i64>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let user_id = match member(&context)? {
         Ok(id) => id,
         Err(response) => return Ok(response),
     };
-    let removed = db::query!("DELETE FROM sphere_subscription WHERE sphere_id = {sphere_id} AND user_id = {user_id}")
-        .delete()
-        .await?;
-    crate::note!(user_id, sphere_id, removed, "sphere unsubscribed from the dashboard");
+    let stopped = db::query!(
+        "UPDATE notification_subscription SET muted = TRUE, email_consent_time = NULL
+          WHERE sphere_id = {sphere_id} AND user_id = {user_id}"
+    )
+    .update()
+    .await?;
+    crate::note!(user_id, sphere_id, stopped, "sphere unsubscribed from the dashboard");
     Ok(Redirect::to(DASHBOARD_URL.to_owned()).into_response())
 }
 

@@ -76,7 +76,9 @@ class SphereSubscribeActionView(LoginRequiredMixin, View):
         _require_root_sphere(request)
         try:
             request.services.sphere_subscriptions.subscribe(
-                sphere_id=pk, user_id=request.context.current_user_id
+                sphere_id=pk,
+                user_id=request.context.current_user_id,
+                email=request.POST.get("email") == "on",
             )
         except NotFoundError as exc:
             raise Http404 from exc
@@ -87,6 +89,11 @@ class SphereSubscribeActionView(LoginRequiredMixin, View):
                     "you are 16 or older."
                 )
             ) from exc
+        logger.info(
+            "Subscribed to sphere: sphere=%s user=%s",
+            pk,
+            request.context.current_user_id,
+        )
         return redirect(reverse("web:dashboard"))
 
 
@@ -96,6 +103,11 @@ class SphereUnsubscribeActionView(LoginRequiredMixin, View):
         _require_root_sphere(request)
         request.services.sphere_subscriptions.unsubscribe(
             sphere_id=pk, user_id=request.context.current_user_id
+        )
+        logger.info(
+            "Unsubscribed from sphere: sphere=%s user=%s",
+            pk,
+            request.context.current_user_id,
         )
         return redirect(reverse("web:dashboard"))
 
@@ -116,7 +128,7 @@ def _unsubscribe_page(
 
 
 class UnsubscribePageView(View):
-    """Confirm stopping a sphere's announcement emails, straight from one.
+    """Confirm stopping a sphere's new-event emails, straight from one.
 
     GET changes nothing: mail scanners prefetch links, so only the button (or
     a mail client's one-click POST) unsubscribes.
