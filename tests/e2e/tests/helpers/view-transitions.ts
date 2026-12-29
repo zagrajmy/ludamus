@@ -1,4 +1,4 @@
-import { type Page } from "bloodwright-core/test";
+import { type Page } from "@playwright/test";
 
 // Chromium/Firefox only: WebKit does not expose ::view-transition pseudo-element
 // animations to document.getAnimations(), so this resolves immediately there
@@ -42,19 +42,18 @@ export const settleViewTransitions = (page: Page): Promise<void> =>
 const COUNTER = "__viewTransitionsStarted";
 
 export const trackViewTransitions = async (page: Page): Promise<void> => {
-  await page.addInitScript((key: string) => {
-    const counters = globalThis as unknown as Record<string, number>;
-    counters[key] = 0;
-    const proto = Document.prototype as unknown as {
-      startViewTransition?: (callback: () => void) => unknown;
-    };
-    const original = proto.startViewTransition;
-    if (!original) return;
-    proto.startViewTransition = function (this: Document, callback: () => void) {
-      counters[key] += 1;
-      return original.call(this, callback);
-    };
-  }, COUNTER);
+  await page.addInitScript({
+    content: `(() => {
+      const key = ${JSON.stringify(COUNTER)};
+      globalThis[key] = 0;
+      const original = Document.prototype.startViewTransition;
+      if (!original) return;
+      Document.prototype.startViewTransition = function (callback) {
+        globalThis[key] += 1;
+        return original.call(this, callback);
+      };
+    })();`,
+  });
 };
 
 export const viewTransitionsStarted = (page: Page): Promise<number> =>

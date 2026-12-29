@@ -95,8 +95,8 @@ and error handling require integration coverage.
 ## End-to-end tests
 
 Bloodwright (TypeScript, `tests/e2e`) covers user-reachable behavior in a real
-browser. Chromium projects launch through Bloodwright; Firefox and WebKit still
-use Playwright's engines. Combine related actions when useful; leave
+browser. The suite runs under Bloodwright's own test runner on Chromium,
+Firefox and WebKit. Combine related actions when useful; leave
 per-branch context coverage to integration tests. Use accessible locators and
 put screenshots in the PR rather than test code.
 

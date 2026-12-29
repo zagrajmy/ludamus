@@ -4,7 +4,7 @@
 // crossing from one to the other, and what they save on one shows on the other.
 //   E2E_ROLLOUT_RUST_HOSTS=council.localhost:8000 E2E_SPECS_DIR=laravel-rust/harness/specs \
 //     node laravel-rust/harness/e2e.ts --front-door rollout-front-door.auth.spec.ts
-import type { BrowserContext, Page } from "bloodwright-core/test";
+import type { BrowserContext, Page } from "@playwright/test";
 
 import path from "node:path";
 

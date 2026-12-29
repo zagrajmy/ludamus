@@ -5,7 +5,7 @@
       {
         "paths": [
           {
-            "name": "bloodwright-core/test",
+            "name": "@playwright/test",
             "importNames": ["test", "expect", "default"],
             "message": "Import test and expect from ./helpers/fixtures so the spec lands in the client coverage report."
           }

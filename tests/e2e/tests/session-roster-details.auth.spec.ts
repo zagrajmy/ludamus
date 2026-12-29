@@ -1,4 +1,4 @@
-import { type Page } from "bloodwright-core/test";
+import { type Page } from "@playwright/test";
 import path from "node:path";
 
 import { expect, test } from "./helpers/fixtures";

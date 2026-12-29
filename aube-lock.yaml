@@ -190,9 +190,9 @@ importers:
       '@types/node':
         specifier: 24.10.1
         version: 24.10.1
-      bloodwright-core:
-        specifier: 0.1.0-alpha.1
-        version: 0.1.0-alpha.1(@playwright/test@1.66.1)
+      bloodwright:
+        specifier: 0.1.4
+        version: 0.1.4
       monocart-coverage-reports:
         specifier: 2.12.12
         version: 2.12.12
@@ -3041,15 +3041,12 @@ packages:
   blake3-wasm@2.1.5:
     resolution: {integrity: sha512-F1+K8EbfOZE49dtoPtmxUQrpXaBIl3ICvasLh+nJta0xkz+9kF/7uet9fLnwKqhDrmj6g+6K3Tw9yQPUg2ka5g==}
 
-  bloodwright-core@0.1.0-alpha.1:
-    resolution: {integrity: sha512-3edM8Vym8E7+SBlSwOm7KYHD4WX+ULzd5i4tUpDnk2ZqC85Wc7/nG9kNWBoqlEgMWigXX63N8w1zV2c47CB4Vg==}
-    engines: {node: '>=22.4'}
+  bloodwright@0.1.4:
+    resolution: {integrity: sha512-oJoIr4+Zs5pzjqJ10RxIgJUvtRhJFx6WNJZ6+xCygABsA4CyyZKqsIC0dpkpPvCVF52QaNiJnyh6YcFVurStww==}
+    engines: {node: ^24.11.0 || >=25.9.0}
+    cpu: [arm64, x64]
+    os: [darwin, linux, win32]
     hasBin: true
-    peerDependencies:
-      '@playwright/test': ^1.66.1
-    peerDependenciesMeta:
-      '@playwright/test':
-        optional: true
 
   body-parser@2.4.0:
     resolution: {integrity: sha512-Ifk1KcLrxaGt1occQagQNFNNOqRt1LFuehEnHHzB8Z6cRgIxRU1TBaiIsUiCdA+gy5PL7Y1IX31DNKkRmxtXjQ==}
@@ -7024,11 +7021,11 @@ snapshots:
 
   blake3-wasm@2.1.5: {}
 
-  bloodwright-core@0.1.0-alpha.1(@playwright/test@1.66.1):
+  bloodwright@0.1.4:
     dependencies:
-      playwright: 1.66.1
-    optionalDependencies:
-      '@playwright/test': 1.66.1
+      json5: 2.2.3
+      playwright-core: 1.66.1
+      typescript: 5.9.3
     optional: true
 
   body-parser@2.4.0(supports-color@7.2.0):

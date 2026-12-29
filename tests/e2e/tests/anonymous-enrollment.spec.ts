@@ -1,4 +1,4 @@
-import { type Page } from "bloodwright-core/test";
+import { type Page } from "@playwright/test";
 
 import { attachArtifacts } from "./helpers/artifacts";
 import { expect, test } from "./helpers/fixtures";

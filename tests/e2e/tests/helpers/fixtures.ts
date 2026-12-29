@@ -1,4 +1,4 @@
-import { type BrowserContext, type Page, test as base } from "bloodwright-core/test";
+import { type BrowserContext, type Page, test as base } from "@playwright/test";
 import { CoverageReport } from "monocart-coverage-reports";
 
 import { collecting, coverageOptions } from "../../coverage";
@@ -33,30 +33,53 @@ const waitForApp = (context: BrowserContext): void => {
   });
 };
 
-// The suite's own `test`: specs import from here, not from bloodwright-core/test,
+// The suite's own `test`: specs import from here, not from @playwright/test,
 // so every one of them lands in the client coverage report.
 //
 // consentSeed pre-answers the Prologue analytics banner ("declined") before
 // any page script runs — the fixed bottom banner would otherwise cover the
 // bottom strip of every viewport and swallow clicks suite-wide. The consent
 // spec opts back into the pristine state with `test.use({ consentSeed: null })`.
+const seedConsent = async (
+  page: Page,
+  consentSeed: "accepted" | "declined" | null,
+): Promise<void> => {
+  if (consentSeed === null) return;
+  await page.addInitScript({
+    content: `window.localStorage.setItem("prologue.consent", ${JSON.stringify(consentSeed)});`,
+  });
+};
+
+const seedContextPages = (
+  context: BrowserContext,
+  consentSeed: "accepted" | "declined" | null,
+): void => {
+  if (consentSeed === null) return;
+  context.on("page", (page) => {
+    void seedConsent(page, consentSeed);
+  });
+};
+
 export const test = base.extend<{
   clientCoverage: void;
   consentSeed: "accepted" | "declined" | null;
+  seedConsent: void;
   seedNewContexts: void;
 }>({
   consentSeed: ["declined", { option: true }],
-  context: async ({ context, consentSeed }, use) => {
-    if (consentSeed !== null) {
-      await context.addInitScript((choice) => {
-        window.localStorage.setItem("prologue.consent", choice);
-      }, consentSeed);
-    }
+  context: async ({ context }, use) => {
     waitForApp(context);
     await use(context);
   },
+  seedConsent: [
+    async ({ page, consentSeed }, use) => {
+      await seedConsent(page, consentSeed);
+      await use();
+    },
+    { auto: true },
+  ],
   // Tests that call browser.newContext() themselves (custom viewports) skip
-  // the `context` fixture above, so the same seed is patched in here. The
+  // the `page` fixture above, so the same seed is patched in here. The
   // browser is worker-scoped and shared, so the patch is undone after each
   // test — the next one may run with a different consentSeed.
   seedNewContexts: [
@@ -65,11 +88,7 @@ export const test = base.extend<{
       browser.newContext = async (options) => {
         const context = await original(options);
         if (options?.javaScriptEnabled !== false) waitForApp(context);
-        if (consentSeed !== null) {
-          await context.addInitScript((choice) => {
-            window.localStorage.setItem("prologue.consent", choice);
-          }, consentSeed);
-        }
+        seedContextPages(context, consentSeed);
         return context;
       };
       await use();
@@ -93,4 +112,4 @@ export const test = base.extend<{
   ],
 });
 
-export { expect } from "bloodwright-core/test";
+export { expect } from "@playwright/test";

@@ -10,7 +10,7 @@ import { expect, test } from "./helpers/fixtures";
 // the lowest card's bottom against the footer passes on the pre-fix markup too
 // (Chromium expands the multicol box to its tallest column), so an assertion
 // about it would read as coverage without ever failing.
-const columnCount = async (page: import("bloodwright-core/test").Page) =>
+const columnCount = async (page: import("@playwright/test").Page) =>
   page.locator("#proposal-form").evaluate((form) => {
     const { display, gridTemplateColumns } = getComputedStyle(form);
     return display === "grid" ? gridTemplateColumns.split(" ").length : 0;

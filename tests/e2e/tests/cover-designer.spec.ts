@@ -1,4 +1,4 @@
-import { type Locator, type Page } from "bloodwright-core/test";
+import { type Locator, type Page } from "@playwright/test";
 
 import { attachArtifacts } from "./helpers/artifacts";
 import { managerState } from "./helpers/auth";

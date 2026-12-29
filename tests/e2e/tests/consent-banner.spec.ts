@@ -1,4 +1,4 @@
-import type { Page } from "bloodwright-core/test";
+import type { Page } from "@playwright/test";
 
 import path from "node:path";
 
@@ -69,7 +69,9 @@ test.describe("Cookie consent banner", () => {
       page.on("request", (request) => {
         if (/module\.full\.no-external/u.test(request.url())) sdkRequests.push(request.url());
       });
-      await page.addInitScript((value) => localStorage.setItem("prologue.consent", value), choice);
+      await page.addInitScript({
+        content: `window.localStorage.setItem("prologue.consent", ${JSON.stringify(choice)});`,
+      });
       await page.goto("/");
       const banner = page.getByRole("region", { name: "Cookie consent" });
       if (choice === "accepted") {

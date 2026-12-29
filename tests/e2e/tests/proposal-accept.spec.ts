@@ -15,12 +15,12 @@ const ROOM = "The Only Room";
 // NOTE: "Solo Encore" is presented by a user who browses in Polish (bootstrap_data.py).
 const proposerState = path.join(__dirname, "..", ".auth-state-polish-proposer.json");
 
-async function expectCoverShown(cover: import("bloodwright-core/test").Locator) {
+async function expectCoverShown(cover: import("@playwright/test").Locator) {
   await expect(cover).toBeVisible();
   await expect(cover).not.toHaveJSProperty("naturalWidth", 0);
 }
 
-async function reviewProposal(page: import("bloodwright-core/test").Page, title: string) {
+async function reviewProposal(page: import("@playwright/test").Page, title: string) {
   await page.goto(`/event/${EVENT}/`);
   await page.getByRole("link", { name: `Review proposal ${title}` }).click();
   return page.getByRole("heading", { name: "Schedule it" }).locator("..");
@@ -125,7 +125,7 @@ function hoursLater(wallClock: string, hours: number): string {
 test.describe("Accepting into a partly booked day", () => {
   test.use({ storageState: managerState });
 
-  async function openCrowdedPitch(page: import("bloodwright-core/test").Page) {
+  async function openCrowdedPitch(page: import("@playwright/test").Page) {
     await page.goto("/event/accept-crowded/");
     await page.getByRole("link", { name: "Review proposal Crowded Pitch" }).click();
     return {

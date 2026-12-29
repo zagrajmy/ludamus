@@ -2,7 +2,7 @@ import { expect, test } from "./helpers/fixtures";
 
 const denseEventUrl = "/chronology/event/kapitularz-2025-anonymized/";
 
-const appScrollTop = (page: import("bloodwright-core/test").Page): Promise<number> =>
+const appScrollTop = (page: import("@playwright/test").Page): Promise<number> =>
   page.evaluate(() => document.getElementById("app-scroll")?.scrollTop ?? 0);
 
 test.describe("Event schedule hour rail", () => {

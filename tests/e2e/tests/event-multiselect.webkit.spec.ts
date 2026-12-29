@@ -1,4 +1,4 @@
-import type { Locator } from "bloodwright-core/test";
+import type { Locator } from "@playwright/test";
 
 import { expect, test } from "./helpers/fixtures";
 import { DENSE_EVENT_URL } from "./helpers/urls";

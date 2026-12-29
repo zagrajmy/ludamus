@@ -143,7 +143,7 @@ dir = "tests/e2e"
 [tasks."test:e2e:install"]
 description = "Install Bloodwright (node deps + browsers + system deps)"
 depends = ["test:e2e:install:node"]
-run = "aube exec -C tests/e2e playwright install --with-deps"
+run = "aube exec -C tests/e2e bloodwright install && aube exec -C tests/e2e playwright install-deps"
 
 [tasks."test:e2e:install:node"]
 description = "Install node deps, Bloodwright among them"
@@ -170,7 +170,7 @@ done
 # hook so the command and its working directory are stated once.
 [tasks."test:e2e:install:browser"]
 description = "Install Bloodwright browsers without system deps: all, or one (e.g. mise run test:e2e:install:browser webkit)"
-run = "aube exec -C tests/e2e playwright install"
+run = "aube exec -C tests/e2e bloodwright install"
 raw_args = true
 
 [tasks."test:e2e:prep"]

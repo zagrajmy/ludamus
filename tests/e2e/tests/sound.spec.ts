@@ -6,9 +6,9 @@ import { expect, test } from "./helpers/fixtures";
 // data-* hooks, or the Web Audio internals.
 
 test.describe("interface sound toggle", () => {
-  const toggle = (page: import("bloodwright-core/test").Page) =>
+  const toggle = (page: import("@playwright/test").Page) =>
     page.getByRole("checkbox", { name: /interface sound/i });
-  const pressToggle = async (page: import("bloodwright-core/test").Page): Promise<void> => {
+  const pressToggle = async (page: import("@playwright/test").Page): Promise<void> => {
     await toggle(page).locator("xpath=ancestor::label[1]").click();
   };
 

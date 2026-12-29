@@ -1,4 +1,4 @@
-import { expect, type Page } from "bloodwright-core/test";
+import { expect, type Page } from "@playwright/test";
 
 // Collector for `securitypolicyviolation` DOM events, shared by the CSP specs.
 // .env.e2e sets ENABLE_CSP=true so this server sends the same enforcing header

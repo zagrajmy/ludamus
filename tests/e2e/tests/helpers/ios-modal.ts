@@ -1,4 +1,4 @@
-import { type Browser, type BrowserContext, devices } from "bloodwright-core/test";
+import { type Browser, type BrowserContext, devices } from "@playwright/test";
 
 import { BASE_URL } from "./urls";
 

@@ -1,4 +1,4 @@
-import { devices, type BloodwrightOptions, type PlaywrightTestConfig } from "bloodwright-core/test";
+import { defineConfig, devices } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -69,11 +69,7 @@ const webServerEnv: Record<string, string> = Object.fromEntries(
   ),
 );
 
-type BloodwrightConfig = PlaywrightTestConfig & {
-  use?: NonNullable<PlaywrightTestConfig["use"]> & { bloodwright?: BloodwrightOptions };
-};
-
-const config: BloodwrightConfig = {
+export default defineConfig({
   testDir: "./tests",
   globalSetup: "./global-setup.ts",
   globalTeardown: "./global-teardown.ts",
@@ -98,6 +94,7 @@ const config: BloodwrightConfig = {
   /* Shared settings for all the projects below. */
   use: {
     baseURL: BASE_URL,
+    locale: "en-US",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: isCI ? "retain-on-failure" : "on-first-retry",
@@ -108,7 +105,6 @@ const config: BloodwrightConfig = {
     // which is how docker/verification.Dockerfile runs. CI lifts the AppArmor
     // restriction and sets the flag.
     launchOptions: { chromiumSandbox: process.env.E2E_CHROMIUM_SANDBOX === "1" },
-    bloodwright: { engine: "chromium", lowMemory: false },
     ...(proxyServer
       ? {
           proxy: {
@@ -129,7 +125,7 @@ const config: BloodwrightConfig = {
     {
       name: "chromium",
       testIgnore: /.*\.auth\.spec\.ts/,
-      use: { ...devices["Desktop Chrome"], channel: "chromium" },
+      use: { ...devices["Desktop Chrome"] },
     },
     {
       name: "firefox",
@@ -211,7 +207,6 @@ const config: BloodwrightConfig = {
       testMatch: /.*\.auth\.spec\.ts/,
       use: {
         ...devices["Desktop Chrome"],
-        channel: "chromium",
         storageState: path.join(__dirname, ".auth-state.json"),
       },
     },
@@ -229,6 +224,4 @@ const config: BloodwrightConfig = {
       gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     },
   ],
-};
-
-export default config;
+});

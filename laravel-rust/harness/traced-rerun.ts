@@ -31,7 +31,7 @@ export const traceFailures = async (
     [
       ...withoutShard(args),
       "--last-failed",
-      `--last-failed-file=${path.join(resultsDirectory, "artifacts", ".last-run.json")}`,
+      `--last-failed-file=${path.join(resultsDirectory, "artifacts", ".blood-last-run.json")}`,
       `--max-failures=${TRACED_AT_MOST}`,
       "--trace=on",
     ],

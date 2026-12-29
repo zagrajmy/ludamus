@@ -10,7 +10,7 @@ import { expect, test } from "./helpers/fixtures";
 
 // No name filter: the accessible label is localized, and the panel has only
 // one progressbar.
-const bar = (page: import("bloodwright-core/test").Page) => page.getByRole("progressbar");
+const bar = (page: import("@playwright/test").Page) => page.getByRole("progressbar");
 
 test.describe("panel navigation progress bar", () => {
   test.use({ storageState: managerState });

@@ -1,4 +1,4 @@
-import { type Locator, type Page } from "bloodwright-core/test";
+import { type Locator, type Page } from "@playwright/test";
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 

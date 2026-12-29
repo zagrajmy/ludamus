@@ -5,22 +5,22 @@
   "description": "End-to-end browser tests for Ludamus",
   "license": "AGPL-3.0-only",
   "scripts": {
-    "e2e": "playwright test",
+    "e2e": "bloodwright test",
     "e2e:headed": "playwright test --headed",
     "e2e:ui": "playwright test --ui",
     "codegen": "playwright codegen",
-    "install:browsers": "playwright install"
+    "install:browsers": "bloodwright install"
   },
   "optionalDependencies": {
     "@axe-core/playwright": "4.10.2",
     "@playwright/test": "1.66.1",
-    "bloodwright-core": "0.1.0-alpha.1",
+    "bloodwright": "0.1.4",
     "playwright-core": "1.66.1",
     "@types/node": "24.10.1",
     "monocart-coverage-reports": "2.12.12",
     "typescript": "5.9.3"
   },
   "engines": {
-    "node": ">=22.4"
+    "node": "^24.11.0 || >=25.9.0"
   }
 }

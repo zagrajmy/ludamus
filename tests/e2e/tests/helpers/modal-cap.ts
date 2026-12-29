@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from "bloodwright-core/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 
 // NOTE: --modal-max-h is a cross-file name, and an unresolvable var() computes
 // to max-height:none in silence. Nothing else in the suite notices a dialog

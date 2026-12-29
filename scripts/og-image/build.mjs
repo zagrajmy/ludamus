@@ -22,13 +22,13 @@ const { chromium } = await (async () => {
   const roots = [REPO, join(REPO, "tests", "e2e")];
   for (const root of roots) {
     try {
-      const resolved = createRequire(join(root, "package.json")).resolve("bloodwright-core");
+      const resolved = createRequire(join(root, "package.json")).resolve("playwright-core");
       return await import(pathToFileURL(resolved).href);
     } catch {
       /* try the next root */
     }
   }
-  throw new Error(`bloodwright-core not found. Install it in one of:\n  ${roots.join("\n  ")}`);
+  throw new Error(`playwright-core not found. Install it in one of:\n  ${roots.join("\n  ")}`);
 })();
 
 const CARD = join(REPO, "scripts", "og-image", "card", "index.html");
@@ -43,7 +43,6 @@ const CHROME =
   (existsSync(SANDBOX_CHROME) ? SANDBOX_CHROME : chromium.executablePath());
 
 const browser = await chromium.launch({
-  engine: "chromium",
   executablePath: CHROME,
   chromiumSandbox: false,
   args: ["--font-render-hinting=none"],

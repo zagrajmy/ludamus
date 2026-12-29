@@ -5,7 +5,7 @@
 //
 // Usage (from pixels.mjs only): unshare -n node side.mjs <django|rust> <out dir>
 
-import { chromium } from "bloodwright-core";
+import { chromium } from "playwright-core";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
@@ -494,7 +494,7 @@ const main = async () => {
   bringLoopbackUp();
   mkdirSync(path.join(out, "shots"), { recursive: true });
   await startServers();
-  let browser = await chromium.launch({ engine: "chromium", args: ["--no-proxy-server"] });
+  let browser = await chromium.launch({ args: ["--no-proxy-server"] });
   send({ ready: true });
   for await (const line of createInterface({ input: process.stdin })) {
     const job = JSON.parse(line);
@@ -505,7 +505,7 @@ const main = async () => {
       continue;
     }
     if (!browser.isConnected()) {
-      browser = await chromium.launch({ engine: "chromium", args: ["--no-proxy-server"] });
+      browser = await chromium.launch({ args: ["--no-proxy-server"] });
     }
     void capture(browser, job)
       .then((result) => send({ id: job.id, ...result }))

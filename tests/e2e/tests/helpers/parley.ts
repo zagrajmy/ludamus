@@ -1,4 +1,4 @@
-import type { Locator, Page, WebSocketRoute } from "bloodwright-core/test";
+import type { Locator, Page, WebSocketRoute } from "@playwright/test";
 
 import { expect } from "./fixtures";
 
