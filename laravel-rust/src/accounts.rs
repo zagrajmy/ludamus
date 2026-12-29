@@ -6,13 +6,12 @@
 //! its conversations hear their member lists again, by jobs queued with the write.
 
 use crate::slugs;
+use crate::subscriptions;
 use crate::write;
 use laravel::db;
 
 use crate::auth0::{UserInfo, looks_like_email};
 
-/// Django's `AgeBand.SIXTEEN_PLUS`, the only range that allows optional features.
-const SIXTEEN_PLUS: &str = "16_plus";
 /// Django's `AgeBand.UNKNOWN`.
 pub(crate) const UNKNOWN: &str = "unknown";
 /// Django's `EMAIL_LINK_MAX_AGE`: a pending address is reserved while its link is provable.
@@ -128,8 +127,8 @@ async fn unique_slug(name: &str) -> laravel::Result<String> {
     .ok_or_else(|| laravel::abort(500))
 }
 
-/// Django's `_set_age_band`: a changed range gets a new privacy revision, and a subscription
-/// made under one range is no consent under another, so only 16+ kept as 16+ keeps them.
+/// Django's `_set_age_band`: a changed range gets a new privacy revision, and consent to email
+/// given under one range is no consent under another, so only 16+ kept as 16+ keeps it.
 async fn set_age_band(tx: &mut db::AnyTransaction<'_>, user_id: i64, band: &str) -> laravel::Result<()> {
     let previous = db::query!(tx, "SELECT age_band FROM \"user\" WHERE id = {user_id}")
         .scalar::<String>()
@@ -144,10 +143,8 @@ async fn set_age_band(tx: &mut db::AnyTransaction<'_>, user_id: i64, band: &str)
         .update()
         .await?;
     }
-    if !(previous == SIXTEEN_PLUS && band == SIXTEEN_PLUS) {
-        db::query!(tx, "DELETE FROM sphere_subscription WHERE user_id = {user_id}")
-            .delete()
-            .await?;
+    if !subscriptions::keeps_email(&previous, band) {
+        subscriptions::withdraw_email(tx, user_id).await?;
     }
     Ok(())
 }

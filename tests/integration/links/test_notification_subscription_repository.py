@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from ludamus.links.db.django.models import NotificationSubscription
@@ -57,7 +59,10 @@ class TestListForUser:
             user=active_user, sphere=sphere, muted=True, source="visit"
         )
         alpha_sub = NotificationSubscription.objects.create(
-            user=active_user, sphere=other_sphere, source="visit"
+            user=active_user,
+            sphere=other_sphere,
+            source="dashboard",
+            email_consent_time=datetime.now(UTC),
         )
         NotificationSubscription.objects.create(
             user=UserFactory(username="other"), sphere=sphere, source="visit"
@@ -66,8 +71,12 @@ class TestListForUser:
         result = repo.list_for_user(active_user.pk)
 
         assert result == [
-            SubscriptionDTO(pk=alpha_sub.pk, muted=False, sphere_name="Alpha"),
-            SubscriptionDTO(pk=beta_sub.pk, muted=True, sphere_name="beta"),
+            SubscriptionDTO(
+                pk=alpha_sub.pk, muted=False, emails=True, sphere_name="Alpha"
+            ),
+            SubscriptionDTO(
+                pk=beta_sub.pk, muted=True, emails=False, sphere_name="beta"
+            ),
         ]
 
 
