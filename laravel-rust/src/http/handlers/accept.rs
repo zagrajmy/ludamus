@@ -157,8 +157,7 @@ async fn load(
 ) -> laravel::Result<Result<(Context, SessionRow), Response>> {
     let context = Context::load(request).await?;
     if context.viewer.is_none() {
-        let login = format!("/crowd/login-required/?next={}", context.path);
-        return Ok(Err(Redirect::to(login).into_response()));
+        return Ok(Err(context.sign_in_first()));
     }
     let Some(row) = session(&context, slug, session_id).await? else {
         inertia::flash("error", context.locale.t("Session not found."))?;

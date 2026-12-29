@@ -405,10 +405,10 @@ impl Context {
             .map_or_else(|| self.path.clone(), |query| format!("{}?{query}", self.path))
     }
 
-    /// Django's `redirect_to_login`: the page that says why a sign-in is needed, then back here.
+    /// Straight to the sign-in provider, then back here.
+    // NOTE: Django stops at its "Login Required" page first. That page only costs a click.
     pub(crate) fn sign_in_first(&self) -> Response {
-        let next = crate::percent::path(&self.full_path());
-        Redirect::to(format!("/crowd/login-required/?next={next}")).into_response()
+        Redirect::to(crate::http::handlers::auth0::login_url(&self.full_path())).into_response()
     }
 
     #[must_use]

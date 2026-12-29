@@ -16,7 +16,7 @@ use crate::bell::{self, Bell};
 use crate::http::context::Context;
 use crate::http::handlers::board::{
     BOARD_URL, Cleaned, ListingInput, ListingRow, OPEN_FOR_DAYS, clean, contact_channels, contact_choices,
-    contact_missing, contact_name, discard_header, gate, led_parties, read, sign_in, tag_categories, tag_ids,
+    contact_missing, contact_name, discard_header, gate, led_parties, read, tag_categories, tag_ids,
 };
 use crate::http::handlers::board_responses::waiting_responders;
 use crate::http::handlers::panel_event_settings::media_url;
@@ -73,7 +73,7 @@ pub(crate) async fn edit(Params(id): Params<i64>, request: Request) -> laravel::
     let context = Context::load(&request).await?;
     gate(&context)?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(sign_in(&context));
+        return Ok(context.sign_in_first());
     };
     let Some(listing) = authored(&context, id, viewer.id).await? else {
         return Err(laravel::abort(404));
@@ -133,7 +133,7 @@ pub(crate) async fn update(Params(id): Params<i64>, request: Request) -> laravel
     let context = Context::load(&request).await?;
     gate(&context)?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(sign_in(&context));
+        return Ok(context.sign_in_first());
     };
     let author_id = viewer.id;
     let Some(before) = authored(&context, id, author_id).await? else {

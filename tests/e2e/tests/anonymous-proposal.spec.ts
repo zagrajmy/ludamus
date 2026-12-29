@@ -1,10 +1,11 @@
 import { expect, test } from "./helpers/fixtures";
+import { signInAskedBy } from "./helpers/sign-in";
 
 test.describe("Anonymous proposals", () => {
   test("redirects to login when anonymous proposals are disabled", async ({ page }) => {
-    await page.goto("/event/autumn-open/session/propose/");
+    const propose = "/event/autumn-open/session/propose/";
 
-    await expect(page).toHaveURL(/\/crowd\/login-required\/\?next=/);
+    expect(await signInAskedBy(page, () => page.goto(propose))).toBe(propose);
   });
 
   test("lets an anonymous visitor submit a proposal when enabled", async ({ page }) => {

@@ -4,7 +4,7 @@
 //! id and token is read against the sphere the host serves.
 
 use crate::admin::Role;
-use crate::percent;
+use crate::http::handlers::auth0::login_url;
 use crate::write;
 use laravel::cookie::Cookie;
 use laravel::db;
@@ -379,7 +379,7 @@ async fn render_join(context: &Context, token: &str) -> laravel::Result<Response
                 format!("{} ({})", viewer.name, viewer.email)
             }
         }),
-        login_url: format!("/crowd/auth0/do/login?next={}", percent::path(&context.path)),
+        login_url: login_url(&context.path),
     };
     // NOTE: rendered in place, never redirected: in a private sphere every other page is a 404
     // to someone not on the team yet. A link that grants nothing is gone.

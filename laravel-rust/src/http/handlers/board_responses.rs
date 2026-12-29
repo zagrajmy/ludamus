@@ -344,7 +344,7 @@ pub(crate) async fn respond(Params(id): Params<i64>, request: Request) -> larave
     let context = Context::load(&request).await?;
     board::gate(&context)?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(board::sign_in(&context));
+        return Ok(context.sign_in_first());
     };
     let listing = board::read(context.sphere.id, id)
         .await?
@@ -422,7 +422,7 @@ pub(crate) async fn withdraw(Params(id): Params<i64>, request: Request) -> larav
     let context = Context::load(&request).await?;
     board::gate(&context)?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(board::sign_in(&context));
+        return Ok(context.sign_in_first());
     };
     board::read(context.sphere.id, id)
         .await?
@@ -455,7 +455,7 @@ pub(crate) async fn withdraw(Params(id): Params<i64>, request: Request) -> larav
 async fn authored(context: &Context, id: i64) -> laravel::Result<Result<board::ListingRow, Response>> {
     board::gate(context)?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(Err(board::sign_in(context)));
+        return Ok(Err(context.sign_in_first()));
     };
     let author_id = viewer.id;
     let row = board::read(context.sphere.id, id).await?;
