@@ -74,14 +74,13 @@ export default function StagingInbox({ shell, inbox }: { shell: ShellProps; inbo
                 ·{" "}
               </>
             )}
-            {t("none of it reaches a real inbox")}
+            {t("none of it reaches a real inbox")}{" "}
             <span data-inbox-live="" hidden={!live}>
-              {" "}
               ·{" "}
               <span
                 className="mx-0.5 inline-block size-1.5 rounded-full bg-success align-middle"
                 aria-hidden="true"
-              />
+              />{" "}
               {t("Live")}
             </span>
           </p>

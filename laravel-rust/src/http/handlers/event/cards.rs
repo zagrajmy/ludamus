@@ -10,7 +10,7 @@ use crate::avatar::Avatar;
 use crate::dates;
 use crate::http::context::Context;
 use crate::http::handlers::event::days::{Day, Tile, day_pieces, lay_out_days};
-use crate::http::handlers::event::faces::{Face, SeatRow, face, seats};
+use crate::http::handlers::event::faces::{Face, card_faces, seats};
 use crate::http::handlers::event::rows::{
     CardGuild, FieldValueRow, LocationRow, SessionRow, effective_limit, field_options, field_values, sort_path,
     track_names,
@@ -24,9 +24,6 @@ pub(super) const SCARCE_ONE_IN: i64 = 5;
 
 /// Field values a card shows before the rest fold into "+N".
 pub(super) const VISIBLE_PILLS: usize = 4;
-
-/// Confirmed participants a card stacks beside the host.
-pub(super) const CARD_FACES: usize = 3;
 
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -385,16 +382,10 @@ impl<'a> CardShaper<'a> {
     }
 
     fn faces(&self, session_id: i64) -> Vec<Face> {
-        self.programme.seats.get(&session_id).map_or_default(|seats| {
-            let mut sorted: Vec<&SeatRow> = seats.iter().collect();
-            sorted.sort_by(|left, right| left.status.cmp(&right.status));
-            sorted
-                .into_iter()
-                .take(CARD_FACES)
-                .filter(|seat| seat.status == "confirmed")
-                .map(|seat| face(seat, self.programme.flags.contains_key(&seat.user_id)))
-                .collect()
-        })
+        self.programme
+            .seats
+            .get(&session_id)
+            .map_or_default(|seats| card_faces(seats, &self.programme.flags))
     }
 
     fn cover(&self, row: &SessionRow) -> Option<String> {

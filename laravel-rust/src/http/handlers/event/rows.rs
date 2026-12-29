@@ -144,7 +144,7 @@ pub(super) async fn held(event_id: i64, user_id: i64) -> laravel::Result<Held> {
 #[derive(Serialize, TS, Clone, db::FromRow)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
-pub(super) struct CardGuild {
+pub(crate) struct CardGuild {
     #[serde(skip)]
     pub(super) session_id: i64,
     pub(super) name: String,
@@ -153,7 +153,7 @@ pub(super) struct CardGuild {
 
 /// Django's `marks_for_sessions`: the guild of the presenter's account in this sphere; for a
 /// session without one, the guild of its first co-facilitator that has any, by name.
-pub(super) async fn guild_marks(sphere_id: i64, event_id: i64) -> laravel::Result<HashMap<i64, CardGuild>> {
+pub(crate) async fn guild_marks(sphere_id: i64, event_id: i64) -> laravel::Result<HashMap<i64, CardGuild>> {
     let presenters: Vec<CardGuild> = db::query!(
         "SELECT s.id AS session_id, g.name AS name, g.logo AS logo_url
            FROM session s

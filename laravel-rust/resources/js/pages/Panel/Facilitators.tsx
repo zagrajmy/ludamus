@@ -342,7 +342,7 @@ export default function Facilitators(props: Props) {
           </Link>
         ) : (
           cellContent(facilitator, key, CELL_LENGTH)
-        )}
+        )}{" "}
         {key === "guild" && !facilitator.guild && (
           <span className="inline-block align-middle opacity-0 transition group-hover/row:opacity-100 focus-within:opacity-100 has-[[aria-expanded=true]]:opacity-100">
             <GuildAttach

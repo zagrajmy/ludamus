@@ -59,7 +59,6 @@ type Props = {
   signedIn: boolean;
   anonymousCode: string | null;
   sessions: Session[];
-  // A session off the public programme that the visitor's own link opens, to give a place back.
   hiddenSession: Session | null;
   roster: Roster | null;
   reviewQueue: ReviewQueueProps | null;

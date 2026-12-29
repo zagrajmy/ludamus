@@ -31,6 +31,7 @@ if (!import.meta.env.SSR) {
   installNavProgress();
   noteEarlyLauncherClicks();
   noteEarlySessionClicks();
+  reportFailedVisits();
 }
 
 await loadCatalog(import.meta.env.SSR ? "pl" : initialLocale());
@@ -47,7 +48,6 @@ void createInertiaApp({
   },
   setup({ el, App, props }) {
     trackCsrfToken(props.initialPage.props.csrfToken);
-    reportFailedVisits();
     const app = createElement(App, props);
     if (el === null) return app;
     if (el.hasAttribute("data-server-rendered")) {

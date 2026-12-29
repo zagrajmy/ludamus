@@ -1,10 +1,9 @@
 import { useT } from "../../i18n";
-import { Avatar } from "../Avatar";
 import { FIELD_ICONS } from "../field-icons";
-import { GuildNotch } from "../GuildMark";
 import { Icon } from "../Icon";
 import { clockMini, mapPinMini, plusMini } from "../icons";
 import { CardAvailability } from "./Availability";
+import { CardPeople } from "./CardPeople";
 import { DayFold, useDayFolds } from "./DayFold";
 import { Location } from "./Location";
 import {
@@ -85,7 +84,6 @@ export function Card({
   onOpen: (session: Session) => void;
   linkBase?: string;
 }) {
-  const { n } = useT();
   return (
     <article
       className="h-full min-w-0 print:break-inside-avoid"
@@ -115,54 +113,7 @@ export function Card({
                 {session.title}
               </h3>
             )}
-            {(session.host !== "" || session.enrolled > 0) && (
-              <div className="flex items-center gap-2.5 my-3.5 first:mt-0 min-w-0 flex-nowrap">
-                {session.host !== "" && (
-                  <>
-                    <span className="shrink-0 relative" data-morph="avatar">
-                      <Avatar
-                        name={session.host}
-                        url={session.hostAvatar}
-                        flagged={session.hostFlagged}
-                      />
-                      <GuildNotch
-                        guild={session.guild}
-                        flagged={session.hostFlagged}
-                        ring="ring-2 ring-(--card-surface)"
-                      />
-                    </span>
-                    <span
-                      className="shrink-0 max-w-48 truncate text-base font-medium text-foreground-secondary"
-                      data-morph="host"
-                      data-ph-public=""
-                    >
-                      {session.host}
-                    </span>
-                  </>
-                )}
-                {session.enrolled > 0 && (
-                  <span
-                    className="shrink-0 flex justify-end grow -space-x-2"
-                    role="img"
-                    aria-label={n(
-                      "%(counter)s participant enrolled",
-                      "%(counter)s participants enrolled",
-                      session.enrolled,
-                    )}
-                  >
-                    {session.faces.map((face, index) => (
-                      <Avatar
-                        key={`${index}-${face.name}`}
-                        name={face.name}
-                        url={face.url}
-                        size="w-7 h-7"
-                        flagged={face.flagged}
-                      />
-                    ))}
-                  </span>
-                )}
-              </div>
-            )}
+            <CardPeople session={session} />
           </header>
           {session.description !== "" && (
             <p className="pointer-events-auto select-text text-sm mb-2 line-clamp-3 text-foreground-primary">

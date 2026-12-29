@@ -4,10 +4,10 @@ import type { ProposalCard } from "../../generated/ProposalCard";
 import type { ReviewQueueProps } from "../../generated/ReviewQueueProps";
 
 import { useT } from "../../i18n";
-import { Avatar } from "../Avatar";
 import { Icon } from "../Icon";
 import { calendarDaysMini, clockMini, inboxMini, lightBulbMini } from "../icons";
 import { TagsCloud } from "./CardGrid";
+import { CardPeople } from "./CardPeople";
 import { CoverHeading } from "./SessionDialog";
 
 export type { ProposalCard, ReviewQueueProps };
@@ -77,16 +77,7 @@ export function Proposal({
                 {card.title}
               </h3>
             )}
-            {card.host !== "" && (
-              <div className="flex items-center gap-2.5 my-3.5 first:mt-0 min-w-0 flex-nowrap">
-                <span className="shrink-0 relative">
-                  <Avatar name={card.host} url={card.hostAvatar} flagged={card.hostFlagged} />
-                </span>
-                <span className="shrink-0 max-w-[12rem] truncate text-base font-medium text-foreground-secondary">
-                  {card.host}
-                </span>
-              </div>
-            )}
+            <CardPeople session={card} />
           </header>
           {card.description !== "" && (
             <p className="pointer-events-auto select-text text-sm mb-2 line-clamp-3 text-foreground-primary">

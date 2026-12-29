@@ -83,6 +83,21 @@ pub(crate) fn viewer_face(viewer: &crate::http::context::Viewer) -> Face {
     }
 }
 
+/// Confirmed participants a card stacks beside the host.
+const CARD_FACES: usize = 3;
+
+/// The people a session card shows: the first few seats, of which the confirmed ones.
+pub(crate) fn card_faces(seats: &[SeatRow], flags: &Flags) -> Vec<Face> {
+    let mut sorted: Vec<&SeatRow> = seats.iter().collect();
+    sorted.sort_by(|left, right| left.status.cmp(&right.status));
+    sorted
+        .into_iter()
+        .take(CARD_FACES)
+        .filter(|seat| seat.status == "confirmed")
+        .map(|seat| face(seat, flags.contains_key(&seat.user_id)))
+        .collect()
+}
+
 pub(crate) fn face(seat: &SeatRow, flagged: bool) -> Face {
     let name = display_name(&seat.name, &seat.email);
     Face {

@@ -23,8 +23,8 @@ use crate::http::handlers::event::cards::{Location, cards_and_days, location_map
 use crate::http::handlers::event::hero::{Access, Hero, HeroTickets, access, hero};
 use crate::http::handlers::event::roster::roster;
 use crate::http::handlers::event::rows::{
-    CardGuild, EventRow, FieldValueRow, Held, SessionRow, Which, Window, event_row, field_values, guild_marks, held,
-    linked_session, locations, session_rows, windows,
+    EventRow, FieldValueRow, Held, SessionRow, Which, Window, event_row, field_values, held, linked_session, locations,
+    session_rows, windows,
 };
 use crate::http::handlers::review_queue::{QueueEvent, ReviewQueue, own_proposals, review_queue};
 use crate::http::shell::{Preview, page_title, set_preview, shell, show_title, summary};
@@ -32,8 +32,10 @@ use crate::{dates, markdown};
 
 pub(crate) use cards::{Card, Pill, card_pills, closed_cards, duration_label};
 pub(crate) use faces::{
-    Flags, Mask, RosterSeat, SIMULACRA_FILL, SeatRow, flags, roster_seat, seats, shadowban_warnings, viewer_seat,
+    Face, Flags, Mask, RosterSeat, SIMULACRA_FILL, SeatRow, card_faces, flags, roster_seat, seats, shadowban_warnings,
+    viewer_seat,
 };
+pub(crate) use rows::{CardGuild, guild_marks};
 
 /// Django's `COMPACT_SCHEDULE_MIN_SESSIONS`: from this many sessions the schedule is a ledger.
 const COMPACT_MIN_SESSIONS: usize = 20;

@@ -42,6 +42,7 @@ from ludamus.links.db.django.models import (
     Announcement,
     Connection,
     Encounter,
+    EncounterInvitee,
     EnrollmentConfig,
     Event,
     EventMap,
@@ -92,7 +93,7 @@ from ludamus.pacts.listing import ListingContact, ListingSeeking, ListingStatus
 from ludamus.pacts.integrations import IntegrationImplementationId, IntegrationKind
 from ludamus.pacts.sessions import PROGRAMME_DAYS, SessionStatus
 from ludamus.pacts.user import AgeBand, AvatarSource, UserType
-from ludamus.pacts.encounter import EncountersPolicy
+from ludamus.pacts.encounter import EncountersPolicy, InviteeStatus
 from ludamus.pacts.enrollment import SessionParticipationStatus
 from ludamus.pacts.event import EventVisibility
 from ludamus.pacts.notifications import NotificationKind
@@ -1307,6 +1308,20 @@ def _create_host_pictures_scenario(sphere: Sphere, *, manager: User) -> None:
         min_age=0,
         status=SessionStatus.PENDING,
     )
+    # Taken off the timetable after the host had signed up for it: it waits for
+    # a review again and keeps its seats. Driven by proposal-people.spec.ts.
+    shelved = Session.objects.create(
+        event=event,
+        facilitator_name="Shelved GM",
+        title="Portrait Shelved Demo",
+        slug="portrait-shelved-demo",
+        description="A proposal that people already signed up for.",
+        duration="PT2H",
+        participants_limit=4,
+        min_age=0,
+        status=SessionStatus.PENDING,
+    )
+    _seat(shelved, host, SessionParticipationStatus.CONFIRMED)
 
 
 # A public track holding a scheduled session with one seat taken: making it
@@ -4326,6 +4341,15 @@ def _seed_feed_cards_sphere(tester: User) -> None:
             is_public=True,
             share_code=code,
         )
+    # A guest without an account said yes from their calendar: they hold a spot
+    # though they never signed up. Driven by feed-invited-guest.spec.ts.
+    evening = Encounter.objects.get(share_code="FEED01")
+    EncounterInvitee.objects.create(
+        encounter=evening,
+        creator=tester,
+        email="guest-without-account@e2e.test",
+        status=InviteeStatus.ACCEPTED.value,
+    )
 
 
 if __name__ == "__main__":

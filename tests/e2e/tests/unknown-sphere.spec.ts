@@ -7,5 +7,5 @@ test("an address no sphere has opens the main site", async ({ page }) => {
   await page.goto("http://no-such-sphere.localhost:8000/event/autumn-open/");
 
   await expect(page).toHaveURL("http://localhost:8000/");
-  await expect(page.getByRole("banner")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });

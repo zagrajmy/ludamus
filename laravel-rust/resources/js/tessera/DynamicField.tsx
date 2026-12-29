@@ -62,7 +62,7 @@ function FieldLabel({
             {" "}
             <RequiredMark />
           </>
-        )}
+        )}{" "}
         {badge && field.isPublic !== undefined && <VisibilityIcon isPublic={field.isPublic} />}
       </span>
       {name && name !== field.question && (
