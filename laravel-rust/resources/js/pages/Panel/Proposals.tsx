@@ -350,6 +350,7 @@ export default function Proposals(props: Props) {
                   <Checkbox
                     aria-label={t("Select all proposals")}
                     checked={selected.length === proposals.length}
+                    indeterminate={selected.length > 0 && selected.length < proposals.length}
                     onChange={(event) =>
                       setSelected(
                         event.target.checked ? proposals.map((proposal) => proposal.id) : [],

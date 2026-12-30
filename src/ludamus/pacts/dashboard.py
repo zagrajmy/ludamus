@@ -75,6 +75,7 @@ class DashboardSphereDTO(BaseModel):
     # The button is a toggle, so a sphere stays listed once you follow it —
     # otherwise subscribing would hide the only control that undoes it.
     is_subscribed: bool = False
+    emails: bool = False
 
 
 class DashboardDTO(BaseModel):
@@ -96,6 +97,8 @@ class SubscriptionRecipientDTO(BaseModel):
     user_id: int
     email: str
     age_band: AgeBand
+    # When this person agreed to this sphere's email; None: they did not.
+    email_consent_time: datetime | None
 
 
 class SphereEventAnnouncementDTO(BaseModel):
@@ -112,6 +115,8 @@ class SphereEventAnnouncementDTO(BaseModel):
 class SphereEventPublishedNotification(BaseModel):
     subscription_id: int
     recipient_user_id: int
+    # The consent the mail is queued under; the bell is read as it rings.
+    email_consent_time: datetime | None
     event_name: str
     event_slug: str
     sphere_name: str
@@ -164,12 +169,18 @@ class SubscriptionAgeRestrictedError(Exception):
 class SphereSubscriptionRepositoryProtocol(Protocol):
     @staticmethod
     def lock_subscriber_age_band(user_id: int) -> AgeBand: ...
+
+    # Turns the bell on; `email` also records consent to this sphere's mail.
     @staticmethod
-    def subscribe(*, sphere_id: int, user_id: int) -> None: ...
+    def subscribe(*, sphere_id: int, user_id: int, email: bool) -> None: ...
+
+    # Turns the bell and the email off; the row stays.
     @staticmethod
     def unsubscribe(*, sphere_id: int, user_id: int) -> None: ...
     @staticmethod
-    def unsubscribe_everywhere(user_id: int) -> int: ...
+    def stop_email(*, sphere_id: int, user_id: int) -> None: ...
+    @staticmethod
+    def stop_email_everywhere(user_id: int) -> int: ...
     @staticmethod
     def list_recipients(sphere_id: int) -> list[SubscriptionRecipientDTO]: ...
     @staticmethod
@@ -191,7 +202,7 @@ class DashboardServiceProtocol(Protocol):
 
 
 class SphereSubscriptionServiceProtocol(Protocol):
-    def subscribe(self, *, sphere_id: int, user_id: int) -> None: ...
+    def subscribe(self, *, sphere_id: int, user_id: int, email: bool) -> None: ...
     def unsubscribe(self, *, sphere_id: int, user_id: int) -> None: ...
     def read_unsubscribe_token(
         self, token: str

@@ -62,6 +62,10 @@ const inProjectGroup = ({ name }: { name?: string }) => {
 // agree on whether this run measures coverage.
 process.env.COVERAGE_FILE ??= path.join(repoRoot, ".coverage.e2e");
 
+// The board's one-listing-a-minute limit would refuse the specs, which publish
+// many listings as one user.
+process.env.BOARD_LIMITS_ENFORCED ??= "false";
+
 const webServerEnv: Record<string, string> = Object.fromEntries(
   Object.entries(process.env).filter(
     (entry): entry is [string, string] => typeof entry[1] === "string",
@@ -139,6 +143,7 @@ export default defineConfig({
         /facilitator-guild\.spec\.ts/,
         /guilds\.spec\.ts/,
         /panel-tracks\.spec\.ts/,
+        /panel-track-goes-private\.spec\.ts/,
         /guild-roster\.spec\.ts/,
         /facilitator-merge\.spec\.ts/,
         /facilitator-merge-target\.spec\.ts/,

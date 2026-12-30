@@ -49,6 +49,10 @@ shellcheck = "prefix:0.12.0"
 hadolint = "prefix:2.16.1"
 "github:reteps/dockerfmt" = "1.0.0"
 pipx = "1.21.8"
+# The laravel-rust/ server. mise runs rustup for it, and installs rustup if
+# needed. docker/rust.Dockerfile's `rust:` image must be the same version. CI
+# jobs that compile no Rust skip it with MISE_DISABLE_TOOLS.
+rust = { version = "1.100.1", profile = "minimal", components = "clippy,rustfmt" }
 
 [env]
 _.python.venv = { path = ".venv", create = true }
@@ -59,7 +63,7 @@ PACKAGE = "ludamus"
 SRC_PATHS = "src"
 TEST_PATHS = "tests"
 # Mills whose rules live in specs; the unit coverage report and its XML skip them.
-MILLS_COVERAGE_OMIT = "*/mills/event_deletion.py,*/mills/session_placement.py,*/mills/user_auth.py"
+MILLS_COVERAGE_OMIT = "*/mills/enrollment_submit.py,*/mills/enrollment_waitlist.py,*/mills/event_deletion.py,*/mills/session_placement.py,*/mills/user_auth.py"
 # Enumerated rather than a bare `.claude`, which also contains
 # `.claude/worktrees/<agent-id>/` — a git-ignored checkout of this whole repo,
 # virtualenv included, on any machine that has run a Claude Code agent. Pylint

@@ -448,22 +448,21 @@ pub(super) async fn set_admin_image(mut args: Args) -> Outcome {
     refuse!(args.finish());
     let bytes = refuse!(upload::decode(&content, crate::uploads::check_image, TOOL_LOCALE));
     let session = kind == "session_cover";
-    let owned = if session {
+    let before = if session {
         db::query!(
-            "SELECT s.id FROM session s JOIN event e ON e.id = s.event_id
+            "SELECT s.cover_image FROM session s JOIN event e ON e.id = s.event_id
               WHERE s.id = {pk} AND e.sphere_id = {sphere_id}"
         )
-        .scalar::<i64>()
+        .scalar::<String>()
         .await?
     } else {
-        db::query!("SELECT id FROM encounter WHERE id = {pk} AND sphere_id = {sphere_id}")
-            .scalar::<i64>()
+        db::query!("SELECT header_image FROM encounter WHERE id = {pk} AND sphere_id = {sphere_id}")
+            .scalar::<String>()
             .await?
     };
-    if owned.is_none() {
-        return Ok(Err(ToolError::NotFound));
-    }
-    let (path, name) = upload::store(if session { "sessions" } else { "encounters" }, &filename, &bytes).await?;
+    let before = refuse!(before.ok_or(ToolError::NotFound));
+    let image = upload::store(if session { "sessions" } else { "encounters" }, &filename, &bytes).await?;
+    let (path, name) = &image;
     write::transaction(async |_| {
         if session {
             let now = stored(laravel::now().timestamp());
@@ -484,6 +483,7 @@ pub(super) async fn set_admin_image(mut args: Args) -> Outcome {
         Ok(())
     })
     .await?;
+    crate::uploads::delete_replaced(&before, Some(&image)).await;
     tracing::info!(sphere_id, kind, pk, "admin image set through MCP");
     Ok(Ok(dumps(&json!({ "id": pk, "image": path, "original_name": name }))))
 }

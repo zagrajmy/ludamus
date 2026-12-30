@@ -16,6 +16,7 @@ import {
   type Placed,
   placedByDay,
   type Session,
+  enrolledTone,
   sessionAttributes,
   slotsOf,
 } from "./schedule";
@@ -382,7 +383,7 @@ const TileCard = memo(function TileCard({
         data-session-card={session.id}
       >
         <div
-          className="session group/tile relative flex h-full flex-col gap-1 rounded-xl border border-border pb-1 bg-bg-secondary p-2 transition-colors hover:border-neutral-300 dark:hover:border-neutral-600 data-ended:opacity-65 data-ended:hover:opacity-100"
+          className={`session group/tile relative flex h-full flex-col gap-1 rounded-xl border border-border pb-1 bg-bg-secondary p-2 transition-colors hover:border-neutral-300 dark:hover:border-neutral-600 data-ended:opacity-65 data-ended:hover:opacity-100${enrolledTone(session)}`}
           {...sessionAttributes(session)}
         >
           <SessionLink

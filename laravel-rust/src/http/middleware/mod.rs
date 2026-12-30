@@ -5,7 +5,7 @@ mod security_headers;
 use laravel::http::{HeaderValue, Middleware, Next};
 use laravel::prelude::*;
 
-pub(crate) use framed_not_found::{FramedNotFound, mark as mark_raised_not_found};
+pub(crate) use framed_not_found::{FramedNotFound, UnknownSphere, mark as mark_raised_not_found};
 pub(crate) use handle_inertia_requests::HandleInertiaRequests;
 pub(crate) use security_headers::{FrameHosts, SecurityHeaders, csp_nonce};
 

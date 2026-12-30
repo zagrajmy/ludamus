@@ -136,6 +136,7 @@ export default function Errata({
                     <Checkbox
                       aria-label={t("Select all changes")}
                       checked={selected.length === errata.length}
+                      indeterminate={selected.length > 0 && selected.length < errata.length}
                       onChange={(event) =>
                         setSelected(
                           event.target.checked ? errata.map((erratum) => erratum.logPks) : [],

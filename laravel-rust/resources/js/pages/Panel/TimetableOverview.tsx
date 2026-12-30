@@ -180,7 +180,7 @@ export default function TimetableOverview({
                     <td className="py-2 pr-4">
                       <span className="tabular-nums">
                         {track.scheduled}/{track.active}
-                      </span>
+                      </span>{" "}
                       <span className="inline-flex items-center gap-1 ml-1 align-middle">
                         {track.unassigned > 0 && (
                           <span

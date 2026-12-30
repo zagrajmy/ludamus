@@ -1,0 +1,117 @@
+# Polish for the texts src/ludamus/locale/pl/LC_MESSAGES/django.po does not hold: those that
+# Django's own catalog translates, and those only the Rust app says.
+
+msgid "QR Code"
+msgstr "Kod QR"
+
+msgid "Published by"
+msgstr "Opublikowane przez"
+
+msgid "Connect only if you trust this site."
+msgstr "Połącz tylko, jeśli ufasz tej stronie."
+
+msgid "Network error saving the change. Please try again."
+msgstr "Błąd sieci podczas zapisywania zmiany. Spróbuj ponownie."
+
+msgid "Could not save the change (server returned %(status)s)."
+msgstr "Nie udało się zapisać zmiany (serwer zwrócił %(status)s)."
+
+msgid "—"
+msgstr "—"
+
+msgid "Its reference is %(reference)s. If you gave an email address, a confirmation is on its way there, and Zagrajmy staff will write to you with the decision."
+msgstr "Numer sprawy: %(reference)s. Jeśli podano adres e-mail, wysłaliśmy na niego potwierdzenie, a zespół Zagrajmy napisze tam z decyzją."
+
+msgid "You'll join as %(name)s."
+msgstr "Dołączysz jako %(name)s."
+
+msgid "This facilitator already has a discount."
+msgstr "Ten prowadzący ma już zniżkę."
+
+msgid "Name an affected account only when deciding a single notice."
+msgstr "Wskaż konto, którego dotyczy decyzja, tylko przy rozstrzyganiu pojedynczego zgłoszenia."
+
+msgid "This field is required."
+msgstr "To pole jest wymagane."
+
+msgid "Enter a number."
+msgstr "Wpisz liczbę."
+
+msgid "Ensure that there are no more than 2 decimal places."
+msgstr "Upewnij się, że liczba ma nie więcej niż 2 cyfry po przecinku."
+
+msgid "Ensure this value has at most %(limit_value)d characters (it has %(show_value)d)."
+msgstr "Upewnij się, że ta wartość ma co najwyżej %(limit_value)d znaków (obecnie ma %(show_value)d)."
+
+msgid "Ensure this value is greater than or equal to %(limit_value)s."
+msgstr "Upewnij się, że ta wartość jest większa lub równa %(limit_value)s."
+
+msgid "Ensure this value is less than or equal to %(limit_value)s."
+msgstr "Upewnij się, że ta wartość jest mniejsza lub równa %(limit_value)s."
+
+msgid "Enter a whole number."
+msgstr "Wpisz liczbę całkowitą."
+
+msgid "Enter a valid date/time."
+msgstr "Wpisz poprawną datę/godzinę."
+
+msgid "Select a valid choice. %(value)s is not one of the available choices."
+msgstr "Wybierz poprawną wartość. %(value)s nie jest żadną z dostępnych opcji."
+
+msgid "Ensure this value is greater than or equal to 1."
+msgstr "Upewnij się, że ta wartość jest większa lub równa 1."
+
+msgid "Ensure this value is less than or equal to 99."
+msgstr "Upewnij się, że ta wartość jest mniejsza lub równa 99."
+
+msgid "Enter a valid email address."
+msgstr "Wprowadź poprawny adres email."
+
+msgid "Select a valid choice. That choice is not one of the available choices."
+msgstr "Wybierz poprawną wartość. Podana nie jest jednym z dostępnych wyborów."
+
+msgid "Select a valid choice."
+msgstr "Wybierz poprawną wartość."
+
+msgid "Enter a valid “slug” consisting of letters, numbers, underscores or hyphens."
+msgstr "Wpisz poprawny „slug” zawierający litery, cyfry, podkreślenia i myślniki."
+
+msgid "Enter a valid URL."
+msgstr "Wpisz poprawny URL."
+
+msgid "Upload a valid image. The file you uploaded was either not an image or a corrupted image."
+msgstr "Prześlij poprawny plik graficzny. Aktualnie przesłany plik nie jest grafiką lub jest uszkodzony."
+
+msgid "Ensure this value has at most 64 characters."
+msgstr "Upewnij się, że ta wartość ma co najwyżej 64 znaki."
+
+msgid "Ensure this value has at most 150 characters."
+msgstr "Upewnij się, że ta wartość ma co najwyżej 150 znaków."
+
+msgid "Ensure this value has at most 255 characters."
+msgstr "Upewnij się, że ta wartość ma co najwyżej 255 znaków."
+
+msgid "Ensure this value has at most 1000 characters."
+msgstr "Upewnij się, że ta wartość ma co najwyżej 1000 znaków."
+
+msgid "Ensure this value has at most 5000 characters."
+msgstr "Upewnij się, że ta wartość ma co najwyżej 5000 znaków."
+
+msgid "Ensure this value has at most 50000 characters."
+msgstr "Upewnij się, że ta wartość ma co najwyżej 50000 znaków."
+
+msgid "End date"
+msgstr "Data końcowa"
+
+# django.po holds this text twice, apart only in whitespace; the dashboard says the longer one.
+msgctxt "dashboard"
+msgid "%(counter)s spot left"
+msgid_plural "%(counter)s spots left"
+msgstr[0] "%(counter)s wolne miejsce"
+msgstr[1] "%(counter)s wolne miejsca"
+msgstr[2] "%(counter)s wolnych miejsc"
+msgstr[3] "%(counter)s wolnego miejsca"
+
+# Django's own catalog says it.
+msgid "Null characters are not allowed."
+msgstr "Znaki null są niedozwolone."

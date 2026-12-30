@@ -13,10 +13,8 @@ from ludamus.links.db.django.models import (
 from ludamus.pacts.listing import (
     ListingContact,
     ListingPartyContactDTO,
-    ListingResponseDTO,
     ListingResponseStage,
     ListingResponseStatus,
-    ListingResponseTab,
     ListingStatus,
 )
 from ludamus.pacts.notifications import NotificationKind
@@ -27,7 +25,11 @@ from tests.integration.utils import (
     assert_response,
     assert_response_404,
 )
-from tests.integration.web.board.expected import listing_dto
+from tests.integration.web.board.expected import (
+    listing_dto,
+    response_counts,
+    response_dto,
+)
 
 STALE = "This listing has already changed. Nothing was done."
 
@@ -58,38 +60,10 @@ def _invite(response):
     )
 
 
-def _response_dto(response, *, stage=None):
-    response = ListingResponse.objects.select_related("user", "party").get(
-        pk=response.pk
-    )
-    return ListingResponseDTO(
-        party_name=response.party.name if response.party else "",
-        pk=response.pk,
-        listing_id=response.listing_id,
-        user_id=response.user_id,
-        user_name=response.user.full_name,
-        message=response.message,
-        stage=stage or ListingResponseStage(response.status),
-        decline_message=response.decline_message,
-        creation_time=response.creation_time,
-        contact=None,
-        author_contact=None,
-    )
-
-
 def _joined_dto(response, *, contact, author_contact):
-    return _response_dto(response, stage=ListingResponseStage.JOINED).model_copy(
+    return response_dto(response, stage=ListingResponseStage.JOINED).model_copy(
         update={"contact": contact, "author_contact": author_contact}
     )
-
-
-def _counts(*, waiting=0, invited=0, joined=0, declined=0):
-    return {
-        ListingResponseTab.WAITING: waiting,
-        ListingResponseTab.INVITED: invited,
-        ListingResponseTab.JOINED: joined,
-        ListingResponseTab.DECLINED: declined,
-    }
 
 
 def _party(leader, *members, name="Drużyna"):
@@ -172,8 +146,9 @@ class TestListingRespondActionView:
                 "listing": listing_dto(listing),
                 "is_author": False,
                 "open_for_days": 30,
-                "own_response": _response_dto(own),
+                "own_response": response_dto(own),
                 "response_form": None,
+                "can_hide_author": True,
                 "waiting_count": None,
                 "party_members": [],
             },
@@ -251,6 +226,7 @@ class TestListingRespondActionView:
                 "open_for_days": 30,
                 "own_response": None,
                 "response_form": FormErrorsMatcher(contact=[expected_error]),
+                "can_hide_author": True,
                 "waiting_count": None,
                 "party_members": [],
             },
@@ -347,8 +323,8 @@ class TestListingResponsesPageView:
             HTTPStatus.OK,
             context_data={
                 "listing": listing_dto(listing),
-                "responses": [_response_dto(waiting)],
-                "counts": _counts(waiting=1, declined=1),
+                "responses": [response_dto(waiting)],
+                "counts": response_counts(waiting=1, declined=1),
                 "active_tab": "waiting",
                 "decline_form": ANY,
                 "invite_form": ANY,
@@ -636,8 +612,8 @@ class TestListingResponseInviteActionView:
             HTTPStatus.OK,
             context_data={
                 "listing": listing_dto(listing),
-                "responses": [_response_dto(stale, stage=ListingResponseStage.WAITING)],
-                "counts": _counts(waiting=1),
+                "responses": [response_dto(stale, stage=ListingResponseStage.WAITING)],
+                "counts": response_counts(waiting=1),
                 "active_tab": "waiting",
                 "decline_form": ANY,
                 "invite_form": ANY,
@@ -674,8 +650,8 @@ class TestInvitedResponders:
             HTTPStatus.OK,
             context_data={
                 "listing": listing_dto(listing),
-                "responses": [_response_dto(invited)],
-                "counts": _counts(invited=1),
+                "responses": [response_dto(invited)],
+                "counts": response_counts(invited=1),
                 "active_tab": "invited",
                 "decline_form": ANY,
                 "invite_form": ANY,
@@ -709,7 +685,7 @@ class TestJoinedResponders:
                         ),
                     )
                 ],
-                "counts": _counts(joined=1),
+                "counts": response_counts(joined=1),
                 "active_tab": "joined",
                 "decline_form": ANY,
                 "invite_form": ANY,
@@ -743,6 +719,7 @@ class TestJoinedResponders:
                     ),
                 ),
                 "response_form": None,
+                "can_hide_author": True,
                 "waiting_count": None,
                 "party_members": [],
             },
@@ -777,7 +754,7 @@ class TestJoinedResponders:
                         ),
                     )
                 ],
-                "counts": _counts(joined=1),
+                "counts": response_counts(joined=1),
                 "active_tab": "joined",
                 "decline_form": ANY,
                 "invite_form": ANY,
@@ -813,6 +790,7 @@ class TestJoinedResponders:
                     ),
                 ),
                 "response_form": None,
+                "can_hide_author": True,
                 "waiting_count": None,
                 "party_members": [],
             },
@@ -837,15 +815,16 @@ class TestJoinedResponders:
                 "listing": listing_dto(listing),
                 "is_author": False,
                 "open_for_days": 30,
-                "own_response": _response_dto(own),
+                "own_response": response_dto(own),
                 "response_form": None,
+                "can_hide_author": True,
                 "waiting_count": None,
                 "party_members": [],
             },
             template_name="board/detail.html",
         )
 
-    def test_joining_the_shown_party_by_link_counts(self, client, sphere):
+    def test_joining_the_shown_party_by_linkresponse_counts(self, client, sphere):
         author, responder = UserFactory(), UserFactory()
         party = _party(author, responder)
         listing = ListingFactory(sphere=sphere, author=author, party=party)
@@ -867,6 +846,7 @@ class TestJoinedResponders:
                 "open_for_days": 30,
                 "own_response": None,
                 "response_form": None,
+                "can_hide_author": False,
                 "waiting_count": 0,
                 "party_members": [author.full_name, responder.full_name],
             },

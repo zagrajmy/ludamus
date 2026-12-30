@@ -131,6 +131,8 @@ function designSession(systems: string[], triggers: string[]): Session {
     startLabel: "",
     endLabel: "",
     whenLabel: "",
+    dateLabel: "",
+    hoursLabel: "",
     status: "available",
     availability: "available",
     takesEnrollment: true,
@@ -197,6 +199,10 @@ function proposalCard(preview: DesignPreview): ProposalCard {
     title: session.title,
     host: session.host,
     hostAvatar: null,
+    hostFlagged: false,
+    guild: null,
+    enrolled: 0,
+    faces: [],
     description: session.description,
     coverUrl: null,
     duration: "",
@@ -527,7 +533,7 @@ function DesignBody({ preview }: { preview: DesignPreview }) {
                       className="text-primary hover:text-primary/80 mr-4"
                     >
                       {t("Edit")}
-                    </a>
+                    </a>{" "}
                     <a href="#delete" className="text-danger hover:text-danger/80">
                       {t("Delete")}
                     </a>

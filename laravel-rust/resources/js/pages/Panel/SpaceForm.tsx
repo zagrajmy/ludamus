@@ -32,7 +32,7 @@ export default function SpaceForm({
   parentName: string | null;
   parentChoices: Choice[] | null;
 }) {
-  const { t } = translator(shell.locale);
+  const { t, tc } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Errors;
   const [busy, setBusy] = useState(false);
   const venues = `/panel/event/${chrome.event.slug}/venues/`;
@@ -62,7 +62,7 @@ export default function SpaceForm({
           <form method="post" onSubmit={submit} className="space-y-4">
             <CsrfField />
             <FormErrors errors={[errors[""]]} />
-            <Field name="name" label={t("Name")} error={errors.name} required>
+            <Field name="name" label={tc("place", "Name")} error={errors.name} required>
               <Input maxLength={255} defaultValue={fields.name} />
             </Field>
             <Field

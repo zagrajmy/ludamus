@@ -29,14 +29,11 @@ export type DynamicFieldData = {
   errors: string[];
   customErrors?: string[];
   isRequired?: boolean;
-  /** Django's `control_required`: false where a write-in can stand in for the choice. */
-  controlRequired?: boolean;
   /** Who reads the answer; the badge shows only where it is known. */
   isPublic?: boolean;
   icon?: string;
   /** The help text, already rendered from Markdown. */
   helpHtml?: string;
-  helpText?: string;
 };
 
 function FieldLabel({
@@ -59,13 +56,14 @@ function FieldLabel({
             className="inline size-[1.4cap] mr-1 align-[calc(-0.2cap_-_1px)] text-foreground-muted"
           />
         )}
+        {icon !== undefined && " "}
         {name || field.question}
         {field.isRequired && (
           <>
             {" "}
             <RequiredMark />
           </>
-        )}
+        )}{" "}
         {badge && field.isPublic !== undefined && <VisibilityIcon isPublic={field.isPublic} />}
       </span>
       {name && name !== field.question && (
@@ -90,11 +88,7 @@ function DynamicHelp({ field }: { field: DynamicFieldData }) {
       />
     );
   }
-  return field.helpText ? (
-    <div id={id} className="text-xs text-foreground-muted">
-      {field.helpText}
-    </div>
-  ) : null;
+  return null;
 }
 
 function ChoiceGroup({ legend, children }: { legend: ReactNode; children: ReactNode }) {
@@ -133,7 +127,7 @@ export function DynamicField({
   const inputId = `id_${field.key}`;
   const customId = `${inputId}_custom`;
   const customErrors = field.customErrors ?? [];
-  const help = field.helpHtml || field.helpText || undefined;
+  const help = field.helpHtml || undefined;
   const invalid = field.errors.length > 0;
   const selected = Array.isArray(field.value)
     ? field.value
@@ -199,7 +193,9 @@ export function DynamicField({
       <FieldScope
         name={field.key}
         id={inputId}
-        required={field.fieldType !== "checkbox" && field.controlRequired === true}
+        required={
+          field.isRequired === true && field.fieldType !== "checkbox" && !field.offersCustom
+        }
         help={help}
         error={field.errors}
       >

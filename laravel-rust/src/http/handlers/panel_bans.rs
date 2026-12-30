@@ -39,16 +39,6 @@ struct BanRow {
     banned_on: String,
 }
 
-fn short_date(panel: &Panel, stored: &str) -> String {
-    let format = match panel.context.locale {
-        crate::http::context::Locale::Pl => "d.m.Y",
-        crate::http::context::Locale::En => "m/d/Y",
-    };
-    panel.context.local(stored).map_or_else(String::new, |at| {
-        crate::dates::render(panel.context.locale, &at, format)
-    })
-}
-
 pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, false);
     let event_id = panel.event.id;
@@ -64,7 +54,7 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
     let bans: Vec<BanRow> = found
         .into_iter()
         .map(|ban| BanRow {
-            banned_on: short_date(&panel, &ban.created_at),
+            banned_on: panel.context.short_date(&ban.created_at),
             user_name: full_name(&ban.name, &ban.email),
             id: ban.id,
             reason: ban.reason,

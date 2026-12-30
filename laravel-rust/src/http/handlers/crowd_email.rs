@@ -196,10 +196,7 @@ pub(crate) async fn send_due_reminders(now: Timestamp) -> laravel::Result<u64> {
     )
     .select_as()
     .await?;
-    let root_domain = db::query!("SELECT domain FROM django_site WHERE id = 1")
-        .scalar::<String>()
-        .await?
-        .unwrap_or_default();
+    let root_domain = crate::http::context::root_domain().await?;
     let mut sent: u64 = 0;
     for user in due {
         let target = if user.pending_email.is_empty() {

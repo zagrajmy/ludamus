@@ -8,7 +8,7 @@ from django.urls import reverse
 from ludamus.links.db.django.models import Listing, Party, Tag, TagCategory
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.listing import ListingStatus
-from tests.integration.conftest import PNG_BYTES, UserFactory
+from tests.integration.conftest import PNG_BYTES, ListingFactory, UserFactory
 from tests.integration.utils import (
     FormErrorsMatcher,
     FormFieldsMatcher,
@@ -328,3 +328,73 @@ class TestListingCreatePageView:
             template_name="board/create.html",
         )
         assert not Listing.objects.exists()
+
+
+CREATE_LIMIT = 100
+
+
+class TestListingCreateLimits:
+    def test_a_second_listing_within_a_minute_waits(self, authenticated_client):
+        authenticated_client.post(URL, _post(publish=""), follow=True)
+
+        response = authenticated_client.post(URL, _post(publish=""))
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            context_data={
+                "form": FormErrorsMatcher(
+                    __all__=["You're going too fast. Try again in 1\xa0minute."]
+                ),
+                "open_for_days": 30,
+            },
+            template_name="board/create.html",
+        )
+        assert Listing.objects.count() == 1
+
+    def test_drafts_and_other_authors_do_not_count(
+        self, authenticated_client, active_user, sphere
+    ):
+        ListingFactory(sphere=sphere)
+        ListingFactory(
+            sphere=sphere,
+            author=active_user,
+            status=ListingStatus.DRAFT,
+            opened_at=None,
+        )
+
+        response = authenticated_client.post(URL, _post(publish=""))
+
+        listing = Listing.objects.latest("pk")
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            messages=((constants.SUCCESS, "Listing published."),),
+            url=reverse("web:board:detail", kwargs={"pk": listing.pk}),
+        )
+
+    def test_the_hundred_and_first_listing_in_a_day_is_refused(
+        self, authenticated_client, active_user, sphere
+    ):
+        ListingFactory.create_batch(
+            CREATE_LIMIT,
+            sphere=sphere,
+            author=active_user,
+            status=ListingStatus.DRAFT,
+            opened_at=None,
+        )
+
+        response = authenticated_client.post(URL, _post(draft=""))
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            context_data={
+                "form": FormErrorsMatcher(
+                    __all__=["You're going too fast. Try again in 1\xa0day."]
+                ),
+                "open_for_days": 30,
+            },
+            template_name="board/create.html",
+        )
+        assert Listing.objects.count() == CREATE_LIMIT

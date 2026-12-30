@@ -43,6 +43,8 @@ const konwencikIconStyles = Object.fromEntries(
 // Django's client pins.
 const client = fileURLToPath(new URL("../src/ludamus/client/src", import.meta.url));
 
+const jsx = fileURLToPath(new URL("./resources/js/jsx", import.meta.url));
+
 export default defineConfig({
   // NOTE: the prologue (consent, the privacy revision) is its own `prologue-<hash>.js`, as
   // Django's page loads it: the privacy spec holds that one request back to keep a document
@@ -103,11 +105,12 @@ export default defineConfig({
     // One SSR worker per core: a single Node process renders one page at a time, and the dense
     // event page queues behind itself under a handful of concurrent visitors.
     inertia({ ssr: { cluster: true } }),
-    react(),
+    // NOTE: React's own runtime, with texts that touch joined into one (`jsx/join-text.ts`).
+    react({ jsxImportSource: "@/jsx" }),
     tailwindcss(),
   ]),
   resolve: {
-    alias: { "@client": client },
+    alias: { "@client": client, "@/jsx": jsx },
     dedupe: ["react", "react-dom", "agents", "@shadcn/react", "@ui-sdk/core", "frimousse"],
   },
   server: {

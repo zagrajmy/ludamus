@@ -10,7 +10,8 @@ use laravel::validation::InvalidInput;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::http::context::{Locale, parse_stored, stored};
+use crate::dates;
+use crate::http::context::{Context, Locale, parse_stored, stored};
 use crate::http::panel::{Panel, panel};
 use crate::stamp::Stamp;
 
@@ -91,8 +92,10 @@ pub(crate) struct ListQuery {
     date: Option<String>,
 }
 
-fn day_label(date: Date) -> String {
-    date.strftime("%a, %b %d").to_string()
+fn day_label(context: &Context, date: Date) -> String {
+    date.at(12, 0, 0, 0)
+        .to_zoned_datetime(context.zone.clone())
+        .map_or_default(|noon| dates::render(context.locale, &noon, "D, M d"))
 }
 
 /// Django's `_event_days`: every date from the first to the last, both included.
@@ -137,7 +140,7 @@ async fn render_list(panel: &Panel, query: &ListQuery) -> laravel::Result<Respon
         .iter()
         .map(|&date| Day {
             iso: date.to_string(),
-            label: day_label(date),
+            label: day_label(&panel.context, date),
             starts_at: (date == event_start.date()).then(|| event_start.strftime("%H:%M").to_string()),
             ends_at: (date == event_end.date()).then(|| event_end.strftime("%H:%M").to_string()),
             slots: Vec::new(),
@@ -158,7 +161,7 @@ async fn render_list(panel: &Panel, query: &ListQuery) -> laravel::Result<Respon
         } else if start.date() < event_start.date() || start.date() > event_end.date() {
             orphaned.push(Day {
                 iso: start.date().to_string(),
-                label: day_label(start.date()),
+                label: day_label(&panel.context, start.date()),
                 starts_at: None,
                 ends_at: None,
                 slots: vec![entry(None)],
@@ -167,7 +170,7 @@ async fn render_list(panel: &Panel, query: &ListQuery) -> laravel::Result<Respon
         if end.date() != start.date()
             && let Some(day) = days.iter_mut().find(|day| day.iso == end.date().to_string())
         {
-            day.slots.push(entry(Some(day_label(start.date()))));
+            day.slots.push(entry(Some(day_label(&panel.context, start.date()))));
         }
     }
     let date = query

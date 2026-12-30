@@ -12,7 +12,7 @@ import { translator } from "../../i18n";
 import { HEADER_TITLE, Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
 import { TesseraCombobox } from "../../tessera/Combobox";
-import { Field, FieldError, FieldScope } from "../../tessera/Field";
+import { Field, FieldError, FieldScope, FormErrors } from "../../tessera/Field";
 import { FileField, type Picked } from "../../tessera/FileInput";
 import { Input } from "../../tessera/Input";
 import { Label } from "../../tessera/Label";
@@ -39,7 +39,7 @@ export default function Create({
   openForDays: number;
   values: ListingFormValues | null;
 }) {
-  const { t, n } = translator(shell.locale);
+  const { t, tc, n } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Record<string, string>;
   const [busy, setBusy] = useState(false);
   const [header, setHeader] = useState<Picked>({ file: null, clear: false });
@@ -101,6 +101,7 @@ export default function Create({
         <div className="card">
           <div className="card-body">
             <form onSubmit={submit} className="flex flex-col">
+              <FormErrors errors={[errors.form]} />
               <ChoiceField
                 type="radio"
                 toggle
@@ -108,8 +109,8 @@ export default function Create({
                 label={t("Looking for")}
                 required
                 options={[
-                  { value: "players", label: t("Players") },
-                  { value: "gm", label: t("GM") },
+                  { value: "players", label: tc("listing seeking", "Players") },
+                  { value: "gm", label: tc("listing seeking", "GM") },
                 ]}
                 checked={values?.seeking ? [values.seeking] : []}
                 error={errors.seeking}
@@ -145,7 +146,7 @@ export default function Create({
               </div>
               <Field
                 name="seats"
-                label={t("Seats")}
+                label={tc("listing", "Seats")}
                 help={t("Only informs; nobody is turned away when they fill up.")}
                 error={errors.seats}
               >

@@ -9,7 +9,7 @@ use ts_rs::TS;
 
 use crate::avatar::Avatar;
 use crate::dates;
-use crate::http::context::{Context, Locale};
+use crate::http::context::Context;
 use crate::http::handlers::event::rows::{SessionRow, effective_limit};
 use crate::http::handlers::event::timestamp;
 use crate::http::shell::display_name;
@@ -81,6 +81,21 @@ pub(crate) fn viewer_face(viewer: &crate::http::context::Viewer) -> Face {
         url: viewer.avatar(),
         flagged: false,
     }
+}
+
+/// Confirmed participants a card stacks beside the host.
+const CARD_FACES: usize = 3;
+
+/// The people a session card shows: the first few seats, of which the confirmed ones.
+pub(crate) fn card_faces(seats: &[SeatRow], flags: &Flags) -> Vec<Face> {
+    let mut sorted: Vec<&SeatRow> = seats.iter().collect();
+    sorted.sort_by(|left, right| left.status.cmp(&right.status));
+    sorted
+        .into_iter()
+        .take(CARD_FACES)
+        .filter(|seat| seat.status == "confirmed")
+        .map(|seat| face(seat, flags.contains_key(&seat.user_id)))
+        .collect()
 }
 
 pub(crate) fn face(seat: &SeatRow, flagged: bool) -> Face {
@@ -177,20 +192,15 @@ pub(crate) async fn shadowban_warnings(
     if flags.is_empty() {
         return Ok(Vec::new());
     }
-    let format = match context.locale {
-        Locale::Pl => "d.m.Y",
-        Locale::En => "m/d/Y",
-    };
     let mut seen = HashSet::new();
     let mut warnings: Vec<ShadowbanWarning> = seats(event_id, Some(session_id))
         .await?
         .iter()
         .filter(|seat| seen.insert(seat.user_id))
         .filter_map(|seat| {
-            let since = timestamp(flags.get(&seat.user_id)?).to_zoned_datetime(context.zone.clone());
             Some(ShadowbanWarning {
                 face: face(seat, true),
-                since: dates::render(context.locale, &since, format),
+                since: context.short_date(flags.get(&seat.user_id)?),
             })
         })
         .collect();

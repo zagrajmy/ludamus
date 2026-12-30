@@ -114,9 +114,25 @@ pub(crate) enum RowRefusal {
     Fault(laravel::Error),
 }
 
-/// Django's `IntegrityError`: the database refused the row's own values.
-fn broke_a_constraint(error: &laravel::Error) -> bool {
-    db::is_unique_violation(error) || db::is_foreign_key_violation(error) || db::is_check_violation(error)
+/// SQLSTATE class 22, "data exception": a text too long for its column, a number out of range.
+const DATA_EXCEPTION: &str = "22";
+/// SQLite numbers its errors instead, in fewer digits.
+const SQLSTATE_LENGTH: usize = 5;
+
+/// Django's `IntegrityError` and `DataError`: the database refused the row's own values.
+fn refused_the_values(error: &laravel::Error) -> bool {
+    db::is_unique_violation(error)
+        || db::is_foreign_key_violation(error)
+        || db::is_check_violation(error)
+        || holds_bad_data(error)
+}
+
+fn holds_bad_data(error: &laravel::Error) -> bool {
+    error
+        .downcast_ref::<db::sqlx::Error>()
+        .and_then(db::sqlx::Error::as_database_error)
+        .and_then(db::sqlx::error::DatabaseError::code)
+        .is_some_and(|code| code.len() == SQLSTATE_LENGTH && code.starts_with(DATA_EXCEPTION))
 }
 
 impl From<Skip> for RowRefusal {
@@ -127,7 +143,7 @@ impl From<Skip> for RowRefusal {
 
 impl From<laravel::Error> for RowRefusal {
     fn from(error: laravel::Error) -> Self {
-        if broke_a_constraint(&error) {
+        if refused_the_values(&error) {
             Self::Database(error.to_string())
         } else {
             Self::Fault(error)
@@ -135,15 +151,23 @@ impl From<laravel::Error> for RowRefusal {
     }
 }
 
-async fn savepoint(tx: Tx<'_, '_>, statement: &str) -> laravel::Result<()> {
-    match statement {
-        "begin" => db::query!(tx, "SAVEPOINT import_row"),
-        "release" => db::query!(tx, "RELEASE SAVEPOINT import_row"),
-        _ => db::query!(tx, "ROLLBACK TO SAVEPOINT import_row"),
+/// Django's `transaction.savepoint()`: what `work` wrote is kept when it succeeds, and taken
+/// back alone when it does not.
+///
+/// NOTE: a savepoint begun with SQL would not do. The transaction refuses every statement after a
+/// failed one until a savepoint of its own is rolled back.
+async fn savepoint<T>(
+    tx: Tx<'_, '_>,
+    work: impl AsyncFnOnce(Tx<'_, '_>) -> Result<T, RowRefusal>,
+) -> Result<T, RowRefusal> {
+    let mut point = tx.begin().await?;
+    let made = point.scope(async |inner| Ok(work(inner).await)).await?;
+    if made.is_ok() {
+        point.commit().await?;
+    } else {
+        point.rollback().await?;
     }
-    .update()
-    .await?;
-    Ok(())
+    made
 }
 
 /// Django's `_guard_key_columns`: the configured key columns, each in the sheet.
@@ -204,12 +228,13 @@ pub(crate) async fn import_rows(
             display_name: &display_name,
             session_id: None,
         };
-        savepoint(tx, "begin").await?;
-        let made = create_proposal(tx, event_id, (settings, row), &field_ids, now).await;
+        let made = savepoint(tx, async |row_tx| {
+            create_proposal(row_tx, event_id, (settings, row), &field_ids, now).await
+        })
+        .await;
         let reason;
         match made {
             Ok(session_id) => {
-                savepoint(tx, "release").await?;
                 entry.session_id = Some(session_id);
                 result.created = result.created.saturating_add(1);
             }
@@ -217,8 +242,6 @@ pub(crate) async fn import_rows(
                 session_id,
                 adopt_ident,
             }) => {
-                savepoint(tx, "rollback").await?;
-                savepoint(tx, "release").await?;
                 if !adopt_ident.is_empty() {
                     adopt(tx, session_id, &adopt_ident).await?;
                 }
@@ -227,8 +250,6 @@ pub(crate) async fn import_rows(
             }
             Err(RowRefusal::Fault(error)) => return Err(error),
             Err(RowRefusal::Skip(Skip(why)) | RowRefusal::Database(why)) => {
-                savepoint(tx, "rollback").await?;
-                savepoint(tx, "release").await?;
                 reason = why;
                 entry.status = Status::Skipped;
                 entry.reason = &reason;
@@ -252,17 +273,20 @@ pub(crate) async fn import_rows(
 /// A pre-ident session matched by title and email takes the row's ident, unless a concurrent
 /// import claimed it first.
 async fn adopt(tx: Tx<'_, '_>, session_id: i64, ident: &str) -> laravel::Result<()> {
-    savepoint(tx, "begin").await?;
-    match db::query!(tx, "UPDATE session SET ident = {ident} WHERE id = {session_id}")
-        .update()
-        .await
-    {
-        Ok(_) => savepoint(tx, "release").await,
-        Err(error) => {
-            crate::note!(session_id, %error, "import ident not adopted");
-            savepoint(tx, "rollback").await?;
-            savepoint(tx, "release").await
+    let adopted = savepoint(tx, async |row_tx| {
+        db::query!(row_tx, "UPDATE session SET ident = {ident} WHERE id = {session_id}")
+            .update()
+            .await?;
+        Ok(())
+    })
+    .await;
+    match adopted {
+        Err(RowRefusal::Database(why)) => {
+            crate::note!(session_id, why, "import ident not adopted");
+            Ok(())
         }
+        Err(RowRefusal::Fault(error)) => Err(error),
+        Ok(()) | Err(RowRefusal::Skip(_) | RowRefusal::Duplicate { .. }) => Ok(()),
     }
 }
 
@@ -413,13 +437,20 @@ async fn resolve_ident(
         return Err(Skip(format!("unique-key columns are all blank: {}", quoted.join(", "))).into());
     }
     let ident = dedup_ident(event_id, &identity);
-    let existing = db::query!(
+    let existing: Option<(i64, bool)> = db::query!(
         tx,
-        "SELECT id FROM session WHERE event_id = {event_id} AND ident = {ident} ORDER BY id LIMIT 1"
+        "SELECT id, deleted_at IS NOT NULL FROM session WHERE event_id = {event_id} AND ident = {ident}
+          ORDER BY id LIMIT 1"
     )
-    .scalar::<i64>()
-    .await?;
-    if let Some(session_id) = existing {
+    .select_as()
+    .await?
+    .into_iter()
+    .next();
+    if let Some((session_id, deleted)) = existing {
+        if deleted {
+            // NOTE: Django logs the database's words about the unique ident here.
+            return Err(Skip("the proposal made from this row was deleted".to_owned()).into());
+        }
         return Err(RowRefusal::Duplicate {
             session_id,
             adopt_ident: String::new(),
@@ -430,7 +461,7 @@ async fn resolve_ident(
         let legacy: Vec<(i64,)> = db::query!(
             tx,
             "SELECT id FROM session WHERE event_id = {event_id} AND title = {title} AND contact_email = {email}
-               AND ident = ''"
+               AND ident = '' AND deleted_at IS NULL"
         )
         .select_as()
         .await?;
@@ -881,7 +912,11 @@ pub(crate) async fn update_proposal(
     field_ids: &FieldIds,
     now: &Stamp,
 ) -> laravel::Result<Result<(), String>> {
-    match update_inner(tx, (event_id, session_id), (settings, row), field_ids, now).await {
+    let updated = savepoint(tx, async |row_tx| {
+        update_inner(row_tx, (event_id, session_id), (settings, row), field_ids, now).await
+    })
+    .await;
+    match updated {
         Ok(()) => Ok(Ok(())),
         Err(RowRefusal::Fault(error)) => Err(error),
         Err(RowRefusal::Skip(Skip(why)) | RowRefusal::Database(why)) => Ok(Err(why)),

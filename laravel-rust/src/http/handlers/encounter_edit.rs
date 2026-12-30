@@ -206,6 +206,7 @@ pub(crate) async fn update(Params(encounter_id): Params<i64>, request: Request) 
         Ok(())
     })
     .await?;
+    crate::uploads::delete_replaced(&before.header_image, cover.as_ref()).await;
     crate::note!(
         encounter_id,
         user_id,

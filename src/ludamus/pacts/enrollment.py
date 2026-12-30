@@ -570,6 +570,9 @@ class AnonymousSessionDTO(BaseModel):
     event_id: int
     event_slug: str
     has_agenda_item: bool
+    # True for a scheduled session on a track the public programme leaves out;
+    # always False for a session with no agenda item.
+    is_hidden: bool
     participants_limit: int
     eligible_windows: list[EnrollmentWindowSnapshot]
     title: str
@@ -611,6 +614,7 @@ class AnonymousSessionContextDTO(AnonymousSessionDTO):
             allows_anonymous_enrollment=allows_anonymous_enrollment,
             effective_participants_limit=effective_participants_limit,
             has_agenda_item=session.has_agenda_item,
+            is_hidden=session.is_hidden,
             space_name=session.space_name,
             start_time=session.start_time,
             end_time=session.end_time,

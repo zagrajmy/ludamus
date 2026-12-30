@@ -454,6 +454,8 @@ struct StoredPublication {
     visibility: String,
     publication_time: Option<Stamp>,
     parley_enabled: Option<bool>,
+    cover_image: String,
+    logo: String,
 }
 
 /// Django's `resolve_publication`: the visibility and publication time to store. Only
@@ -578,6 +580,8 @@ struct PatchedRow {
     publication_time: Option<Stamp>,
     parley_enabled: Option<bool>,
     slug: String,
+    cover_image: String,
+    logo: String,
 }
 
 /// Django's `event_chat_may_close`: following the sphere (`None`) can go either way; turning
@@ -636,7 +640,7 @@ pub(crate) async fn patch_event(
     patch: &EventPatch,
 ) -> laravel::Result<Result<(), EventRefusal>> {
     let current: PatchedRow = db::query!(
-        "SELECT start_time, end_time, publication_time, parley_enabled, slug FROM event
+        "SELECT start_time, end_time, publication_time, parley_enabled, slug, cover_image, logo FROM event
           WHERE id = {event_id} AND sphere_id = {sphere_id} AND deleted_at IS NULL"
     )
     .select_one_as()
@@ -702,6 +706,8 @@ pub(crate) async fn patch_event(
         Ok(())
     })
     .await?;
+    uploads::delete_replaced(&current.cover_image, patch.cover_image.as_ref()).await;
+    uploads::delete_replaced(&current.logo, patch.logo.as_ref()).await;
     Ok(Ok(()))
 }
 
@@ -715,10 +721,11 @@ async fn slug_taken(sphere_id: i64, event_id: i64, slug: &str) -> laravel::Resul
 }
 
 async fn stored_publication(event_id: i64) -> laravel::Result<StoredPublication> {
-    let stored: Option<StoredPublication> =
-        db::query!("SELECT visibility, publication_time, parley_enabled FROM event WHERE id = {event_id}")
-            .select_one_as()
-            .await?;
+    let stored: Option<StoredPublication> = db::query!(
+        "SELECT visibility, publication_time, parley_enabled, cover_image, logo FROM event WHERE id = {event_id}"
+    )
+    .select_one_as()
+    .await?;
     stored.ok_or_else(|| laravel::abort(404))
 }
 
@@ -777,8 +784,8 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
     let placeholders = checked(input.use_session_cover_placeholders.as_deref());
     let participants = checked(input.use_participants_label.as_deref());
     let (replaces_cover, replaces_logo) = (cover.is_some(), logo.is_some());
-    let (cover_path, cover_name) = cover.unwrap_or_default();
-    let (logo_path, logo_name) = logo.unwrap_or_default();
+    let (cover_path, cover_name) = cover.clone().unwrap_or_default();
+    let (logo_path, logo_name) = logo.clone().unwrap_or_default();
     let closes_chat = event_chat_may_close(stored.parley_enabled, chat);
     write::transaction(async |_tx| {
         db::query!(
@@ -803,6 +810,8 @@ pub(crate) async fn update(Params(slug): Params<String>, request: Request) -> la
         Ok(())
     })
     .await?;
+    uploads::delete_replaced(&stored.cover_image, cover.as_ref()).await;
+    uploads::delete_replaced(&stored.logo, logo.as_ref()).await;
     let new_cover = input.cover_image.as_ref().filter(|_| replaces_cover);
     keep_design(event_id, design, new_cover, (&cover_name, &panel.context.now_stored())).await?;
     crate::note!(

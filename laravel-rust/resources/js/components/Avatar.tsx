@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { useT } from "../i18n";
+import { initials } from "../initials";
 import { Icon } from "./Icon";
 import { exclamationTriangleMini } from "./icons";
 
@@ -61,7 +62,7 @@ export function Avatar({
           aria-hidden="true"
         >
           <span className={`text-xs font-semibold ${text}`} data-ph-mask="">
-            {[...name].slice(0, 2).join("").toUpperCase()}
+            {initials(name)}
           </span>
         </div>
         {url !== null && !failed && (

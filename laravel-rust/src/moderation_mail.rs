@@ -29,14 +29,6 @@ pub(crate) fn reference(case_id: i64) -> String {
     format!("Z-{case_id}")
 }
 
-pub(crate) fn locale_of(language: &str) -> Locale {
-    if language.starts_with("en") {
-        Locale::En
-    } else {
-        Locale::Pl
-    }
-}
-
 /// Each label spelled out in its own `t` call, so the catalog script finds it.
 pub(crate) fn category_label(locale: Locale, category: &str) -> String {
     match category {
@@ -185,7 +177,7 @@ pub(crate) async fn alert_staff(alert: StaffAlert<'_>) -> laravel::Result<()> {
 }
 
 pub(crate) async fn send_receipt(case_id: i64, address: &str, language: &str, category: &str) -> laravel::Result<()> {
-    let locale = locale_of(language);
+    let locale = Locale::of(language);
     let body = [
         locale
             .t("Thank you. We received your report of content that may be illegal (%(category)s). Its reference is %(reference)s.")
@@ -211,7 +203,7 @@ pub(crate) async fn send_outcome(
     actioned: bool,
     text: &str,
 ) -> laravel::Result<()> {
-    let locale = locale_of(language);
+    let locale = Locale::of(language);
     let verdict = if actioned {
         locale.t("We reviewed your report %(reference)s and acted on the content.")
     } else {
@@ -302,7 +294,7 @@ pub(crate) async fn send_statement(
     language: &str,
     statement: &Statement<'_>,
 ) -> laravel::Result<()> {
-    let locale = locale_of(language);
+    let locale = Locale::of(language);
     let mail = Moderation {
         subject: subject(case_id, &locale.t("A moderation decision about your account")),
         body: statement_body(locale, statement),

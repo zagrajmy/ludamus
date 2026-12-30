@@ -8,6 +8,7 @@ use crate::write;
 use hmac::{Hmac, KeyInit, Mac};
 use laravel::db;
 use laravel::prelude::*;
+use mail_parser::{Message, MessageParser, MessagePart, PartKind};
 use sha2::{Digest, Sha256};
 
 use crate::django_session::hex;
@@ -60,95 +61,9 @@ fn signed(header: &str, secret: &str, body: &[u8], now: i64) -> bool {
     })
 }
 
-/// A message's header block, unfolded, with lower-case names.
-fn headers(head: &str) -> Vec<(String, String)> {
-    let mut found: Vec<(String, String)> = Vec::new();
-    for line in head.lines() {
-        if line.starts_with([' ', '\t']) {
-            if let Some((_, value)) = found.last_mut() {
-                value.push(' ');
-                value.push_str(line.trim());
-            }
-        } else if let Some((name, value)) = line.split_once(':') {
-            found.push((name.trim().to_ascii_lowercase(), value.trim().to_owned()));
-        }
-    }
-    found
-}
-
-fn header<'a>(found: &'a [(String, String)], name: &str) -> &'a str {
-    found
-        .iter()
-        .find(|(key, _)| key == name)
-        .map_or("", |(_, value)| value.as_str())
-}
-
-fn split_message(raw: &str) -> (&str, &str) {
-    raw.split_once("\r\n\r\n")
-        .or_else(|| raw.split_once("\n\n"))
-        .unwrap_or((raw, ""))
-}
-
-fn parameter(value: &str, name: &str) -> Option<String> {
-    value.split(';').skip(1).find_map(|part| {
-        let (key, found) = part.trim().split_once('=')?;
-        key.trim()
-            .eq_ignore_ascii_case(name)
-            .then(|| found.trim().trim_matches('"').to_owned())
-    })
-}
-
-fn quoted_printable(text: &str) -> Vec<u8> {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        if byte == b'=' {
-            let pair = bytes.get(at.saturating_add(1)..at.saturating_add(3));
-            match pair {
-                Some(b"\r\n") => at = at.saturating_add(3),
-                Some([b'\n', ..]) => at = at.saturating_add(2),
-                Some(pair) => {
-                    if let Some(value) = std::str::from_utf8(pair)
-                        .ok()
-                        .and_then(|digits| u8::from_str_radix(digits, 16).ok())
-                    {
-                        decoded.push(value);
-                        at = at.saturating_add(3);
-                    } else {
-                        decoded.push(b'=');
-                        at = at.saturating_add(1);
-                    }
-                }
-                None => at = at.saturating_add(1),
-            }
-        } else {
-            decoded.push(byte);
-            at = at.saturating_add(1);
-        }
-    }
-    decoded
-}
-
-/// Bytes as text, less the NUL characters no Postgres column keeps.
-fn without_nul(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).replace('\0', "")
-}
-
-fn decoded_body(found: &[(String, String)], body: &str) -> String {
-    let encoding = header(found, "content-transfer-encoding").to_ascii_lowercase();
-    let bytes = match encoding.as_str() {
-        "quoted-printable" => quoted_printable(body),
-        "base64" => {
-            use base64::Engine;
-            let compact: String = body.chars().filter(|character| !character.is_whitespace()).collect();
-            base64::engine::general_purpose::STANDARD
-                .decode(compact)
-                .unwrap_or_default()
-        }
-        _ => body.as_bytes().to_vec(),
-    };
-    without_nul(&bytes)
+/// The text less the NUL characters no Postgres column keeps.
+fn without_nul(text: &str) -> String {
+    text.replace('\0', "")
 }
 
 /// Django's `strip_tags`, enough for an HTML-only mail.
@@ -166,89 +81,13 @@ fn strip_tags(html: &str) -> String {
     text
 }
 
-struct Parsed {
-    plain: Option<String>,
-    html: Option<String>,
-    attachments: Vec<String>,
-    calendars: Vec<String>,
-}
-
-impl Parsed {
-    const fn new() -> Self {
-        Self {
-            plain: None,
-            html: None,
-            attachments: Vec::new(),
-            calendars: Vec::new(),
-        }
-    }
-}
-
-/// Walks a MIME tree for its first plain and HTML bodies, its calendar parts and its
-/// attachments' names.
-fn walk(found: &[(String, String)], body: &str, parsed: &mut Parsed, depth: usize) {
-    let content_type = header(found, "content-type");
-    let kind = content_type
-        .split(';')
-        .next()
-        .unwrap_or("text/plain")
-        .trim()
-        .to_ascii_lowercase();
-    let disposition = header(found, "content-disposition");
-    if kind.starts_with("multipart/") && depth < 8 {
-        let Some(boundary) = parameter(content_type, "boundary") else {
-            return;
-        };
-        let marker = format!("--{boundary}");
-        for part in body.split(marker.as_str()).skip(1) {
-            if part.starts_with("--") {
-                break;
-            }
-            let part = part.trim_start_matches(['\r', '\n']);
-            let (head, inner) = split_message(part);
-            walk(&headers(head), inner, parsed, depth.saturating_add(1));
-        }
-        return;
-    }
-    if matches!(kind.as_str(), "text/calendar" | "application/ics") {
-        parsed.calendars.push(decoded_body(found, body));
-    }
-    let kind_label = if kind.is_empty() {
-        "text/plain".to_owned()
-    } else {
-        kind.clone()
-    };
-    if disposition.to_ascii_lowercase().starts_with("attachment") {
-        let name = parameter(disposition, "filename")
-            .or_else(|| parameter(content_type, "name"))
-            .unwrap_or(kind_label);
-        parsed.attachments.push(name);
-        return;
-    }
-    match kind.as_str() {
-        "text/plain" | "" if parsed.plain.is_none() => parsed.plain = Some(decoded_body(found, body)),
-        "text/html" if parsed.html.is_none() => parsed.html = Some(decoded_body(found, body)),
-        _ => {}
-    }
-}
-
-/// Django's `parseaddr` and `validate_email`, enough for a sender line.
-fn address(from: &str) -> (String, String) {
-    let (name, address) = match (from.rfind('<'), from.rfind('>')) {
-        (Some(open), Some(close)) if open < close => (
-            from.get(..open).unwrap_or_default().trim().trim_matches('"').to_owned(),
-            from.get(open.saturating_add(1)..close)
-                .unwrap_or_default()
-                .trim()
-                .to_owned(),
-        ),
-        _ => (String::new(), from.trim().to_owned()),
-    };
+/// The sender's address in lower case, or `""` for one Django's `validate_email` refuses.
+fn valid_address(address: &str) -> String {
     let valid = address.len() <= ADDRESS_MAX_LENGTH
         && address.split_once('@').is_some_and(|(local, domain)| {
             !local.is_empty() && domain.contains('.') && !address.contains(char::is_whitespace)
         });
-    (name, if valid { address.to_lowercase() } else { String::new() })
+    if valid { address.to_lowercase() } else { String::new() }
 }
 
 fn clipped(text: &str) -> String {
@@ -264,46 +103,84 @@ pub(crate) struct InboundEmail {
     pub(crate) attachments: Vec<String>,
 }
 
-/// Django's `parse_mail`.
+/// The body a reader sees: the plain text, else the HTML without its tags.
+fn body(message: &Message<'_>) -> String {
+    let Some(part) = message.text_body().next() else {
+        return String::new();
+    };
+    let text = part.text().unwrap_or_default();
+    if matches!(part.kind(), PartKind::Html) {
+        strip_tags(&text)
+    } else {
+        text.into_owned()
+    }
+}
+
+/// An attachment's name, or its content type when the sender gave none.
+fn attachment_name(part: &MessagePart<'_>) -> String {
+    if let Some(name) = part.attachment_name() {
+        return without_nul(name);
+    }
+    part.content_type().map_or_else(
+        || "text/plain".to_owned(),
+        |kind| {
+            kind.subtype().map_or_else(
+                || kind.ctype().to_owned(),
+                |subtype| format!("{}/{subtype}", kind.ctype()),
+            )
+        },
+    )
+}
+
+/// Django's `parse_mail`: headers, names and bodies decoded from whatever the sender wrote.
 pub(crate) fn parse_mail(raw: &[u8]) -> InboundEmail {
-    let text = without_nul(raw);
-    let (head, body) = split_message(&text);
-    let found = headers(head);
-    let (name, from_address) = address(header(&found, "from"));
-    let mut message_id = header(&found, "message-id").trim().to_owned();
+    let bytes: Vec<u8> = raw.iter().copied().filter(|byte| *byte != 0).collect();
+    let message = MessageParser::default().parse(&bytes);
+    let sender = message.as_ref().and_then(|message| message.from()?.first());
+    let mut message_id = message
+        .as_ref()
+        .and_then(|message| message.message_id())
+        .map_or_default(|id| format!("<{}>", without_nul(id)));
     if message_id.is_empty() || message_id.chars().count() > LINE_MAX_LENGTH {
         // NOTE: a mail without a usable one is still filed once, by its bytes.
         message_id = format!("<{}@posta>", hex(&Sha256::digest(raw)));
     }
-    let mut parsed = Parsed::new();
-    walk(&found, body, &mut parsed, 0);
-    let content = parsed
-        .plain
-        .or_else(|| parsed.html.map(|html| strip_tags(&html)))
-        .unwrap_or_default();
+    let subject = message.as_ref().and_then(Message::subject).unwrap_or_default();
+    let subject = subject.split_whitespace().collect::<Vec<_>>().join(" ");
     InboundEmail {
         message_id,
-        from_address,
-        from_name: clipped(&name),
-        subject: clipped(
-            &header(&found, "subject")
-                .split_whitespace()
-                .collect::<Vec<_>>()
-                .join(" "),
-        ),
-        body: content.replace("\r\n", "\n").trim().to_owned(),
-        attachments: parsed.attachments,
+        from_address: valid_address(sender.and_then(|sender| sender.address()).unwrap_or_default()),
+        from_name: clipped(&without_nul(
+            sender.and_then(|sender| sender.name()).unwrap_or_default(),
+        )),
+        subject: clipped(&without_nul(&subject)),
+        body: without_nul(&message.as_ref().map_or_default(body))
+            .replace("\r\n", "\n")
+            .trim()
+            .to_owned(),
+        attachments: message
+            .iter()
+            .flat_map(Message::attachments)
+            .map(|part| attachment_name(&part))
+            .collect(),
     }
 }
 
 /// Every `text/calendar` or `application/ics` part of a raw message, decoded, in order.
 #[must_use]
 pub(crate) fn calendar_parts(raw: &[u8]) -> Vec<String> {
-    let text = without_nul(raw);
-    let (head, body) = split_message(&text);
-    let mut parsed = Parsed::new();
-    walk(&headers(head), body, &mut parsed, 0);
-    parsed.calendars
+    let message = MessageParser::default().parse(raw);
+    message
+        .iter()
+        .flat_map(Message::parts)
+        .filter(|part| part.is_content_type("text", "calendar") || part.is_content_type("application", "ics"))
+        .map(|part| {
+            let text = part
+                .text()
+                .unwrap_or_else(|| String::from_utf8_lossy(&part.decoded()).into_owned().into());
+            without_nul(&text)
+        })
+        .collect()
 }
 
 /// The case a subject names in "[Z-1234]", if there is one.
@@ -468,6 +345,33 @@ mod tests {
         assert_eq!(mail.body, "Zażółć");
         assert_eq!(mail.attachments, vec!["plan.png".to_owned()]);
         assert!(mail.message_id.ends_with("@posta>"));
+    }
+
+    /// Mail clients write accented headers as encoded words, and older ones send bodies in the
+    /// charset of their language; a reply's case reference can sit inside the encoded subject.
+    #[test]
+    fn a_polish_mail_is_decoded_wherever_it_is_encoded() {
+        let raw = b"From: =?UTF-8?Q?Micha=C5=82_=C5=BB?= <michal@example.com>\r\n\
+            Subject: =?UTF-8?B?UmU6IFtaLTEyXSBaZ8WCb3N6ZW5pZQ==?=\r\n =?ISO-8859-2?Q?_o_b=B3=EAdzie?=\r\n\
+            Content-Type: multipart/mixed; boundary=XX\r\n\r\n\
+            --XX\r\nContent-Type: text/plain; charset=iso-8859-2\r\nContent-Transfer-Encoding: 8bit\r\n\r\n\
+            Za\xbf\xf3\xb3\xe6\r\n--XX\r\nContent-Type: application/pdf\r\n\
+            Content-Disposition: attachment; filename*=UTF-8''regu%C5%82y.pdf\r\n\r\nAAAA\r\n--XX--\r\n";
+        let mail = parse_mail(raw);
+        assert_eq!(mail.from_name, "Micha\u{142} \u{17b}");
+        assert_eq!(mail.from_address, "michal@example.com");
+        assert_eq!(mail.subject, "Re: [Z-12] Zg\u{142}oszenie o b\u{142}\u{119}dzie");
+        assert_eq!(subject_reference(&mail.subject), Some(12));
+        assert_eq!(mail.body, "Za\u{17c}\u{f3}\u{142}\u{107}");
+        assert_eq!(mail.attachments, vec!["regu\u{142}y.pdf".to_owned()]);
+    }
+
+    /// Senders name charsets nobody knows; the text still arrives.
+    #[test]
+    fn an_html_mail_in_an_unknown_charset_still_gives_its_words() {
+        let raw = b"From: a@example.com\r\nContent-Type: text/html; charset=unknown-8bit\r\n\r\n\
+            <p>Hello <b>there</b></p>\r\n";
+        assert_eq!(parse_mail(raw).body, "Hello there");
     }
 
     #[test]

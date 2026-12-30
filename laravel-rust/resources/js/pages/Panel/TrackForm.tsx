@@ -64,6 +64,7 @@ export default function TrackForm({
   const { t, tc } = translator(shell.locale);
   const errors = (usePage().props.errors ?? {}) as Record<string, string | undefined>;
   const [busy, setBusy] = useState(false);
+  const confirming = errors.hiding_sessions !== undefined;
   const base = `/panel/event/${chrome.event.slug}/tracks`;
   const editing = track.slug !== null;
   const action = editing ? `${base}/${track.slug}/edit/` : `${base}/create/`;
@@ -77,6 +78,7 @@ export default function TrackForm({
         is_public: data.get("is_public") === null ? "" : "on",
         space_pks: data.getAll("space_pks").map(String),
         manager_pks: data.getAll("manager_pks").map(String),
+        confirmed_hiding: confirming ? "1" : "",
       },
       {
         preserveState: true,
@@ -91,7 +93,7 @@ export default function TrackForm({
         {t("Cancel")}
       </Button>
       <Button form="track-form" icon={editing ? checkOutline : plusOutline} disabled={busy}>
-        {editing ? t("Save Changes") : t("Create Track")}
+        {confirming ? t("Save anyway") : editing ? t("Save Changes") : t("Create Track")}
       </Button>
     </div>
   );
@@ -150,6 +152,12 @@ export default function TrackForm({
                       "Public tracks are shown to proposers in the submission wizard, and their sessions appear on the event schedule.",
                     )}
                   </p>
+                  {confirming && (
+                    <div className="mt-3 text-sm" role="alert">
+                      <p className="font-medium">{errors.hiding_sessions}</p>
+                      <p className="text-foreground-muted mt-1">{errors.hiding_sign_ups}</p>
+                    </div>
+                  )}
                 </div>
                 <Choices
                   title={t("Spaces")}

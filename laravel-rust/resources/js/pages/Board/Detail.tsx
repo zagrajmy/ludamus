@@ -7,12 +7,12 @@ import type { OwnResponse } from "../../generated/OwnResponse";
 
 import { Icon } from "../../components/Icon";
 import { arrowLeftOutline } from "../../components/icons";
+import { ShadowbanButton } from "../../components/ShadowbanDialog";
 import { type Translate, translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
-import { Field, FieldError, FieldScope, HelpText } from "../../tessera/Field";
-import { Legend } from "../../tessera/Label";
-import { Radio } from "../../tessera/Radio";
+import { Field, FormErrors } from "../../tessera/Field";
+import { ChoiceField } from "../../tessera/Radio";
 import { Textarea } from "../../tessera/Textarea";
 import { StatusBadge, TagPill, seekingLabel } from "./Index";
 
@@ -90,6 +90,7 @@ function RespondForm({ id, contacts, t }: { id: number; contacts: Choice[]; t: T
   };
   return (
     <form onSubmit={submit} className="flex flex-col border-t border-border pt-4">
+      <FormErrors errors={[errors.form]} />
       <Field
         name="message"
         label={t("Message")}
@@ -98,29 +99,15 @@ function RespondForm({ id, contacts, t }: { id: number; contacts: Choice[]; t: T
       >
         <Textarea rows={3} maxLength={1000} />
       </Field>
-      <fieldset aria-describedby="id_contact_help">
-        <Legend>{t("Contact")}</Legend>
-        <div className="flex flex-wrap gap-4">
-          {contacts.map((choice) => (
-            <Radio
-              key={choice.value}
-              name="contact"
-              value={choice.value}
-              defaultChecked={contacts.length === 1}
-            >
-              {choice.label}
-            </Radio>
-          ))}
-        </div>
-        <FieldScope
-          name="contact"
-          help={t("Shown to the author once you join their party.")}
-          error={errors.contact}
-        >
-          <HelpText />
-          <FieldError />
-        </FieldScope>
-      </fieldset>
+      <ChoiceField
+        type="radio"
+        name="contact"
+        label={t("Contact")}
+        required
+        options={contacts}
+        help={t("Shown to the author once you join their party.")}
+        error={errors.contact}
+      />
       <Button disabled={busy} className="w-full">
         {t("I'm interested")}
       </Button>
@@ -142,7 +129,7 @@ export default function Detail({
   signedIn: boolean;
   openForDays: number;
 }) {
-  const { t } = translator(shell.locale);
+  const { t, tc, n } = translator(shell.locale);
   const { card } = listing;
   const [busy, setBusy] = useState(false);
   const act = (verb: string) =>
@@ -195,7 +182,7 @@ export default function Detail({
           <div>
             <p className="flex flex-wrap items-center gap-x-3 text-sm font-medium text-coral-700 dark:text-coral-300">
               {seekingLabel(card, t)}
-              <StatusBadge card={card} t={t} />
+              <StatusBadge card={card} />
             </p>
             <h1 className="mt-1 break-words text-2xl font-bold text-foreground">{card.title}</h1>
             <p className="mt-2 break-words text-lg text-foreground-secondary">{card.what}</p>
@@ -221,7 +208,9 @@ export default function Detail({
             {fact(t("When"), card.when)}
             {(card.medium || card.place) &&
               fact(t("Where"), [card.medium, card.place].filter(Boolean).join(" · "))}
-            {listing.seats !== null && listing.seats > 0 && fact(t("Seats"), listing.seats)}
+            {listing.seats !== null &&
+              listing.seats > 0 &&
+              fact(tc("listing", "Seats"), listing.seats)}
             {fact(t("Posted by"), card.authorName)}
             {listing.partyMembers.length > 0 &&
               fact(t("Already in the party"), listing.partyMembers.join(", "))}
@@ -238,11 +227,11 @@ export default function Detail({
                 <>
                   {button("close", t("Close listing"))}
                   <p className="text-xs text-foreground-muted">
-                    {t(
+                    {n(
+                      "Open listings close %(days)s day after publishing; you can reopen yours.",
                       "Open listings close %(days)s days after publishing; you can reopen yours.",
-                      {
-                        days: openForDays,
-                      },
+                      openForDays,
+                      { days: openForDays },
                     )}
                   </p>
                 </>
@@ -284,6 +273,15 @@ export default function Detail({
               >
                 {t("Log in to respond")}
               </a>
+            </div>
+          )}
+          {listing.hideAuthor !== null && (
+            <div className="border-t border-border pt-4">
+              <ShadowbanButton
+                person={{ slug: listing.hideAuthor, name: card.authorName }}
+                label={t("Hide this person")}
+                t={t}
+              />
             </div>
           )}
         </aside>

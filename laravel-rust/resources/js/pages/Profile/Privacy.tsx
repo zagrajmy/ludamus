@@ -100,7 +100,7 @@ export default function Privacy({
           </p>
           <div className="mt-4">
             <ConsentReopen
-              className="btn btn-secondary px-4 py-2 text-sm"
+              className="btn btn-secondary px-4 py-2 text-sm w-full sm:w-auto"
               label={t("Change your choice")}
             />
           </div>

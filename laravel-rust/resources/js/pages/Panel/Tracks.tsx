@@ -119,7 +119,7 @@ export default function Tracks({
                     className="text-primary hover:text-primary/80 mr-4"
                   >
                     {t("Edit")}
-                  </a>
+                  </a>{" "}
                   <TextAction
                     tone="danger"
                     data-agent-confirm={t("Are you sure you want to delete this track?")}

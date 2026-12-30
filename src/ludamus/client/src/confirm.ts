@@ -1,5 +1,10 @@
 import { closeModal, openModal } from "./modal";
 
+declare const takeHeldSubmit: () => {
+  form: HTMLFormElement;
+  submitter: HTMLElement | null;
+} | null;
+
 const CONFIRM_DIALOG_ID = "confirm-dialog";
 
 let pendingConfirm: (() => void) | null = null;
@@ -11,15 +16,43 @@ const getConfirmDialog = () => {
 
 interface ConfirmOptions {
   icon?: string | null;
+  option?: string | null;
   title?: string | null;
   variant?: string | null;
 }
 
 const confirmOptions = (dataset: DOMStringMap) => ({
   icon: dataset.confirmIcon,
+  option: dataset.confirmOption,
   title: dataset.confirmTitle,
   variant: dataset.confirmVariant,
 });
+
+const getOptionInput = () => {
+  const element = document.getElementById("confirm-dialog-option");
+  return element instanceof HTMLInputElement ? element : null;
+};
+
+const offerOption = (dialog: HTMLDialogElement, label: string) => {
+  const row = dialog.querySelector<HTMLElement>("[data-confirm-option]");
+  const input = getOptionInput();
+  if (!row || !input) return;
+  row.hidden = !label;
+  input.checked = false;
+  row.querySelector("[data-confirm-option-label]")?.replaceChildren(label);
+};
+
+const postOption = (form: HTMLFormElement) => {
+  const name = form.dataset.confirmOptionName;
+  if (!name) return;
+  form.querySelector(`input[type="hidden"][name="${CSS.escape(name)}"]`)?.remove();
+  if (!getOptionInput()?.checked) return;
+  const field = document.createElement("input");
+  field.type = "hidden";
+  field.name = name;
+  field.value = "on";
+  form.append(field);
+};
 
 export const requestConfirm = (
   message: string,
@@ -67,6 +100,8 @@ export const requestConfirm = (
     for (const icon of icons) icon.hidden = icon !== wanted;
   }
 
+  offerOption(dialog, options.option ?? "");
+
   pendingConfirm = run;
   openModal(CONFIRM_DIALOG_ID, { updateUrl: false });
 };
@@ -93,6 +128,7 @@ document.addEventListener(
       message,
       form.dataset.confirmAction ?? null,
       () => {
+        postOption(form);
         confirmedForms.add(form);
         form.requestSubmit(submitter);
       },
@@ -141,3 +177,6 @@ document.addEventListener("click", (event) => {
 getConfirmDialog()?.addEventListener("close", () => {
   pendingConfirm = null;
 });
+
+const heldSubmit = takeHeldSubmit();
+heldSubmit?.form.requestSubmit(heldSubmit.submitter);

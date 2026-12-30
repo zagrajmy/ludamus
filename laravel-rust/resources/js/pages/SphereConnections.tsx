@@ -72,7 +72,7 @@ export default function SphereConnections({
                         >
                           <Icon icon={pencilSquareOutline} className="w-4 h-4 mr-1" />
                           {t("Edit")}
-                        </Link>
+                        </Link>{" "}
                         <Link
                           href={`${BASE}/${connection.id}/do/delete/`}
                           className="text-danger hover:text-danger/80 inline-flex items-center"
