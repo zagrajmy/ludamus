@@ -11,13 +11,16 @@ use laravel::time::civil::Date;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::avatar::gravatar;
+use crate::avatar;
 use crate::dates;
 use crate::http::context::{Context, parse_stored};
-use crate::http::handlers::event::{Pill, card_pills, duration_label};
+use crate::http::handlers::event::{
+    CardGuild, Face, Flags, Pill, SeatRow, card_faces, card_pills, duration_label, flags, guild_marks, seats,
+};
 use crate::http::handlers::feed::placeholder_cover_url;
 use crate::http::handlers::propose::{DAY_PARTS, part_window, programme_day};
 use crate::http::shell::display_name;
+use crate::seats::Id;
 use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
@@ -30,7 +33,7 @@ struct ProposalRow {
     duration: String,
     cover_image: String,
     host: String,
-    host_email: String,
+    presenter_id: Option<i64>,
 }
 
 #[derive(db::FromRow)]
@@ -62,6 +65,11 @@ pub(crate) struct ProposalCard {
     title: String,
     host: String,
     host_avatar: Option<String>,
+    // Django's `danger_ring`: the viewer shadowbanned the host.
+    host_flagged: bool,
+    guild: Option<CardGuild>,
+    enrolled: usize,
+    faces: Vec<Face>,
     description: String,
     cover_url: Option<String>,
     duration: String,
@@ -183,7 +191,7 @@ async fn pending_proposals(event_id: i64, presenter: Option<i64>) -> laravel::Re
                 s.participants_limit AS participants_limit, s.min_age AS min_age,
                 s.duration AS duration, s.cover_image AS cover_image,
                 COALESCE(NULLIF(u.name, ''), s.facilitator_name, '') AS host,
-                COALESCE(u.email, '') AS host_email
+                s.presenter_id AS presenter_id
            FROM session s
            LEFT JOIN \"user\" u ON u.id = s.presenter_id
           WHERE s.event_id = {event_id} AND s.status = 'pending' AND s.deleted_at IS NULL
@@ -193,6 +201,23 @@ async fn pending_proposals(event_id: i64, presenter: Option<i64>) -> laravel::Re
     )
     .select_as()
     .await
+}
+
+/// The seats still held on the event's pending sessions. A session taken off the timetable
+/// keeps them; most proposals never had any, so only those that do are read.
+async fn seats_of_proposals(event_id: i64) -> laravel::Result<HashMap<i64, Vec<SeatRow>>> {
+    let held: Vec<Id> = db::query!(
+        "SELECT DISTINCT p.session_id AS id FROM session_participant p JOIN session s ON s.id = p.session_id
+          WHERE s.event_id = {event_id} AND s.status = 'pending' AND s.deleted_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM agenda_item a WHERE a.session_id = s.id)"
+    )
+    .select_as()
+    .await?;
+    let mut seated = HashMap::new();
+    for Id { id } in held {
+        seated.insert(id, seats(event_id, Some(id)).await?);
+    }
+    Ok(seated)
 }
 
 async fn cards(
@@ -221,9 +246,18 @@ async fn cards(
     .await?;
     let mut offers = offered_times(context, parts, slots);
     let mut pills = card_pills(event_id).await?;
+    let hosts: Vec<i64> = rows.iter().filter_map(|row| row.presenter_id).collect();
+    let pictures = avatar::pictures(&hosts).await?;
+    let flagged = match &context.viewer {
+        Some(viewer) => flags(viewer.id).await?,
+        None => Flags::new(),
+    };
+    let mut guilds = guild_marks(context.sphere.id, event_id).await?;
+    let mut seated = seats_of_proposals(event_id).await?;
     Ok(rows
         .into_iter()
         .map(|row| {
+            let people = seated.remove(&row.id).unwrap_or_default();
             let offered = offers.remove(&row.id).unwrap_or_default();
             let mut labels = offered.iter();
             let first_offer = labels
@@ -241,9 +275,11 @@ async fn cards(
             ProposalCard {
                 id: row.id,
                 host: display_name(&row.host, &row.host),
-                host_avatar: (!row.host_email.is_empty())
-                    .then(|| gravatar(&row.host_email))
-                    .flatten(),
+                host_avatar: row.presenter_id.and_then(|host| pictures.get(&host).cloned()),
+                host_flagged: row.presenter_id.is_some_and(|host| flagged.contains_key(&host)),
+                guild: guilds.remove(&row.id),
+                enrolled: people.iter().filter(|seat| seat.status == "confirmed").count(),
+                faces: card_faces(&people, &flagged),
                 description: row.description,
                 cover_url,
                 duration: duration_label(&row.duration),

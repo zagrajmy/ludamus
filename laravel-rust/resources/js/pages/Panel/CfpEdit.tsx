@@ -70,14 +70,14 @@ export default function CfpEdit({
     });
   };
   const actions = (
-    <div className="flex items-center space-x-3">
+    <>
       <Button href={`${base}/`} variant="secondary">
         {t("Cancel")}
       </Button>
       <Button form="cfp-edit-form" icon={checkOutline} disabled={busy}>
         {t("Save")}
       </Button>
-    </div>
+    </>
   );
   return (
     <PanelLayout
@@ -89,7 +89,7 @@ export default function CfpEdit({
       actions={actions}
     >
       <div className="panel-bleed">
-        <form id="cfp-edit-form" method="post" onSubmit={submit} className="max-w-2xl space-y-6">
+        <form id="cfp-edit-form" method="post" onSubmit={submit} className="max-w-2xl">
           <CsrfField />
           <div className="card">
             <div className="card-body">
@@ -113,7 +113,7 @@ export default function CfpEdit({
                     placeholder={t("Describe this category for proposers.")}
                   />
                 </Labelled>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <Labelled
                     name="start_time"
                     label={t("Submissions open")}
@@ -128,7 +128,7 @@ export default function CfpEdit({
               </div>
             </div>
           </div>
-          <div className="card">
+          <div className="card mt-6">
             <div className="card-body">
               <h3 className="text-lg font-semibold text-foreground mb-2">
                 {t("Participant Limits")}
@@ -138,7 +138,7 @@ export default function CfpEdit({
                   "Bounds on what a proposal submitted through the call for proposals may ask for. Your own forms in this panel are not limited by them.",
                 )}
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Labelled
                   name="min_participants_limit"
                   label={t("Minimum participants")}
@@ -190,10 +190,10 @@ export default function CfpEdit({
             )}
             fieldsUrl={`${base}/session-fields/`}
           />
-          <div className="card">
+          <div className="card mt-6">
             <div className="card-body">
               <h3 className="text-lg font-semibold text-foreground mb-2">{t("Availability")}</h3>
-              <p className="text-sm text-foreground-muted mb-6">
+              <p className="text-sm text-foreground-muted mb-4">
                 {t(
                   "Ask proposers when they could run this. Where the event has availability windows, they pick from those; otherwise they pick parts of a day (a morning, an evening, and so on) taken from the event's own dates, so there is nothing else to set up.",
                 )}

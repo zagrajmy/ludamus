@@ -4,16 +4,11 @@
 use std::collections::HashMap;
 
 use laravel::db;
-use laravel::http::Redirect;
 use laravel::prelude::*;
 use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::{Context, Locale, Viewer};
-use crate::percent;
-
-/// Django's `LOGIN_URL`.
-const LOGIN_URL: &str = "/crowd/login-required/";
 
 /// Which sidebar row the page is (Django's `profile_active_tab`).
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, TS)]
@@ -49,13 +44,7 @@ pub(crate) struct ProfileSidebar {
 
 /// Django's `LoginRequiredMixin`: the signed-in viewer, or the redirect to sign in.
 pub(crate) fn signed_in(context: &Context) -> Result<&Viewer, Response> {
-    context.viewer.as_ref().ok_or_else(|| {
-        let next = context
-            .query
-            .as_ref()
-            .map_or_else(|| context.path.clone(), |query| format!("{}?{query}", context.path));
-        Redirect::to(format!("{LOGIN_URL}?next={}", percent::path(&next))).into_response()
-    })
+    context.viewer.as_ref().ok_or_else(|| context.sign_in_first())
 }
 
 #[derive(db::FromRow)]

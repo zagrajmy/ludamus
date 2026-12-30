@@ -8,7 +8,7 @@ import type { Publication } from "../../generated/Publication";
 import type { ShellProps } from "../../layouts/Shell";
 
 import { CoverDesignerLink } from "../../components/CoverDesignerLink";
-import { checkOutline, trashMini } from "../../components/icons";
+import { checkOutline, trashOutline } from "../../components/icons";
 import { MarkdownTextarea } from "../../components/MarkdownTextarea";
 import { translator } from "../../i18n";
 import { type Chrome, PanelLayout, TabShell, settingsTabs } from "../../layouts/Panel";
@@ -526,7 +526,7 @@ function DeletionCard({
             <Field name="event_name" label={label} error={error} required>
               <Input autoComplete="off" spellCheck={false} />
             </Field>
-            <Button variant="danger" icon={trashMini} disabled={busy}>
+            <Button variant="danger" icon={trashOutline} disabled={busy}>
               {button}
             </Button>
           </form>

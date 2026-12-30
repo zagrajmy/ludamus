@@ -13,11 +13,11 @@ use ts_rs::TS;
 
 use crate::enrollment::Policy;
 use crate::http::context::Context;
-use crate::http::handlers::enroll::read_listed_session;
 use crate::http::shell::{set_title, shell};
 use crate::promotion::fill_freed_seats;
 use crate::seats::{
-    SessionRow, eligible_windows, lock_people, lock_session, overlapping, seats_taken, statuses, write_status,
+    SessionRow, code_holds_place, eligible_windows, lock_people, lock_session, overlapping, read_session, seats_taken,
+    statuses, write_status,
 };
 use crate::write;
 
@@ -119,9 +119,18 @@ async fn target(
     }
     let anonymous_event: Option<i64> = state.get("anonymous_event_id");
     let code: Option<String> = state.get("anonymous_user_code");
-    let Some(session) = read_listed_session(context, slug, session_id).await? else {
+    let Some(session) = read_session(context, slug, session_id).await? else {
         return Ok(Err(Refusal::SessionNotFound));
     };
+    // SAFETY: before every other refusal: session ids can be counted through, so a hidden
+    // session answers a stranger as a missing one does.
+    let holds = match code.as_deref() {
+        Some(code) if session.hidden() => code_holds_place(session.id, code).await?,
+        _ => false,
+    };
+    if session.hidden() && !holds {
+        return Ok(Err(Refusal::SessionNotFound));
+    }
     if anonymous_event != Some(session.event_id) {
         return Ok(Err(Refusal::NotForThisSession(event_slug(anonymous_event).await?)));
     }
@@ -144,7 +153,7 @@ async fn target(
     let policy = Policy::for_anonymous(&windows);
     let limit = policy.effective_participants_limit(session.participants_limit);
     Ok(Ok(Target {
-        allows: scheduled && policy.can_enroll(),
+        allows: scheduled && !session.hidden() && policy.can_enroll(),
         limit,
         session,
         user,

@@ -18,6 +18,7 @@ use ts_rs::TS;
 
 use super::board::{self, Contact};
 use crate::http::context::{Context, Locale};
+use crate::http::handlers::board_limits;
 use crate::http::handlers::crowd::fields;
 use crate::http::panel::Choice;
 use crate::http::shell::{set_title, shell};
@@ -79,12 +80,29 @@ pub(crate) struct OwnResponse {
     author_contact: Option<PartyContact>,
 }
 
+impl OwnResponse {
+    /// The response as a closed listing shows it. A real close stores this stage; a listing a
+    /// shadowban hides only shows it.
+    pub(crate) fn after_close(self) -> Self {
+        let stage = if self.stage == Stage::Waiting {
+            Stage::NotChosen
+        } else {
+            self.stage
+        };
+        Self { stage, ..self }
+    }
+}
+
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub(crate) struct ListingResponseRow {
     id: i64,
     user_name: String,
+    user_slug: String,
+    avatar_url: Option<String>,
+    // The listing's author shadowbanned this person.
+    is_shadowbanned: bool,
     message: String,
     stage: Stage,
     decline_message: String,
@@ -143,7 +161,7 @@ pub(super) async fn waiting_responders(listing_id: i64) -> laravel::Result<Vec<(
         .await?;
     Ok(rows
         .into_iter()
-        .map(|row| (row.user_id, row.language.as_deref().map_or(Locale::Pl, Locale::of)))
+        .map(|row| (row.user_id, row.language.as_deref().map_or(Locale::En, Locale::of)))
         .collect())
 }
 
@@ -156,7 +174,9 @@ struct WaitingRow {
 macro_rules! response_select {
     ($where:literal) => {
         concat!(
-            "SELECT r.id AS id, r.user_id AS user_id, u.name AS user_name, r.message AS message,
+            "SELECT r.id AS id, r.user_id AS user_id, u.name AS user_name, u.slug AS user_slug,
+                    EXISTS (SELECT 1 FROM shadowban b WHERE b.owner_id = l.author_id AND b.target_id = r.user_id)
+                      AS shadowbanned, r.message AS message,
                     r.decline_message AS decline_message, r.creation_time AS creation_time,
                     COALESCE(p.name, '') AS party_name, r.contact AS contact,
                     u.discord_username AS discord, u.email AS email,
@@ -178,6 +198,8 @@ struct ResponseRow {
     id: i64,
     user_id: i64,
     user_name: String,
+    user_slug: String,
+    shadowbanned: bool,
     message: String,
     decline_message: String,
     creation_time: Stamp,
@@ -339,12 +361,41 @@ fn clean_response(
     }
 }
 
+/// Django's `notify_listing_interested`: the author's bell, in their language.
+async fn ring_interested(
+    context: &Context,
+    listing: &board::ListingRow,
+    responder: &str,
+    message: &str,
+    now: &Stamp,
+) -> laravel::Result<()> {
+    let speaks = bell::language(listing.author_id).await?;
+    let title = speaks
+        .t("%(name)s is interested in %(listing)s")
+        .replace("%(name)s", responder)
+        .replace("%(listing)s", &listing.title);
+    let listing_id = listing.id;
+    let payload = format!("{{\"listing_id\": {listing_id}}}");
+    bell::ring(
+        listing.author_id,
+        Bell {
+            kind: "listing_interested",
+            title: &title,
+            body: message,
+            url: &format!("{}/board/{listing_id}/responses/", context.root_origin()),
+            payload: &payload,
+        },
+        now,
+    )
+    .await
+}
+
 /// Django's `ListingRespondActionView`.
 pub(crate) async fn respond(Params(id): Params<i64>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     board::gate(&context)?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(board::sign_in(&context));
+        return Ok(context.sign_in_first());
     };
     let listing = board::read(context.sphere.id, id)
         .await?
@@ -355,14 +406,21 @@ pub(crate) async fn respond(Params(id): Params<i64>, request: Request) -> larave
     }
     let (message, contact) = clean_response(&context, &fields(&request)?)?;
     let existing = own_response(id, user_id).await?;
+    let throttled = board_limits::take_response(user_id).await?.err();
     if !can_respond(
         board::Status::parse(&listing.status),
         listing.author_id,
         user_id,
         existing.as_ref(),
     ) {
-        stale(&context)?;
+        match throttled {
+            Some(throttled) => inertia::flash("error", throttled.message(&context))?,
+            None => stale(&context)?,
+        }
         return Ok(to_detail(id));
+    }
+    if let Some(throttled) = throttled {
+        return Err(throttled.refusal(&context));
     }
     let channels = board::contact_channels(user_id).await?;
     if !channels.iter().any(|channel| board::contact_name(*channel) == contact) {
@@ -387,24 +445,7 @@ pub(crate) async fn respond(Params(id): Params<i64>, request: Request) -> larave
         if inserted == 0 {
             return Ok(false);
         }
-        let speaks = bell::language(listing.author_id).await?;
-        let title = speaks
-            .t("%(name)s is interested in %(listing)s")
-            .replace("%(name)s", &viewer.name)
-            .replace("%(listing)s", &listing.title);
-        let payload = format!("{{\"listing_id\": {id}}}");
-        bell::ring(
-            listing.author_id,
-            Bell {
-                kind: "listing_interested",
-                title: &title,
-                body: &message,
-                url: &format!("{}/board/{id}/responses/", context.root_origin()),
-                payload: &payload,
-            },
-            &now,
-        )
-        .await?;
+        ring_interested(&context, &listing, &viewer.name, &message, &now).await?;
         Ok(true)
     })
     .await?;
@@ -422,7 +463,7 @@ pub(crate) async fn withdraw(Params(id): Params<i64>, request: Request) -> larav
     let context = Context::load(&request).await?;
     board::gate(&context)?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(board::sign_in(&context));
+        return Ok(context.sign_in_first());
     };
     board::read(context.sphere.id, id)
         .await?
@@ -455,7 +496,7 @@ pub(crate) async fn withdraw(Params(id): Params<i64>, request: Request) -> larav
 async fn authored(context: &Context, id: i64) -> laravel::Result<Result<board::ListingRow, Response>> {
     board::gate(context)?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(Err(board::sign_in(context)));
+        return Ok(Err(context.sign_in_first()));
     };
     let author_id = viewer.id;
     let row = board::read(context.sphere.id, id).await?;
@@ -509,6 +550,7 @@ pub(crate) async fn index(
         .bind(tab.as_str())
         .select_as()
         .await?;
+    let mut pictures = crate::avatar::pictures(&rows.iter().map(|row| row.user_id).collect::<Vec<_>>()).await?;
     let responses: Vec<ListingResponseRow> = rows
         .into_iter()
         .map(|row| {
@@ -517,6 +559,9 @@ pub(crate) async fn index(
             ListingResponseRow {
                 id: row.id,
                 user_name: row.user_name,
+                user_slug: row.user_slug,
+                avatar_url: pictures.remove(&row.user_id),
+                is_shadowbanned: row.shadowbanned,
                 message: row.message,
                 stage,
                 decline_message: row.decline_message,

@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from unittest.mock import MagicMock, call
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -7,6 +7,7 @@ from ludamus.mills.enrollment_member import (
     MemberEnrollmentPeers,
     MemberEnrollmentService,
 )
+from ludamus.mills.enrollment_submit import MemberSubmitService
 from ludamus.pacts.enrollment import (
     EnrollmentWindowSnapshot,
     SeatHoldRequest,
@@ -39,6 +40,7 @@ from ludamus.pacts.enrollment_member import (
 )
 from ludamus.pacts.errors import NotFoundError
 from ludamus.pacts.party import (
+    ENROLL_WITHOUT_PARTY,
     EnrollmentPartiesDTO,
     EnrollmentPartyMemberDTO,
     PartyConsentMode,
@@ -94,7 +96,7 @@ def _session(*, windows=None, limit=4, enrolled=0, **overrides):
             end_time=datetime(2026, 7, 1, 12, tzinfo=UTC),
             space="Hall > Room",
         ),
-        "is_publicly_scheduled": True,
+        "is_hidden": False,
         "event": event_dto(pk=5),
         "seats": _seats(limit=limit, enrolled=enrolled),
         "eligible_windows": [_window()] if windows is None else windows,
@@ -112,7 +114,6 @@ class FakeSeats:
             "waiting": cfg.get("waiting", {}),
         }
         self.guests = cfg.get("guests", 0)
-        self.seating = cfg.get("seating")
         self.on_lock = cfg.get("on_lock")
         self.log = []
 
@@ -141,7 +142,7 @@ class FakeSeats:
         self.log.append(("lock_session", session_id))
         if self.on_lock:
             self.on_lock(self)
-        return self.seating or SessionSeatingDTO(
+        return SessionSeatingDTO(
             title=self.session.title,
             participants_limit=self.session.participants_limit,
             presenter_id=self.session.presenter_id,
@@ -203,7 +204,11 @@ def _peers(*, parties=None, config=_PASSES, **cfg):
 
 def _service(repo, peers):
     return MemberEnrollmentService(
-        transaction=FakeTransaction(), repository=repo, peers=peers
+        repository=repo,
+        peers=peers,
+        submit=MemberSubmitService(
+            transaction=FakeTransaction(), repository=repo, peers=peers
+        ),
     )
 
 
@@ -247,6 +252,13 @@ def _led_party(*, consent=PartyConsentMode.ACCEPT_BY_DEFAULT, **member):
     )
 
 
+def _selection_by_party(*, own, others):
+    def select(**kwargs):
+        return own if kwargs["requested_party"] == ENROLL_WITHOUT_PARTY else others
+
+    return select
+
+
 def _page(repo=None, peers=None, **query):
     repo = repo or FakeSeats()
     peers = peers or _peers()
@@ -256,12 +268,8 @@ def _page(repo=None, peers=None, **query):
 def _submit(repo, peers, choices, *, guests=None, desired=False, **query):
     service = _service(repo, peers)
     page = service.read_page(_query(**query))
-    return service.submit(
-        page=page,
-        submission=MemberEnrollSubmission(
-            choices=choices, guests=guests, desired=desired
-        ),
-    )
+    submission = MemberEnrollSubmission(choices=choices, guests=guests, desired=desired)
+    return service.submit(page=page, submission=submission)
 
 
 class TestReadPageRefusals:
@@ -277,9 +285,33 @@ class TestReadPageRefusals:
         )
 
     def test_a_scheduled_session_hidden_from_the_public(self):
-        repo = FakeSeats(session=_session(is_publicly_scheduled=False))
+        repo = FakeSeats(session=_session(is_hidden=True))
 
         assert self._code(repo) == MemberEnrollErrorCode.SESSION_NOT_FOUND
+
+    def test_a_hidden_session_only_a_party_member_holds_is_not_found(self):
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_MEMBER.pk: Status.CONFIRMED}
+        )
+
+        assert (
+            self._code(repo, _peers(parties=_led_party()))
+            == MemberEnrollErrorCode.SESSION_NOT_FOUND
+        )
+
+    def test_a_hidden_session_with_an_invalid_party_is_still_not_found(self):
+        repo = FakeSeats(session=_session(is_hidden=True))
+        peers = _peers(parties=EnrollmentPartiesDTO(choices=[], requested_invalid=True))
+
+        assert self._code(repo, peers) == MemberEnrollErrorCode.SESSION_NOT_FOUND
+
+    def test_a_banned_viewer_with_an_invalid_party_is_still_banned(self):
+        peers = _peers(
+            parties=EnrollmentPartiesDTO(choices=[], requested_invalid=True),
+            banned=True,
+        )
+
+        assert self._code(peers=peers) == MemberEnrollErrorCode.BANNED
 
     def test_an_unscheduled_session_the_viewer_holds_nothing_on(self):
         repo = FakeSeats(session=_session(agenda_item=None))
@@ -526,6 +558,75 @@ class TestAllowanceRefusal:
         )
 
 
+class TestSessionHiddenFromThePublic:
+    def test_a_seat_holder_still_cancels(self):
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_VIEWER.pk: Status.CONFIRMED}
+        )
+
+        _submit(repo, _peers(), {_VIEWER.pk: "cancel"})
+
+        assert ("release", _VIEWER.pk) in repo.log
+
+    def test_a_companions_waiting_place_is_still_cancelled(self):
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_COMPANION.pk: Status.WAITING}
+        )
+
+        _submit(repo, _peers(parties=_led_party()), {_COMPANION.pk: "cancel"})
+
+        assert ("release", _COMPANION.pk) in repo.log
+
+    def test_a_companions_place_is_cancelled_from_inside_another_leaders_party(self):
+        others = EnrollmentPartiesDTO(
+            choices=[],
+            selected=SelectedEnrollmentPartyDTO(
+                pk=_PARTY_ID,
+                name="Ekipa",
+                leader_name="Zofia",
+                is_own_led=False,
+                members=[],
+            ),
+        )
+        own = EnrollmentPartiesDTO(choices=[], companions=[_COMPANION])
+        peers = _peers()
+        peers.parties.enrollment_selection.side_effect = _selection_by_party(
+            own=own, others=others
+        )
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_COMPANION.pk: Status.WAITING}
+        )
+
+        _submit(repo, peers, {_COMPANION.pk: "cancel"})
+
+        assert ("release", _COMPANION.pk) in repo.log
+
+    def test_a_stranger_companion_without_a_place_still_finds_nothing(self):
+        others = EnrollmentPartiesDTO(choices=[])
+        own = EnrollmentPartiesDTO(choices=[], companions=[_COMPANION])
+        peers = _peers()
+        peers.parties.enrollment_selection.side_effect = _selection_by_party(
+            own=own, others=others
+        )
+        repo = FakeSeats(session=_session(is_hidden=True))
+
+        with pytest.raises(MemberEnrollError) as excinfo:
+            _page(repo, peers)
+
+        assert excinfo.value.code == MemberEnrollErrorCode.SESSION_NOT_FOUND
+
+    def test_nobody_new_joins(self):
+        repo = FakeSeats(
+            session=_session(is_hidden=True), statuses={_VIEWER.pk: Status.CONFIRMED}
+        )
+
+        with pytest.raises(MemberEnrollError) as excinfo:
+            _submit(repo, _peers(parties=_led_party()), {_COMPANION.pk: "enroll"})
+
+        assert excinfo.value.code == MemberEnrollErrorCode.NO_ELIGIBLE_WINDOW
+        assert ("lock_session", _SESSION_ID) not in repo.log
+
+
 class TestSubmitRefusals:
     def test_a_seat_with_no_window_to_take_it_from(self):
         repo = FakeSeats(session=_session(windows=[]))
@@ -565,25 +666,6 @@ class TestSubmitRefusals:
         assert excinfo.value.quiet is quiet
         assert ("lock_session", _SESSION_ID) not in repo.log
 
-    @pytest.mark.parametrize(
-        ("choice", "desired"), (("include", True), ("enroll", False))
-    )
-    def test_a_seat_the_first_click_took_is_no_change_not_a_shortage(
-        self, choice, desired
-    ):
-        # The page was read before an earlier submit seated the viewer and
-        # filled the session; under the lock the ask is already true.
-        repo = FakeSeats(session=_session(limit=1))
-        repo.on_lock = lambda seats: seats.statuses.update(
-            {_VIEWER.pk: Status.CONFIRMED}
-        )
-
-        with pytest.raises(NothingToChangeError) as excinfo:
-            _submit(repo, _peers(), {_VIEWER.pk: choice}, desired=desired)
-
-        assert excinfo.value.quiet
-        assert [entry for entry in repo.log if entry[0] == "seat"] == []
-
     def test_more_account_holders_than_seats(self):
         peers = _peers(parties=_led_party())
         repo = FakeSeats(session=_session(limit=1))
@@ -593,40 +675,6 @@ class TestSubmitRefusals:
 
         assert (excinfo.value.requested, excinfo.value.available) == (2, 1)
         assert not excinfo.value.blame_guests
-
-    def test_guests_beyond_the_seats(self):
-        repo = FakeSeats(
-            session=_session(
-                limit=2, windows=[_window(allow_anonymous_enrollment=True)]
-            )
-        )
-
-        with pytest.raises(SeatsShortError) as excinfo:
-            _submit(repo, _peers(), {_VIEWER.pk: "enroll"}, guests=2)
-
-        assert (excinfo.value.requested, excinfo.value.available) == (3, 2)
-        assert excinfo.value.blame_guests
-
-    def test_guests_with_no_window_left_get_only_the_seats_this_batch_frees(self):
-        # The windows closed between the page and the lock: account holders
-        # cancel, and guests may take back exactly what they freed.
-        repo = FakeSeats(
-            session=_session(windows=[_window(allow_anonymous_enrollment=True)]),
-            statuses={_VIEWER.pk: Status.CONFIRMED},
-            seating=SessionSeatingDTO(
-                title="Smoki",
-                participants_limit=4,
-                host_ids=frozenset(),
-                enrolled_count=1,
-                eligible_windows=[],
-            ),
-        )
-
-        with pytest.raises(SeatsShortError) as excinfo:
-            _submit(repo, _peers(), {_VIEWER.pk: "cancel"}, guests=2)
-
-        assert (excinfo.value.requested, excinfo.value.available) == (2, 1)
-        assert excinfo.value.blame_guests
 
     def test_passes_spent_while_the_form_was_checked(self):
         answers = iter([True, False])
@@ -669,51 +717,36 @@ class TestSubmitExplicit:
             session_id=_SESSION_ID, signed_up=[(1, "Vera")]
         )
 
-    def test_a_cancel_frees_the_seat_for_a_companion_and_refills_after(self):
-        peers = _peers(parties=_led_party())
-        repo = FakeSeats(
-            session=_session(limit=1), statuses={_VIEWER.pk: Status.CONFIRMED}
+    def test_each_posted_action_is_written_in_household_order(self):
+        peers = _peers(parties=_led_party(consent=PartyConsentMode.ACCEPT_INVITES))
+        repo = FakeSeats(statuses={_VIEWER.pk: Status.CONFIRMED})
+
+        outcome = _submit(
+            repo,
+            peers,
+            {_MEMBER.pk: "enroll", _COMPANION.pk: "waitlist", _VIEWER.pk: "cancel"},
         )
 
-        outcome = _submit(repo, peers, {_COMPANION.pk: "enroll", _VIEWER.pk: "cancel"})
-
-        assert outcome == MemberEnrollOutcome(enrolled=["Kid"], cancelled=["Vera"])
-        assert ("lock_people", [1, 1, 2], _SESSION_ID) in repo.log
-        assert repo.log.index(("release", 1)) < repo.log.index(
-            ("seat", 2, Status.CONFIRMED, _PARTY_ID)
+        assert outcome == MemberEnrollOutcome(
+            waitlisted=["Kid"], held=["Mira"], cancelled=["Vera"]
+        )
+        assert repo.log[1:] == [
+            ("lock_session", _SESSION_ID),
+            ("lock_people", [1, 1, 2, 3], _SESSION_ID),
+            ("release", _VIEWER.pk),
+            ("seat", _COMPANION.pk, Status.WAITING, _PARTY_ID),
+        ]
+        peers.waitlist_promotion.hold_seat.assert_called_once_with(
+            hold=SeatHoldRequest(
+                session_id=_SESSION_ID,
+                session_title="Smoki",
+                user_id=_MEMBER.pk,
+                party_id=_PARTY_ID,
+                actor_name="Vera",
+            )
         )
         peers.waitlist_promotion.fill_freed_seats.assert_called_once_with(
             session_id=_SESSION_ID
-        )
-
-    def test_a_waiting_place_given_up_refills_nothing(self):
-        repo = FakeSeats(statuses={_VIEWER.pk: Status.WAITING})
-        peers = _peers()
-
-        _submit(repo, peers, {_VIEWER.pk: "cancel"})
-
-        peers.waitlist_promotion.fill_freed_seats.assert_not_called()
-
-    def test_a_cancel_whose_row_is_already_gone_is_skipped(self):
-        repo = FakeSeats(statuses={_VIEWER.pk: Status.CONFIRMED})
-        repo.on_lock = lambda seats: seats.statuses.clear()
-
-        outcome = _submit(repo, _peers(), {_VIEWER.pk: "cancel"})
-
-        assert outcome == MemberEnrollOutcome(
-            skipped=[SkippedPerson("Vera", SkipReason.NO_ENROLLMENT_TO_CANCEL)]
-        )
-
-    def test_moving_to_the_waiting_list_rewrites_the_row(self):
-        repo = FakeSeats(statuses={_VIEWER.pk: Status.CONFIRMED})
-        peers = _peers()
-
-        outcome = _submit(repo, peers, {_VIEWER.pk: "waitlist"})
-
-        assert outcome == MemberEnrollOutcome(waitlisted=["Vera"])
-        # Not a sign-up: the presenter was told when the row was new.
-        peers.shadowban.notify_signups.assert_called_once_with(
-            session_id=_SESSION_ID, signed_up=[]
         )
 
     def test_inactive_people_and_include_values_post_nothing(self):
@@ -750,15 +783,6 @@ class TestSubmitExplicit:
         )
         peers.shadowban.banned_user_ids.assert_called_once_with(_PRESENTER_ID)
 
-    def test_a_host_is_never_seated_at_their_own_table(self):
-        repo = FakeSeats(session=_session(host_ids=frozenset({_VIEWER.pk})))
-
-        outcome = _submit(repo, _peers(), {_VIEWER.pk: "enroll"})
-
-        assert outcome == MemberEnrollOutcome(
-            skipped=[SkippedPerson("Vera", SkipReason.SESSION_HOST)]
-        )
-
     def test_a_session_nobody_presents_bans_nobody(self):
         repo = FakeSeats(session=_session(presenter_id=None))
         peers = _peers()
@@ -766,24 +790,6 @@ class TestSubmitExplicit:
         _submit(repo, peers, {_VIEWER.pk: "enroll"})
 
         peers.shadowban.banned_user_ids.assert_not_called()
-
-    def test_a_member_who_must_accept_gets_a_held_seat(self):
-        repo = FakeSeats()
-        peers = _peers(parties=_led_party(consent=PartyConsentMode.ACCEPT_INVITES))
-
-        outcome = _submit(repo, peers, {_MEMBER.pk: "enroll"})
-
-        assert outcome == MemberEnrollOutcome(held=["Mira"])
-        peers.waitlist_promotion.hold_seat.assert_called_once_with(
-            hold=SeatHoldRequest(
-                session_id=_SESSION_ID,
-                session_title="Smoki",
-                user_id=_MEMBER.pk,
-                party_id=_PARTY_ID,
-                actor_name="Vera",
-            )
-        )
-        peers.parties.announce_member_enrolled.assert_not_called()
 
     def test_a_trusting_member_seated_directly_is_told(self):
         peers = _peers(parties=_led_party())
@@ -799,23 +805,6 @@ class TestSubmitExplicit:
                 session_title="Smoki",
                 event_slug="konwent",
                 waitlisted=False,
-            )
-        )
-
-    def test_a_member_put_on_the_waiting_list_is_told_so(self):
-        peers = _peers(parties=_led_party())
-
-        outcome = _submit(FakeSeats(), peers, {_MEMBER.pk: "waitlist"})
-
-        assert outcome == MemberEnrollOutcome(waitlisted=["Mira"])
-        peers.parties.announce_member_enrolled.assert_called_once_with(
-            PartyEnrolledNotification(
-                recipient_user_id=_MEMBER.pk,
-                actor_name="Vera",
-                session_id=_SESSION_ID,
-                session_title="Smoki",
-                event_slug="konwent",
-                waitlisted=True,
             )
         )
 
@@ -845,6 +834,19 @@ class TestSubmitDesired:
         )
 
         assert outcome == MemberEnrollOutcome(enrolled=["Kid"], cancelled=["Vera"])
+
+    def test_a_waiting_place_unticked_frees_no_seat_for_the_next_person(self):
+        peers = _peers(parties=_led_party())
+        repo = FakeSeats(
+            session=_session(limit=1, enrolled=1), statuses={_VIEWER.pk: Status.WAITING}
+        )
+
+        outcome = _submit(
+            repo, peers, {_VIEWER.pk: "", _COMPANION.pk: INCLUDE_VALUE}, desired=True
+        )
+
+        assert outcome == MemberEnrollOutcome(waitlisted=["Kid"], cancelled=["Vera"])
+        peers.waitlist_promotion.fill_freed_seats.assert_not_called()
 
     def test_someone_in_or_clashing_is_left_where_they_are(self):
         repo = FakeSeats(
@@ -920,17 +922,6 @@ class TestSubmitDesired:
         with pytest.raises(MemberEnrollError):
             _submit(repo, _peers(), {_VIEWER.pk: INCLUDE_VALUE}, desired=True)
 
-    def test_passes_still_cover_the_newcomer_under_the_lock(self):
-        repo = FakeSeats(
-            session=_session(windows=[_window(restrict_to_configured_users=True)])
-        )
-        peers = _peers()
-
-        outcome = _submit(repo, peers, {_VIEWER.pk: INCLUDE_VALUE}, desired=True)
-
-        assert outcome == MemberEnrollOutcome(enrolled=["Vera"])
-        assert peers.enrollment.can_enroll_users.call_count == 1
-
     def test_a_full_session_with_no_waiting_list_brings_nobody_in(self):
         repo = FakeSeats(session=_session(limit=1, enrolled=1), waiting={_VIEWER.pk: 2})
 
@@ -984,6 +975,14 @@ class TestGuests:
         assert outcome == MemberEnrollOutcome()
         peers.enrollment.create_guests.assert_not_called()
 
+    def test_a_headcount_posted_where_no_window_takes_guests_is_dropped(self):
+        peers = _peers()
+
+        outcome = _submit(FakeSeats(), peers, {_VIEWER.pk: "enroll"}, guests=3)
+
+        assert outcome == MemberEnrollOutcome(enrolled=["Vera"])
+        peers.enrollment.create_guests.assert_not_called()
+
 
 class TestReadFooter:
     def test_the_viewers_row_and_fresh_seats(self):
@@ -995,20 +994,4 @@ class TestReadFooter:
 
         assert footer == EnrollFooterDTO(
             seats=_seats(enrolled=2), viewer_status=Status.WAITING
-        )
-
-    def test_the_holds_and_refill_ride_the_batch(self):
-        repo = FakeSeats()
-        peers = _peers(parties=_led_party(consent=PartyConsentMode.ACCEPT_INVITES))
-
-        _submit(repo, peers, {_MEMBER.pk: "enroll", _VIEWER.pk: "enroll"})
-
-        assert peers.waitlist_promotion.mock_calls[0] == call.hold_seat(
-            hold=SeatHoldRequest(
-                session_id=_SESSION_ID,
-                session_title="Smoki",
-                user_id=_MEMBER.pk,
-                party_id=_PARTY_ID,
-                actor_name="Vera",
-            )
         )

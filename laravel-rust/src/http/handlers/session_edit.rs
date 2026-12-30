@@ -416,6 +416,7 @@ pub(crate) async fn update(
         Ok(())
     })
     .await?;
+    uploads::delete_replaced(&old.cover_image, cover.as_ref()).await;
     crate::note!(
         event_id,
         session_id,
@@ -425,7 +426,12 @@ pub(crate) async fn update(
     if cleaned.participants_limit == 0 || cleaned.participants_limit > old.participants_limit {
         enroll::refill(&context, &slug, session_id).await?;
     }
-    if wants_part(&request) {
+    saved(&context, &request, &slug, session_id)
+}
+
+/// The dialog on the event page closes itself; the form on its own page leads back to the event.
+fn saved(context: &Context, request: &Request, slug: &str, session_id: i64) -> laravel::Result<Response> {
+    if wants_part(request) {
         let trigger = json!({ "session-saved": { "id": session_id } }).to_string();
         return Ok((StatusCode::NO_CONTENT, [("hx-trigger", trigger)]).into_response());
     }

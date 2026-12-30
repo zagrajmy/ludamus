@@ -23,7 +23,13 @@ import { EventHero, type Hero } from "../components/event/Hero";
 import { Ledger } from "../components/event/Ledger";
 import { ReviewQueue, type ReviewQueueProps } from "../components/event/ReviewQueue";
 import { RoomLanes } from "../components/event/RoomLanes";
-import { type Day, type Roster, type Session, type TagField } from "../components/event/schedule";
+import {
+  type Day,
+  type Roster,
+  type Session,
+  type TagField,
+  viewerEnrolled,
+} from "../components/event/schedule";
 import { SessionDialog } from "../components/event/SessionDialog";
 import { Icon } from "../components/Icon";
 import {
@@ -53,6 +59,7 @@ type Props = {
   signedIn: boolean;
   anonymousCode: string | null;
   sessions: Session[];
+  hiddenSession: Session | null;
   roster: Roster | null;
   reviewQueue: ReviewQueueProps | null;
   ownProposals: ReviewQueueProps | null;
@@ -101,7 +108,8 @@ const EnrolledBanner = memo(function EnrolledBanner({
                   >
                     {session.title}
                   </a>
-                  {` · ${session.whenLabel} · ${session.startLabel}–${session.endLabel}`}
+                  {` · ${session.dateLabel} · `}
+                  <span className="tabular-nums">{session.hoursLabel}</span>
                 </li>
               ))}
             </ul>
@@ -171,6 +179,7 @@ export default function Event({
   signedIn,
   anonymousCode,
   sessions,
+  hiddenSession,
   roster,
   reviewQueue,
   ownProposals,
@@ -191,7 +200,7 @@ export default function Event({
   const [view, setView] = useState<View>(() => viewOf(initialSearch));
   const shownView = useDeferredValue(view);
   const [selected, setSelected] = useState<Session | null>(
-    () => sessions.find((session) => session.id === roster?.sessionId) ?? null,
+    () => hiddenSession ?? sessions.find((session) => session.id === roster?.sessionId) ?? null,
   );
   const [dialogs, setDialogs] = useState<{ session: Session; generation: number }[]>(() =>
     selected === null ? [] : [{ session: selected, generation: 0 }],
@@ -346,14 +355,16 @@ export default function Event({
         for (const [id, dialog] of dialogNodes.current) {
           if (dialog.open && String(id) !== named) closeSessionDialog(dialog);
         }
-        const session = sessions.find((candidate) => String(candidate.id) === named);
+        const session = [...sessions, ...(hiddenSession === null ? [] : [hiddenSession])].find(
+          (candidate) => String(candidate.id) === named,
+        );
         if (session === undefined) {
           setSelected(null);
         } else {
           openSession(session);
         }
       }),
-    [openSession, sessions],
+    [openSession, sessions, hiddenSession],
   );
 
   useEffect(() => {
@@ -391,10 +402,7 @@ export default function Event({
     globalThis.history.pushState(globalThis.history.state, "", url);
   };
 
-  const enrolled = useMemo(
-    () => sessions.filter((session) => session.data["data-user-enrolled"] === "true"),
-    [sessions],
-  );
+  const enrolled = useMemo(() => sessions.filter(viewerEnrolled), [sessions]);
   const listing = compact && shownView === "list" && sessions.length > 0;
   const [keepLedger, setKeepLedger] = useState(listing && visible.size > 0);
   if (keepLedger !== listing && (!listing || visible.size > 0)) {
@@ -483,7 +491,7 @@ export default function Event({
         )}
         {sessions.length > 0 && visible.size === 0 && (
           <div className="text-center py-12 px-4 text-foreground-muted">
-            <Icon icon={funnelOutline} className="w-10 h-10 mx-auto mb-3 opacity-60" />
+            <Icon icon={funnelOutline} className="w-8 h-8 mx-auto mb-2" />
             <p className="font-medium">{t("No sessions match your filters")}</p>
             <Pressable
               className="text-sm mt-2 font-semibold text-primary cursor-pointer"
@@ -507,6 +515,7 @@ export default function Event({
             slug={hero.slug}
             signedIn={signedIn}
             anonymous={anonymousCode !== null}
+            takingPart={hero.rosterWording === "taking-part"}
             onClose={closeSession}
             nodeRef={(node) => {
               if (node !== null) dialogNodes.current.set(session.id, node);

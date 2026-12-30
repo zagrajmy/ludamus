@@ -43,7 +43,6 @@ type Field = {
   fieldType: string;
   isMultiple: boolean;
   offersCustom: boolean;
-  controlRequired: boolean;
   isRequired: boolean;
   isPublic: boolean;
   icon: string;

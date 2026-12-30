@@ -18,11 +18,11 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 
 use crate::django_session::{self, Django};
-use crate::http::context::{Context, parse_stored, stored};
+use crate::http::context::{Context, Locale, parse_stored, stored};
 use crate::http::handlers::parley::MENTION_UNSUBSCRIBE_SALT;
 use crate::http::handlers::parley_api::full_name;
 use crate::jobs::{self, Job, Mail};
-use crate::moderation_mail::{locale_of, site_url};
+use crate::moderation_mail::site_url;
 use crate::parley_push::ParleyWorker;
 use crate::stamp::Stamp;
 use crate::write;
@@ -211,7 +211,7 @@ struct Digest<'a> {
 
 /// Django's `DjangoParleyMentionMailer.send`, in the reader's language.
 fn mention_mail(digest: &Digest<'_>) -> Mail {
-    let locale = locale_of(&digest.recipient.language);
+    let locale = Locale::of(&digest.recipient.language);
     let count: usize = digest.chats.iter().map(|chat| chat.lines.len()).sum();
     let subject = locale
         .n(

@@ -15,7 +15,6 @@ from ludamus.pacts.enrollment_member import (
     EnrollmentChoice,
     EnrollOption,
     EnrollOptionLabel,
-    SkipReason,
 )
 
 if TYPE_CHECKING:
@@ -196,30 +195,3 @@ def _member_options(
 
 def _if(option: EnrollOption, *, when: bool) -> tuple[EnrollOption, ...]:
     return (option,) if when else ()
-
-
-def skip_reason(
-    *,
-    user_id: int,
-    host_ids: frozenset[int],
-    shadowbanned: bool,
-    conflicted: bool,
-    choice: EnrollmentChoice,
-    holds_row: bool,
-    needs_accept: bool,
-) -> SkipReason | None:
-    """Name why a submit leaves this person where they are, if it does.
-
-    Returns:
-        The reason the person is skipped, or None when they are seated.
-    """
-    if user_id in host_ids:
-        return SkipReason.SESSION_HOST
-    # Shadowbanned: skipped with a neutral reason that reveals nothing.
-    if shadowbanned:
-        return SkipReason.NOT_AVAILABLE
-    if choice == EnrollmentChoice.ENROLL and conflicted:
-        return SkipReason.TIME_CONFLICT
-    if needs_accept and holds_row:
-        return SkipReason.MANAGES_OWN
-    return None

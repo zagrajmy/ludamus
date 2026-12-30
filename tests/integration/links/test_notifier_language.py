@@ -8,8 +8,8 @@ from ludamus.links.db.django import notifications
 from ludamus.links.db.django.delivery import compose_mail
 from ludamus.links.db.django.models import (
     Notification,
+    NotificationSubscription,
     Session,
-    SphereSubscription,
     User,
 )
 from ludamus.links.db.django.recipients import (
@@ -46,7 +46,11 @@ from ludamus.pacts.user import (
     EmailVerificationNotification,
     UserType,
 )
-from tests.integration.conftest import SessionFactory, UserFactory
+from tests.integration.conftest import (
+    EmailSubscriptionFactory,
+    SessionFactory,
+    UserFactory,
+)
 
 _EXPIRES = datetime(2031, 5, 1, 17, 0, tzinfo=UTC)
 
@@ -54,7 +58,7 @@ _EXPIRES = datetime(2031, 5, 1, 17, 0, tzinfo=UTC)
 @dataclass(frozen=True)
 class _Reader:
     session: Session
-    subscription: SphereSubscription
+    subscription: NotificationSubscription
     language: str
 
     @property
@@ -194,6 +198,7 @@ _SAMPLES = {
         lambda r: SphereEventPublishedNotification(
             subscription_id=r.subscription.pk,
             recipient_user_id=r.user_id,
+            email_consent_time=r.subscription.email_consent_time,
             sphere_name="Skytower",
             unsubscribe_token="tok",
             **r.event,
@@ -257,9 +262,7 @@ def test_every_notification_speaks_its_readers_language_whoever_sends_it(
 ):
     reader = UserFactory(age_band=AgeBand.SIXTEEN_PLUS, email_verified=email_verified)
     session = SessionFactory(presenter=reader)
-    subscription = SphereSubscription.objects.create(
-        sphere=session.event.sphere, user=reader
-    )
+    subscription = EmailSubscriptionFactory(sphere=session.event.sphere, user=reader)
 
     def delivered(*, reader_language, sender_language):
         reader.language = reader_language

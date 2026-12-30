@@ -255,7 +255,7 @@ function PanelBody({
           />
         </Field>
       </div>
-      {choices.tracks.length > 0 && (
+      {choices.tracks.length > 1 && (
         <Field id="tag-filter-__track-input" label={t("Track")}>
           <Combobox
             id="tag-filter-__track"
@@ -267,7 +267,7 @@ function PanelBody({
           />
         </Field>
       )}
-      {choices.categories.length > 0 && (
+      {choices.categories.length > 1 && (
         <Field id="tag-filter-__category-input" label={tc("participant filter", "Category")}>
           <Combobox
             id="tag-filter-__category"

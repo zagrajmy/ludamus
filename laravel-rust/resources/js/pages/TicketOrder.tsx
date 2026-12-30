@@ -3,7 +3,7 @@ import { useEffect } from "react";
 
 import type { OrderPage } from "../generated/OrderPage";
 
-import { ticketMini, ticketOutline, userPlusOutline } from "../components/icons";
+import { ticketOutline, userPlusOutline } from "../components/icons";
 import { TicketCard } from "../components/TicketCard";
 import { type Translate, translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
@@ -93,7 +93,7 @@ function Keep({ page, tr }: { page: OrderPage; tr: Translate }) {
           </p>
           <Button
             type="button"
-            icon={ticketMini}
+            icon={ticketOutline}
             fullWidthMobile={false}
             onClick={() =>
               router.post(`/event/${page.eventSlug}/tickets/orders/${page.reference}/do/claim`)

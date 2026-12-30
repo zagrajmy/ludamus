@@ -7,7 +7,7 @@ import type { PrintHeader } from "../generated/PrintHeader";
 import type { SheetNumber as Sheet } from "../generated/SheetNumber";
 import type { TimetableSheet } from "../generated/TimetableSheet";
 
-import { printerMini } from "../components/icons";
+import { printerOutline } from "../components/icons";
 import { useT } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 import { Button } from "../tessera/Button";
@@ -244,7 +244,7 @@ function Controls({ controls }: { controls: PrintControls }) {
         </>
       )}
       <div className="grid gap-2">
-        <Button type="button" icon={printerMini} onClick={() => globalThis.print()}>
+        <Button type="button" icon={printerOutline} onClick={() => globalThis.print()}>
           {t("Print")}
         </Button>
       </div>

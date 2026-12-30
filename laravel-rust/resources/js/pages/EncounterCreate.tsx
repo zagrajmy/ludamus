@@ -16,7 +16,6 @@ import { Textarea } from "../tessera/Textarea";
 
 type Errors = Record<string, string | undefined>;
 
-const LABEL = "block text-sm font-medium text-foreground-secondary mb-1";
 const REQUIRED = new Set(["title", "start_time"]);
 
 const DEFAULT_DURATION_HOURS = 3;
@@ -107,8 +106,10 @@ export default function EncounterCreate({
               <div className="flex max-md:flex-col gap-4 md:gap-x-6">
                 <div className="flex-1">
                   {input("title", values.title)}
-                  <div className="mb-4">
-                    <p className={LABEL}>{t("Cover image")}</p>
+                  <div className="flex flex-col gap-y-0.5 mb-4">
+                    <p className="block text-sm font-medium text-foreground-secondary">
+                      {t("Cover image")}
+                    </p>
                     <Dropzone
                       id="id_header_image"
                       name="header_image"

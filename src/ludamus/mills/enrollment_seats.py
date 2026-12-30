@@ -12,10 +12,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ludamus.mills.enrollment_windows import EnrollmentPolicy
+from ludamus.specs.enrollment_submit import SeatLimits
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from ludamus.mills.enrollment_windows import EnrollmentPolicy
     from ludamus.pacts.enrollment import SeatRepositoryProtocol, SessionSeatingDTO
 
 
@@ -53,4 +55,34 @@ class SeatDesk:
         return policy.available_slots(
             participants_limit=seating.participants_limit,
             enrolled_count=seating.enrolled_count - freed,
+        )
+
+    @staticmethod
+    def limits(seating: SessionSeatingDTO, *, actor_configured: bool) -> SeatLimits:
+        """Read off the limits a submit by this actor answers to.
+
+        Account holders take seats under their own windows; +N guests under
+        any window that can seat the session at all.
+
+        Returns:
+            The seats held, the actor's limit and the session's.
+        """
+        actor = EnrollmentPolicy.for_actor(
+            seating.eligible_windows, is_configured_user=actor_configured
+        )
+        anyone = EnrollmentPolicy.for_actor(
+            seating.eligible_windows, is_configured_user=True
+        )
+        return SeatLimits(
+            enrolled=seating.enrolled_count,
+            member_limit=actor.effective_participants_limit(
+                participants_limit=seating.participants_limit
+            ),
+            session_limit=(
+                anyone.effective_participants_limit(
+                    participants_limit=seating.participants_limit
+                )
+                if anyone.can_enroll
+                else None
+            ),
         )

@@ -71,11 +71,7 @@ fn list_item(panel: &Panel, row: ListRow, cells: HashMap<String, String>) -> Lis
             .map(|name| display_name(name, row.organizer_email.as_deref().unwrap_or_default())),
         can_step_down: row.organizer_id.is_some_and(|id| id == panel.user_id || is_superuser),
         is_unassigned: row.organizer_id.is_none(),
-        deleted_at: row
-            .deleted_at
-            .as_deref()
-            .and_then(|at| context.local(at))
-            .map(|at| crate::dates::render(context.locale, &at, "d.m.Y H:i")),
+        deleted_at: row.deleted_at.as_deref().map(|at| context.short_datetime(at)),
         slug: row.slug,
         display_name: row.display_name,
         guild: GuildMark::from_columns(row.guild_id, row.guild_name, row.guild_logo),

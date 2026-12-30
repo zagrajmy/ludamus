@@ -96,7 +96,7 @@ pub(crate) struct Context {
     pub(crate) email_nag_dismissed: bool,
 }
 
-async fn sphere_by_domain(domain: &str) -> laravel::Result<Option<Sphere>> {
+pub(crate) async fn sphere_by_domain(domain: &str) -> laravel::Result<Option<Sphere>> {
     db::query!(
         "SELECT sphere.id AS id, sphere.name AS name, sphere.logo AS logo, sphere.encounters_policy AS encounters_policy, django_site.domain AS domain \
          FROM sphere JOIN django_site ON django_site.id = sphere.site_id \
@@ -158,7 +158,7 @@ async fn viewer(user_id: i64, sphere_id: i64) -> laravel::Result<Option<Viewer>>
 }
 
 /// Django's `LocaleMiddleware`: the language cookie, then `Accept-Language`, then Polish.
-fn negotiate(cookie: Option<&str>, header: Option<&str>) -> Locale {
+pub(crate) fn negotiate(cookie: Option<&str>, header: Option<&str>) -> Locale {
     stated(cookie, header).unwrap_or(Locale::Pl)
 }
 
@@ -364,6 +364,16 @@ impl Context {
             .map_or_default(|at| crate::dates::render(self.locale, &at, format))
     }
 
+    /// Django's `SHORT_DATE_FORMAT` in the reader's language and zone.
+    pub(crate) fn short_date(&self, stored: &str) -> String {
+        let format = match self.locale {
+            Locale::Pl => "d-m-Y",
+            Locale::En => "m/d/Y",
+        };
+        self.local(stored)
+            .map_or_default(|at| crate::dates::render(self.locale, &at, format))
+    }
+
     #[must_use]
     pub(crate) const fn is_root_sphere(&self) -> bool {
         self.sphere.id == self.root_sphere.id
@@ -393,6 +403,12 @@ impl Context {
         self.query
             .as_ref()
             .map_or_else(|| self.path.clone(), |query| format!("{}?{query}", self.path))
+    }
+
+    /// Straight to the sign-in provider, then back here.
+    // NOTE: Django stops at its "Login Required" page first. That page only costs a click.
+    pub(crate) fn sign_in_first(&self) -> Response {
+        Redirect::to(crate::http::handlers::auth0::login_url(&self.full_path())).into_response()
     }
 
     #[must_use]

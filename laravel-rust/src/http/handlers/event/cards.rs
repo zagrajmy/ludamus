@@ -6,11 +6,12 @@ use laravel::time::ZonedDateTime;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::avatar::gravatar;
+use crate::avatar::Avatar;
 use crate::dates;
-use crate::http::context::Context;
+use crate::http::context::{Context, Locale};
+
 use crate::http::handlers::event::days::{Day, Tile, day_pieces, lay_out_days};
-use crate::http::handlers::event::faces::{Face, SeatRow, face, seats};
+use crate::http::handlers::event::faces::{Face, card_faces, seats};
 use crate::http::handlers::event::rows::{
     CardGuild, FieldValueRow, LocationRow, SessionRow, effective_limit, field_options, field_values, sort_path,
     track_names,
@@ -24,9 +25,6 @@ pub(super) const SCARCE_ONE_IN: i64 = 5;
 
 /// Field values a card shows before the rest fold into "+N".
 pub(super) const VISIBLE_PILLS: usize = 4;
-
-/// Confirmed participants a card stacks beside the host.
-pub(super) const CARD_FACES: usize = 3;
 
 #[derive(Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -97,7 +95,11 @@ pub(crate) struct Card {
     pub(super) end: i64,
     pub(super) start_label: String,
     pub(super) end_label: String,
+    // The day as the filters name it; `date_label` and `hours_label` are Django's
+    // `_session_when.html`, which writes the month in its genitive and no leading zero.
     when_label: String,
+    date_label: String,
+    hours_label: String,
     #[ts(type = "\"available\" | \"ended\" | \"full\" | \"in-progress\" | \"no-enrollment\" | \"unavailable\"")]
     pub(super) status: &'static str,
     #[ts(type = "\"available\" | \"ended\" | \"full\" | \"in-progress\" | \"no-enrollment\" | \"unavailable\"")]
@@ -385,16 +387,10 @@ impl<'a> CardShaper<'a> {
     }
 
     fn faces(&self, session_id: i64) -> Vec<Face> {
-        self.programme.seats.get(&session_id).map_or_default(|seats| {
-            let mut sorted: Vec<&SeatRow> = seats.iter().collect();
-            sorted.sort_by(|left, right| left.status.cmp(&right.status));
-            sorted
-                .into_iter()
-                .take(CARD_FACES)
-                .filter(|seat| seat.status == "confirmed")
-                .map(|seat| face(seat, self.programme.flags.contains_key(&seat.user_id)))
-                .collect()
-        })
+        self.programme
+            .seats
+            .get(&session_id)
+            .map_or_default(|seats| card_faces(seats, &self.programme.flags))
     }
 
     fn cover(&self, row: &SessionRow) -> Option<String> {
@@ -433,11 +429,6 @@ impl<'a> CardShaper<'a> {
         let answers = answers(self.values_by_session.get(&row.id).map_or_default(Vec::as_slice));
         let tracks = track_names(&row);
         let category = row.category_name.clone().unwrap_or_default();
-        let status = if is_ongoing && !ended {
-            "in-progress"
-        } else {
-            availability
-        };
         let host = display_name(&row.host, &row.host);
         let data = SessionData {
             location,
@@ -455,9 +446,13 @@ impl<'a> CardShaper<'a> {
             host_flagged: row
                 .presenter_id
                 .is_some_and(|presenter| self.programme.flags.contains_key(&presenter)),
-            host_avatar: (!row.host_email.is_empty())
-                .then(|| gravatar(&row.host_email))
-                .flatten(),
+            host_avatar: Avatar {
+                source: &row.host_avatar_source,
+                uploaded: &row.host_uploaded_avatar,
+                provider: &row.host_provider_avatar,
+                email: &row.host_email,
+            }
+            .url(),
             host,
             cover_url: self.cover(&row),
             min_age: row.min_age,
@@ -474,7 +469,13 @@ impl<'a> CardShaper<'a> {
             start_label: dates::render(locale, &local_start, "H:i"),
             end_label: dates::render(locale, &local_end, "H:i"),
             when_label: dates::render(locale, &local_start, "l, j F"),
-            status,
+            date_label: dates::render(locale, &local_start, "l, j E"),
+            hours_label: hours_label(locale, &local_start, &local_end),
+            status: if is_ongoing && !ended {
+                "in-progress"
+            } else {
+                availability
+            },
             availability,
             seating: Seating {
                 takes_enrollment,
@@ -493,6 +494,11 @@ impl<'a> CardShaper<'a> {
             description: row.description,
         }
     }
+}
+
+fn hours_label(locale: Locale, start: &ZonedDateTime, end: &ZonedDateTime) -> String {
+    let hour = |at| dates::render(locale, at, "G:i");
+    format!("{}–{}", hour(start), hour(end))
 }
 
 /// The cards and the days they sit on.
@@ -520,7 +526,7 @@ pub(crate) async fn closed_cards(
     session_ids: &HashSet<i64>,
     placeholder_covers: bool,
 ) -> laravel::Result<Vec<Card>> {
-    let mut programme = programme(context, event_id).await?;
+    let mut programme = programme(context, event_id, None).await?;
     programme.access.open_window_ids.clear();
     if programme.compact {
         // A long programme is a ledger on the event page and loads no seats; these cards show faces.

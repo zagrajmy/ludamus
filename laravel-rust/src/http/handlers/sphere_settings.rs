@@ -116,10 +116,11 @@ pub(crate) async fn save(sphere_id: i64, patch: &SpherePatch) -> laravel::Result
     } = patch;
     let replaces_logo = logo.is_some();
     let (logo_path, logo_name) = logo.clone().unwrap_or_default();
-    write::transaction(async |_tx| {
+    let before = write::transaction(async |_tx| {
         // SAFETY: two saves at once must not both read the chat as it was before either.
         write::lock_row("sphere", sphere_id).await?;
         let was = chat_settings(sphere_id).await?;
+        let before = settings(sphere_id).await?.logo;
         let closes = closes_chat(
             &was,
             chat.unwrap_or(was.parley_enabled),
@@ -149,9 +150,11 @@ pub(crate) async fn save(sphere_id: i64, patch: &SpherePatch) -> laravel::Result
         if chat.is_some_and(|chat| chat != was.parley_enabled) {
             crate::parley_owned::sphere_chat_switched(sphere_id).await?;
         }
-        Ok(())
+        Ok(before)
     })
-    .await
+    .await?;
+    uploads::delete_replaced(&before, logo.as_ref()).await;
+    Ok(())
 }
 
 async fn settings(sphere_id: i64) -> laravel::Result<SettingsRow> {
@@ -169,16 +172,10 @@ async fn settings(sphere_id: i64) -> laravel::Result<SettingsRow> {
 /// anything takes the manager role.
 pub(crate) fn refusal(context: &Context, request: &Request, writes: bool) -> laravel::Result<Option<Response>> {
     let Some(viewer) = context.viewer.as_ref() else {
-        let login = format!("/crowd/auth0/do/login?next={}", context.path);
-        return Ok(Some(Redirect::to(login).into_response()));
+        return Ok(Some(context.sign_in_first()));
     };
     if !(viewer.is_superuser || viewer.sphere_role.is_some()) {
-        inertia::flash(
-            "error",
-            context
-                .locale
-                .t("You don't have permission to access the sphere panel."),
-        )?;
+        inertia::flash("error", context.locale.t(crate::http::panel::SPHERE_OUTSIDER))?;
         return Ok(Some(Redirect::to("/".to_owned()).into_response()));
     }
     if writes && !viewer.may_write_panel() {

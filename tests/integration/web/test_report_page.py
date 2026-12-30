@@ -4,6 +4,7 @@ from unittest.mock import ANY
 import pytest
 from django.core.cache import cache
 from django.urls import reverse
+from freezegun import freeze_time
 
 from ludamus.links.db.django.models import ContentNotice, ModerationCase
 from ludamus.specs.moderation import NOTICES_PER_ADDRESS
@@ -17,6 +18,9 @@ REPORTED = "https://zagrajmy.net/event/autumn/?session=4"
 @pytest.fixture(name="fresh_throttle")
 def fresh_throttle_fixture():
     cache.clear()
+    # A throttle window follows the clock; frozen, a test cannot cross one.
+    with freeze_time():
+        yield
 
 
 pytestmark = pytest.mark.usefixtures("fresh_throttle")

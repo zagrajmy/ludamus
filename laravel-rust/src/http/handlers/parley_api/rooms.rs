@@ -119,7 +119,7 @@ pub(super) async fn rooms_of(
              LEFT JOIN session_participant p ON p.session_id = ses.id AND p.user_id = {user_id}
              LEFT JOIN session_facilitators sf ON sf.session_id = ses.id
              LEFT JOIN facilitator f ON f.id = sf.facilitator_id AND f.user_id = {user_id}
-            WHERE ses.event_id IN (SELECT id FROM retained)
+            WHERE ses.event_id IN (SELECT id FROM retained) AND ses.deleted_at IS NULL
               AND (p.id IS NOT NULL OR (f.id IS NOT NULL AND ses.status = 'accepted'))
          ),
          own_sessions AS (
@@ -128,7 +128,7 @@ pub(super) async fn rooms_of(
                     ON p.session_id = ses.id AND p.user_id = {user_id} AND p.status = 'confirmed'
              LEFT JOIN session_facilitators sf ON sf.session_id = ses.id
              LEFT JOIN facilitator f ON f.id = sf.facilitator_id AND f.user_id = {user_id}
-            WHERE ses.event_id IN (SELECT id FROM retained)
+            WHERE ses.event_id IN (SELECT id FROM retained) AND ses.deleted_at IS NULL
               AND (p.id IS NOT NULL OR f.id IS NOT NULL)
          )
          SELECT 'event' AS kind, e.sphere_id, e.id AS pk, e.id AS event_pk, e.name AS title,

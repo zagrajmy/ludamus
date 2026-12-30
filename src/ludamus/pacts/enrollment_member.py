@@ -152,7 +152,9 @@ class EnrollSessionDTO(BaseModel):
     host_ids: frozenset[int]
     # None while the session is not on the timetable.
     agenda_item: EnrollAgendaDTO | None
-    is_publicly_scheduled: bool
+    # True for a scheduled session on a track the public programme leaves out;
+    # always False for a session with no agenda item.
+    is_hidden: bool
     event: EventDTO
     seats: SessionCardStatsDTO
     eligible_windows: list[EnrollmentWindowSnapshot]
@@ -205,6 +207,17 @@ class MemberEnrollSubmission:
     guests: int | None
     # The full page's "include" boxes, not the fragment's explicit actions.
     desired: bool
+
+
+@dataclass(frozen=True)
+class EnrollRequest:
+    """What a submit asks for one person, as planned from the page."""
+
+    user: UserDTO
+    choice: EnrollmentChoice
+    # A real co-member of the selected party: told about seats taken for them.
+    is_party_member: bool = False
+    needs_accept: bool = False
 
 
 class SkipReason(StrEnum):
@@ -311,6 +324,18 @@ class MemberEnrollmentRepositoryProtocol(SeatRepositoryProtocol, Protocol):
     # Deletes the host's `count` most recent guests, throwaway users and all.
     @staticmethod
     def release_guests(*, session_id: int, host_id: int, count: int) -> None: ...
+
+
+class MemberSubmitProtocol(Protocol):
+    def take(
+        self,
+        *,
+        page: MemberEnrollPageDTO,
+        submission: MemberEnrollSubmission,
+        requests: list[EnrollRequest],
+        guests_target: int | None,
+    ) -> MemberEnrollOutcome:
+        """Decide the planned requests under the seat locks and write them."""
 
 
 class MemberEnrollmentServiceProtocol(Protocol):

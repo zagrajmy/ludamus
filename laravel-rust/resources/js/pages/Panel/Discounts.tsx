@@ -215,7 +215,7 @@ export default function Discounts({
                     <>
                       {row.discount.kind === "percent"
                         ? `${row.discount.value}%`
-                        : row.discount.value}
+                        : row.discount.value}{" "}
                       {row.discount.fromRules && (
                         <span className="ml-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-bg-tertiary text-foreground-muted">
                           {t("From rules")}

@@ -9,6 +9,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
+use crate::http::handlers::auth0::login_url;
 use crate::http::shell::{Shell, set_title, shell};
 use crate::percent;
 
@@ -154,7 +155,12 @@ impl SpherePanel {
 
     pub(crate) async fn load(request: &Request, writes: impl Into<Writes>) -> laravel::Result<Result<Self, Refusal>> {
         let context = Context::load(request).await?;
-        Ok(admit(request, context, writes.into())?.map(|(context, _)| Self { context }))
+        let outsider = if request.uri().path().starts_with("/multiverse/") {
+            SPHERE_OUTSIDER
+        } else {
+            EVENT_OUTSIDER
+        };
+        Ok(admit(request, context, writes.into(), outsider)?.map(|(context, _)| Self { context }))
     }
 
     pub(crate) async fn events(&self) -> laravel::Result<Vec<EventOption>> {
@@ -183,9 +189,17 @@ impl SpherePanel {
     }
 }
 
+const EVENT_OUTSIDER: &str = "You don't have permission to access the backoffice panel.";
+pub(crate) const SPHERE_OUTSIDER: &str = "You don't have permission to access the sphere panel.";
+
 /// Any sphere role reads a panel page; changing something takes the manager role
 /// (Django's `PANEL_WRITE` capability), and a superuser holds both.
-fn admit(request: &Request, context: Context, writes: Writes) -> laravel::Result<Result<(Context, i64), Refusal>> {
+fn admit(
+    request: &Request,
+    context: Context,
+    writes: Writes,
+    outsider: &str,
+) -> laravel::Result<Result<(Context, i64), Refusal>> {
     let Some(viewer) = context.viewer.as_ref() else {
         let next = context
             .query
@@ -195,10 +209,7 @@ fn admit(request: &Request, context: Context, writes: Writes) -> laravel::Result
     };
     let reads = viewer.is_superuser || viewer.sphere_role.is_some();
     if !reads {
-        let message = context
-            .locale
-            .t("You don't have permission to access the backoffice panel.");
-        return refuse(message, "/").map(Err);
+        return refuse(context.locale.t(outsider), "/").map(Err);
     }
     // Django's `passes_panel_access`: a safe method reads, whatever the page's write asks for.
     let asked = if request.method().is_safe() && !matches!(writes, Writes::ManagerOnAnyMethod) {
@@ -232,9 +243,7 @@ pub(crate) enum Refusal {
 impl From<Refusal> for Response {
     fn from(refusal: Refusal) -> Self {
         match refusal {
-            Refusal::SignIn(next) => {
-                Redirect::to(format!("/crowd/login-required/?next={}", percent::path(&next))).into_response()
-            }
+            Refusal::SignIn(next) => Redirect::to(login_url(&next)).into_response(),
             Refusal::Elsewhere(response) => response,
         }
     }
@@ -253,7 +262,7 @@ impl Panel {
     ) -> laravel::Result<Result<Self, Refusal>> {
         let context = Context::load(request).await?;
         let writes = writes.into();
-        let (context, user_id) = match admit(request, context, writes)? {
+        let (context, user_id) = match admit(request, context, writes, EVENT_OUTSIDER)? {
             Ok(admitted) => admitted,
             Err(refusal) => return Ok(Err(refusal)),
         };

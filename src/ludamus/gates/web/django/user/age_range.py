@@ -76,13 +76,13 @@ class ProfileAgeRangePageView(LoginRequiredMixin, View):
             message = _("Age range saved. Your bookings are unchanged.")
         elif age_band.allows_optional_features:
             message = _(
-                "Age range saved. Your bookings are unchanged. Sphere announcement "
-                "subscriptions were cleared; subscribe again from your dashboard."
+                "Age range saved. Your bookings are unchanged. Emails about new "
+                "sphere events were turned off; turn them on again from your dashboard."
             )
         else:
             message = _(
-                "Age range saved. Your bookings are unchanged. Sphere announcement "
-                "subscriptions were cleared."
+                "Age range saved. Your bookings are unchanged. Emails about new "
+                "sphere events were turned off."
             )
         messages.success(request, message)
         return redirect("user:profile-privacy")

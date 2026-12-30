@@ -7,8 +7,10 @@ import type { ListingResponseRow } from "../../generated/ListingResponseRow";
 import type { ListingResponseStage } from "../../generated/ListingResponseStage";
 import type { ResponseCounts } from "../../generated/ResponseCounts";
 
+import { Avatar } from "../../components/Avatar";
 import { Icon } from "../../components/Icon";
-import { arrowLeftMini, inboxOutline } from "../../components/icons";
+import { arrowLeftMini, inboxOutline, shieldExclamationOutline } from "../../components/icons";
+import { ShadowbanButton } from "../../components/ShadowbanDialog";
 import { type Translate, translator } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button } from "../../tessera/Button";
@@ -198,13 +200,38 @@ export default function Responses({
           <ul className="mt-4 rounded-lg border border-border bg-bg-secondary divide-y divide-border overflow-hidden">
             {responses.map((response) => (
               <li key={response.id} className="flex flex-col gap-3 p-4">
-                <div>
-                  <p className="font-medium text-foreground" data-ph-mask="">
-                    {response.userName}
-                  </p>
-                  <p className="text-xs text-foreground-muted">
-                    <time dateTime={response.createdIso}>{response.created}</time>
-                  </p>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <Avatar
+                      name={response.userName}
+                      url={response.avatarUrl}
+                      size="size-8"
+                      flagged={response.isShadowbanned}
+                    />
+                    <div className="min-w-0">
+                      <p className="flex flex-wrap items-center gap-2 font-medium text-foreground">
+                        <span className="wrap-break-word" data-ph-mask="">
+                          {response.userName}
+                        </span>
+                        {response.isShadowbanned && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-danger-bg text-danger-text">
+                            <Icon icon={shieldExclamationOutline} className="size-3.5" />
+                            {t("Shadowbanned")}
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-xs text-foreground-muted">
+                        <time dateTime={response.createdIso}>{response.created}</time>
+                      </p>
+                    </div>
+                  </div>
+                  {!response.isShadowbanned && (
+                    <ShadowbanButton
+                      person={{ slug: response.userSlug, name: response.userName }}
+                      label={t("Shadowban")}
+                      t={t}
+                    />
+                  )}
                 </div>
                 {response.message && (
                   <p className="whitespace-pre-line break-words text-sm text-foreground-secondary">

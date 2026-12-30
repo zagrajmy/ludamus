@@ -335,6 +335,15 @@ pub async fn delete(stored: &str) {
     }
 }
 
+/// Django's `save_replacing_files`: a new or cleared picture strands the file the row named
+/// before, so it goes once the write is committed. `replacement` is the stored path and name
+/// written, `None` when the row kept its file.
+pub(crate) async fn delete_replaced(before: &str, replacement: Option<&(String, String)>) {
+    if replacement.is_some_and(|(path, _)| !before.is_empty() && path != before) {
+        delete(before).await;
+    }
+}
+
 /// Removes a stored file for good; one that is already gone is removed. A name that is not a
 /// plain path below the media folder is refused, whatever a row was made to say.
 ///

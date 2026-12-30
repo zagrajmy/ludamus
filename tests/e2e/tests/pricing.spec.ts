@@ -1,4 +1,5 @@
 import { expect, test } from "./helpers/fixtures";
+import { signInAskedBy } from "./helpers/sign-in";
 import { BASE_URL, EMPTY_SPHERE } from "./helpers/urls";
 
 test("pricing lives on the root site and either plan leads to setup", async ({ page }) => {
@@ -15,20 +16,16 @@ test("pricing lives on the root site and either plan leads to setup", async ({ p
       "/organize/setup/",
     );
   }
-  await expect(main.getByRole("link", { name: "Tell us about your convention" })).toHaveAttribute(
-    "href",
-    "mailto:kontakt@zagrajmy.net",
-  );
-  await main
+  const partner = main.getByRole("region", { name: "Technical Partner" });
+  await expect(partner.getByText("Quote on request", { exact: true })).toBeVisible();
+  await expect(
+    partner.getByRole("link", { name: "Tell us about your convention" }),
+  ).toHaveAttribute("href", "mailto:kontakt@zagrajmy.net");
+  const create = main
     .getByRole("region", { name: "Free events" })
-    .getByRole("link", { name: "Create event" })
-    .click();
-  await expect(page.getByRole("heading", { name: "Login Required" })).toBeVisible();
-  const login = page.getByRole("main").getByRole("link", { name: "Log in", exact: true });
-  const target = new URL((await login.getAttribute("href")) ?? "", page.url());
-  expect(new URL(target.searchParams.get("next") ?? "", BASE_URL).pathname).toBe(
-    "/organize/setup/",
-  );
+    .getByRole("link", { name: "Create event" });
+  const next = await signInAskedBy(page, () => create.click());
+  expect(new URL(next, BASE_URL).pathname).toBe("/organize/setup/");
 });
 
 test("the fee estimate rounds each order and clears an invalid result", async ({ page }) => {

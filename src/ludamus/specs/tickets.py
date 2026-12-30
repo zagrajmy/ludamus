@@ -1,8 +1,15 @@
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 from types import MappingProxyType
 from typing import TYPE_CHECKING, assert_never
 
+from ludamus.pacts.payment_api import (
+    CheckoutEvent,
+    CheckoutStage,
+    RefundEvent,
+    WebhookOutcome,
+)
 from ludamus.pacts.tickets import (
     ABANDONED_STATUSES,
     MAX_TICKETS_PER_ORDER,
@@ -18,7 +25,12 @@ from ludamus.pacts.tickets import (
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from ludamus.pacts.tickets import OrderDTO, PayoutAccountDTO, TicketTypeDTO
+    from ludamus.pacts.tickets import (
+        OrderChanges,
+        OrderDTO,
+        PayoutAccountDTO,
+        TicketTypeDTO,
+    )
 
 _BPS = 10_000
 
@@ -65,6 +77,123 @@ def sources_of(status: OrderStatus) -> frozenset[OrderStatus]:
     return frozenset(
         source for source, targets in ORDER_TRANSITIONS.items() if status in targets
     )
+
+
+@dataclass(frozen=True, slots=True)
+class LinkMail:
+    """The mail with the order's link: to whom, and whether the money is in."""
+
+    recipient: str
+    paid: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Unchanged:
+    """The event finds the order already past it, or asks for nothing."""
+
+    outcome: WebhookOutcome
+
+
+@dataclass(frozen=True, slots=True)
+class LateRefund:
+    """Money arrived for an order given up on: it goes back, nothing is issued."""
+
+    outcome: WebhookOutcome = WebhookOutcome.REFUNDED
+
+
+def _no_changes() -> OrderChanges:
+    return {}
+
+
+_OUTCOME_OF = MappingProxyType({
+    OrderStatus.PAID: WebhookOutcome.PAID,
+    OrderStatus.AWAITING_PAYMENT: WebhookOutcome.AWAITING_PAYMENT,
+    OrderStatus.FAILED: WebhookOutcome.FAILED,
+    OrderStatus.EXPIRED: WebhookOutcome.EXPIRED,
+    OrderStatus.REFUNDED: WebhookOutcome.REFUNDED,
+})
+
+
+@dataclass(frozen=True, slots=True)
+class Moved:
+    to: OrderStatus
+    changes: OrderChanges = field(default_factory=_no_changes)
+    mail: LinkMail | None = None
+
+    @property
+    def outcome(self) -> WebhookOutcome:
+        return _OUTCOME_OF[self.to]
+
+    @property
+    def tickets(self) -> bool:
+        return self.to is OrderStatus.PAID
+
+
+type WebhookDecision = Unchanged | LateRefund | Moved
+
+_STALE = Unchanged(outcome=WebhookOutcome.STALE)
+
+
+def _checkout_target(event: CheckoutEvent, *, now: datetime) -> Moved:
+    paying: OrderChanges = {"stripe_payment_intent_id": event.payment_intent_id}
+    if event.email:
+        paying["email"] = event.email
+    match event.stage:
+        case CheckoutStage.COMPLETED if not event.paid:
+            return Moved(to=OrderStatus.AWAITING_PAYMENT, changes=paying)
+        case CheckoutStage.COMPLETED | CheckoutStage.ASYNC_SUCCEEDED:
+            return Moved(to=OrderStatus.PAID, changes={**paying, "paid_at": now})
+        case CheckoutStage.ASYNC_FAILED:
+            # Final even if it beats the "completed" that preceded it: that
+            # one then finds the order failed and holds nothing.
+            return Moved(to=OrderStatus.FAILED)
+        case CheckoutStage.EXPIRED:
+            return Moved(to=OrderStatus.EXPIRED)
+        case _:
+            assert_never(event.stage)
+
+
+def _link_mail(
+    status: OrderStatus, *, to: OrderStatus, recipient: str
+) -> LinkMail | None:
+    # Sent once, as the order leaves Checkout, whichever event moved it:
+    # Stripe may deliver a delayed payment's success first.
+    if status is not OrderStatus.PENDING:
+        return None
+    if to is OrderStatus.PAID:
+        return LinkMail(recipient=recipient, paid=True)
+    if to is OrderStatus.AWAITING_PAYMENT:
+        return LinkMail(recipient=recipient, paid=False)
+    return None
+
+
+def decide_webhook(
+    status: OrderStatus,
+    event: CheckoutEvent | RefundEvent,
+    *,
+    buyer_email: str,
+    now: datetime,
+) -> WebhookDecision:
+    """Say all that Stripe's event does to an order locked in `status`.
+
+    `buyer_email` is the address on the order; the mail goes to the one Checkout
+    reported, if it reported one.
+    """
+    if isinstance(event, RefundEvent):
+        if not event.fully_refunded:
+            return Unchanged(outcome=WebhookOutcome.PARTLY_REFUNDED)
+        target = Moved(to=OrderStatus.REFUNDED, changes={"refunded_at": now})
+        recipient = buyer_email
+    else:
+        target = _checkout_target(event, now=now)
+        recipient = event.email or buyer_email
+    if target.to in ORDER_TRANSITIONS.get(status, frozenset()):
+        return replace(
+            target, mail=_link_mail(status, to=target.to, recipient=recipient)
+        )
+    if target.to is OrderStatus.PAID and status in ABANDONED_STATUSES:
+        return LateRefund()
+    return _STALE
 
 
 def _share(total: int, bps: int) -> int:

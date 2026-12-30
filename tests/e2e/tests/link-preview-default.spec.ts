@@ -33,8 +33,18 @@ test.describe("Link preview defaults", () => {
     expect(meta("twitter:card")).toBe("summary_large_image");
   });
 
-  test("the sign-in wall unfurls the same way", async ({ request }) => {
-    const html = await (await request.get("/board/create/", ENGLISH)).text();
+  // NOTE: the Rust app has no sign-in wall: it sends a signed-out visitor to the sign-in
+  // itself, which is outside the suite, so there the redirect is what counts.
+  test("a page that needs an account unfurls the same way, or leads to the sign-in", async ({
+    request,
+  }) => {
+    const stopped = await request.get("/board/create/", { ...ENGLISH, maxRedirects: 0 });
+    const next = decodeURIComponent(stopped.headers()["location"] ?? "");
+    expect(next).toContain("next=/board/create/");
+    if (next.includes("/crowd/auth0/do/login")) {
+      return;
+    }
+    const html = await (await request.get(next, ENGLISH)).text();
     const meta = metaOf(html);
 
     expect(meta("description")).toContain("A convention without spreadsheet chaos.");

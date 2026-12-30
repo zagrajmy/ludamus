@@ -248,6 +248,18 @@ mod chat {
         .unprepared()
         .await?;
         assert_launcher(&app, true).await;
+        // A deleted session no longer opens its event's room, which is on again.
+        db::query!(
+            "UPDATE event SET parley_enabled = TRUE WHERE id = 20;
+             UPDATE session SET deleted_at = '2030-01-02' WHERE id = 33;"
+        )
+        .unprepared()
+        .await?;
+        assert_launcher(&app, false).await;
+        db::query!("UPDATE session SET deleted_at = NULL WHERE id = 33")
+            .update()
+            .await?;
+        assert_launcher(&app, true).await;
         db::query!("INSERT INTO event_ban (reason, created_at, event_id, user_id) VALUES ('', '2030-01-01', 20, 4)")
             .insert()
             .await?;

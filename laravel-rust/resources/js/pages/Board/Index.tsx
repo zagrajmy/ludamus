@@ -20,7 +20,7 @@ import {
   userOutline,
 } from "../../components/icons";
 import { Pagination } from "../../components/Pagination";
-import { translator } from "../../i18n";
+import { translator, useT } from "../../i18n";
 import { Shell, type ShellProps } from "../../layouts/Shell";
 import { Button, HiddenSubmit } from "../../tessera/Button";
 import { Checkbox, CheckboxField } from "../../tessera/Checkbox";
@@ -35,14 +35,15 @@ export const seekingLabel = (card: ListingCard, t: T): string =>
   card.seeking === "players" ? t("Looking for players") : t("Looking for a GM");
 
 /** Django's `board/_status.html`: a badge for a draft or a closed listing. */
-export function StatusBadge({ card, t }: { card: ListingCard; t: T }) {
+export function StatusBadge({ card }: { card: ListingCard }) {
+  const { t, tc } = useT();
   const label =
     card.status === "draft"
       ? t("Draft")
       : card.status === "closed"
         ? card.partyFormed
-          ? t("Party formed")
-          : t("Ended")
+          ? tc("listing status", "Party formed")
+          : tc("listing status", "Ended")
         : null;
   return label === null ? null : <FeedTag label={label} tone="quiet" />;
 }
@@ -77,7 +78,7 @@ export function Card({
       >
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] font-medium text-coral-700 dark:text-coral-300">
           {seekingLabel(card, t)}
-          <StatusBadge card={card} t={t} />
+          <StatusBadge card={card} />
         </span>
         <span className="break-words text-lg font-semibold leading-tight text-foreground-primary">
           {card.title}
@@ -174,7 +175,7 @@ export default function Index({
   signedIn: boolean;
 }) {
   const translate = translator(shell.locale);
-  const { t } = translate;
+  const { t, tc } = translate;
   const pageSize = new URL(fullPath, "http://localhost").searchParams.get("page_size");
   const typing = useRef<number | undefined>(undefined);
   const submit = (form: HTMLFormElement) => {
@@ -243,9 +244,9 @@ export default function Index({
               label={t("What are you looking for?")}
               toggle
               options={[
-                { value: "any", label: t("Anything") },
-                { value: "game", label: t("A game to join") },
-                { value: "players", label: t("Players") },
+                { value: "any", label: tc("board looking for", "Anything") },
+                { value: "game", label: tc("board looking for", "A game to join") },
+                { value: "players", label: tc("board looking for", "Players") },
               ]}
               checked={[filters.lookingFor]}
             />

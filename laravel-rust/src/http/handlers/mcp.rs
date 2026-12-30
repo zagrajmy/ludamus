@@ -2,7 +2,6 @@
 //! the two JSON-RPC endpoints, the maintainer's `/mcp/token/` page and the event settings'
 //! MCP access tab, where a token is minted and shown once.
 
-use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
@@ -148,7 +147,7 @@ pub(crate) async fn event_token_mint(Params(slug): Params<String>, request: Requ
 async fn maintainer_page(request: Request, mint: bool) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(Redirect::to(format!("/crowd/login-required/?next={}", context.path)).into_response());
+        return Ok(context.sign_in_first());
     };
     if !viewer.is_superuser {
         return Err(laravel::abort(404));
