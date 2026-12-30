@@ -114,13 +114,25 @@ test.describe("Editing a scheduled session from its modal", () => {
     const dialog = page.locator(`#session-${sessionId}`);
     await rows.first().locator("a.session-link").press("Enter");
     await expect(dialog).toBeVisible();
+    // Marks the rows on the page now, so a fresh one can be told from them.
+    await rows.evaluateAll((els) => els.forEach((el) => el.setAttribute("data-stale", "")));
+    const refresh = page.waitForResponse(
+      (response) =>
+        response.request().headers()["hx-request"] === "true" &&
+        new URL(response.url()).pathname === DENSE_EVENT_URL,
+    );
     // What a save answers with; only a session's own presenter can save one
     // from the modal, and this fixture's are not who browses it here.
     await page.evaluate((id) => {
       document.body.dispatchEvent(new CustomEvent("session-saved", { detail: { id: Number(id) } }));
     }, sessionId);
     await expect(dialog).toBeHidden();
-    await page.waitForLoadState("networkidle");
+    await refresh;
+    // NOTE: Django swaps in new elements, one request per row. A Rust page
+    // updates the rows it has, so the mark stays on them there.
+    if ((await page.locator("script[data-page]").count()) === 0) {
+      await expect(page.locator(`[data-session-card="${sessionId}"][data-stale]`)).toHaveCount(0);
+    }
 
     // One fresh row per day, not both pieces where the first one stood.
     await expect(rows).toHaveCount(2);
