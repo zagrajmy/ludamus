@@ -79,7 +79,7 @@ export default function SphereAnnouncements({
                         >
                           <Icon icon={pencilSquareOutline} className="w-4 h-4 mr-1" />
                           {t("Edit")}
-                        </Link>
+                        </Link>{" "}
                         <Link
                           href={`${BASE}/${announcement.id}/do/delete/`}
                           className="text-danger hover:text-danger/80 inline-flex items-center"

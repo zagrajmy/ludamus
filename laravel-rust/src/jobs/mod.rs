@@ -501,9 +501,10 @@ async fn perform(job: &Job, now: Timestamp) -> laravel::Result<()> {
         Job::PromotionalMail {
             subscription_id,
             user_id,
+            consented_at,
             mail: message,
         } => {
-            if crate::http::handlers::sphere_mail::still_authorized(*subscription_id, *user_id).await? {
+            if crate::http::handlers::sphere_mail::still_authorized((*subscription_id, *user_id), consented_at).await? {
                 mail::to(message.to.as_str()).send(message.clone()).await?;
                 crate::note!(subject = %message.subject, "promotional mail sent");
             } else {
@@ -559,12 +560,9 @@ async fn perform_asked(job: &Job) -> laravel::Result<()> {
     }
 }
 
-/// Django's `absolute_url(…, domain=ROOT_DOMAIN)`: the first site's domain.
+/// Django's `absolute_url(…, domain=ROOT_DOMAIN)`, without a path.
 pub(crate) async fn root_origin() -> laravel::Result<String> {
-    let domain = db::query!("SELECT domain FROM django_site WHERE id = 1")
-        .scalar::<String>()
-        .await?
-        .unwrap_or_default();
+    let domain = crate::http::context::root_domain().await?;
     Ok(crate::deployment::link_origin(&domain))
 }
 

@@ -1,6 +1,10 @@
-> Historical reference from the two-backend checkout. Use [current verification commands](../docs/LOCAL_DEV.md) for Rust. Legacy commands require the [0212 checkout](https://github.com/zagrajmy/ludamus/tree/77c2dd11aa42496f79838b6a500c794563d403cc).
-
 # Django and Rust performance audit
+
+> Historical reference from the two-backend checkout. Use
+> [current verification commands](../docs/LOCAL_DEV.md) for Rust.
+> Legacy commands require the [0214 checkout].
+
+[0214 checkout]: https://github.com/zagrajmy/ludamus/tree/b44151cbc1d23e31d9c74e3a139bd5f3509c3f13
 
 ## What an organizer waits for
 

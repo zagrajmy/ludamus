@@ -5,7 +5,7 @@
 //! client's document nor trusts echoed form fields.
 
 use laravel::db;
-use laravel::http::{Redirect, client};
+use laravel::http::client;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::stream::StreamExt;
@@ -368,19 +368,11 @@ async fn render_consent(
     .await
 }
 
-fn login(context: &Context) -> Response {
-    let next = context
-        .query
-        .as_ref()
-        .map_or_else(|| context.path.clone(), |query| format!("{}?{query}", context.path));
-    Redirect::to(format!("/crowd/login-required/?next={}", percent::plus(&next))).into_response()
-}
-
 /// Django's `McpAuthorizeView.get`: vet the request, then ask.
 pub(crate) async fn authorize(Query(query): Query<AuthorizeQuery>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     if context.viewer.is_none() {
-        return Ok(login(&context));
+        return Ok(context.sign_in_first());
     }
     let client_id = query.client_id.unwrap_or_default();
     let redirect_uri = query.redirect_uri.unwrap_or_default();
@@ -453,7 +445,7 @@ pub(crate) struct DecisionInput {
 pub(crate) async fn decide(request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let Some(viewer) = context.viewer.as_ref() else {
-        return Ok(login(&context));
+        return Ok(context.sign_in_first());
     };
     let input: DecisionInput = request.parse()?;
     let session = request.session()?;

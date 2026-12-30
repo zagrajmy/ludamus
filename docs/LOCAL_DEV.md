@@ -20,12 +20,13 @@ application database as the test URL.
 
 ## Local app
 
-From laravel-rust, copy .env.example to .env on first setup. Generate independent
-local keys for APP_KEY (`base64:` followed by the output of `openssl rand -base64 32`)
-and DJANGO_SECRET_KEY. Keep the existing signing secret when upgrading a real
-installation. Set APP_URL, ROOT_DOMAIN (including the local port) and ALLOWED_HOSTS
-to match the site. For subdomain handoff use a registrable test parent, wildcard
-loopback DNS and a session cookie scoped to that parent.
+From laravel-rust, copy .env.example to .env on first setup. Generate
+independent local keys for APP_KEY (`base64:` followed by the output of
+`openssl rand -base64 32`) and DJANGO_SECRET_KEY. Keep the existing signing
+secret when upgrading a real installation. Set APP_URL, ROOT_DOMAIN (including
+the local port) and ALLOWED_HOSTS to match the site. For subdomain handoff use
+a registrable test parent, wildcard loopback DNS and a session cookie scoped
+to that parent.
 
 ```sh
 mkdir -p storage/app
@@ -43,7 +44,8 @@ shows the minimum SQL. Never replace a populated database with a fixture.
 ## Browser tests
 
 CI makes time-relative browser data and signed test sessions in an isolated
-checkout of the 0212 fixture generator at `77c2dd11aa42496f79838b6a500c794563d403cc`.
+checkout of the 0214 fixture generator at
+`b44151cbc1d23e31d9c74e3a139bd5f3509c3f13`.
 It builds the browser and server artifacts separately from the candidate.
 Only this legacy fixture job still needs the old Python toolchain.
 
@@ -53,7 +55,8 @@ its seed.tgz at the repository root, then run
 
 ```sh
 mise run test:e2e:install:node
-mise exec -- aube exec --no-install -C tests/e2e playwright install --only-shell chromium
+mise exec -- aube exec --no-install -C tests/e2e \
+  playwright install --only-shell chromium
 (cd laravel-rust && npm ci && npm run build:ssr && cargo build --locked --release)
 ln -s ../../src/ludamus/static laravel-rust/public/static
 node laravel-rust/harness/e2e.ts --rust panel-tracks.spec.ts --project=chromium

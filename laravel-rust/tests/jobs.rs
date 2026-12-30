@@ -431,6 +431,20 @@ mod runner {
         Ok(())
     }
 
+    /// A sphere on its own site, as every sphere but the root is.
+    async fn insert_guild() -> laravel::Result<()> {
+        db::query!(
+            "INSERT INTO django_site (id, name, domain) VALUES (2, 'Guild', 'guild.test');
+             INSERT INTO sphere (id, name, site_id, allow_facilitator_session_edit, logo, logo_original_name,
+                   encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
+                   parley_events_enabled, parley_organizers_enabled, require_session_space)
+             VALUES (2, 'Guild', 2, FALSE, '', '', 'disabled', FALSE, 'public', FALSE, FALSE, FALSE, FALSE);"
+        )
+        .unprepared()
+        .await?;
+        Ok(())
+    }
+
     #[laravel::test(app = jobs_app)]
     async fn pending_and_lapsed_jobs_share_one_order(_app: Application) -> laravel::Result<()> {
         seed().await?;
@@ -646,6 +660,34 @@ mod runner {
         Ok(())
     }
 
+    fn copied_database_app() -> Application {
+        jobs_app_with(vec![("ROOT_DOMAIN", "staging.test".to_owned())])
+    }
+
+    /// Django's `absolute_url(…, domain=settings.ROOT_DOMAIN)`: on staging's copy of production's
+    /// database site 1 is production, and a mail that linked there would leave staging.
+    #[laravel::test(app = copied_database_app)]
+    async fn a_mailed_link_names_root_domain_not_the_first_site(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        db::query!("UPDATE \"user\" SET email_verified = FALSE WHERE id = 1")
+            .update()
+            .await?;
+
+        run_sweep(Sweep::VerificationReminders, 0).await?;
+
+        let mails = mails().await?;
+        assert_eq!(mails.len(), 1);
+        assert!(
+            mails
+                .iter()
+                .all(|mail| mail.contains("https://staging.test/crowd/email/link/") && !mail.contains("jobs.test")),
+            "{mails:?}"
+        );
+        Ok(())
+    }
+
     /// Django's `EmailLinkPageView`: the mailed link shows what it would do and changes nothing
     /// on GET; the POST promotes the pending address and tells the replaced, proven one; a spent
     /// or forged link changes nothing.
@@ -728,41 +770,42 @@ mod runner {
         )
     }
 
-    async fn insert_published_event(id: i64, visibility: &str) -> laravel::Result<()> {
+    async fn insert_published_event(id: i64, visibility: &str, sphere_id: i64) -> laravel::Result<()> {
         let (published, start, end) = (stamp(-60), stamp(60), stamp(24 * 60));
         let slug = format!("event{id}");
         db::query!(
             "INSERT INTO event (id, name, slug, description, start_time, end_time, sphere_id, cover_image, logo,
                    auto_confirm_sessions, use_session_cover_placeholders, use_participants_label,
                    cover_image_original_name, logo_original_name, address, visibility, publication_time)
-             VALUES ({id}, 'Summer Con', {slug}, '', {start}, {end}, 1, '', '', FALSE, FALSE, FALSE, '', '', '', {visibility}, {published})"
+             VALUES ({id}, 'Summer Con', {slug}, '', {start}, {end}, {sphere_id}, '', '', FALSE, FALSE, FALSE, '', '', '', {visibility}, {published})"
         )
         .insert()
         .await?;
         Ok(())
     }
 
-    /// Django's `sphere_announcements_tick`: a published public event rings each subscriber who
-    /// confirmed they are 16 or older and mails those with a proven address, with the
+    /// Django's `sphere_announcements_tick`: a published public event rings each follower who
+    /// confirmed they are 16 or older and mails those who agreed to email at a proven address, with the
     /// subscription footer and RFC 8058's one-click unsubscribe; an unlisted event is not
     /// announced, and a second run announces nothing again.
     #[laravel::test(app = jobs_app)]
     async fn a_published_event_is_announced_to_adult_subscribers_once(app: Application) -> laravel::Result<()> {
         seed().await?;
         insert_sphere().await?;
+        insert_guild().await?;
         for id in 1..=3 {
             insert_user(id, "en").await?;
         }
         db::query!(
             "UPDATE \"user\" SET age_band = '16_plus' WHERE id IN (1, 2);
              UPDATE \"user\" SET email_verified = FALSE WHERE id = 2;
-             INSERT INTO sphere_subscription (creation_time, sphere_id, user_id)
-             VALUES ('2030-01-01 00:00:00', 1, 1), ('2030-01-01 00:00:00', 1, 2), ('2030-01-01 00:00:00', 1, 3);"
+             INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id, email_consent_time)
+             VALUES (FALSE, 'visit', '2030-01-01 00:00:00', 2, 1, '2030-01-01 00:00:00'), (FALSE, 'visit', '2030-01-01 00:00:00', 2, 2, '2030-01-01 00:00:00'), (FALSE, 'visit', '2030-01-01 00:00:00', 2, 3, '2030-01-01 00:00:00');"
         )
         .unprepared()
         .await?;
-        insert_published_event(1, "public").await?;
-        insert_published_event(2, "unlisted").await?;
+        insert_published_event(1, "public", 2).await?;
+        insert_published_event(2, "unlisted", 2).await?;
 
         run_sweep(Sweep::SphereAnnouncements, 0).await?;
         run_sweep(Sweep::SphereAnnouncements, 1).await?;
@@ -770,7 +813,7 @@ mod runner {
         assert_eq!(
             rows(
                 "SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published'
-                   AND title = 'Root announced Summer Con' AND url = 'https://jobs.test/event/event1/'"
+                   AND title = 'Guild announced Summer Con' AND url = 'https://guild.test/event/event1/'"
             )
             .await?,
             2,
@@ -808,7 +851,7 @@ mod runner {
             .await
             .assert_status(404);
         assert_eq!(
-            rows("SELECT COUNT(*) FROM sphere_subscription").await?,
+            rows("SELECT COUNT(*) FROM notification_subscription WHERE email_consent_time IS NOT NULL").await?,
             3,
             "a forged link stops nothing"
         );
@@ -817,26 +860,96 @@ mod runner {
             .await
             .assert_status(200);
         assert_eq!(
-            rows("SELECT COUNT(*) FROM sphere_subscription WHERE user_id = 1").await?,
-            0,
-            "the one-click POST stops this sphere's mail"
+            rows("SELECT COUNT(*) FROM notification_subscription WHERE user_id = 1 AND NOT muted AND email_consent_time IS NULL")
+                .await?,
+            1,
+            "the one-click POST stops this sphere's mail and leaves its bell on"
         );
         assert_eq!(
-            rows("SELECT COUNT(*) FROM sphere_subscription").await?,
+            rows("SELECT COUNT(*) FROM notification_subscription WHERE email_consent_time IS NOT NULL").await?,
             2,
             "and nobody else's"
         );
         Ok(())
     }
 
-    /// Django's `_SphereSubscriptionMail._authorized` at send time: a mail queued for a
-    /// subscription deleted since is dropped, not sent and not retried.
+    /// The bell and the email of one subscription are switched apart: a muted one that agreed
+    /// to email is mailed and not rung, and one that never agreed is rung and not mailed.
+    #[laravel::test(app = jobs_app)]
+    async fn a_new_event_reaches_each_follower_by_the_mediums_they_keep_on(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_guild().await?;
+        for id in 1..=2 {
+            insert_user(id, "en").await?;
+        }
+        db::query!(
+            "UPDATE \"user\" SET age_band = '16_plus' WHERE id IN (1, 2);
+             INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id, email_consent_time)
+             VALUES (TRUE, 'dashboard', '2030-01-01 00:00:00', 2, 1, '2030-01-01 00:00:00'),
+                    (FALSE, 'visit', '2030-01-01 00:00:00', 2, 2, NULL);"
+        )
+        .unprepared()
+        .await?;
+        insert_published_event(1, "public", 2).await?;
+
+        run_sweep(Sweep::SphereAnnouncements, 0).await?;
+
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published' AND recipient_id = 2")
+                .await?,
+            1,
+            "the follower with the bell on is rung"
+        );
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published' AND recipient_id = 1")
+                .await?,
+            0,
+            "the muted one is not"
+        );
+        let mails = mails().await?;
+        assert_eq!(mails.len(), 1, "only the one who agreed to email is mailed");
+        let mail = mails.first().map_or("", String::as_str);
+        assert!(mail.contains("To: user1@example.com"), "{mail}");
+        Ok(())
+    }
+
+    /// The root sphere is the page's own home, not a subscription: its events ring nobody who
+    /// visited it, and are still stamped.
+    #[laravel::test(app = jobs_app)]
+    async fn the_root_sphere_s_events_ring_nobody(_app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_sphere().await?;
+        insert_user(1, "en").await?;
+        db::query!(
+            "UPDATE \"user\" SET age_band = '16_plus' WHERE id = 1;
+             INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
+             VALUES (FALSE, 'visit', '2030-01-01 00:00:00', 1, 1);"
+        )
+        .unprepared()
+        .await?;
+        insert_published_event(1, "public", 1).await?;
+
+        run_sweep(Sweep::SphereAnnouncements, 0).await?;
+
+        assert_eq!(rows("SELECT COUNT(*) FROM notification").await?, 0, "nobody is rung");
+        assert_eq!(
+            rows("SELECT COUNT(*) FROM event WHERE subscribers_announced_at IS NOT NULL").await?,
+            1,
+            "the event is stamped"
+        );
+        Ok(())
+    }
+
+    /// Django's `_SphereSubscriptionMail._authorized` at send time: a mail queued under a
+    /// consent that no longer stands is dropped, not sent and not retried.
     #[laravel::test(app = jobs_app)]
     async fn a_promotional_mail_for_a_withdrawn_subscription_is_not_sent(_app: Application) -> laravel::Result<()> {
         seed().await?;
         let job = Job::PromotionalMail {
             subscription_id: 404,
             user_id: 1,
+            consented_at: Stamp::at(at(0)),
             mail: Mail::new("user1@example.com".to_owned(), "Hi".to_owned(), "Body".to_owned()),
         };
         jobs::enqueue(&job, at(0)).await?;

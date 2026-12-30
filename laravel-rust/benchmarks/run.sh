@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Seeds the benchmark data with Django's own e2e prep and runs the rounds BENCHMARKS.md reports.
 # usage (from the repo root, with Postgres up, the release binary and the SSR bundle built):
-#   bash laravel-rust/benchmarks/run.sh seed # set LUDAMUS_LEGACY_ROOT to the isolated 0212 checkout
+#   bash laravel-rust/benchmarks/run.sh seed # set LUDAMUS_LEGACY_ROOT to the isolated 0214 checkout
 #   bash laravel-rust/benchmarks/run.sh measure <label> <out.jsonl> <rounds> "<servers>" [bench.mjs args]
 # Servers: rust-sqlite, rust-pg. Ports 8000, 8001 (the seed) and 13714 (the SSR
 # sidecar) must be free. BENCH_LOCK names a file to flock around each unit when the machine is
@@ -14,7 +14,7 @@ export BENCH_WORK=$WORK BENCH_POSTGRES=$PG
 mkdir -p "$WORK"
 
 seed() {
-  cd "${LUDAMUS_LEGACY_ROOT:?Set the path of the isolated 0212 checkout}"
+  cd "${LUDAMUS_LEGACY_ROOT:?Set the path of the isolated 0214 checkout}"
   [ -f pyproject.toml ] || exit 2
   exec bash laravel-rust/benchmarks/run.sh seed
 }

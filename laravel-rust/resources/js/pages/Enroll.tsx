@@ -119,9 +119,9 @@ function SessionCard({
           )}
         </div>
         <div className="flex items-center gap-3 mb-6">
-          {card.hasPresenter && (
+          {card.presenter !== null && (
             <span className="shrink-0">
-              <Avatar name={card.host} url={card.hostAvatar} size="size-10" />
+              <Avatar name={card.presenter} url={card.hostAvatar} size="size-10" />
             </span>
           )}
           <div className="flex items-center gap-x-3 gap-y-0.5 flex-wrap min-w-0">

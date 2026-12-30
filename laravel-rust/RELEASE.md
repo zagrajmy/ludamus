@@ -5,7 +5,7 @@ deployment and rollback. The fallback proxy remains available for controlled
 migration. Unset DJANGO_UPSTREAM for a standalone server. Check webhook,
 job and authentication ownership before removing the upstream.
 
-### Open review findings
+## Open review findings
 
 The code review of 19 December 2026 read the branch at `a46222c3a`. Every
 finding rated high, and every other finding not listed here, is fixed and has
@@ -25,7 +25,7 @@ a test. Still open:
   moved out, to `src/seats.rs` and `src/promotion.rs`). None is a known bug.
   They make the next bug more likely.
 
-### Missing inside ported pages
+## Missing inside ported pages
 
 On 19 December 2026 every Django template, form and client script was
 compared with the React page and handler for the same address. The Playwright
@@ -48,7 +48,7 @@ area:
 
 ## Data and schema ownership
 
-The candidate freezes the shared schema at db_main.0212_sphere_provisioning.
+The candidate freezes the shared schema at db_main.0214_delete_spheresubscription.
 Apply every legacy migration through that revision on existing installations
 before the switch. Preserve the corresponding history in the last legacy
 revision. Keep all session and bookkeeping tables, including django_migrations

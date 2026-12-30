@@ -13,7 +13,7 @@ use crate::http::handlers::enroll::requests::{Refusal, allowance_refusal};
 use crate::http::handlers::offers;
 use crate::http::shell::display_name;
 use crate::seats::{
-    Id, LOCK_ATTEMPTS, SessionRow, count, eligible_windows, lock_people, lock_session, overlapping, seats_taken,
+    Id, LOCK_ATTEMPTS, SessionRow, count, lock_people, lock_session, member_windows, overlapping, seats_taken,
     shadowbanned, statuses, write_status,
 };
 use crate::stamp::Stamp;
@@ -193,7 +193,7 @@ impl Seating {
         let now = stored(laravel::time::Timestamp::now());
         Ok(Self {
             limit: fresh.participants_limit,
-            windows: eligible_windows(&fresh, &now).await?,
+            windows: member_windows(&fresh, &now).await?,
         })
     }
 }

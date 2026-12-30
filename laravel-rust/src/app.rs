@@ -97,6 +97,8 @@ pub fn configure() -> ApplicationBuilder {
                 web.prepend(crate::wide_event::NoteRoute);
                 web.append(crate::http::middleware::KeepFlash);
                 web.append(inertia::middleware(HandleInertiaRequests));
+                // NOTE: outside the frame, whose own load of an unknown sphere fails.
+                web.append(crate::http::middleware::UnknownSphere);
                 web.append(crate::http::middleware::FramedNotFound);
                 web.append(crate::analytics::BrowserPrivacy);
             });

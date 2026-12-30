@@ -1,7 +1,6 @@
 //! Django's `sphere_setup_page` and `SphereProvisioningService`.
 
 use laravel::db;
-use laravel::http::Redirect;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use serde::Serialize;
@@ -166,7 +165,7 @@ async fn setup(request: &Request) -> laravel::Result<Response> {
         return Err(laravel::abort(404));
     }
     let Some(user_id) = context.viewer.as_ref().map(|viewer| viewer.id) else {
-        return Ok(Redirect::to("/crowd/login-required/?next=/organize/setup/").into_response());
+        return Ok(context.sign_in_first());
     };
     let mut form = SetupForm {
         root_domain: context.root_sphere.domain.clone(),

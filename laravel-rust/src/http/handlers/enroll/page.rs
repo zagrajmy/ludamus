@@ -6,11 +6,10 @@ use laravel::db;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::avatar::gravatar;
 use crate::enrollment::{self as rules, Choice, Policy, Window};
 use crate::http::context::{Context, Locale};
 use crate::http::shell::display_name;
-use crate::seats::{SessionRow, counts, eligible_windows, host_ids, overlapping, passes, statuses};
+use crate::seats::{SessionRow, counts, host_ids, member_windows, overlapping, passes, statuses};
 use crate::stamp::Stamp;
 
 pub(super) const INCLUDE: &str = "include";
@@ -161,6 +160,23 @@ pub(super) async fn party_members(party: Option<&PartyRow>, viewer_id: i64) -> l
     .await
 }
 
+/// Django's `_with_placed_companions`: a party someone else leads drops the viewer's own
+/// companions, but the ones placed in a hidden session stay in reach to give the place back.
+async fn placed_companions(
+    session: &SessionRow,
+    viewer_id: i64,
+    party: Option<&PartyRow>,
+) -> laravel::Result<Vec<PersonRow>> {
+    if !session.hidden() || party.is_none_or(|party| party.leader_id == viewer_id) {
+        return Ok(Vec::new());
+    }
+    let mut companions = people(viewer_id).await?;
+    let ids: Vec<i64> = companions.iter().map(|person| person.id).collect();
+    let placed = statuses(session.id, &ids).await?;
+    companions.retain(|person| person.id != viewer_id && placed.contains_key(&person.id));
+    Ok(companions)
+}
+
 pub(super) async fn read_page(
     context: &Context,
     session: SessionRow,
@@ -171,14 +187,15 @@ pub(super) async fn read_page(
     let Some(party) = select_party(viewer_id, requested_party).await? else {
         return Ok(None);
     };
-    let windows = eligible_windows(&session, &now).await?;
-    let (household, members) = roster(
+    let windows = member_windows(&session, &now).await?;
+    let (mut household, members) = roster(
         (viewer_id, party.as_ref()),
         session.event_id,
         rules::restricts_everyone(&windows),
         &now,
     )
     .await?;
+    household.extend(placed_companions(&session, viewer_id, party.as_ref()).await?);
     let party_field = party_field(viewer_id, party.as_ref(), requested_party).await?;
     let viewer = household
         .iter()
@@ -359,7 +376,12 @@ impl Holding {
 }
 
 /// Django's `enroll_row_state` and its badge.
-fn row(page: &Page, person: &PersonRow, field: &rules::Field, locale: Locale) -> Row {
+fn row(
+    page: &Page,
+    (person, pictures): (&PersonRow, &HashMap<i64, String>),
+    field: &rules::Field,
+    locale: Locale,
+) -> Row {
     let status = page.statuses.get(&person.id).map(String::as_str);
     let is_host = field.help == rules::Help::SessionHost;
     let member = page.members.get(&person.id);
@@ -409,7 +431,7 @@ fn row(page: &Page, person: &PersonRow, field: &rules::Field, locale: Locale) ->
     Row {
         user_id: person.id,
         name: display_name(&person.name, &person.email),
-        avatar: gravatar(&person.email),
+        avatar: pictures.get(&person.id).cloned(),
         is_viewer,
         badge,
         badge_label: locale.t(label),
@@ -426,13 +448,13 @@ fn row(page: &Page, person: &PersonRow, field: &rules::Field, locale: Locale) ->
 }
 
 /// One row for each person the viewer may enroll.
-pub(super) fn rows(page: &Page, locale: Locale) -> Vec<Row> {
+pub(super) fn rows(page: &Page, pictures: &HashMap<i64, String>, locale: Locale) -> Vec<Row> {
     page.household
         .iter()
         .filter_map(|person| {
             page.fields
                 .get(&person.id)
-                .map(|field| row(page, person, field, locale))
+                .map(|field| row(page, (person, pictures), field, locale))
         })
         .collect()
 }

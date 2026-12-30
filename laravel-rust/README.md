@@ -6,6 +6,8 @@ and [runtime operations](RELEASE.md).
 The production image includes a Rust executable, Node SSR, compiled browser assets,
 Markdown content and static files. Run the following from the repository root.
 
+`mise install` in the repository root installs the pinned Rust and Node.
+
 ```sh
 docker build -f docker/rust.Dockerfile -t ludamus:local .
 bash laravel-rust/scripts/image-check.sh ludamus:local

@@ -19,6 +19,8 @@ use crate::http::context::{Context, Locale, stored};
 use crate::http::shell::{set_title, shell};
 use crate::jobs::{self, Job, Mail};
 use crate::percent;
+use crate::stamp::Stamp;
+use crate::subscriptions;
 use crate::write;
 
 /// Django's `SPHERE_UNSUBSCRIBE_SALT`.
@@ -100,6 +102,8 @@ struct Pending {
 struct Recipient {
     subscription_id: i64,
     user_id: i64,
+    muted: bool,
+    consented_at: Option<Stamp>,
     email: String,
     email_verified: bool,
     language: String,
@@ -107,7 +111,7 @@ struct Recipient {
 
 /// Django's `SphereSubscriptionService.announce_published_events`: each listed public event of
 /// a non-private sphere, not yet over and not yet announced, is stamped in the same transaction
-/// as its bells and mails to the sphere's subscribers who confirmed they are 16 or older. Every
+/// as its bells and mails to the sphere's followers who confirmed they are 16 or older. Every
 /// pending event is stamped, subscribers or not, so the sweep never revisits it.
 pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result<u64> {
     let at = stored(now);
@@ -122,10 +126,7 @@ pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result
     )
     .select_as()
     .await?;
-    let root_domain = db::query!("SELECT domain FROM django_site WHERE id = 1")
-        .scalar::<String>()
-        .await?
-        .unwrap_or_default();
+    let root_domain = crate::http::context::root_domain().await?;
     let mut announced: u64 = 0;
     for event in pending {
         write::transaction(async |_| {
@@ -134,18 +135,23 @@ pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result
                 .update()
                 .await?;
             let sphere_id = event.sphere_id;
-            // NOTE: subscriptions made before age ranges existed belong to accounts with no
-            // confirmed range; they stay, unsent, until the account confirms one.
+            // NOTE: a subscription whose account has no 16+ range is kept and hears nothing
+            // about new events. The root sphere is the page's own home, not a subscription.
             let recipients: Vec<Recipient> = db::query!(
-                "SELECT ss.id AS subscription_id, u.id AS user_id, u.email AS email,
+                "SELECT ns.id AS subscription_id, u.id AS user_id, ns.muted AS muted,
+                        ns.email_consent_time AS consented_at, u.email AS email,
                         u.email_verified AS email_verified, u.language AS language
-                   FROM sphere_subscription ss JOIN \"user\" u ON u.id = ss.user_id
-                  WHERE ss.sphere_id = {sphere_id} AND u.age_band = '16_plus'
-                  ORDER BY ss.id"
+                   FROM notification_subscription ns JOIN \"user\" u ON u.id = ns.user_id
+                   JOIN sphere s ON s.id = ns.sphere_id
+                  WHERE ns.sphere_id = {sphere_id} AND s.site_id <> 1 AND u.age_band = '16_plus'
+                  ORDER BY ns.id"
             )
             .select_as()
             .await?;
-            for recipient in recipients {
+            for recipient in recipients
+                .into_iter()
+                .filter(|recipient| subscriptions::follows(recipient.muted, recipient.consented_at.is_some()))
+            {
                 tell(&event, recipient, (&root_domain, now)).await?;
             }
             crate::note!(event_id, sphere_id, "event announced to sphere subscribers");
@@ -172,8 +178,8 @@ pub(crate) fn announcement(locale: Locale, sphere_name: &str, event_name: &str) 
     (title, body)
 }
 
-/// Django's `notify_sphere_event_published` for one subscriber: the bell, then the mail to a
-/// proven address, both in the announcing transaction.
+/// Django's `notify_sphere_event_published` for one follower: the bell unless it is muted, then
+/// the mail to a proven address if they agreed to email, both in the announcing transaction.
 async fn tell(event: &Pending, recipient: Recipient, (root_domain, now): (&str, Timestamp)) -> laravel::Result<()> {
     let at = stored(now);
     let url = format!(
@@ -185,18 +191,23 @@ async fn tell(event: &Pending, recipient: Recipient, (root_domain, now): (&str, 
     let locale = Locale::of(&recipient.language);
     let (title, body) = announcement(locale, &event.sphere_name, &event.name);
     let user_id = recipient.user_id;
-    bell::ring(
-        user_id,
-        Bell {
-            kind: "sphere_event_published",
-            title: &title,
-            body: &body,
-            url: &url,
-            payload: &payload,
-        },
-        &at,
-    )
-    .await?;
+    if !recipient.muted {
+        bell::ring(
+            user_id,
+            Bell {
+                kind: "sphere_event_published",
+                title: &title,
+                body: &body,
+                url: &url,
+                payload: &payload,
+            },
+            &at,
+        )
+        .await?;
+    }
+    let Some(consented_at) = recipient.consented_at else {
+        return Ok(());
+    };
     if !recipient.email_verified || recipient.email.is_empty() {
         crate::note!(user_id, "No deliverable address for promotional notification");
         return Ok(());
@@ -215,17 +226,22 @@ async fn tell(event: &Pending, recipient: Recipient, (root_domain, now): (&str, 
     jobs::dispatch(&Job::PromotionalMail {
         subscription_id: recipient.subscription_id,
         user_id,
+        consented_at,
         mail,
     })
     .await
 }
 
-/// Django's `_SphereSubscriptionMail._authorized`, checked again as the mail goes: a
-/// subscription deleted since, or an account no longer 16 or older, stops it.
-pub(crate) async fn still_authorized(subscription_id: i64, user_id: i64) -> laravel::Result<bool> {
+/// Django's `_SphereSubscriptionMail._authorized`, checked again as the mail goes: consent
+/// withdrawn since (given again, it has a new time), or an account no longer 16 or older, stops it.
+pub(crate) async fn still_authorized(
+    (subscription_id, user_id): (i64, i64),
+    consented_at: &Stamp,
+) -> laravel::Result<bool> {
     Ok(db::query!(
-        "SELECT COUNT(*) FROM sphere_subscription ss JOIN \"user\" u ON u.id = ss.user_id
-          WHERE ss.id = {subscription_id} AND ss.user_id = {user_id} AND u.age_band = '16_plus'"
+        "SELECT COUNT(*) FROM notification_subscription ns JOIN \"user\" u ON u.id = ns.user_id
+          WHERE ns.id = {subscription_id} AND ns.user_id = {user_id} AND u.age_band = '16_plus'
+            AND ns.email_consent_time = {consented_at}"
     )
     .scalar::<i64>()
     .await?
@@ -295,9 +311,12 @@ pub(crate) async fn confirm(Params(token): Params<String>, request: Request) -> 
         return page(&context, &token, None, SphereUnsubscribe::Broken).await;
     };
     let (user_id, sphere_id) = (payload.user_id, payload.sphere_id);
-    let removed = db::query!("DELETE FROM sphere_subscription WHERE sphere_id = {sphere_id} AND user_id = {user_id}")
-        .delete()
-        .await?;
-    crate::note!(user_id, sphere_id, removed, "Unsubscribed from email");
+    let stopped = db::query!(
+        "UPDATE notification_subscription SET email_consent_time = NULL
+          WHERE sphere_id = {sphere_id} AND user_id = {user_id} AND email_consent_time IS NOT NULL"
+    )
+    .update()
+    .await?;
+    crate::note!(user_id, sphere_id, stopped, "Unsubscribed from email");
     page(&context, &token, Some(payload.sphere_name), SphereUnsubscribe::Done).await
 }

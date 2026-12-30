@@ -13,6 +13,8 @@ type BoxProps = Omit<ComponentProps<"input">, "type" | "size"> & {
   size?: string;
   /** The page's own classes are the look: its Django template writes this checkbox by hand. */
   bare?: boolean;
+  /** Some of a "select all" box's rows are ticked, not all. A property only: HTML has no attribute. */
+  indeterminate?: boolean;
 };
 
 /**
@@ -28,10 +30,16 @@ export function Checkbox({
   size = "w-4 h-4",
   className,
   bare,
+  indeterminate,
   ...rest
 }: BoxProps & { label?: ReactNode }) {
   const props = useControl(rest);
-  const box = <input {...props} type="checkbox" className={look(cx(size, BOX), className, bare)} />;
+  const mark = (input: HTMLInputElement | null) => {
+    if (input && indeterminate !== undefined) input.indeterminate = indeterminate;
+  };
+  const box = (
+    <input ref={mark} {...props} type="checkbox" className={look(cx(size, BOX), className, bare)} />
+  );
   if (label === undefined) {
     return box;
   }

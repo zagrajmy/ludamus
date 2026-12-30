@@ -11,7 +11,8 @@ if [ ! -x "$installed" ]; then
   git init -q "$source_dir"
   git -C "$source_dir" fetch -q --depth 1 https://github.com/Ataraxy-Labs/flint.git "$commit"
   git -C "$source_dir" checkout -q --detach FETCH_HEAD
-  (cd "$source_dir" && cargo build --release -p rustc_codegen_flint -p flint-tool)
+  # NOTE: mise exports RUSTUP_TOOLCHAIN, which beats flint's rust-toolchain.toml.
+  (cd "$source_dir" && env -u RUSTUP_TOOLCHAIN cargo build --release -p rustc_codegen_flint -p flint-tool)
   "$source_dir/target/release/flint" setup
   rm -rf "$source_dir"
 fi

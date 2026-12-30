@@ -5,6 +5,7 @@ import type { GuildDetail } from "../../generated/GuildDetail";
 import type { RosterRow } from "../../generated/RosterRow";
 import type { ShellProps } from "../../layouts/Shell";
 
+import { Avatar } from "../../components/Avatar";
 import { checkOutline, plusOutline, xMarkOutline } from "../../components/icons";
 import { type Translate, translator } from "../../i18n";
 import { PanelLayout, type SphereChrome } from "../../layouts/Panel";
@@ -119,9 +120,9 @@ function Roster({
           name="identifier"
           label={t("Name, email or Discord username")}
           help={t("Imported presenters have no account — pick them by the name on the programme.")}
+          required
         >
           <Input
-            required
             autoComplete="off"
             list="guild-presenter-suggestions"
             value={identifier}
@@ -143,6 +144,7 @@ function Roster({
         <ul className="divide-y divide-border border-t border-border">
           {roster.map((row) => (
             <li key={`${row.kind}-${row.id}`} className="flex items-center gap-3 py-3">
+              <Avatar name={row.name} url={row.avatarUrl} size="size-8" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-medium text-foreground">
                   {row.name}

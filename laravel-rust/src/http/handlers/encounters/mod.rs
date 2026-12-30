@@ -128,7 +128,14 @@ pub(crate) async fn qr(Params(code): Params<String>, request: Request) -> larave
     };
     let page_url = format!("{}/e/{}/", context.sphere_origin(), row.share_code);
     let body = crate::http::handlers::print::qr_svg_in(&page_url, "#1f2937");
-    Ok(([("content-type", "image/svg+xml")], body).into_response())
+    Ok((
+        [
+            ("content-type", "image/svg+xml"),
+            ("cache-control", "public, max-age=86400"),
+        ],
+        body,
+    )
+        .into_response())
 }
 
 fn back(code: &str) -> Response {

@@ -2644,8 +2644,8 @@ mod panel {
                    encounters_policy, event_cover_buttons_at_bottom, visibility, parley_enabled,
                    parley_events_enabled, parley_organizers_enabled, require_session_space)
              VALUES (3, 'Hidden', 3, FALSE, '', '', 'disabled', FALSE, 'private', FALSE, FALSE, FALSE, FALSE);
-             INSERT INTO sphere_subscription (creation_time, sphere_id, user_id)
-             VALUES ('2030-01-01 00:00:00.000000', 2, 2);"
+             INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id, email_consent_time)
+             VALUES (FALSE, 'dashboard', '2030-01-01 00:00:00', 2, 2, '2030-01-01 00:00:00');"
         )
         .unprepared()
         .await?;
@@ -2685,7 +2685,8 @@ mod panel {
             .await
             .assert_redirect_to("/dashboard/");
 
-        let mine = "SELECT COUNT(*) FROM sphere_subscription WHERE user_id = $1";
+        let mine = "SELECT COUNT(*) FROM notification_subscription
+                     WHERE user_id = $1 AND source = 'dashboard' AND NOT muted";
         assert_eq!(
             count(mine, 1).await?,
             0,
@@ -2708,6 +2709,43 @@ mod panel {
             .cookie("sessionid", SESSION_KEY)
             .await
             .assert_status(200);
+        Ok(())
+    }
+
+    /// Django's `SphereSubscribeActionView` and `SphereUnsubscribeActionView`: subscribing turns
+    /// the bell on, email only when asked for, and unsubscribing turns both off and keeps the row.
+    #[laravel::test(app = panel_app)]
+    async fn a_dashboard_subscription_switches_the_bell_and_email_apart(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!("UPDATE \"user\" SET age_band = '16_plus' WHERE id = 1")
+            .update()
+            .await?;
+        let bell = "SELECT COUNT(*) FROM notification_subscription WHERE sphere_id = 2 AND user_id = $1 AND NOT muted";
+        let email = "SELECT COUNT(*) FROM notification_subscription
+                      WHERE sphere_id = 2 AND user_id = $1 AND email_consent_time IS NOT NULL";
+
+        app.post("/dashboard/spheres/2/do/subscribe")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/dashboard/");
+        assert_eq!(count(bell, 1).await?, 1, "subscribing turns the bell on");
+        assert_eq!(count(email, 1).await?, 0, "the bell alone is no consent to email");
+
+        app.post("/dashboard/spheres/2/do/subscribe")
+            .cookie("sessionid", SESSION_KEY)
+            .form([("email", "on")])
+            .await
+            .assert_redirect_to("/dashboard/");
+        assert_eq!(count(email, 1).await?, 1, "email is its own yes");
+
+        app.post("/dashboard/spheres/2/do/unsubscribe")
+            .cookie("sessionid", SESSION_KEY)
+            .await
+            .assert_redirect_to("/dashboard/");
+        assert_eq!(count(bell, 1).await?, 0, "unsubscribing turns the bell off");
+        assert_eq!(count(email, 1).await?, 0, "and the email");
+        let kept = "SELECT COUNT(*) FROM notification_subscription WHERE sphere_id = 2 AND user_id = $1";
+        assert_eq!(count(kept, 1).await?, 1, "the row stays for the profile list");
         Ok(())
     }
 
@@ -2807,7 +2845,7 @@ mod panel {
         let events = seed().await?;
         app.get("/crowd/profile/safety/")
             .await
-            .assert_redirect_to("/crowd/login-required/?next=/crowd/profile/safety/");
+            .assert_redirect_to("/crowd/auth0/do/login?next=/crowd/profile/safety/");
         for (id, name) in [
             (2, "zoe"),
             (3, "alex"),
@@ -3153,7 +3191,7 @@ mod panel {
             .assert_status(422)
             .assert_json_path(
                 "errors.session_genre.0",
-                "Ensure this value has at most 6 characters (it has 15).",
+                "Upewnij się, że ta wartość ma co najwyżej 6 znaków (obecnie ma 15).",
             );
         assert_eq!(count(logged, own).await?, 0, "a refused answer saves nothing");
 
@@ -4813,7 +4851,7 @@ mod panel {
         app.get("/panel/event/ours/venues/?tab=a&b=c")
             .header("host", HOST)
             .await
-            .assert_redirect_to("/crowd/login-required/?next=/panel/event/ours/venues/%3Ftab%3Da%26b%3Dc");
+            .assert_redirect_to("/crowd/auth0/do/login?next=/panel/event/ours/venues/%3Ftab%3Da%26b%3Dc");
         Ok(())
     }
 
@@ -5154,22 +5192,23 @@ mod panel {
         assert_eq!(ids, [own], "only the viewer's listing, though it is a draft");
         app.get("/board/mine/")
             .await
-            .assert_redirect_to("/crowd/login-required/?next=/board/mine/");
-        let asked = app.get("/crowd/login-required/?next=/board/mine/").await;
-        asked.assert_status(200);
-        let asked = asked.assert_inertia().page().clone();
-        assert_eq!(asked.component, "LoginRequired");
-        assert_eq!(
-            asked.props["login"].as_str(),
-            Some("/crowd/auth0/do/login?next=/board/mine/"),
-            "the page's button signs in and comes back to what was asked for"
+            .assert_redirect_to("/crowd/auth0/do/login?next=/board/mine/");
+        app.get("/crowd/login-required/?next=/board/mine/")
+            .await
+            .assert_redirect_to("/crowd/auth0/do/login?next=/board/mine/");
+        let visit = app
+            .get("/crowd/auth0/do/login?next=/board/mine/")
+            .header("x-inertia", "true")
+            .await;
+        visit.assert_status(409);
+        visit.assert_header(
+            "x-inertia-location",
+            "http://panel.test/crowd/auth0/do/login?next=/board/mine/",
         );
-        let bare = app.get("/crowd/login-required/").await;
-        let login = bare.assert_inertia().page().props["login"].as_str().map(str::to_owned);
-        assert!(
-            login.is_some_and(|login| login.ends_with("/crowd/login-required/")),
-            "without next, signing in comes back to this page, as Django's login button does"
-        );
+        app.get("/crowd/auth0/do/login?next=/board/mine/")
+            .header("sec-fetch-mode", "cors")
+            .await
+            .assert_status(401);
         Ok(())
     }
 

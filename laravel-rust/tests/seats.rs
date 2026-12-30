@@ -958,6 +958,62 @@ mod seats {
         Ok(())
     }
 
+    /// Django's `scheduled_sessions_open_to`: a place taken before the track went private can be
+    /// opened and given back by its holder or their manager, and nobody new gets in.
+    #[laravel::test(app = seats_app)]
+    async fn a_place_on_a_private_track_can_be_given_back(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        insert_session(1, 5, "2998-05-01 10:00:00", "2998-05-01 11:00:00").await?;
+        db::query!(
+            "INSERT INTO track (id, name, slug, is_public, creation_time, modification_time, event_id)
+             VALUES (1, 'Crew only', 'crew-only', FALSE, '2000-01-01 00:00:00', '2000-01-01 00:00:00', 1);
+             INSERT INTO session_tracks (session_id, track_id) VALUES (1, 1);
+             UPDATE event SET publication_time = '2000-01-01 00:00:00';
+             UPDATE \"user\" SET user_type = 'connected', manager_id = 3 WHERE id = 4;"
+        )
+        .unprepared()
+        .await?;
+        insert_participant(1, 1, "confirmed").await?;
+        insert_participant(1, 4, "waiting").await?;
+
+        for (viewer, opens) in [(1, true), (2, false), (3, true)] {
+            let response = app
+                .get("/event/con/?session=1")
+                .cookie("sessionid", session_key(viewer))
+                .await;
+            let page = response.assert_inertia();
+            let shown = |path: &str| page.prop(path).and_then(serde_json::Value::as_i64) == Some(1);
+            assert_eq!(shown("hiddenSession.id"), opens, "viewer {viewer} and the card");
+            assert_eq!(shown("roster.sessionId"), opens, "viewer {viewer} and the roster");
+            assert_eq!(
+                page.prop("sessions")
+                    .and_then(serde_json::Value::as_array)
+                    .map(Vec::len),
+                Some(0),
+                "the programme does not list it"
+            );
+        }
+
+        app.post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(3))
+            .form([("user_3", "enroll")])
+            .await;
+        assert_eq!(
+            statuses_of(1).await?.len(),
+            2,
+            "the manager of a waiting companion gets no seat"
+        );
+
+        cancel(&app, 1, 1).await.assert_ok();
+        app.post("/event/con/session/1/enrollment/")
+            .cookie("sessionid", session_key(3))
+            .form([("user_4", "cancel")])
+            .await
+            .assert_redirect_to("/event/con/");
+        assert!(statuses_of(1).await?.is_empty(), "both places are given back");
+        Ok(())
+    }
+
     /// Django's `NO_ENROLLMENT_CONFIG`: a session that is not on the agenda takes no signup, and
     /// its visitor goes home.
     #[laravel::test(app = seats_app)]

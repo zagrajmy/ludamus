@@ -17,15 +17,14 @@ These runs predate this candidate.
    must still release their place. The manager in the third session sees only the
    group management link, with no personal Cancel or Enroll. Verify the database.
    A second public track never overrides a private track.
-2. Coordinate [subscriptions](https://github.com/zagrajmy/ludamus/pull/2099)
-   with Fancysnake. At this revision the freeze is db_main.0212_sphere_provisioning.
-   If the PR lands first, regenerate both SQL baselines, fixtures and CI seed
-   revision at 0214. Rehearse the data migration and the reverse conversion of
-   consent and delivery settings on a clone before approving a rollback target.
-   Otherwise rebase the Rust migration, shared client and tests onto this branch.
+2. At this revision the freeze is db_main.0214_delete_spheresubscription, after
+   [subscriptions](https://github.com/zagrajmy/ludamus/pull/2099) landed. Both SQL
+   baselines, the Rust migration and the CI seed revision match it. Rehearse the
+   data migration and the reverse conversion of consent and delivery settings on
+   a clone before approving a rollback target.
    Keep WorkOS #1400 out of this change. Preserve Auth0 and its callbacks.
 3. Compare a sanitized production schema dump with the migration fixtures. Require
-   the full migration history through 0212 and check for pending operations. Confirm
+   the full migration history through 0214 and check for pending operations. Confirm
    a backup and restore point, tested restore time and retained media. Keep
    django_migrations, django_session, django_site, auth, content types, permissions,
    admin and other bookkeeping tables. Preserve secret keys and cookie scopes.

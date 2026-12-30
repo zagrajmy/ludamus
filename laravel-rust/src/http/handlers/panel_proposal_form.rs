@@ -289,8 +289,8 @@ async fn render(panel: &Panel, proposal: Option<(SessionRow, String)>, cancel: S
                     facilitator_name: row.facilitator_name,
                     contact_email: row.contact_email,
                     description: row.description,
-                    min_age: blank_zero(row.min_age),
-                    participants_limit: blank_zero(row.participants_limit),
+                    min_age: row.min_age.to_string(),
+                    participants_limit: row.participants_limit.to_string(),
                     duration,
                     duration_hours,
                     duration_minutes,
@@ -808,7 +808,7 @@ pub(crate) async fn update(
     };
     let now = panel.context.now_stored();
     let user_id = panel.user_id;
-    let frees_seats = write::transaction(async |tx| {
+    let saved = write::transaction(async |tx| {
         write::lock_row("session", proposal_id).await?;
         write::lock_rows("facilitator", &cleaned.facilitator_ids).await?;
         let Some(old) = session(event_id, proposal_id).await? else {
@@ -849,14 +849,14 @@ pub(crate) async fn update(
         changes.extend(answers::save(tx, proposal_id, &cleaned.answers, &cleaned.removed).await?);
         sent.save(tx, &panel, (proposal_id, &now)).await?;
         log_changes(tx, (event_id, proposal_id, user_id), changes, &now).await?;
-        Ok(Some(
-            cleaned.participants_limit == 0 || cleaned.participants_limit > old.participants_limit,
-        ))
+        let frees_seats = cleaned.participants_limit == 0 || cleaned.participants_limit > old.participants_limit;
+        Ok(Some((frees_seats, old.cover_image)))
     })
     .await?;
-    let Some(frees_seats) = frees_seats else {
+    let Some((frees_seats, cover_before)) = saved else {
         return not_found(&panel);
     };
+    uploads::delete_replaced(&cover_before, cleaned.cover.as_ref()).await;
     crate::note!(event_id, proposal_id, user_id, "proposal edited in the panel");
     if frees_seats {
         enroll::refill(&panel.context, &panel.event.slug, proposal_id).await?;
