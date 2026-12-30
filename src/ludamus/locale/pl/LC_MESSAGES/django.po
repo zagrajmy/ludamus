@@ -4575,7 +4575,7 @@ msgstr "Bilety w zamówieniu"
 msgid "The last order may have fewer tickets."
 msgstr "W ostatnim zamówieniu może być mniej biletów."
 
-#: src/ludamus/gates/web/django/pricing.py
+#: src/ludamus/gates/web/django/pricing.py src/ludamus/templates/pricing.html
 #, python-format
 msgid "Enter 0 for free admission or at least %(price)s for a paid ticket."
 msgstr ""
