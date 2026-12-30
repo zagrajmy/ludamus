@@ -15680,15 +15680,12 @@ msgid "Technical Partner"
 msgstr "Partner techniczny"
 
 #: src/ludamus/templates/pricing.html
-msgid ""
-"We embed in your organizing team to help make your convention a success."
-msgstr ""
-"Działamy na co dzień w Twoim zespole, żeby pomóc Ci zorganizować udany "
-"konwent."
+msgid "Quote on request"
+msgstr "Wycena indywidualna"
 
 #: src/ludamus/templates/pricing.html
-msgid "Let’s talk"
-msgstr "Porozmawiajmy"
+msgid "We work alongside your organizing team."
+msgstr "Współpracujemy z Twoim zespołem organizacyjnym."
 
 #: src/ludamus/templates/pricing.html
 msgid "Build custom software and integrations"
