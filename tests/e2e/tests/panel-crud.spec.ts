@@ -57,6 +57,8 @@ test.describe("Panel facilitator + proposal CRUD", () => {
   test("edits the facilitator accreditation", async ({ page }) => {
     await page.goto(FACILITATORS_URL);
     await page.getByRole("link", { name: facilitator, exact: true }).click();
+    // NOTE: the list's "Accreditation" column link also matches "Edit".
+    await expect(page.getByRole("heading", { name: facilitator, exact: true })).toBeVisible();
     // The detail page carries two "Edit" links (header button + the empty
     // personal-data hint); the header one comes first in the DOM.
     await page.getByRole("link", { name: "Edit" }).first().click();
