@@ -31,15 +31,26 @@ test("pricing lives on the root site and either plan leads to setup", async ({ p
 test("the fee estimate rounds each order and clears an invalid result", async ({ page }) => {
   await page.goto("/pricing/");
   const fees = page.getByRole("region", { name: "Fee breakdown" });
-  await fees.getByRole("spinbutton", { name: /Price/ }).fill("2.07");
-  await fees.getByRole("spinbutton", { name: /^Tickets\b(?! per order)/u }).fill("5");
-  await fees.getByRole("spinbutton", { name: /Tickets per order/ }).fill("2");
-  const estimate = fees.getByRole("button", { name: "Estimate fees" });
-  await estimate.click();
-  await expect(fees.getByRole("definition").filter({ hasText: "8.80 zł" })).toBeVisible();
+  await expect(fees.getByRole("button", { name: "Estimate fees" })).toHaveCount(0);
+  const price = fees.getByRole("spinbutton", { name: /Price/ });
+  const tickets = fees.getByRole("spinbutton", { name: /^Tickets\b(?! per order)/u });
+  const size = fees.getByRole("spinbutton", { name: /Tickets per order/ });
+  const amounts = fees.getByRole("definition");
+  await price.fill("2.07");
+  await tickets.fill("5");
+  await expect(amounts).toHaveText(["3", "10.35 zł", "0.35 zł", "1.20 zł", "8.80 zł"]);
+  await size.fill("5");
+  await expect(amounts).toHaveText(["1", "10.35 zł", "0.36 zł", "0.60 zł", "9.39 zł"]);
+  await expect(size).toBeFocused();
 
-  await fees.getByRole("spinbutton", { name: /Price/ }).fill("1.99");
-  await estimate.click();
-  await expect(fees.getByText(/Enter 0 for free admission/)).toBeVisible();
-  await expect(fees.getByRole("definition")).toHaveCount(0);
+  await price.fill("1.99");
+  const minimum = fees.getByText(/Enter 0 for free admission/);
+  await expect(minimum).toBeVisible();
+  await expect(amounts).toHaveCount(0);
+  await price.fill("0");
+  await expect(minimum).toBeHidden();
+  await expect(amounts).toHaveText(["0", "0.00 zł", "0.00 zł", "0.00 zł", "0.00 zł"]);
+  await tickets.clear();
+  await expect(amounts).toHaveCount(0);
+  await expect(page).toHaveURL(new URL("/pricing/", BASE_URL).href);
 });
