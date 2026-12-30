@@ -46,7 +46,7 @@
         "tailwindcss": "4.3.3",
         "tsrs": "7.1.0",
         "typescript": "7.0.2",
-        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001"
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000"
     },
     "devDependencies": {
         "@hasparus/oxlint-config": "0.5.0",
@@ -59,10 +59,10 @@
         "pixelmatch": "8.0.0",
         "playwright-core": "1.65.0",
         "pngjs": "7.0.0",
-        "vite-plus": "1.8.0"
+        "vite-plus": "1.12.0"
     },
     "overrides": {
-        "vite": "npm:@voidzero-dev/vite-plus-core@8.3.8001",
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
         "ts-api-utils": {
             "typescript": "6.0.3"
         }
