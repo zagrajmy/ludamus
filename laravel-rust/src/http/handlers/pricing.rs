@@ -63,6 +63,9 @@ pub(crate) async fn show(request: Request) -> laravel::Result<Response> {
         props! {
             shell, price, tickets, per_order, estimate, field_errors,
             contact_email => CONTACT_EMAIL,
+            platform_bps => STANDARD_TICKET_FEE_BPS,
+            stripe_bps => STRIPE_FEE_ESTIMATE_BPS,
+            stripe_fixed_minor => STRIPE_FEE_ESTIMATE_FIXED,
             platform_percent => fee_percent(STANDARD_TICKET_FEE_BPS, locale),
             stripe_percent => fee_percent(STRIPE_FEE_ESTIMATE_BPS, locale),
             stripe_fixed => money(STRIPE_FEE_ESTIMATE_FIXED, "pln", locale),

@@ -1,3 +1,6 @@
+import { estimateFees } from "@client/fee-estimate";
+import { useState } from "react";
+
 import type { TicketSalesEstimate } from "../generated/TicketSalesEstimate";
 
 import { translator, useT } from "../i18n";
@@ -7,6 +10,9 @@ import { Field } from "../tessera/Field";
 import { Input } from "../tessera/Input";
 
 type CalculatorProps = {
+  platform_bps: number;
+  stripe_bps: number;
+  stripe_fixed_minor: number;
   price: string;
   tickets: string;
   per_order: string;
@@ -22,8 +28,24 @@ type Props = CalculatorProps & {
   stripe_fixed: string;
 };
 
-function FeeBreakdown({ price, tickets, per_order, field_errors, estimate }: CalculatorProps) {
+function FeeBreakdown(props: CalculatorProps) {
   const { t } = useT();
+  const { price, tickets, per_order } = props;
+  const [result, setResult] = useState({ errors: props.field_errors, estimate: props.estimate });
+  const { errors: field_errors, estimate } = result;
+  const update = (form: HTMLFormElement) => {
+    setResult(
+      estimateFees(
+        form,
+        {
+          platformBps: props.platform_bps,
+          stripeBps: props.stripe_bps,
+          stripeFixed: props.stripe_fixed_minor,
+        },
+        t("Enter 0 for free admission or at least %(price)s for a paid ticket.", { price: 2 }),
+      ),
+    );
+  };
   return (
     <section
       id="estimate"
@@ -34,7 +56,18 @@ function FeeBreakdown({ price, tickets, per_order, field_errors, estimate }: Cal
         <h2 id="fee-breakdown" className="text-2xl font-bold">
           {t("Fee breakdown")}
         </h2>
-        <form method="get" action="#estimate" className="space-y-4" noValidate>
+        <form
+          method="get"
+          action="#estimate"
+          className="space-y-4"
+          noValidate
+          onInput={(event) => {
+            update(event.currentTarget);
+          }}
+          onSubmit={(event) => {
+            event.preventDefault();
+          }}
+        >
           <Field name="price" label={t("Price (zł)")} error={field_errors.price} required>
             <Input
               type="number"
@@ -57,7 +90,9 @@ function FeeBreakdown({ price, tickets, per_order, field_errors, estimate }: Cal
           >
             <Input type="number" min="1" max="10" defaultValue={per_order} />
           </Field>
-          <Button variant="secondary">{t("Estimate fees")}</Button>
+          <noscript>
+            <Button variant="secondary">{t("Estimate fees")}</Button>
+          </noscript>
         </form>
         <p className="text-sm text-foreground-secondary">
           {t(
@@ -66,7 +101,7 @@ function FeeBreakdown({ price, tickets, per_order, field_errors, estimate }: Cal
         </p>
       </div>
       {estimate && (
-        <dl className="min-w-0 space-y-3 self-center tabular-nums">
+        <dl aria-live="polite" className="min-w-0 space-y-3 self-center tabular-nums">
           {[
             [t("Paid orders"), estimate.orders],
             [t("Ticket revenue"), estimate.gross],
