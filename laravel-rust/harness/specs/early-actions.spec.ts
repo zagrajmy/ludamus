@@ -62,6 +62,17 @@ test("a menu opened and closed again before the scripts run stays closed", async
   await expect(trigger).toHaveAttribute("aria-expanded", "true");
 });
 
+test("Markdown typed before the scripts run is painted once they do", async ({ page }) => {
+  const release = await openWithoutScripts(page, "/encounters/create/");
+  const description = page.getByLabel("Description");
+
+  await description.fill("Still **painted**");
+  release();
+
+  await expect(description).toHaveValue("Still **painted**");
+  await expect(page.locator("pre", { hasText: "Still **painted**" })).toBeVisible();
+});
+
 for (const [how, leave] of [
   ["Escape", (page: Page) => page.keyboard.press("Escape")],
   ["moving on", (page: Page) => page.getByRole("link", { name: "zagrajmy" }).first().focus()],
