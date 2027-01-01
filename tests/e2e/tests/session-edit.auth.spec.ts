@@ -121,6 +121,12 @@ test.describe("Editing a scheduled session from its modal", () => {
         response.request().headers()["hx-request"] === "true" &&
         new URL(response.url()).pathname === DENSE_EVENT_URL,
     );
+    // Listening before the save, so the event cannot fire unheard.
+    const inertia = await page.evaluateHandle(() => ({
+      applied: new Promise<void>((resolve) =>
+        document.addEventListener("inertia:success", () => resolve(), { once: true }),
+      ),
+    }));
     // What a save answers with; only a session's own presenter can save one
     // from the modal, and this fixture's are not who browses it here.
     await page.evaluate((id) => {
@@ -129,9 +135,12 @@ test.describe("Editing a scheduled session from its modal", () => {
     await expect(dialog).toBeHidden();
     await refresh;
     // NOTE: Django swaps in new elements, one request per row. A Rust page
-    // updates the rows it has, so the mark stays on them there.
+    // updates the rows it has, so the mark stays on them there. Inertia fires
+    // `success` once it has rendered the answer.
     if ((await page.locator("script[data-page]").count()) === 0) {
       await expect(page.locator(`[data-session-card="${sessionId}"][data-stale]`)).toHaveCount(0);
+    } else {
+      await inertia.evaluate(({ applied }) => applied);
     }
 
     // One fresh row per day, not both pieces where the first one stood.
