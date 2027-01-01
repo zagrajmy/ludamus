@@ -6,6 +6,13 @@
       "source": "emilkowalski/skills",
       "sourceType": "github"
     },
+    "database-deslop": {
+      "commit": "8fe0726e15dd59e02e366194cf0f5a03e8abe397",
+      "computedHash": "34551f04a365ae3396c372c8f6c34f97373a36f58b76f28e2b2f11d6d8d97ff4",
+      "skillPath": "skills/database-deslop/SKILL.md",
+      "source": "reylosql/database-deslop",
+      "sourceType": "github"
+    },
     "design-taste-frontend": {
       "computedHash": "44f5bbbf437a1d5d08f2540a3db55c2e930395cbdc029276819e942dc158217b",
       "skillPath": "skills/taste-skill/SKILL.md",
