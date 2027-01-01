@@ -68,7 +68,10 @@ export const takeEarlyMenuPress = (button: Element): boolean => {
   return true;
 };
 
-/** Right before hydrating: what people entered so far. The returned function enters it again. */
+/**
+ * Right before hydrating: what people entered so far. The returned function enters it again, text
+ * the field kept included: its component has not heard of it (MarkdownTextarea paints a copy).
+ */
 export function keepEnteredFields(): () => void {
   const fields = window.preHydrationFields ?? new Set();
   window.preHydrationFields = undefined;
@@ -95,7 +98,7 @@ export function keepEnteredFields(): () => void {
       const { value } = field;
       return [
         () => {
-          if (field.value !== value) enter(field, value);
+          enter(field, value);
         },
       ];
     }
