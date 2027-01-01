@@ -1,2 +1,0 @@
-django: django-admin runserver --insecure 0.0.0.0:8000
-vite: cd src/ludamus/client && npm run dev

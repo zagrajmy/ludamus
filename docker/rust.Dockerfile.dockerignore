@@ -1,5 +1,4 @@
-# Per-Dockerfile ignore for docker/rust.Dockerfile (BuildKit reads it before the root
-# .dockerignore, which keeps laravel-rust/ out of Django's image).
+# Build context for the Rust server and SSR bundle.
 *
 !.npmrc
 !aube-workspace.yaml

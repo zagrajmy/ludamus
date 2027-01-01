@@ -1,13 +1,12 @@
 # The Laravel Rust server (laravel-rust/) and its Node SSR sidecar, for production.
 # Built from the repository root:
 #   docker build -f docker/rust.Dockerfile -t zagrajmy-rust .
-# docker/compose/rust.prod.yaml runs it the way docker/compose/prod.yaml runs Django.
+# docker/compose/rust.prod.yaml runs it.
 
 # --- The pages: Polish catalog, client bundle and SSR bundle (`npm run build:ssr`) ---
 FROM node:26.15.1-bookworm-slim AS pages
 WORKDIR /app
-# The pages import Django's client scripts and resolve their packages from the Django
-# client's node_modules, installed as docker/Dockerfile installs them.
+# Install shared TypeScript and Font Awesome dependencies.
 RUN npm install --global @endevco/aube@2.10.1
 COPY .npmrc aube-workspace.yaml aube-lock.yaml package.json ./
 COPY patches ./patches
@@ -50,7 +49,7 @@ COPY --from=pages /app/laravel-rust/resources/js/i18n ./resources/js/i18n
 COPY laravel-rust/public/favicon.ico ./public/favicon.ico
 COPY laravel-rust/resources/views ./resources/views
 COPY laravel-rust/scripts/container.mjs ./scripts/container.mjs
-# Django's static files (favicon variants, placeholders) and Markdown pages, where the
+# Shared static files (favicon variants, placeholders) and Markdown pages, where the
 # server finds them in the repository: ../src/ludamus/{static,content}.
 COPY src/ludamus/static ./public/static
 COPY src/ludamus/content /app/src/ludamus/content

@@ -1,5 +1,11 @@
 # Verification beyond example tests
 
+> Historical reference from the two-backend checkout. Use
+> [current verification commands](LOCAL_DEV.md) for Rust.
+> Legacy commands require the [0214 checkout].
+
+[0214 checkout]: https://github.com/zagrajmy/ludamus/tree/b44151cbc1d23e31d9c74e3a139bd5f3509c3f13
+
 Example tests check the cases someone thought of. The tools below check rules:
 each one states a promise the code makes and lets a machine hunt for a case
 that breaks it. Each layer of the code gets the tool that reaches it best.

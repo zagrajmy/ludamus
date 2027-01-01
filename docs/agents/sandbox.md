@@ -1,5 +1,11 @@
 # Egress-restricted sandboxes
 
+> Historical reference from the two-backend checkout. Use
+> [current verification commands](../LOCAL_DEV.md) for Rust.
+> Legacy commands require the [0214 checkout].
+
+[0214 checkout]: https://github.com/zagrajmy/ludamus/tree/b44151cbc1d23e31d9c74e3a139bd5f3509c3f13
+
 The remote SessionStart hook (`.claude/hooks/session-start.sh`) automates
 provisioning. Use normal `mise run` tasks; if setup is incomplete, retry
 `mise install` with the session's `MISE_ENV=sandbox`. Laptops are unaffected.

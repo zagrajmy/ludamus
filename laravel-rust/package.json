@@ -10,8 +10,6 @@
         "build": "npm run catalog && vp build",
         "build:ssr": "npm run catalog && vp build && vp build --ssr",
         "ssr": "node bootstrap/ssr/app.js",
-        "pixels": "node --no-warnings scripts/pixels.mjs",
-        "motion": "node --no-warnings scripts/motion.mjs",
         "lint": "vp lint --threads=2 resources/js",
         "lint:ci": "npm run catalog && node scripts/lint-budget.mjs",
         "lint:policy": "oxlint -c oxlint.policy.ts --quiet resources/js",

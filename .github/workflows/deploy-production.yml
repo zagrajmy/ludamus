@@ -1,4 +1,4 @@
-name: Deploy to production
+name: Legacy production rollback (dispatch at v1 only)
 
 on:
   workflow_dispatch:
@@ -13,6 +13,7 @@ concurrency:
 jobs:
   # Ahead of the app, which may call endpoints only the new Worker has.
   parley:
+    if: github.ref == 'refs/tags/v1'
     permissions:
       contents: read
     uses: ./.github/workflows/deploy-parley.yml

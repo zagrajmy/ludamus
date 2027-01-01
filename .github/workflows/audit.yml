@@ -14,20 +14,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: ./.github/actions/toolchain
-      - run: mise run dep:audit
-
-  # A published image picks up new CVEs without changing; rescan it weekly.
-  image:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: read
-    steps:
-      - uses: actions/checkout@v7
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
-      - run: mise run dep:audit:image -- ghcr.io/${{ github.repository }}:latest
-        env:
-          TRIVY_USERNAME: ${{ github.actor }}
-          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "26"
+      - run: npm audit --omit=dev
+        working-directory: laravel-rust
+      - run: cargo install cargo-audit --locked
+      - run: cargo audit
+        working-directory: laravel-rust
