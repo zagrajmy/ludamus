@@ -1,6 +1,8 @@
 from http import HTTPStatus
 
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from ludamus.gates.web.django.entities import UserInfo
@@ -399,3 +401,22 @@ class TestEncounterDetailPageView:
             context_data=_detail_context(encounter, rsvp_count=1, attendees=attendees),
             template_name="encounter/detail.html",
         )
+
+
+def test_the_query_count_does_not_grow_with_signups(client, sphere):
+    encounter = EncounterFactory(sphere=sphere)
+    url = reverse(
+        "web:notice-board:encounter-detail", kwargs={"share_code": encounter.share_code}
+    )
+
+    def queries_with_another_signup():
+        EncounterRSVPFactory(encounter=encounter)
+        with CaptureQueriesContext(connection) as queries:
+            client.get(url)
+        return len(queries)
+
+    # The first visit also fills caches, so it is not part of the comparison.
+    queries_with_another_signup()
+    before = queries_with_another_signup()
+
+    assert queries_with_another_signup() == before

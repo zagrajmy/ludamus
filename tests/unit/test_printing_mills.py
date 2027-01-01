@@ -807,6 +807,7 @@ class _Reminders:
         self._due = due
         self.printed = []
         self.sent = []
+        self.claimed_elsewhere = set()
         self.queries = []
 
     def list_pending_reminders(self, *, now, lead_time):
@@ -816,8 +817,11 @@ class _Reminders:
     def mark_printed(self, event_pk):
         self.printed.append(event_pk)
 
-    def mark_reminder_sent(self, event_pk, *, at):
+    def claim_reminder(self, event_pk, *, at):
+        if event_pk in self.claimed_elsewhere:
+            return False
         self.sent.append((event_pk, at))
+        return True
 
 
 class _Notifier:
@@ -862,6 +866,27 @@ class TestPrintablesReminderService:
             [(n.recipient_user_id, n.event_slug) for n in notifier.notifications]
             == [(1, "konwent"), (2, "konwent")]
         )
+
+    def test_an_event_another_sweep_claimed_is_not_reminded_again(self):
+        reminders = _Reminders([
+            PrintablesReminderDTO(
+                event_pk=1,
+                event_name="Konwent",
+                event_slug="konwent",
+                sphere_domain="k.example",
+                recipients=[1],
+            )
+        ])
+        reminders.claimed_elsewhere = {1}
+        notifier = _Notifier()
+        service = PrintablesReminderService(
+            transaction=FakeTransaction(), reminders=reminders, notifier=notifier
+        )
+
+        sent = service.send_due_reminders(now=datetime(2026, 5, 30, 9, 0, tzinfo=UTC))
+
+        assert sent == 0
+        assert notifier.notifications == []
 
     def test_mark_printed_records_the_event(self):
         reminders = _Reminders([])

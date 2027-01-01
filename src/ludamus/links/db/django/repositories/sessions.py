@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 
 from django.db import transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, QuerySet, Subquery
+from django.utils import timezone
 from django.utils.timezone import get_current_timezone
 
 from ludamus.links.db.django.models import (
@@ -324,13 +325,15 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
     @staticmethod
     def update(pk: int, data: SessionUpdateData) -> None:
         if "cover_image" not in data:
-            Session.objects.filter(id=pk).update(**data)
+            Session.objects.filter(id=pk).update(
+                **data, modification_time=timezone.now()
+            )
             return
         try:
             session = Session.objects.get(id=pk)
         except Session.DoesNotExist as exception:
             raise NotFoundError from exception
-        save_replacing_files(session, data)
+        save_replacing_files(session, {**data, "modification_time": timezone.now()})
 
     @staticmethod
     def set_schedule_confirmed(
@@ -528,7 +531,8 @@ class SessionRepository(SessionRepositoryProtocol, SessionModalRepositoryProtoco
 
     @staticmethod
     def slug_exists(event_id: int, slug: str) -> bool:
-        return Session.objects.filter(event_id=event_id, slug=slug).exists()
+        # The unique constraint counts deleted rows too, so they hold their slug.
+        return Session.all_objects.filter(event_id=event_id, slug=slug).exists()
 
     @staticmethod
     def find_id_by_ident(event_id: int, ident: str) -> int | None:

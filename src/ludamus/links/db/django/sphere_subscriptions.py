@@ -145,5 +145,10 @@ class SphereSubscriptionRepository(SphereSubscriptionRepositoryProtocol):
         ]
 
     @staticmethod
-    def mark_announced(event_pk: int, *, at: datetime) -> None:
-        Event.objects.filter(pk=event_pk).update(subscribers_announced_at=at)
+    def claim_announcement(event_pk: int, *, at: datetime) -> bool:
+        # Conditional, so of two overlapping sweeps only one tells subscribers.
+        return bool(
+            Event.objects.filter(
+                pk=event_pk, subscribers_announced_at__isnull=True
+            ).update(subscribers_announced_at=at)
+        )

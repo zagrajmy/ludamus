@@ -13,6 +13,7 @@ from django.db.models import Q
 from django.shortcuts import render
 
 from ludamus.links.db.django.delivery import Bell, ring_as_written
+from ludamus.links.db.django.email_lookup import has_email
 from ludamus.links.db.django.event_deletion import EventDeletionRepository
 from ludamus.links.db.django.models import (
     MODERATION_GROUND_CHOICES,
@@ -199,9 +200,7 @@ class NoticeVerdictForm(VerdictForm):
             return None
         matches = list(
             User.objects.filter(
-                Q(username=identifier)
-                | Q(email__iexact=identifier)
-                | Q(slug=identifier)
+                Q(username=identifier) | has_email(identifier) | Q(slug=identifier)
             ).values_list("pk", flat=True)[:2]
         )
         if not matches:

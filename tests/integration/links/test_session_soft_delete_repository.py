@@ -103,3 +103,9 @@ class TestSessionRepositoryListDeletedByEvent:
         result = SessionRepository.list_deleted_by_event(event_pk)
 
         assert [item.pk for item in result] == [deleted.pk]
+
+    def test_a_deleted_session_keeps_holding_its_slug(self):
+        session = SessionFactory()
+        SessionRepository.soft_delete(session.pk)
+
+        assert SessionRepository.slug_exists(session.event_id, session.slug)

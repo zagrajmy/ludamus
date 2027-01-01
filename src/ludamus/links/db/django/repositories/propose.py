@@ -223,7 +223,9 @@ class ProposalCategoryRepository(ProposalCategoryRepositoryProtocol):
 
     @staticmethod
     def has_proposals(pk: int) -> bool:
-        return Session.objects.filter(category_id=pk).exists()
+        # Through `all_objects`: deleting a category cascades to its sessions,
+        # deleted ones included, and those must stay restorable.
+        return Session.all_objects.filter(category_id=pk).exists()
 
     @staticmethod
     def pks_with_proposals(event_id: int) -> frozenset[int]:
@@ -231,7 +233,7 @@ class ProposalCategoryRepository(ProposalCategoryRepositoryProtocol):
         # in one query — the panel needs it per row, and per-row queries are an
         # N+1.
         return frozenset(
-            Session.objects.filter(category__event_id=event_id)
+            Session.all_objects.filter(category__event_id=event_id)
             .values_list("category_id", flat=True)
             .distinct()
         )
@@ -286,13 +288,15 @@ class ProposalCategoryRepository(ProposalCategoryRepositoryProtocol):
 
         order_map = {fid: idx for idx, fid in enumerate(order or [])}
 
-        for field_id, is_required in requirements.items():
-            SessionFieldRequirement.objects.create(
+        SessionFieldRequirement.objects.bulk_create([
+            SessionFieldRequirement(
                 category_id=category_id,
                 field_id=field_id,
                 is_required=is_required,
                 order=order_map.get(field_id, 0),
             )
+            for field_id, is_required in requirements.items()
+        ])
 
     @staticmethod
     def get_session_field_categories(field_id: int) -> dict[int, bool]:
@@ -304,19 +308,21 @@ class ProposalCategoryRepository(ProposalCategoryRepositoryProtocol):
         field_id: int, categories: dict[int, bool]
     ) -> None:
         SessionFieldRequirement.objects.filter(field_id=field_id).delete()
-        for category_id, is_required in categories.items():
-            max_order = (
-                SessionFieldRequirement.objects.filter(
-                    category_id=category_id
-                ).aggregate(Max("order"))["order__max"]
-                or 0
-            )
-            SessionFieldRequirement.objects.create(
+        last_orders = dict(
+            SessionFieldRequirement.objects.filter(category_id__in=categories)
+            .values("category_id")
+            .annotate(last=Max("order"))
+            .values_list("category_id", "last")
+        )
+        SessionFieldRequirement.objects.bulk_create([
+            SessionFieldRequirement(
                 category_id=category_id,
                 field_id=field_id,
                 is_required=is_required,
-                order=max_order + 1,
+                order=last_orders.get(category_id, 0) + 1,
             )
+            for category_id, is_required in categories.items()
+        ])
 
     @staticmethod
     def read(pk: int, event_id: int) -> ProposalCategoryDTO:
@@ -387,11 +393,13 @@ class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
         )
 
         if field_type == "select" and options:
-            for order, raw_option in enumerate(options):
-                if option_label := raw_option.strip():
-                    PersonalDataFieldOption.objects.create(
-                        field=field, label=option_label, value=option_label, order=order
-                    )
+            PersonalDataFieldOption.objects.bulk_create([
+                PersonalDataFieldOption(
+                    field=field, label=option_label, value=option_label, order=order
+                )
+                for order, raw_option in enumerate(options)
+                if (option_label := raw_option.strip())
+            ])
 
         return self._to_dto(field)
 
@@ -470,11 +478,13 @@ class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
         # mean anything here. Emptying the box clears them.
         if field.field_type == "select":
             field.options.all().delete()
-            for order, raw_option in enumerate(data["options"] or []):
-                if option_label := raw_option.strip():
-                    PersonalDataFieldOption.objects.create(
-                        field=field, label=option_label, value=option_label, order=order
-                    )
+            PersonalDataFieldOption.objects.bulk_create([
+                PersonalDataFieldOption(
+                    field=field, label=option_label, value=option_label, order=order
+                )
+                for order, raw_option in enumerate(data["options"] or [])
+                if (option_label := raw_option.strip())
+            ])
 
         return self._to_dto(field)
 
@@ -531,11 +541,13 @@ class SessionFieldRepository(SessionFieldRepositoryProtocol):
         )
 
         if field_type == "select" and options:
-            for order, raw_option in enumerate(options):
-                if option_label := raw_option.strip():
-                    SessionFieldOption.objects.create(
-                        field=field, label=option_label, value=option_label, order=order
-                    )
+            SessionFieldOption.objects.bulk_create([
+                SessionFieldOption(
+                    field=field, label=option_label, value=option_label, order=order
+                )
+                for order, raw_option in enumerate(options)
+                if (option_label := raw_option.strip())
+            ])
 
         return self._to_dto(field)
 
@@ -631,11 +643,13 @@ class SessionFieldRepository(SessionFieldRepositoryProtocol):
         options = data["options"]
         if options is not None and field.field_type == "select":
             field.options.all().delete()
-            for order, raw_option in enumerate(options):
-                if option_label := raw_option.strip():
-                    SessionFieldOption.objects.create(
-                        field=field, label=option_label, value=option_label, order=order
-                    )
+            SessionFieldOption.objects.bulk_create([
+                SessionFieldOption(
+                    field=field, label=option_label, value=option_label, order=order
+                )
+                for order, raw_option in enumerate(options)
+                if (option_label := raw_option.strip())
+            ])
 
         return self._to_dto(field)
 

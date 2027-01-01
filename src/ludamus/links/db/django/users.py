@@ -6,6 +6,7 @@ from django.db.models import OuterRef, Q
 from django.db.models.functions import Lower
 
 from ludamus.links.db.django.companions import active_companions, sponsor_of
+from ludamus.links.db.django.email_lookup import has_email
 from ludamus.links.db.django.models import PartyMembership, User
 from ludamus.links.db.django.repositories.storage import save_replacing_files
 from ludamus.pacts.errors import NotFoundError
@@ -122,7 +123,7 @@ class UserRepository(UserRepositoryProtocol):
 
     def read_by_email(self, email: str) -> UserDTO:
         user = (
-            User.objects.filter(email__iexact=email, user_type=self._user_type)
+            User.objects.filter(has_email(email), user_type=self._user_type)
             .order_by("pk")
             .first()
         )

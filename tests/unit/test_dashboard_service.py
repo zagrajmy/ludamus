@@ -31,6 +31,7 @@ class FakeSubscriptionsRepo:
         self.pending = list(pending)
         self.recipients = list(recipients)
         self.announced: list[tuple[int, datetime]] = []
+        self.claimed_elsewhere: set[int] = set()
         self.bells: set[tuple[int, int]] = set()
         self.emails: set[tuple[int, int]] = set()
         self.swept_at: list[datetime] = []
@@ -59,8 +60,11 @@ class FakeSubscriptionsRepo:
         self.swept_at.append(now)
         return self.pending
 
-    def mark_announced(self, event_pk, *, at):
+    def claim_announcement(self, event_pk, *, at):
+        if event_pk in self.claimed_elsewhere:
+            return False
         self.announced.append((event_pk, at))
+        return True
 
 
 class FakeTokens:
@@ -252,6 +256,17 @@ class TestSphereSubscriptionService:
         _service(repo, notifier).announce_published_events(now=NOW)
 
         assert [n.email_consent_time for n in notifier.sent] == [CONSENTED_AT, None]
+
+    def test_an_event_another_sweep_claimed_is_not_announced_again(self):
+        recipients = [_recipient(1, "a@example.test")]
+        repo = FakeSubscriptionsRepo(pending=[_announcement()], recipients=recipients)
+        repo.claimed_elsewhere = {repo.pending[0].event_pk}
+        notifier = FakeNotifier()
+
+        announced = _service(repo, notifier).announce_published_events(now=NOW)
+
+        assert announced == 0
+        assert notifier.sent == []
 
     def test_the_link_in_an_email_stops_that_recipients_email_and_not_the_bell(self):
         recipients = [_recipient(1, "a@example.test"), _recipient(2, "b@example.test")]
