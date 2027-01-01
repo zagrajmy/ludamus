@@ -257,6 +257,34 @@ mod board_safeguards {
         Ok(())
     }
 
+    /// The hidden listing's page has no form to carry the refusal, as on a closed listing.
+    #[laravel::test(app = board_app)]
+    async fn a_throttled_response_to_a_hidden_listing_is_told_on_the_page(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        let id = insert_listing("Dragons", "open").await?;
+        let respond = async || {
+            app.post(format!("/board/{id}/do/respond"))
+                .cookie("sessionid", session_key(VIEWER))
+                .cookie("django_language", "en")
+                .header("Referer", format!("http://{HOST}/board/{id}/"))
+                .form([("message", "Hi"), ("contact", "email")])
+                .await
+        };
+        for _ in 0..10 {
+            respond().await.assert_redirect();
+            app.post(format!("/board/{id}/do/withdraw"))
+                .cookie("sessionid", session_key(VIEWER))
+                .await
+                .assert_redirect();
+        }
+        shadowban(AUTHOR, VIEWER).await?;
+        respond().await.assert_redirect().assert_session_has(
+            "inertia.flash_data",
+            json!({ "error": "You're going too fast. Try again in 1\u{a0}minute." }),
+        );
+        Ok(())
+    }
+
     /// A shadowban by `owner` hides the author's listing from the viewer alone, and the page
     /// looks closed without saying why. `offers_hiding` is whether "Hide this person" stays.
     async fn hides_the_listing(
