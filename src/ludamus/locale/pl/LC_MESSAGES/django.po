@@ -4575,7 +4575,7 @@ msgstr "Bilety w zamówieniu"
 msgid "The last order may have fewer tickets."
 msgstr "W ostatnim zamówieniu może być mniej biletów."
 
-#: src/ludamus/gates/web/django/pricing.py
+#: src/ludamus/gates/web/django/pricing.py src/ludamus/templates/pricing.html
 #, python-format
 msgid "Enter 0 for free admission or at least %(price)s for a paid ticket."
 msgstr ""
@@ -15684,15 +15684,12 @@ msgid "Technical Partner"
 msgstr "Partner techniczny"
 
 #: src/ludamus/templates/pricing.html
-msgid ""
-"We embed in your organizing team to help make your convention a success."
-msgstr ""
-"Działamy na co dzień w Twoim zespole, żeby pomóc Ci zorganizować udany "
-"konwent."
+msgid "Quote on request"
+msgstr "Wycena indywidualna"
 
 #: src/ludamus/templates/pricing.html
-msgid "Let’s talk"
-msgstr "Porozmawiajmy"
+msgid "We work alongside your organizing team."
+msgstr "Współpracujemy z Twoim zespołem organizacyjnym."
 
 #: src/ludamus/templates/pricing.html
 msgid "Build custom software and integrations"
