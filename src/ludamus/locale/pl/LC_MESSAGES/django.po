@@ -286,7 +286,7 @@ msgstr "Do następnego nowego ogłoszenia: %(wait)s."
 #: src/ludamus/gates/web/django/board/views.py
 #, python-format
 msgid "You can respond again in %(wait)s."
-msgstr "Do następnej odpowiedzi: %(wait)s."
+msgstr "Do następnego zgłoszenia: %(wait)s."
 
 #: src/ludamus/gates/web/django/board/views.py
 msgid "The author will see you're interested."
