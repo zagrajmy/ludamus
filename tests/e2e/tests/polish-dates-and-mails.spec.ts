@@ -35,7 +35,7 @@ test.describe("An organizer", () => {
 
     await expect(
       page
-        .getByRole("heading", { name: /^(Pon|Wt|Śr|Czw|Pt|Sob|Niedz|Wto|Śro|Pią|Nie)\.?, / })
+        .getByRole("heading", { name: /^(Pon|Wt|Śr|Czw|Pt|So|Sob|Nd|Niedz|Wto|Śro|Pią|Nie)\.?, / })
         .first(),
     ).toBeVisible();
   });
