@@ -211,9 +211,7 @@ def test_a_second_listing_within_a_minute_waits(
     assert_response(
         response,
         302,
-        messages=(
-            (constants.ERROR, "You're going too fast. Try again in 1\xa0minute."),
-        ),
+        messages=((constants.ERROR, "You can publish again in 1\xa0minute."),),
         url=_detail(listing),
     )
     assert listing_dto(listing) == before

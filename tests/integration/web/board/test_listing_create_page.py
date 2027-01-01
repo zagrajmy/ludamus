@@ -344,7 +344,7 @@ class TestListingCreateLimits:
             HTTPStatus.OK,
             context_data={
                 "form": FormErrorsMatcher(
-                    __all__=["You're going too fast. Try again in 1\xa0minute."]
+                    __all__=["You can publish again in 1\xa0minute."]
                 ),
                 "open_for_days": 30,
             },
@@ -391,7 +391,7 @@ class TestListingCreateLimits:
             HTTPStatus.OK,
             context_data={
                 "form": FormErrorsMatcher(
-                    __all__=["You're going too fast. Try again in 1\xa0day."]
+                    __all__=["You can add another listing in 1\xa0day."]
                 ),
                 "open_for_days": 30,
             },

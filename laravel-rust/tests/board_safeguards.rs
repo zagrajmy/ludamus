@@ -280,7 +280,7 @@ mod board_safeguards {
         shadowban(AUTHOR, VIEWER).await?;
         respond().await.assert_redirect().assert_session_has(
             "inertia.flash_data",
-            json!({ "error": "You're going too fast. Try again in 1\u{a0}minute." }),
+            json!({ "error": "You can respond again in 1\u{a0}minute." }),
         );
         Ok(())
     }
@@ -364,7 +364,7 @@ mod board_safeguards {
             ])
             .await;
         refused.assert_status(422);
-        refused.assert_json_path("errors.form.0", "You're going too fast. Try again in 1\u{a0}minute.");
+        refused.assert_json_path("errors.form.0", "You can publish again in 1\u{a0}minute.");
         Ok(())
     }
 }

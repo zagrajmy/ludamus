@@ -22,22 +22,36 @@ const CREATED_A_DAY: usize = 100;
 /// Django's `LISTING_RESPOND_LIMIT`: this only stops a script.
 const RESPONSES_A_MINUTE: Limit = Limit::per_minute(10);
 
-/// Django's `ListingThrottledError`: the action works again after this long.
-pub(crate) struct Throttled(i64);
+/// Django's `ListingLimit`.
+#[derive(Clone, Copy)]
+enum Action {
+    Publish,
+    Create,
+    Respond,
+}
+
+/// Django's `ListingThrottledError`: the action works again after `retry_in` milliseconds.
+pub(crate) struct Throttled {
+    action: Action,
+    retry_in: i64,
+}
 
 impl Throttled {
     /// Whole minutes, rounded up, in the reader's words.
     pub(crate) fn message(&self, context: &Context) -> String {
         let minutes = self
-            .0
+            .retry_in
             .saturating_add(MINUTE.saturating_sub(1))
             .div_euclid(MINUTE)
             .max(1);
         let until = after(context.now, minutes.saturating_mul(MINUTE));
-        context
-            .locale
-            .t("You're going too fast. Try again in %(wait)s.")
-            .replace("%(wait)s", &crate::dates::timesince(context.locale, context.now, until))
+        let locale = context.locale;
+        match self.action {
+            Action::Publish => locale.t("You can publish again in %(wait)s."),
+            Action::Create => locale.t("You can add another listing in %(wait)s."),
+            Action::Respond => locale.t("You can respond again in %(wait)s."),
+        }
+        .replace("%(wait)s", &crate::dates::timesince(locale, context.now, until))
     }
 
     /// The message as an error of the form as a whole.
@@ -100,7 +114,10 @@ pub(crate) async fn take_opening(author_id: i64, now: Timestamp) -> laravel::Res
         .await?;
     Ok(refused.map_or(Ok(()), |retry_in| {
         crate::note!(author = author_id, retry_in, "listing publishing throttled");
-        Err(Throttled(retry_in))
+        Err(Throttled {
+            action: Action::Publish,
+            retry_in,
+        })
     }))
 }
 
@@ -123,7 +140,10 @@ pub(crate) async fn check_create(author_id: i64, now: Timestamp) -> laravel::Res
     Ok(
         wait(&times, (DAY, CREATED_A_DAY), now.as_millisecond()).map_or(Ok(()), |retry_in| {
             tracing::warn!(author_id, retry_in, "listing creation throttled");
-            Err(Throttled(retry_in))
+            Err(Throttled {
+                action: Action::Create,
+                retry_in,
+            })
         }),
     )
 }
@@ -138,7 +158,10 @@ pub(crate) async fn take_response(user_id: i64) -> laravel::Result<Result<(), Th
         return Ok(Ok(()));
     }
     tracing::warn!(user_id, "listing responses throttled");
-    Ok(Err(Throttled(MINUTE)))
+    Ok(Err(Throttled {
+        action: Action::Respond,
+        retry_in: MINUTE,
+    }))
 }
 
 #[cfg(test)]

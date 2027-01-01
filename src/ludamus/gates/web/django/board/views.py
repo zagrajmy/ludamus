@@ -31,6 +31,7 @@ from ludamus.pacts.listing import (
     ListingContact,
     ListingContactMissingError,
     ListingCreateDict,
+    ListingLimit,
     ListingResponseTab,
     ListingSeeking,
     ListingStatusError,
@@ -58,12 +59,18 @@ _CONTACT_MISSING = {
 }
 _STALE = gettext_lazy("This listing has already changed. Nothing was done.")
 
+_THROTTLED = {
+    ListingLimit.PUBLISH: gettext_lazy("You can publish again in %(wait)s."),
+    ListingLimit.CREATE: gettext_lazy("You can add another listing in %(wait)s."),
+    ListingLimit.RESPOND: gettext_lazy("You can respond again in %(wait)s."),
+}
+
 
 def _throttled(error: ListingThrottledError) -> str:
     now = _now()
     # Whole minutes, rounded up: timeuntil would call 30 seconds "0 minutes".
     minutes = math.ceil(error.retry_in / timedelta(minutes=1))
-    return _("You're going too fast. Try again in %(wait)s.") % {
+    return str(_THROTTLED[error.limit]) % {
         "wait": timeuntil(now + timedelta(minutes=minutes), now)
     }
 
