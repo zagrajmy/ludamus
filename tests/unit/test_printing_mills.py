@@ -886,7 +886,7 @@ class TestPrintablesReminderService:
         sent = service.send_due_reminders(now=datetime(2026, 5, 30, 9, 0, tzinfo=UTC))
 
         assert sent == 0
-        assert notifier.notifications == []
+        assert not notifier.notifications
 
     def test_mark_printed_records_the_event(self):
         reminders = _Reminders([])
