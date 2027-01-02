@@ -8,7 +8,6 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field, TypeAdapter
 
 from ludamus.gates.mcp.inputs import EventIdInput, ImageUploadInput, NonBlankName
-from ludamus.gates.mcp.organizer_context import require_event, token_event
 from ludamus.gates.mcp.registry import Tool, ToolCall, ToolError
 from ludamus.gates.uploads import validate_uploaded_raster
 from ludamus.pacts.errors import NotFoundError
@@ -21,9 +20,7 @@ if TYPE_CHECKING:
     from django.core.files.base import ContentFile
 
     from ludamus.gates.mcp.protocol import JsonDict
-    from ludamus.gates.mcp.registry import OrganizerToolProtocol
-    from ludamus.pacts.mcp import ActorContext
-    from ludamus.pacts.services import ServicesProtocol
+    from ludamus.gates.mcp.registry import ToolProtocol
 
 _EVENT_MAP_LIST = TypeAdapter(list[EventMapDTO])
 
@@ -66,14 +63,13 @@ def _validated_pages(pages: Sequence[ImageUploadInput]) -> list[ContentFile[byte
     return [page.validated_upload(validate_uploaded_raster) for page in pages]
 
 
-def _map_in_token_event(
-    *, services: ServicesProtocol, actor: ActorContext, map_id: int
-) -> EventMapRecordDTO:
-    event = token_event(services=services, actor=actor)
+def _selected_map(call: ToolCall[_MapIdInput]) -> EventMapRecordDTO:
+    map_id = call.data.map_id
+    event = call.selected_event()
     try:
-        return services.event_maps.read(event_pk=event.pk, pk=map_id)
+        return call.services.event_maps.read(event_pk=event.pk, pk=map_id)
     except NotFoundError as error:
-        message = f"No map {map_id} in this token's event"
+        message = f"No map {map_id} in the selected event"
         raise ToolError(message) from error
 
 
@@ -88,9 +84,7 @@ class OrganizerListMapsTool(Tool[EventIdInput]):
 
     @staticmethod
     def handle(call: ToolCall[EventIdInput]) -> str:
-        event = require_event(
-            services=call.services, actor=call.actor, event_id=call.data.event_id
-        )
+        event = call.read_event(call.data.event_id)
         maps = call.services.event_maps.list_for_event(event.pk)
         return _EVENT_MAP_LIST.dump_json(maps, indent=2).decode()
 
@@ -98,7 +92,7 @@ class OrganizerListMapsTool(Tool[EventIdInput]):
 class OrganizerCreateMapTool(Tool[_CreateMapInput]):
     name = "create_map"
     description = (
-        "Add a venue plan to this token's event from one or more uploaded "
+        "Add a venue plan to the selected event from one or more uploaded "
         "pictures. Attach the spaces it draws with set_map_spaces."
     )
     scope = ToolScope.ORGANIZER
@@ -108,7 +102,7 @@ class OrganizerCreateMapTool(Tool[_CreateMapInput]):
 
     @staticmethod
     def handle(call: ToolCall[_CreateMapInput]) -> str:
-        event = token_event(services=call.services, actor=call.actor)
+        event = call.selected_event()
         event_map = call.services.event_maps.create(
             event_pk=event.pk,
             name=call.data.name,
@@ -120,7 +114,7 @@ class OrganizerCreateMapTool(Tool[_CreateMapInput]):
 class OrganizerUpdateMapTool(Tool[_UpdateMapInput]):
     name = "update_map"
     description = (
-        "Rename a plan in this token's event, and optionally replace all of its "
+        "Rename a plan in the selected event, and optionally replace all of its "
         "pictures. The spaces it draws stay put."
     )
     scope = ToolScope.ORGANIZER
@@ -130,9 +124,7 @@ class OrganizerUpdateMapTool(Tool[_UpdateMapInput]):
 
     @staticmethod
     def handle(call: ToolCall[_UpdateMapInput]) -> str:
-        event_map = _map_in_token_event(
-            services=call.services, actor=call.actor, map_id=call.data.map_id
-        )
+        event_map = _selected_map(call)
         updated = call.services.event_maps.update(
             event_pk=event_map.event_id,
             pk=event_map.pk,
@@ -147,7 +139,7 @@ class OrganizerUpdateMapTool(Tool[_UpdateMapInput]):
 class OrganizerSetMapSpacesTool(Tool[_SetMapSpacesInput]):
     name = "set_map_spaces"
     description = (
-        "Set which spaces a plan in this token's event draws. Each attached "
+        "Set which spaces a plan in the selected event draws. Each attached "
         "space is listed beside the plan and links to its sessions."
     )
     scope = ToolScope.ORGANIZER
@@ -156,9 +148,7 @@ class OrganizerSetMapSpacesTool(Tool[_SetMapSpacesInput]):
 
     @staticmethod
     def handle(call: ToolCall[_SetMapSpacesInput]) -> str:
-        event_map = _map_in_token_event(
-            services=call.services, actor=call.actor, map_id=call.data.map_id
-        )
+        event_map = _selected_map(call)
         try:
             call.services.event_maps.attach_spaces(
                 event_pk=event_map.event_id,
@@ -174,22 +164,20 @@ class OrganizerSetMapSpacesTool(Tool[_SetMapSpacesInput]):
 
 class OrganizerDeleteMapTool(Tool[_MapIdInput]):
     name = "delete_map"
-    description = "Remove a plan from this token's event, pictures and all."
+    description = "Remove a plan from the selected event, pictures and all."
     scope = ToolScope.ORGANIZER
     needs_event = True
     input_model = _MapIdInput
 
     @staticmethod
     def handle(call: ToolCall[_MapIdInput]) -> str:
-        event_map = _map_in_token_event(
-            services=call.services, actor=call.actor, map_id=call.data.map_id
-        )
+        event_map = _selected_map(call)
         call.services.event_maps.delete(event_pk=event_map.event_id, pk=event_map.pk)
         result: JsonDict = {"deleted": event_map.pk, "name": event_map.name}
         return json.dumps(result, indent=2)
 
 
-def map_tools() -> tuple[OrganizerToolProtocol, ...]:
+def map_tools() -> tuple[ToolProtocol, ...]:
     return (
         OrganizerListMapsTool(),
         OrganizerCreateMapTool(),

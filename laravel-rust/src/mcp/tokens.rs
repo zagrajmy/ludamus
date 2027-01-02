@@ -6,7 +6,7 @@ use laravel::db;
 use serde_json::{Value, json};
 
 use crate::django_session::{dumps, loads};
-use crate::mcp::tools::{Actor, Scope};
+use crate::mcp::tools::{Actor, Grant, SPHERE_ORGANIZER};
 
 const SIGNING_SALT: &str = "ludamus.mcp";
 pub(crate) const TOKEN_MAX_AGE_DAYS: i64 = 30;
@@ -37,6 +37,12 @@ pub(crate) fn mint_maintainer(user_id: i64) -> String {
 pub(crate) fn mint_organizer(user_id: i64, sphere_id: i64, event_id: i64) -> String {
     let payload =
         format!(r#"{{"user_id":{user_id},"scope":"organizer","sphere_id":{sphere_id},"event_id":{event_id}}}"#);
+    dumps(&payload, SIGNING_SALT, &secret(), now())
+}
+
+/// Django's `mint_sphere_organizer_token`: no implicit event.
+pub(crate) fn mint_sphere_organizer(user_id: i64, sphere_id: i64) -> String {
+    let payload = format!(r#"{{"user_id":{user_id},"scope":"sphere_organizer","sphere_id":{sphere_id}}}"#);
     dumps(&payload, SIGNING_SALT, &secret(), now())
 }
 
@@ -86,28 +92,30 @@ pub(crate) async fn maintainer(header: Option<&str>) -> laravel::Result<Option<A
     }
     Ok(Some(Actor {
         user_id,
-        scope: Scope::Maintainer,
-        sphere_id: None,
-        event_id: None,
+        grant: Grant::Maintainer,
     }))
 }
 
-/// Django's `authenticate_organizer`: the holder still writes the sphere's programme (a
-/// manager, or a superuser) and the event is still the sphere's.
-pub(crate) async fn organizer(header: Option<&str>) -> laravel::Result<Option<Actor>> {
+/// Django's `authenticate_organizer`: the holder still writes the current sphere's programme
+/// and any event named in the token still belongs to that sphere.
+pub(crate) async fn organizer(header: Option<&str>, host: &str) -> laravel::Result<Option<Actor>> {
     let Some(payload) = payload(header) else {
         return Ok(None);
     };
-    if payload.get("scope").and_then(Value::as_str) != Some("organizer") {
-        return Ok(refuse("not an organizer token"));
-    }
-    let id = |key: &str| payload.get(key).filter(|value| value.is_i64()).and_then(Value::as_i64);
-    let (Some(user_id), Some(sphere_id), Some(event_id)) = (id("user_id"), id("sphere_id"), id("event_id")) else {
-        return Ok(refuse("organizer token without user, sphere or event id"));
+    let id = |key: &str| payload.get(key).and_then(Value::as_i64).filter(|id| *id > 0);
+    let (Some(user_id), Some(sphere_id)) = (id("user_id"), id("sphere_id")) else {
+        return Ok(refuse("organizer token without user or sphere id"));
+    };
+    let grant = match (payload.get("scope").and_then(Value::as_str), id("event_id")) {
+        (Some("organizer"), Some(event_id)) => Grant::Event { sphere_id, event_id },
+        (Some(SPHERE_ORGANIZER), None) if payload.get("event_id").is_none() => Grant::Sphere { sphere_id },
+        _ => return Ok(refuse("invalid organizer scope or event id")),
     };
     let writer: Option<Found> = db::query!(
         "SELECT \"user\".id AS id FROM \"user\"
           WHERE \"user\".id = {user_id} AND \"user\".is_active = TRUE
+            AND EXISTS (SELECT 1 FROM sphere JOIN django_site ON django_site.id = sphere.site_id
+                         WHERE sphere.id = {sphere_id} AND django_site.domain = {host})
             AND (\"user\".is_superuser = TRUE OR EXISTS (
                  SELECT 1 FROM sphere_managers m
                   WHERE m.user_id = \"user\".id AND m.sphere_id = {sphere_id} AND m.role = 'manager'))"
@@ -117,17 +125,14 @@ pub(crate) async fn organizer(header: Option<&str>) -> laravel::Result<Option<Ac
     if writer.is_none_or(|found| found.id != user_id) {
         return Ok(refuse("user is gone, inactive or may not write the sphere"));
     }
-    let event: Option<Found> =
-        db::query!("SELECT id FROM event WHERE id = {event_id} AND sphere_id = {sphere_id} AND deleted_at IS NULL")
-            .select_one_as()
-            .await?;
-    if event.is_none_or(|found| found.id != event_id) {
-        return Ok(refuse("event is not in the sphere"));
+    if let Grant::Event { event_id, .. } = grant {
+        let event =
+            db::query!("SELECT id FROM event WHERE id = {event_id} AND sphere_id = {sphere_id} AND deleted_at IS NULL")
+                .scalar::<i64>()
+                .await?;
+        if event.is_none() {
+            return Ok(refuse("event is not in the sphere"));
+        }
     }
-    Ok(Some(Actor {
-        user_id,
-        scope: Scope::Organizer,
-        sphere_id: Some(sphere_id),
-        event_id: Some(event_id),
-    }))
+    Ok(Some(Actor { user_id, grant }))
 }

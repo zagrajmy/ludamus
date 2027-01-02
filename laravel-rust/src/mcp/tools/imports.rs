@@ -17,9 +17,9 @@ use crate::http::handlers::panel_timetable_writes::{self, Refusal, Rejection, Ta
 use crate::import::session::{NewSession, insert_session};
 use crate::mcp::args::{Args, Aware};
 use crate::mcp::json::dumps;
-use crate::mcp::tools::events::token_event;
+use crate::mcp::tools::events::selected_event;
 use crate::mcp::tools::sessions::session_record;
-use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::mcp::tools::{EventTarget, Outcome, ToolError, refuse};
 
 const SOURCE_ROW_ID_MAX_LENGTH: usize = 64;
 const BATCH_MAX_LENGTH: usize = 250;
@@ -174,10 +174,10 @@ async fn create_one(event_id: i64, draft: &Draft) -> laravel::Result<Result<Stri
 }
 
 /// Django's `OrganizerCreateSessionTool`.
-pub(super) async fn create_session(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn create_session(target: &EventTarget, mut args: Args) -> Outcome {
     let draft = read_draft(&mut args);
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     create_one(event.pk, &draft).await
 }
 
@@ -227,7 +227,7 @@ fn batch(
 }
 
 /// Django's `OrganizerCreateSessionsTool`.
-pub(super) async fn create_sessions(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn create_sessions(target: &EventTarget, mut args: Args) -> Outcome {
     let drafts = args.models("sessions", "_CreateSessionInput", (1, BATCH_MAX_LENGTH), read_draft);
     if let Some(drafts) = &drafts {
         let keys: HashSet<&str> = drafts.iter().map(|draft| draft.source_row_id.as_str()).collect();
@@ -236,7 +236,7 @@ pub(super) async fn create_sessions(actor: &Actor, mut args: Args) -> Outcome {
         }
     }
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     let mut results = Vec::new();
     for draft in drafts.unwrap_or_default() {
         let outcome = create_one(event.pk, &draft).await?;
@@ -263,7 +263,7 @@ fn read_placement(args: &mut Args) -> Placement {
 }
 
 /// Django's `_assign_session`, through the schedule tab's checks and write.
-async fn assign_one(actor: &Actor, event_id: i64, placement: &Placement) -> laravel::Result<Result<String, ToolError>> {
+async fn assign_one(user_id: i64, event_id: i64, placement: &Placement) -> laravel::Result<Result<String, ToolError>> {
     let rejected = |message: &str| Ok(Err(ToolError::Message(message.to_owned())));
     let start = parse_stored(&placement.start.stored).or_abort(500)?;
     let end = parse_stored(&placement.end.stored).or_abort(500)?;
@@ -276,7 +276,7 @@ async fn assign_one(actor: &Actor, event_id: i64, placement: &Placement) -> lara
         start,
         end,
     };
-    match panel_timetable_writes::place(event_id, actor.user_id, &target).await? {
+    match panel_timetable_writes::place(event_id, user_id, &target).await? {
         Some(Refusal::NotFound) => return Ok(Err(ToolError::NotFound)),
         Some(Refusal::Rejected(Rejection::SpaceRequired)) => {
             return rejected("This event places every session in a space.");
@@ -305,15 +305,15 @@ async fn assign_one(actor: &Actor, event_id: i64, placement: &Placement) -> lara
 }
 
 /// Django's `OrganizerAssignSessionTool`.
-pub(super) async fn assign_session(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn assign_session(target: &EventTarget, mut args: Args) -> Outcome {
     let placement = read_placement(&mut args);
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
-    assign_one(actor, event.pk, &placement).await
+    let event = refuse!(selected_event(target).await?);
+    assign_one(target.user, event.pk, &placement).await
 }
 
 /// Django's `OrganizerAssignSessionsTool`.
-pub(super) async fn assign_sessions(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn assign_sessions(target: &EventTarget, mut args: Args) -> Outcome {
     let placements = args.models(
         "assignments",
         "_AssignSessionInput",
@@ -327,10 +327,10 @@ pub(super) async fn assign_sessions(actor: &Actor, mut args: Args) -> Outcome {
         }
     }
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     let mut results = Vec::new();
     for placement in placements.unwrap_or_default() {
-        let outcome = assign_one(actor, event.pk, &placement).await?;
+        let outcome = assign_one(target.user, event.pk, &placement).await?;
         results.push((json!(placement.session_id), outcome));
     }
     Ok(batch(results, "session_id", "assignment"))

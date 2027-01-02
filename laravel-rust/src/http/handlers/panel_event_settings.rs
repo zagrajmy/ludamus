@@ -568,6 +568,7 @@ pub(crate) struct EventPatch {
 /// Django's `EventDatesInvalidError`, `EventPublicationInvalidError` and
 /// `EventSlugConflictError`.
 pub(crate) enum EventRefusal {
+    NotFound,
     Dates,
     Publication,
     SlugTaken,
@@ -639,13 +640,15 @@ pub(crate) async fn patch_event(
     event_id: i64,
     patch: &EventPatch,
 ) -> laravel::Result<Result<(), EventRefusal>> {
-    let current: PatchedRow = db::query!(
+    let current: Option<PatchedRow> = db::query!(
         "SELECT start_time, end_time, publication_time, parley_enabled, slug, cover_image, logo FROM event
           WHERE id = {event_id} AND sphere_id = {sphere_id} AND deleted_at IS NULL"
     )
     .select_one_as()
-    .await?
-    .or_abort(404)?;
+    .await?;
+    let Some(current) = current else {
+        return Ok(Err(EventRefusal::NotFound));
+    };
     if let Some(refused) = patch_refusal(sphere_id, event_id, &current, patch).await? {
         return Ok(Err(refused));
     }

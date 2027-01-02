@@ -207,6 +207,15 @@ impl Args {
         self.required(field, int)
     }
 
+    /// Pydantic's `int` with `strict=True, gt=0`: in particular, true is not id 1.
+    pub(crate) fn strict_positive_int(&mut self, field: &str) -> i64 {
+        self.required(field, |value| match value.as_i64() {
+            Some(id) if id > 0 => Ok(id),
+            Some(_) => Err("Input should be greater than 0"),
+            None => Err(NOT_INT),
+        })
+    }
+
     pub(crate) fn flag(&mut self, field: &str, default: bool) -> bool {
         match self.read(field, boolean) {
             Read::Valid(value) => value,
@@ -377,6 +386,13 @@ impl Args {
             return None;
         }
         Some(self.choice(field, choices))
+    }
+
+    /// Remove a forbidden wrapper argument so a strict tool won't report it twice.
+    pub(crate) fn forbid(&mut self, field: &str) {
+        if self.map.remove(field).is_some() {
+            self.note(field, "Extra inputs are not permitted");
+        }
     }
 
     /// Pydantic's `extra="forbid"`: every argument the model does not name is refused.

@@ -1,7 +1,6 @@
 //! Django's MCP tool set (`gates/mcp/tools.py` and its siblings), in the order Django
-//! registers it. The organizer tier's tools act on the sphere and event their token names;
-//! the maintainer tier serves the same tools with `sphere_id` (and `event_id` where the tool
-//! acts on "the token event") as arguments, plus its own sphere and announcement tools.
+//! registers it. Organizer tokens fix the sphere and either fix an event or let each call
+//! select one. Maintainers supply both targets and have their own tools too.
 //! What each tool tells a client about itself (description and input schema) is Django's
 //! own `tools/list`, kept in `resources/mcp/`.
 
@@ -38,21 +37,37 @@ impl Scope {
     }
 }
 
-/// Django's `ActorContext`: who calls, and which sphere and event the call may act on.
-#[derive(Clone, Debug)]
-pub(crate) struct Actor {
-    pub(crate) user_id: i64,
-    pub(crate) scope: Scope,
-    pub(crate) sphere_id: Option<i64>,
-    pub(crate) event_id: Option<i64>,
+pub(crate) const SPHERE_ORGANIZER: &str = "sphere_organizer";
+
+/// The signed grant, distinct from the two endpoint and OAuth scopes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Grant {
+    Maintainer,
+    Sphere { sphere_id: i64 },
+    Event { sphere_id: i64, event_id: i64 },
 }
 
-impl Actor {
-    /// Django's `actor_sphere`.
-    pub(crate) fn sphere(&self) -> Result<i64, ToolError> {
-        self.sphere_id
-            .ok_or_else(|| ToolError::Message("Organizer token has no sphere".to_owned()))
+impl Grant {
+    pub(crate) const fn audit_fields(self) -> (&'static str, Option<i64>, Option<i64>) {
+        match self {
+            Self::Maintainer => (Scope::Maintainer.as_str(), None, None),
+            Self::Sphere { sphere_id } => (SPHERE_ORGANIZER, Some(sphere_id), None),
+            Self::Event { sphere_id, event_id } => (Scope::Organizer.as_str(), Some(sphere_id), Some(event_id)),
+        }
     }
+}
+
+#[derive(Debug)]
+pub(crate) struct Actor {
+    pub(crate) user_id: i64,
+    pub(crate) grant: Grant,
+}
+
+/// The event selected for one tool call. Handlers check membership before use.
+struct EventTarget {
+    user: i64,
+    sphere: i64,
+    event: i64,
 }
 
 /// What a client reads as an `isError` result.
@@ -65,60 +80,59 @@ pub(crate) enum ToolError {
 
 pub(crate) type Outcome = laravel::Result<Result<String, ToolError>>;
 
-/// Where a tool sits: maintainer-only, or an organizer tool the maintainer tier also serves
-/// (with an `event_id` argument when the tool acts on the token's event).
 #[derive(Clone, Copy)]
 enum Kind {
     Maintainer,
-    Organizer { needs_event: bool },
+    Sphere,
+    /// Even an event grant may read a sibling event by id.
+    SiblingRead,
+    /// Requires a token-bound event unless the caller is a maintainer.
+    BoundEvent,
+    Event,
 }
 
-const fn organizer(needs_event: bool) -> Kind {
-    Kind::Organizer { needs_event }
-}
-
-/// The ported tools, in Django's `_all_tools()` order.
+/// The ported tools, in Django's `build_registry()` order.
 const TOOLS: &[(&str, Kind)] = &[
     ("list_spheres", Kind::Maintainer),
     ("create_announcement", Kind::Maintainer),
     ("update_announcement", Kind::Maintainer),
     ("delete_announcement", Kind::Maintainer),
-    ("get_sphere", organizer(false)),
-    ("list_events", organizer(false)),
-    ("get_event", organizer(false)),
-    ("get_current_event", organizer(true)),
-    ("list_spaces", organizer(false)),
-    ("list_time_slots", organizer(false)),
-    ("list_tracks", organizer(false)),
-    ("list_proposal_categories", organizer(false)),
-    ("list_personal_data_fields", organizer(false)),
-    ("list_sessions", organizer(false)),
-    ("list_facilitators", organizer(false)),
-    ("create_space", organizer(true)),
-    ("create_time_slot", organizer(true)),
-    ("create_track", organizer(true)),
-    ("create_proposal_category", organizer(true)),
-    ("find_or_create_facilitator", organizer(true)),
-    ("create_session", organizer(true)),
-    ("create_sessions", organizer(true)),
-    ("assign_session", organizer(true)),
-    ("assign_sessions", organizer(true)),
-    ("update_session", organizer(true)),
-    ("update_space", organizer(true)),
-    ("set_personal_data_field_type", organizer(true)),
-    ("update_event", organizer(true)),
-    ("set_event_image", organizer(true)),
-    ("update_sphere_settings", organizer(false)),
-    ("set_sphere_logo", organizer(false)),
-    ("list_maps", organizer(false)),
-    ("create_map", organizer(true)),
-    ("update_map", organizer(true)),
-    ("set_map_spaces", organizer(true)),
-    ("delete_map", organizer(true)),
-    ("create_event", organizer(false)),
-    ("get_konwencik_settings", organizer(true)),
-    ("update_konwencik_styles", organizer(true)),
-    ("list_announcements", organizer(false)),
+    ("get_sphere", Kind::Sphere),
+    ("list_events", Kind::Sphere),
+    ("get_event", Kind::Sphere),
+    ("get_current_event", Kind::BoundEvent),
+    ("list_spaces", Kind::SiblingRead),
+    ("list_time_slots", Kind::SiblingRead),
+    ("list_tracks", Kind::SiblingRead),
+    ("list_proposal_categories", Kind::SiblingRead),
+    ("list_personal_data_fields", Kind::SiblingRead),
+    ("list_sessions", Kind::SiblingRead),
+    ("list_facilitators", Kind::SiblingRead),
+    ("create_space", Kind::Event),
+    ("create_time_slot", Kind::Event),
+    ("create_track", Kind::Event),
+    ("create_proposal_category", Kind::Event),
+    ("find_or_create_facilitator", Kind::Event),
+    ("create_session", Kind::Event),
+    ("create_sessions", Kind::Event),
+    ("assign_session", Kind::Event),
+    ("assign_sessions", Kind::Event),
+    ("update_session", Kind::Event),
+    ("update_space", Kind::Event),
+    ("set_personal_data_field_type", Kind::Event),
+    ("update_event", Kind::Event),
+    ("set_event_image", Kind::Event),
+    ("update_sphere_settings", Kind::Sphere),
+    ("set_sphere_logo", Kind::Sphere),
+    ("list_maps", Kind::SiblingRead),
+    ("create_map", Kind::Event),
+    ("update_map", Kind::Event),
+    ("set_map_spaces", Kind::Event),
+    ("delete_map", Kind::Event),
+    ("create_event", Kind::Sphere),
+    ("get_konwencik_settings", Kind::Event),
+    ("update_konwencik_styles", Kind::Event),
+    ("list_announcements", Kind::Sphere),
     // NOTE: not Django's: the admin's work, which is not ported (see `admin.rs`).
     ("set_user_staff", Kind::Maintainer),
     ("set_user_superuser", Kind::Maintainer),
@@ -148,6 +162,7 @@ const TOOLS: &[(&str, Kind)] = &[
 
 const MAINTAINER_CATALOG: &str = include_str!("../../../resources/mcp/maintainer.jsonl");
 const ORGANIZER_CATALOG: &str = include_str!("../../../resources/mcp/organizer.jsonl");
+const SPHERE_ORGANIZER_CATALOG: &str = include_str!("../../../resources/mcp/sphere_organizer.jsonl");
 /// The maintainer tools Django does not have, listed after its own.
 const ADMIN_CATALOG: &str = include_str!("../../../resources/mcp/maintainer-admin.jsonl");
 
@@ -160,58 +175,82 @@ fn kind(name: &str) -> Option<Kind> {
         .or_else(|| deletes::NAMES.contains(&name).then_some(Kind::Maintainer))
 }
 
-/// Whether the tier's endpoint serves the tool at all.
-fn serves(scope: Scope, name: &str) -> bool {
-    matches!(
-        (scope, kind(name)),
-        (Scope::Maintainer, Some(_)) | (Scope::Organizer, Some(Kind::Organizer { .. }))
-    )
+/// Listing and calling use the same allowlist, regardless of the token holder's role.
+fn served_kind(grant: Grant, name: &str) -> Option<Kind> {
+    let kind = kind(name)?;
+    match (grant, kind) {
+        (Grant::Maintainer, _) => Some(kind),
+        (_, Kind::Maintainer) | (Grant::Sphere { .. }, Kind::BoundEvent) => None,
+        _ => Some(kind),
+    }
 }
 
-/// Django's `ToolRegistry.describe()` for the tier: the ported tools, as Django lists them.
-pub(crate) fn describe(scope: Scope) -> Vec<Value> {
-    let catalog = match scope {
-        Scope::Maintainer => format!("{MAINTAINER_CATALOG}{ADMIN_CATALOG}"),
-        Scope::Organizer => ORGANIZER_CATALOG.to_owned(),
-    };
-    let mut tools: Vec<Value> = catalog
+fn catalog_tools(grant: Grant, catalog: &str) -> Vec<Value> {
+    catalog
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter(|tool| {
             tool.get("name")
                 .and_then(Value::as_str)
-                .is_some_and(|name| serves(scope, name))
+                .is_some_and(|name| served_kind(grant, name).is_some())
         })
-        .collect();
-    if scope == Scope::Maintainer {
-        tools.extend(records::describe());
-        tools.extend(deletes::describe());
+        .collect()
+}
+
+/// Django's `ToolRegistry.describe()` for the tier: the ported tools, as Django lists them.
+pub(crate) fn describe(grant: Grant) -> Vec<Value> {
+    match grant {
+        Grant::Maintainer => {
+            let mut tools = catalog_tools(grant, MAINTAINER_CATALOG);
+            tools.extend(catalog_tools(grant, ADMIN_CATALOG));
+            tools.extend(records::describe());
+            tools.extend(deletes::describe());
+            tools
+        }
+        Grant::Event { .. } => catalog_tools(grant, ORGANIZER_CATALOG),
+        Grant::Sphere { .. } => catalog_tools(grant, SPHERE_ORGANIZER_CATALOG),
     }
-    tools
 }
 
 /// `None` when the tier has no such tool (Django's `UnknownToolError`).
 pub(crate) async fn call(actor: &Actor, name: &str, arguments: &Map<String, Value>) -> Option<Outcome> {
-    if !serves(actor.scope, name) {
-        return None;
-    }
+    let kind = served_kind(actor.grant, name)?;
     let mut args = Args::new(arguments.clone());
-    let mut actor = actor.clone();
-    if let (Scope::Maintainer, Some(Kind::Organizer { needs_event })) = (actor.scope, kind(name)) {
-        // Django's `MaintainerTool`: the sphere and event come in as arguments, checked
-        // together with the tool's own, and the organizer tool runs with them.
-        actor.sphere_id = Some(args.int("sphere_id"));
-        actor.event_id = needs_event.then(|| args.int("event_id"));
-        args.strip(if needs_event {
-            &["sphere_id", "event_id"]
-        } else {
-            &["sphere_id"]
-        });
+    if matches!(kind, Kind::Maintainer) {
+        return Some(run_maintainer(actor, name, args).await);
     }
-    Some(run(&actor, name, args).await)
+
+    // NOTE: leave any validation errors for the handler to report with its own fields.
+    let sphere_id = match actor.grant {
+        Grant::Maintainer => args.int("sphere_id"),
+        Grant::Sphere { sphere_id } | Grant::Event { sphere_id, .. } => {
+            args.forbid("sphere_id");
+            sphere_id
+        }
+    };
+    args.strip(&["sphere_id"]);
+    if matches!(kind, Kind::Sphere) {
+        args.forbid("event_id");
+        return Some(run_sphere(sphere_id, name, args).await);
+    }
+    let event_id = match (kind, actor.grant) {
+        (Kind::SiblingRead, _) | (_, Grant::Maintainer) => args.int("event_id"),
+        (_, Grant::Sphere { .. }) => args.strict_positive_int("event_id"),
+        (_, Grant::Event { event_id, .. }) => {
+            args.forbid("event_id");
+            event_id
+        }
+    };
+    args.strip(&["event_id"]);
+    let target = EventTarget {
+        user: actor.user_id,
+        sphere: sphere_id,
+        event: event_id,
+    };
+    Some(run_event(&target, name, args).await)
 }
 
-async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
+async fn run_maintainer(actor: &Actor, name: &str, args: Args) -> Outcome {
     match name {
         "list_spheres" => sphere::list_spheres(args).await,
         "set_user_staff" => admin::set_user_staff(args).await,
@@ -241,48 +280,60 @@ async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
         "create_announcement" => sphere::create_announcement(args).await,
         "update_announcement" => sphere::update_announcement(args).await,
         "delete_announcement" => sphere::delete_announcement(args).await,
-        "get_sphere" => sphere::get_sphere(actor, args).await,
-        "list_announcements" => sphere::list_announcements(actor, args).await,
-        "list_events" => events::list_events(actor, args).await,
-        "get_event" => events::get_event(actor, args).await,
-        "get_current_event" => events::get_current_event(actor, args).await,
-        "list_spaces" => programme::list_spaces(actor, args).await,
-        "list_time_slots" => programme::list_time_slots(actor, args).await,
-        "list_tracks" => programme::list_tracks(actor, args).await,
-        "list_proposal_categories" => programme::list_proposal_categories(actor, args).await,
-        "list_personal_data_fields" => programme::list_personal_data_fields(actor, args).await,
-        "list_sessions" => programme::list_sessions(actor, args).await,
-        "list_facilitators" => programme::list_facilitators(actor, args).await,
-        "create_space" => writes::create_space(actor, args).await,
-        "update_space" => writes::update_space(actor, args).await,
-        "create_session" => imports::create_session(actor, args).await,
-        "create_sessions" => imports::create_sessions(actor, args).await,
-        "assign_session" => imports::assign_session(actor, args).await,
-        "assign_sessions" => imports::assign_sessions(actor, args).await,
-        "update_session" => sessions::update_session(actor, args).await,
-        "set_personal_data_field_type" => sessions::set_personal_data_field_type(actor, args).await,
-        "create_time_slot" => writes::create_time_slot(actor, args).await,
-        "create_track" => writes::create_track(actor, args).await,
-        "create_proposal_category" => programme::create_proposal_category(actor, args).await,
-        "find_or_create_facilitator" => writes::find_or_create_facilitator(actor, args).await,
-        "update_event" => settings::update_event(actor, args).await,
-        "set_event_image" => settings::set_event_image(actor, args).await,
-        "update_sphere_settings" => settings::update_sphere_settings(actor, args).await,
-        "set_sphere_logo" => settings::set_sphere_logo(actor, args).await,
-        "create_event" => settings::create_event(actor, args).await,
-        "get_konwencik_settings" => konwencik::get_konwencik_settings(actor, args).await,
-        "update_konwencik_styles" => konwencik::update_konwencik_styles(actor, args).await,
-        "list_maps" => programme::list_maps(actor, args).await,
-        "create_map" => programme::create_map(actor, args).await,
-        "update_map" => programme::update_map(actor, args).await,
-        "set_map_spaces" => programme::set_map_spaces(actor, args).await,
-        "delete_map" => programme::delete_map(actor, args).await,
         _ => match records::find(name) {
             Some((model, action)) => records::call(model, action, args).await,
             None => deletes::call(actor, name, args)
                 .await
                 .unwrap_or(Ok(Err(ToolError::NotFound))),
         },
+    }
+}
+
+async fn run_sphere(sphere_id: i64, name: &str, args: Args) -> Outcome {
+    match name {
+        "get_sphere" => sphere::get_sphere(sphere_id, args).await,
+        "list_announcements" => sphere::list_announcements(sphere_id, args).await,
+        "list_events" => events::list_events(sphere_id, args).await,
+        "get_event" => events::get_event(sphere_id, args).await,
+        "update_sphere_settings" => settings::update_sphere_settings(sphere_id, args).await,
+        "set_sphere_logo" => settings::set_sphere_logo(sphere_id, args).await,
+        "create_event" => settings::create_event(sphere_id, args).await,
+        _ => Ok(Err(ToolError::NotFound)),
+    }
+}
+
+async fn run_event(target: &EventTarget, name: &str, args: Args) -> Outcome {
+    match name {
+        "get_current_event" => events::get_current_event(target, args).await,
+        "list_spaces" => programme::list_spaces(target, args).await,
+        "list_time_slots" => programme::list_time_slots(target, args).await,
+        "list_tracks" => programme::list_tracks(target, args).await,
+        "list_proposal_categories" => programme::list_proposal_categories(target, args).await,
+        "list_personal_data_fields" => programme::list_personal_data_fields(target, args).await,
+        "list_sessions" => programme::list_sessions(target, args).await,
+        "list_facilitators" => programme::list_facilitators(target, args).await,
+        "create_space" => writes::create_space(target, args).await,
+        "update_space" => writes::update_space(target, args).await,
+        "create_session" => imports::create_session(target, args).await,
+        "create_sessions" => imports::create_sessions(target, args).await,
+        "assign_session" => imports::assign_session(target, args).await,
+        "assign_sessions" => imports::assign_sessions(target, args).await,
+        "update_session" => sessions::update_session(target, args).await,
+        "set_personal_data_field_type" => sessions::set_personal_data_field_type(target, args).await,
+        "create_time_slot" => writes::create_time_slot(target, args).await,
+        "create_track" => writes::create_track(target, args).await,
+        "create_proposal_category" => programme::create_proposal_category(target, args).await,
+        "find_or_create_facilitator" => writes::find_or_create_facilitator(target, args).await,
+        "update_event" => settings::update_event(target, args).await,
+        "set_event_image" => settings::set_event_image(target, args).await,
+        "get_konwencik_settings" => konwencik::get_konwencik_settings(target, args).await,
+        "update_konwencik_styles" => konwencik::update_konwencik_styles(target, args).await,
+        "list_maps" => programme::list_maps(target, args).await,
+        "create_map" => programme::create_map(target, args).await,
+        "update_map" => programme::update_map(target, args).await,
+        "set_map_spaces" => programme::set_map_spaces(target, args).await,
+        "delete_map" => programme::delete_map(target, args).await,
+        _ => Ok(Err(ToolError::NotFound)),
     }
 }
 
@@ -311,8 +362,11 @@ mod tests {
                 .filter_map(|tool| tool.get("name").and_then(Value::as_str).map(str::to_owned))
                 .collect::<Vec<_>>()
         };
-        let organizer = names(Scope::Organizer);
-        let maintainer = names(Scope::Maintainer);
+        let organizer = names(Grant::Event {
+            sphere_id: 1,
+            event_id: 1,
+        });
+        let maintainer = names(Grant::Maintainer);
         let own = [
             "list_spheres",
             "create_announcement",
@@ -350,7 +404,7 @@ mod tests {
 
     #[test]
     fn a_maintainer_names_the_sphere_and_the_event() {
-        let tools = describe(Scope::Maintainer);
+        let tools = describe(Grant::Maintainer);
         let required = |name: &str| {
             tools
                 .iter()

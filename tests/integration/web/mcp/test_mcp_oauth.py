@@ -597,12 +597,6 @@ class TestTokenExchange:
 
 
 class TestOrganizerConsent:
-    @pytest.fixture(name="manager")
-    def manager_fixture(self, sphere):
-        manager = UserFactory(username="orgmanager")
-        sphere.managers.add(manager)
-        return manager
-
     @pytest.fixture(name="manager_client")
     def manager_client_fixture(self, client, manager):
         client.force_login(manager)

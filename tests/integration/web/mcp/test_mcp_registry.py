@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from ludamus.gates.mcp.registry import Tool, ToolCall, ToolError, ToolRegistry
 from ludamus.gates.mcp.tools import build_registry
-from ludamus.pacts.mcp import ActorContext, ToolScope
+from ludamus.pacts.mcp import OrganizerGrant, ToolScope
 from ludamus.pacts.timetable import PlacementRejectedError, PlacementRejection
 
 
@@ -30,8 +30,8 @@ class _FakeServices:
 
 
 def test_invalid_arguments_message_hides_input_values():
-    registry = ToolRegistry([_EchoActorTool()])
-    actor = ActorContext(user_id=7, scope=ToolScope.ORGANIZER)
+    registry = ToolRegistry(OrganizerGrant, [_EchoActorTool()])
+    actor = _organizer_actor()
 
     with pytest.raises(ToolError) as excinfo:
         registry.call(
@@ -54,7 +54,7 @@ def test_sanitize_audit_arguments_redacts_sensitive_fields():
         "title": "Workshop",
     }
 
-    redacted = build_registry(ToolScope.ORGANIZER).audit_arguments(
+    redacted = build_registry(OrganizerGrant).audit_arguments(
         "create_session", arguments
     )
 
@@ -84,7 +84,7 @@ def test_sanitize_batch_audit_arguments_keeps_only_correlation_keys():
         ]
     }
 
-    redacted = build_registry(ToolScope.ORGANIZER).audit_arguments(
+    redacted = build_registry(OrganizerGrant).audit_arguments(
         "create_sessions", arguments
     )
 
@@ -92,7 +92,7 @@ def test_sanitize_batch_audit_arguments_keeps_only_correlation_keys():
 
 
 def _organizer_actor():
-    return ActorContext(user_id=7, scope=ToolScope.ORGANIZER, sphere_id=3, event_id=11)
+    return OrganizerGrant(user_id=7, sphere_id=3, event_id=11)
 
 
 def _session_input(source_row_id: str) -> dict[str, str | int]:
@@ -100,7 +100,7 @@ def _session_input(source_row_id: str) -> dict[str, str | int]:
 
 
 def test_create_sessions_rejects_duplicate_source_ids():
-    registry = build_registry(ToolScope.ORGANIZER)
+    registry = build_registry(OrganizerGrant)
 
     with pytest.raises(ToolError, match="must be unique within a batch"):
         registry.call(
@@ -112,7 +112,7 @@ def test_create_sessions_rejects_duplicate_source_ids():
 
 
 def test_assign_sessions_rejects_duplicate_session_ids():
-    registry = build_registry(ToolScope.ORGANIZER)
+    registry = build_registry(OrganizerGrant)
     assignment = {
         "session_id": 1,
         "space_id": 2,
@@ -133,8 +133,8 @@ def _assign_session_call(*, side_effect: Exception) -> None:
     services = MagicMock()
     services.events.require_in_sphere.return_value.pk = 11
     services.session_placement.assign_session.side_effect = side_effect
-    actor = ActorContext(user_id=7, scope=ToolScope.ORGANIZER, sphere_id=3, event_id=11)
-    build_registry(ToolScope.ORGANIZER).call(
+    actor = _organizer_actor()
+    build_registry(OrganizerGrant).call(
         services=services,
         actor=actor,
         name="assign_session",
@@ -163,4 +163,4 @@ def test_assign_session_does_not_hide_unrelated_value_error():
 
 def test_registry_refuses_two_tools_under_one_name():
     with pytest.raises(ValueError, match="Duplicate MCP tool names: echo_actor"):
-        ToolRegistry([_EchoActorTool(), _EchoActorTool()])
+        ToolRegistry(OrganizerGrant, [_EchoActorTool(), _EchoActorTool()])

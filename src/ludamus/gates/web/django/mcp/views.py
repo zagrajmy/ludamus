@@ -19,7 +19,7 @@ from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
 from ludamus.gates.mcp.protocol import PARSE_ERROR, error_response, handle_message
-from ludamus.gates.mcp.tools import build_registry
+from ludamus.gates.mcp.tools import REGISTRIES
 from ludamus.gates.web.django.mcp.oauth import resource_metadata_url
 from ludamus.gates.web.django.mcp.tokens import (
     TOKEN_MAX_AGE_DAYS,
@@ -30,12 +30,8 @@ from ludamus.gates.web.django.mcp.tokens import (
 from ludamus.pacts.mcp import ToolScope
 
 if TYPE_CHECKING:
-    from ludamus.gates.mcp.registry import ToolRegistry
     from ludamus.gates.web.django.entities import AuthenticatedRootRequest, RootRequest
     from ludamus.pacts.mcp import ActorContext
-
-_MAINTAINER_REGISTRY = build_registry(ToolScope.MAINTAINER)
-_ORGANIZER_REGISTRY = build_registry(ToolScope.ORGANIZER)
 
 
 def _unauthorized(request: RootRequest, scope: ToolScope) -> JsonResponse:
@@ -48,9 +44,7 @@ def _unauthorized(request: RootRequest, scope: ToolScope) -> JsonResponse:
     return response
 
 
-def _dispatch(
-    *, request: RootRequest, registry: ToolRegistry, actor: ActorContext
-) -> HttpResponse:
+def _dispatch(request: RootRequest, actor: ActorContext) -> HttpResponse:
     try:
         message = json.loads(request.body)
     except json.JSONDecodeError:
@@ -67,7 +61,10 @@ def _dispatch(
         )
 
     result = handle_message(
-        registry=registry, services=request.services, actor=actor, message=message
+        registry=REGISTRIES[type(actor)],
+        services=request.services,
+        actor=actor,
+        message=message,
     )
     if result is None:
         return HttpResponse(status=202)
@@ -84,7 +81,7 @@ class McpEndpointView(View):
     def post(request: RootRequest) -> HttpResponse:
         if (actor := authenticate_maintainer(request)) is None:
             return _unauthorized(request, ToolScope.MAINTAINER)
-        return _dispatch(request=request, registry=_MAINTAINER_REGISTRY, actor=actor)
+        return _dispatch(request, actor)
 
 
 @method_decorator(csrf_exempt, name="dispatch")
@@ -97,7 +94,7 @@ class McpOrganizerEndpointView(View):
     def post(request: RootRequest) -> HttpResponse:
         if (actor := authenticate_organizer(request)) is None:
             return _unauthorized(request, ToolScope.ORGANIZER)
-        return _dispatch(request=request, registry=_ORGANIZER_REGISTRY, actor=actor)
+        return _dispatch(request, actor)
 
 
 class McpTokenPageView(LoginRequiredMixin, View):

@@ -4,29 +4,18 @@ from datetime import timedelta
 from http import HTTPStatus
 
 import pytest
-from django.core import signing
 
-from ludamus.gates.web.django.mcp.tokens import (
-    SIGNING_SALT,
-    mint_organizer_token,
-    mint_token,
-)
 from ludamus.links.db.django.models import (
     AgendaItem,
-    Announcement,
-    Event,
     EventMap,
     Facilitator,
     PersonalDataField,
     ScheduleChangeLog,
     Session,
-    Space,
-    SphereMembership,
     Track,
 )
 from ludamus.pacts.encounter import EncountersPolicy
-from ludamus.pacts.mcp import ToolScope
-from ludamus.pacts.sphere import SphereRole, SphereVisibility
+from ludamus.pacts.sphere import SphereVisibility
 from tests.integration.conftest import (
     AgendaItemFactory,
     EncounterFactory,
@@ -34,54 +23,10 @@ from tests.integration.conftest import (
     ProposalCategoryFactory,
     SessionFactory,
     SpaceFactory,
-    SphereFactory,
-    UserFactory,
 )
 from tests.integration.utils import assert_response
+from tests.integration.web.mcp.organizer import call_org_json, call_org_tool
 from tests.integration.web.mcp.test_mcp_endpoint import tool_text
-
-URL = "/mcp/organizer/"
-ORGANIZER_TOOL_NAMES = [
-    "get_sphere",
-    "list_events",
-    "get_event",
-    "get_current_event",
-    "list_spaces",
-    "list_time_slots",
-    "list_tracks",
-    "list_proposal_categories",
-    "list_personal_data_fields",
-    "list_sessions",
-    "list_facilitators",
-    "create_space",
-    "create_time_slot",
-    "create_track",
-    "create_proposal_category",
-    "find_or_create_facilitator",
-    "create_session",
-    "create_sessions",
-    "assign_session",
-    "assign_sessions",
-    "update_session",
-    "update_space",
-    "set_personal_data_field_type",
-    "update_event",
-    "set_event_image",
-    "update_sphere_settings",
-    "set_sphere_logo",
-    "list_maps",
-    "create_map",
-    "update_map",
-    "set_map_spaces",
-    "delete_map",
-    "create_event",
-    "get_konwencik_settings",
-    "update_konwencik_styles",
-    "list_announcements",
-]
-WRITE_TOOLS = {
-    name for name in ORGANIZER_TOOL_NAMES if not name.startswith(("list_", "get_"))
-}
 
 PNG_1X1_BASE64 = (
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
@@ -90,44 +35,6 @@ PNG_1X1_BASE64 = (
 SVG_BASE64 = base64.b64encode(
     b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>'
 ).decode()
-
-
-@pytest.fixture(name="manager")
-def manager_fixture(sphere):
-    user = UserFactory(username="orgmanager")
-    sphere.managers.add(user)
-    return user
-
-
-@pytest.fixture(name="org_token")
-def org_token_fixture(manager, sphere, event):
-    return mint_organizer_token(
-        user_id=manager.pk, sphere_id=sphere.pk, event_id=event.pk
-    )
-
-
-def post_org(client, payload, *, token=None):
-    extra = {"HTTP_AUTHORIZATION": f"Bearer {token}"} if token else {}
-    return client.post(
-        URL, data=json.dumps(payload), content_type="application/json", **extra
-    )
-
-
-def call_org_tool(client, token, name, arguments):
-    return post_org(
-        client,
-        {
-            "jsonrpc": "2.0",
-            "id": 1,
-            "method": "tools/call",
-            "params": {"name": name, "arguments": arguments},
-        },
-        token=token,
-    )
-
-
-def call_org_json(client, token, name, arguments):
-    return json.loads(tool_text(call_org_tool(client, token, name, arguments)))
 
 
 @pytest.fixture(name="programme")
@@ -157,7 +64,6 @@ def programme_fixture(client, org_token):
     }
 
 
-PING = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
 BATCH_LIMIT = 250
 BATCH_SIZE_ERRORS = (
     (0, "List should have at least 1 item after validation, not 0"),
@@ -169,313 +75,6 @@ BATCH_SIZE_ERRORS = (
         ),
     ),
 )
-
-
-class TestOrganizerAuthentication:
-    def test_get_not_allowed(self, client):
-        assert_response(client.get(URL), HTTPStatus.METHOD_NOT_ALLOWED)
-
-    def test_missing_token(self, client):
-        response = post_org(client, PING)
-
-        assert_response(
-            response,
-            HTTPStatus.UNAUTHORIZED,
-            json={"error": "A valid organizer Bearer token is required."},
-        )
-
-    def test_maintainer_token_is_rejected(self, client):
-        superuser = UserFactory(username="root", is_superuser=True)
-
-        response = post_org(client, PING, token=mint_token(superuser.pk))
-
-        assert_response(response, HTTPStatus.UNAUTHORIZED)
-
-    def test_organizer_token_is_rejected_on_maintainer_endpoint(
-        self, client, org_token
-    ):
-        response = client.post(
-            "/mcp/",
-            data=json.dumps(PING),
-            content_type="application/json",
-            HTTP_AUTHORIZATION=f"Bearer {org_token}",
-        )
-
-        assert_response(response, HTTPStatus.UNAUTHORIZED)
-
-    def test_non_manager_token(self, client, active_user, sphere, event):
-        token = mint_organizer_token(
-            user_id=active_user.pk, sphere_id=sphere.pk, event_id=event.pk
-        )
-
-        response = post_org(client, PING, token=token)
-
-        assert_response(response, HTTPStatus.UNAUTHORIZED)
-
-    def test_manager_of_another_sphere(self, client, manager):
-        other = SphereFactory()
-        other_event = EventFactory(sphere=other)
-        token = mint_organizer_token(
-            user_id=manager.pk, sphere_id=other.pk, event_id=other_event.pk
-        )
-
-        response = post_org(client, PING, token=token)
-
-        assert_response(response, HTTPStatus.UNAUTHORIZED)
-
-    def test_token_without_event_id(self, client, manager, sphere):
-        token = signing.dumps(
-            {
-                "user_id": manager.pk,
-                "scope": ToolScope.ORGANIZER.value,
-                "sphere_id": sphere.pk,
-            },
-            salt=SIGNING_SALT,
-        )
-
-        response = post_org(client, PING, token=token)
-
-        assert_response(response, HTTPStatus.UNAUTHORIZED)
-
-    def test_token_for_event_outside_sphere(self, client, manager, sphere):
-        foreign = EventFactory(sphere=SphereFactory())
-        token = mint_organizer_token(
-            user_id=manager.pk, sphere_id=sphere.pk, event_id=foreign.pk
-        )
-
-        response = post_org(client, PING, token=token)
-
-        assert_response(response, HTTPStatus.UNAUTHORIZED)
-
-    def test_comms_member_token(self, client, active_user, sphere, event):
-        SphereMembership.objects.create(
-            sphere=sphere, user=active_user, role=SphereRole.COMMS
-        )
-        token = mint_organizer_token(
-            user_id=active_user.pk, sphere_id=sphere.pk, event_id=event.pk
-        )
-
-        response = post_org(client, PING, token=token)
-
-        assert_response(response, HTTPStatus.UNAUTHORIZED)
-
-    def test_deactivated_manager(self, client, manager, org_token):
-        manager.is_active = False
-        manager.save()
-
-        response = post_org(client, PING, token=org_token)
-
-        assert_response(response, HTTPStatus.UNAUTHORIZED)
-
-    def test_manager_can_ping(self, client, org_token):
-        response = post_org(client, PING, token=org_token)
-
-        assert_response(
-            response, HTTPStatus.OK, json={"jsonrpc": "2.0", "id": 1, "result": {}}
-        )
-
-    def test_non_manager_superuser_can_ping(self, client, sphere, event):
-        superuser = UserFactory(username="orgroot", is_superuser=True)
-        token = mint_organizer_token(
-            user_id=superuser.pk, sphere_id=sphere.pk, event_id=event.pk
-        )
-
-        response = post_org(client, PING, token=token)
-
-        assert_response(
-            response, HTTPStatus.OK, json={"jsonrpc": "2.0", "id": 1, "result": {}}
-        )
-
-    def test_deactivated_superuser(self, client, sphere, event):
-        superuser = UserFactory(username="orgroot", is_superuser=True, is_active=False)
-        token = mint_organizer_token(
-            user_id=superuser.pk, sphere_id=sphere.pk, event_id=event.pk
-        )
-
-        response = post_org(client, PING, token=token)
-
-        assert_response(response, HTTPStatus.UNAUTHORIZED)
-
-
-class TestOrganizerTools:
-    def test_tools_list(self, client, org_token):
-        response = post_org(
-            client, {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}, token=org_token
-        )
-
-        tools = response.json()["result"]["tools"]
-        assert [tool["name"] for tool in tools] == ORGANIZER_TOOL_NAMES
-        assert all(
-            "sphere_id" not in tool["inputSchema"].get("properties", {})
-            for tool in tools
-        )
-        assert all(
-            "event_id" not in tool["inputSchema"].get("properties", {})
-            for tool in tools
-            if tool["name"] in WRITE_TOOLS
-        )
-
-    def test_get_sphere_uses_token_sphere(self, client, org_token, sphere):
-        response = call_org_tool(client, org_token, "get_sphere", {})
-
-        assert json.loads(tool_text(response))["pk"] == sphere.pk
-
-    def test_list_events_scoped_to_token_sphere(self, client, org_token, sphere, event):
-        EventFactory(sphere=SphereFactory())
-
-        response = call_org_tool(client, org_token, "list_events", {})
-
-        events = json.loads(tool_text(response))
-        assert [item["slug"] for item in events] == [event.slug]
-
-    def test_list_announcements_scoped_to_token_sphere(self, client, org_token, sphere):
-        Announcement.objects.create(
-            sphere=sphere, title="Zbiórka", content="Sala 101", is_published=True
-        )
-        Announcement.objects.create(
-            sphere=SphereFactory(), title="Inna sfera", content="", is_published=True
-        )
-
-        listed = json.loads(
-            tool_text(call_org_tool(client, org_token, "list_announcements", {}))
-        )
-        assert [item["title"] for item in listed] == ["Zbiórka"]
-
-    def test_get_event_by_slug_in_sphere(self, client, org_token, event):
-        response = call_org_tool(client, org_token, "get_event", {"slug": event.slug})
-
-        assert json.loads(tool_text(response))["pk"] == event.pk
-
-    def test_get_current_event_returns_token_event(self, client, org_token, event):
-        response = call_org_tool(client, org_token, "get_current_event", {})
-
-        assert json.loads(tool_text(response))["pk"] == event.pk
-
-    def test_list_spaces_reads_sibling_event_in_sphere(self, client, org_token, sphere):
-        sibling = EventFactory(sphere=sphere)
-
-        response = call_org_tool(
-            client, org_token, "list_spaces", {"event_id": sibling.pk}
-        )
-
-        assert json.loads(tool_text(response)) == []
-
-    def test_create_space_writes_token_event_only(
-        self, client, org_token, sphere, event
-    ):
-        sibling = EventFactory(sphere=sphere)
-
-        created = json.loads(
-            tool_text(
-                call_org_tool(client, org_token, "create_space", {"name": "Aula A"})
-            )
-        )
-
-        assert created["event_id"] == event.pk
-        assert created["event_id"] != sibling.pk
-        assert Space.objects.filter(event=event, name="Aula A").exists()
-        assert not Space.objects.filter(event=sibling).exists()
-
-    def test_programme_tools_reject_foreign_event(self, client, org_token):
-        foreign = EventFactory(sphere=SphereFactory())
-
-        response = call_org_tool(
-            client, org_token, "list_spaces", {"event_id": foreign.pk}
-        )
-
-        result = response.json()["result"]
-        assert result["isError"] is True
-        assert result["content"][0]["text"] == "Resource not found"
-
-    def test_create_event_writes_token_sphere(self, client, org_token, sphere):
-        response = call_org_tool(
-            client,
-            org_token,
-            "create_event",
-            {
-                "name": "Zgorzelecki Konwent Fantastyczny 2026",
-                "slug": "zkf-2026",
-                "start_time": "2026-10-16T16:00:00+02:00",
-                "end_time": "2026-10-18T16:00:00+02:00",
-            },
-        )
-
-        created = json.loads(tool_text(response))
-        new_event = Event.objects.get(pk=created["pk"])
-        assert new_event.sphere_id == sphere.pk
-        assert new_event.slug == "zkf-2026"
-        assert new_event.publication_time is None
-        assert Space.objects.filter(event=new_event).count() == 1
-
-    def test_create_event_refuses_a_sphere_argument(self, client, org_token, sphere):
-        foreign = SphereFactory()
-
-        response = call_org_tool(
-            client,
-            org_token,
-            "create_event",
-            {
-                "sphere_id": foreign.pk,
-                "name": "Zgorzelecki Konwent Fantastyczny 2026",
-                "slug": "zkf-2026",
-                "start_time": "2026-10-16T16:00:00+02:00",
-                "end_time": "2026-10-18T16:00:00+02:00",
-            },
-        )
-
-        result = response.json()["result"]
-        assert result["isError"] is True
-        assert result["content"][0]["text"] == (
-            "Invalid arguments: sphere_id: Extra inputs are not permitted"
-        )
-        assert not Event.objects.filter(slug="zkf-2026").exists()
-
-    def test_create_event_rejects_slug_taken_in_sphere(
-        self, client, org_token, sphere, event
-    ):
-        response = call_org_tool(
-            client,
-            org_token,
-            "create_event",
-            {
-                "name": "Duplicate",
-                "slug": event.slug,
-                "start_time": "2026-10-16T16:00:00+02:00",
-                "end_time": "2026-10-18T16:00:00+02:00",
-            },
-        )
-
-        result = response.json()["result"]
-        assert result["isError"] is True
-        assert result["content"][0]["text"] == f"Slug already taken: {event.slug}"
-        assert Event.objects.filter(sphere=sphere).count() == 1
-
-    def test_create_event_allows_slug_taken_in_another_sphere(
-        self, client, org_token, sphere
-    ):
-        EventFactory(sphere=SphereFactory(), slug="zkf-2026")
-
-        response = call_org_tool(
-            client,
-            org_token,
-            "create_event",
-            {
-                "name": "Zgorzelecki Konwent Fantastyczny 2026",
-                "slug": "zkf-2026",
-                "start_time": "2026-10-16T16:00:00+02:00",
-                "end_time": "2026-10-18T16:00:00+02:00",
-            },
-        )
-
-        created = json.loads(tool_text(response))
-        assert Event.objects.get(pk=created["pk"]).sphere_id == sphere.pk
-
-    def test_maintainer_tools_are_unreachable(self, client, org_token):
-        response = call_org_tool(client, org_token, "list_spheres", {})
-
-        assert_response(response, HTTPStatus.OK)
-        error = response.json()["error"]
-        assert error == {"code": -32602, "message": "Unknown tool: list_spheres"}
 
 
 class TestOrganizerProgrammeValidation:
@@ -879,6 +478,26 @@ class TestOrganizerProgrammeTools:
             "space_id": programme["room"]["pk"],
         }
         assert AgendaItem.objects.filter(session_id=session["pk"]).exists()
+
+    def test_create_sessions_ignores_extra_row_fields(self, client, org_token, event):
+        row = {
+            "source_row_id": "sheet-42",
+            "title": "Imported session",
+            "category_id": ProposalCategoryFactory(event=event).pk,
+            "spreadsheet_column": "A",
+            "event_id": EventFactory(sphere=event.sphere).pk,
+        }
+
+        response = call_org_tool(
+            client, org_token, "create_sessions", {"sessions": [row]}
+        )
+
+        assert_response(response, HTTPStatus.OK)
+        batch = json.loads(tool_text(response))
+        assert batch["summary"] == {"total": 1, "succeeded": 1, "failed": 0}
+        session = Session.objects.get(pk=batch["results"][0]["session"]["pk"])
+        assert session.event_id == event.pk
+        assert session.title == row["title"]
 
     def test_batch_creates_and_assigns_sessions_idempotently(
         self, client, org_token, event

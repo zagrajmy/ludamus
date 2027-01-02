@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel, Field
 
 from ludamus.gates.mcp.inputs import ImageUploadInput
-from ludamus.gates.mcp.organizer_context import actor_sphere
 from ludamus.gates.mcp.registry import Tool, ToolCall, ToolError
 from ludamus.gates.uploads import validate_uploaded_logo
 from ludamus.pacts.encounter import EncountersPolicy
@@ -17,7 +16,7 @@ from ludamus.pacts.sphere import (
 )
 
 if TYPE_CHECKING:
-    from ludamus.gates.mcp.registry import OrganizerToolProtocol
+    from ludamus.gates.mcp.registry import ToolProtocol
 
 
 class _UpdateSphereSettingsInput(BaseModel):
@@ -121,7 +120,7 @@ class OrganizerUpdateSphereSettingsTool(Tool[_UpdateSphereSettingsInput]):
         if len(changes) < len(provided):
             raise ToolError("Omit unchanged settings instead of passing null")
 
-        sphere_id = actor_sphere(call.actor)
+        sphere_id = call.sphere_id
         outcome = call.services.sphere_panel.patch_settings(
             sphere_id,
             changes=changes,
@@ -144,11 +143,11 @@ class OrganizerSetSphereLogoTool(Tool[ImageUploadInput]):
 
     @staticmethod
     def handle(call: ToolCall[ImageUploadInput]) -> str:
-        sphere_id = actor_sphere(call.actor)
+        sphere_id = call.sphere_id
         upload = call.data.validated_upload(validate_uploaded_logo)
         call.services.sphere_panel.update_logo(sphere_id, upload)
         return call.services.sphere_panel.read(sphere_id).model_dump_json(indent=2)
 
 
-def sphere_tools() -> tuple[OrganizerToolProtocol, ...]:
+def sphere_tools() -> tuple[ToolProtocol, ...]:
     return (OrganizerUpdateSphereSettingsTool(), OrganizerSetSphereLogoTool())

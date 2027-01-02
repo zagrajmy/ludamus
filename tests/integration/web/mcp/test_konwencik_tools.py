@@ -4,27 +4,13 @@ from http import HTTPStatus
 
 import pytest
 
-from ludamus.gates.web.django.mcp.tokens import mint_organizer_token
 from ludamus.links.db.django.models import Connection, EventIntegration, Track
 from ludamus.pacts.integrations import IntegrationImplementationId, IntegrationKind
 from ludamus.pacts.konwencik import KonwencikExportSettings
-from tests.integration.conftest import (
-    EventFactory,
-    ProposalCategoryFactory,
-    UserFactory,
-)
+from tests.integration.conftest import EventFactory, ProposalCategoryFactory
 from tests.integration.utils import assert_response
+from tests.integration.web.mcp.organizer import call_org_tool
 from tests.integration.web.mcp.test_mcp_endpoint import tool_text
-from tests.integration.web.mcp.test_mcp_organizer_endpoint import call_org_tool
-
-
-@pytest.fixture(name="token")
-def token_fixture(sphere, event):
-    manager = UserFactory()
-    sphere.managers.add(manager)
-    return mint_organizer_token(
-        user_id=manager.pk, sphere_id=sphere.pk, event_id=event.pk
-    )
 
 
 @pytest.fixture(name="integration")
@@ -40,7 +26,7 @@ def integration_fixture(sphere, event):
     )
 
 
-def test_read_and_patch_styles(client, token, integration, event):
+def test_read_and_patch_styles(client, org_token, integration, event):
     track = Track.objects.create(event=event, name="RPG", slug="rpg")
     category = ProposalCategoryFactory(event=event)
     original = KonwencikExportSettings(
@@ -54,7 +40,7 @@ def test_read_and_patch_styles(client, token, integration, event):
     integration.settings_json = original.model_dump_json()
     integration.save()
 
-    response = call_org_tool(client, token, "get_konwencik_settings", {})
+    response = call_org_tool(client, org_token, "get_konwencik_settings", {})
     assert_response(response, HTTPStatus.OK)
     assert json.loads(tool_text(response)) == [{
         "integration_id": integration.pk,
@@ -74,7 +60,7 @@ def test_read_and_patch_styles(client, token, integration, event):
     ):
         response = call_org_tool(
             client,
-            token,
+            org_token,
             "update_konwencik_styles",
             {
                 "integration_id": integration.pk,
@@ -100,7 +86,7 @@ def test_read_and_patch_styles(client, token, integration, event):
     "foreign_kind",
     ("integration", "track", "category", "internal-track", "non-konwencik"),
 )
-def test_rejects_out_of_scope_ids(client, token, integration, event, foreign_kind):
+def test_rejects_out_of_scope_ids(client, org_token, integration, event, foreign_kind):
     other = EventFactory(sphere=event.sphere)
     arguments = {"integration_id": integration.pk}
     if foreign_kind == "integration":
@@ -122,7 +108,7 @@ def test_rejects_out_of_scope_ids(client, token, integration, event, foreign_kin
         arguments["track_colors"] = {str(track.pk): "#203b50"}
     before = integration.settings_json
 
-    response = call_org_tool(client, token, "update_konwencik_styles", arguments)
+    response = call_org_tool(client, org_token, "update_konwencik_styles", arguments)
 
     assert_response(
         response,
@@ -149,11 +135,11 @@ def test_rejects_out_of_scope_ids(client, token, integration, event, foreign_kin
         {"event_id": 99},
     ),
 )
-def test_rejects_invalid_arguments(client, token, integration, patch):
+def test_rejects_invalid_arguments(client, org_token, integration, patch):
     before = integration.settings_json
     response = call_org_tool(
         client,
-        token,
+        org_token,
         "update_konwencik_styles",
         {"integration_id": integration.pk, **patch},
     )
@@ -166,22 +152,24 @@ def test_rejects_invalid_arguments(client, token, integration, patch):
     assert integration.settings_json == before
 
 
-def test_no_integrations(client, token):
-    response = call_org_tool(client, token, "get_konwencik_settings", {})
+def test_no_integrations(client, org_token):
+    response = call_org_tool(client, org_token, "get_konwencik_settings", {})
 
     assert_response(response, HTTPStatus.OK)
     assert json.loads(tool_text(response)) == []
 
 
 @pytest.mark.parametrize("sibling_event", (True, False))
-def test_read_excludes_other_integrations(client, token, integration, sibling_event):
+def test_read_excludes_other_integrations(
+    client, org_token, integration, sibling_event
+):
     if sibling_event:
         integration.event = EventFactory(sphere=integration.event.sphere)
     else:
         integration.implementation = IntegrationImplementationId.GOOGLE_PROPOSAL_PULLER
     integration.save()
 
-    response = call_org_tool(client, token, "get_konwencik_settings", {})
+    response = call_org_tool(client, org_token, "get_konwencik_settings", {})
 
     assert_response(response, HTTPStatus.OK)
     assert json.loads(tool_text(response)) == []

@@ -5,13 +5,12 @@ import pytest
 from scripts.mcp_token_file import load_token_file, parse_token_file
 from scripts.mint_mcp_tokens import build_payload, write_token_file
 from tests.integration.conftest import EventFactory, SphereFactory, UserFactory
+from tests.integration.web.mcp.organizer import post_org
 from tests.integration.web.mcp.test_mcp_endpoint import post_message
-from tests.integration.web.mcp.test_mcp_organizer_endpoint import post_org
 
 
 class TestMintMcpTokens:
-    def test_writes_tokens_that_authenticate(self, client, tmp_path) -> None:
-        sphere = SphereFactory()
+    def test_writes_tokens_that_authenticate(self, client, tmp_path, sphere) -> None:
         admin = UserFactory(username="admin", is_superuser=True)
         manager = UserFactory(username="e2e-manager", is_staff=True)
         sphere.managers.add(manager)

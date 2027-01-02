@@ -74,36 +74,43 @@ Sphere managers mint a token from the **MCP access** tab on an event's
 settings (`/panel/event/<slug>/settings/mcp/`), so a sphere needs one event
 before its managers can connect.
 
-Tokens embed `(user_id, sphere_id, event_id)`:
+Choose the narrowest grant that covers the work:
 
-- **Read** can see the whole sphere (sibling events, announcements, programme
-  of another event in the sphere).
-- **Write** always targets the token's event. Write tools do not take
-  `event_id` from the client. The one exception is `create_event`, which adds
-  a new event to the token's sphere. The token stays bound to its old event;
-  to write the new event's programme, connect again and pick the new event.
+- **Generate token** and organizer OAuth issue `organizer` tokens bound to
+  `(user_id, sphere_id, event_id)`. Event writes target that event only.
+  Creating an event does not retarget the token. A missing event ID makes
+  this token invalid.
+- **Generate sphere token** issues a `sphere_organizer` token bound to
+  `(user_id, sphere_id)`. It covers current and future events. There is no
+  `get_current_event`. Tools that normally use the token's event require
+  `event_id` instead. The server checks that event against the signed sphere.
 
-Every request re-checks `is_manager` and that the event still belongs to the
-sphere. The endpoint loads only organizer-scoped tools, so maintainer tools
-are structurally unreachable from it. Old tokens that omit `event_id` fail
-auth.
+Both grants allow sphere-wide reads, event creation and sphere settings
+changes. Neither grants maintainer tools. Use the organizer endpoint on the
+same sphere's domain: the server checks the host and manager access on every
+request. Refresh the client's tool list when changing grant types.
 
-The organizer tier provides programme verbs for spaces, tracks,
-sessions, and venue maps, with writes scoped to one event per token and
-sphere-wide reads.
+To copy settings, compare both events with `get_event` by slug. Send only
+requested differences to `update_event`, then read the destination to verify.
+For event 43 (`pk` from `list_events`):
+
+- Sphere token: `{"event_id": 43, "auto_confirm_sessions": true}`.
+- Token bound to event 43: `{"auto_confirm_sessions": true}`.
+  A token bound elsewhere cannot update it.
 
 ### Organizer tools on the maintainer endpoint
 
-`/mcp/` serves every organizer tool too, run by the same code. A maintainer
-token names no sphere or event, so `MaintainerTool`
-(`gates/mcp/organizer_context.py`) adds them as arguments: `sphere_id` on
-every tool, and `event_id` on the tools that act on "the token event"
-(`needs_event = True` on the tool class). It validates them together with
-the tool's own fields, then calls the organizer tool with an actor carrying
-that sphere and event. The organizer tool's own checks still decide what the
-call may touch: an `event_id` outside `sphere_id` is "Resource not found".
-Maintainer-only tools (`list_spheres`, announcement writes) take `sphere_id`
-themselves.
+The maintainer endpoint serves the same organizer tools. A maintainer token
+names neither a sphere nor an event. Each organizer call takes `sphere_id`
+and, where necessary, `event_id`. The original actor stays on the audit
+line alongside the requested target. A foreign event returns "Resource not
+found", even if the caller also manages its sphere.
+
+`target_model` in `gates/mcp/organizer_context.py` selects the extra fields
+for both discovery and dispatch. The registry validates these fields and
+the operation input separately, reporting errors together. An unexpected
+target is an error, even when the operation ignores other extra fields.
+Only the handler looks up the event, always within the resolved sphere.
 
 ## Architecture
 
@@ -115,7 +122,7 @@ model and no LLM dependency, and makes no decisions on its own.
 | Piece | Location | Role |
 | ----- | -------- | ---- |
 | Tool registry | `gates/mcp/registry.py` | `Tool` base (pydantic input → JSON text output) + `ToolRegistry` |
-| Tool set | `gates/mcp/tools.py` | Hand-curated tools over `ServicesProtocol`; organizer tools reach maintainers through `MaintainerTool` |
+| Tool set | `gates/mcp/tools.py` | Hand-curated tools over `ServicesProtocol`; `REGISTRIES` defines the tools available to each grant |
 | Protocol | `gates/mcp/protocol.py` | Stateless JSON-RPC subset of MCP Streamable HTTP |
 | HTTP gate | `gates/web/django/mcp/views.py` | Bearer auth, JSON parsing, `/mcp/token/` mint page |
 | OAuth gate | `gates/web/django/mcp/oauth.py` | Discovery metadata, consent page, code-for-token exchange |
@@ -187,10 +194,12 @@ the styles on its next run. No integration creation or sync-toggle tool.
    loads only its tier's tools), and a `handle(call)` that reads
    `call.services` / `call.data` / `call.actor` and returns DTO JSON
    (`model_dump_json` / `TypeAdapter.dump_json`).
-   An organizer tool that calls `token_event` sets `needs_event = True`, so
-   maintainers get an `event_id` argument for it. Don't write a maintainer
-   copy of an organizer tool: the maintainer endpoint already serves it.
-2. Add it to `_all_tools()` (organizer tools: `_organizer_tools()`).
+   Set `needs_event = True` when a tool calls `call.selected_event()`.
+   Maintainers and sphere organizers then supply `event_id`.
+   Don't write a maintainer copy of an organizer tool: the maintainer
+   endpoint already serves it.
+2. Add organizer tools to `_organizer_tools()` and maintainer-only tools to
+   `build_registry()`.
 3. Add integration tests in `tests/integration/web/mcp/` (tools/list order and
    a tools/call case).
 

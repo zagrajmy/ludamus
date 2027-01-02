@@ -19,9 +19,9 @@ const environment = Object.fromEntries(
 const program = `
 import json, django
 django.setup()
-from ludamus.gates.mcp.tools import build_registry
-from ludamus.pacts.mcp import ToolScope
-print(json.dumps({scope.value: build_registry(scope).describe() for scope in ToolScope}))
+from ludamus.gates.mcp.tools import REGISTRIES
+catalogs = {grant.scope: registry.describe() for grant, registry in REGISTRIES.items()}
+print(json.dumps(catalogs))
 `;
 const output = execFileSync(path.join(repo, ".venv", "bin", "python"), ["-c", program], {
   cwd: repo,
