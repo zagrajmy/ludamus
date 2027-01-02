@@ -161,6 +161,13 @@ pub(crate) async fn member(session_key: &str, secret: &str, now: &Stamp) -> lara
 /// host-only one and one for `SESSION_COOKIE_DOMAIN`), the last one wins.
 #[must_use]
 pub(crate) fn session_key(request: &laravel::http::Request) -> Option<String> {
+    cookie_value(request, "sessionid")
+}
+
+/// A cookie as Django's `parse_cookie` reads it: the last one of the name wins, and an empty
+/// one is none.
+#[must_use]
+pub(crate) fn cookie_value(request: &laravel::http::Request, cookie: &str) -> Option<String> {
     request
         .headers()
         .get_all("cookie")
@@ -168,7 +175,7 @@ pub(crate) fn session_key(request: &laravel::http::Request) -> Option<String> {
         .filter_map(|header| header.to_str().ok())
         .flat_map(|header| header.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
-        .filter(|(name, _)| *name == "sessionid")
+        .filter(|(name, _)| *name == cookie)
         .map(|(_, value)| value.trim_matches('"').to_owned())
         .fold(None, |_, value| Some(value))
         .filter(|value| !value.is_empty())

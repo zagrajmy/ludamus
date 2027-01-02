@@ -9,7 +9,7 @@ use serde::Serialize;
 use ts_rs::TS;
 
 use crate::http::context::Context;
-use crate::http::handlers::auth0::login_url;
+use crate::http::handlers::auth::login_url;
 use crate::http::shell::{Shell, set_title, shell};
 use crate::percent;
 
@@ -221,7 +221,7 @@ fn admit(
         let message = context
             .locale
             .t("Your role can read the panel, but not make changes here.");
-        let back = crate::http::handlers::auth0::same_site_referer(request).unwrap_or_else(|| "/".to_owned());
+        let back = crate::http::handlers::auth::same_site_referer(request).unwrap_or_else(|| "/".to_owned());
         return refuse(message, &back).map(Err);
     }
     let user_id = viewer.id;

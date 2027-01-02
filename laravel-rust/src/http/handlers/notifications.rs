@@ -121,7 +121,7 @@ pub(crate) async fn open(Params(notification_id): Params<i64>, request: Request)
     .update()
     .await?;
     crate::note!(notification_id, user_id, "notification opened");
-    let referer = crate::http::handlers::auth0::same_site_referer(&request);
+    let referer = crate::http::handlers::auth::same_site_referer(&request);
     let target = Some(url)
         .filter(|url| !url.is_empty())
         .or(referer)

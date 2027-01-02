@@ -49,7 +49,8 @@ export const refreshSignupSeed = (secret: string, postgres: string | undefined) 
       const bytes = Buffer.from(encoded.replace(/^\./u, ""), "base64url");
       const payload = JSON.parse((encoded.startsWith(".") ? inflateSync(bytes) : bytes).toString());
       const pending = payload.pending_signup;
-      if (pending?.userinfo?.sub !== `e2e-age-${scenario}` || !pending.started_at) {
+      const subject = pending?.authentication?.identity?.provider_user_id;
+      if (subject !== `e2e-age-${scenario}` || !pending.started_at) {
         throw new Error(`Expected pending signup for ${scenario}`);
       }
       pending.started_at = new Date().toISOString();

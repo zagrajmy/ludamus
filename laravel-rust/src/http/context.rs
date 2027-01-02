@@ -408,7 +408,7 @@ impl Context {
     /// Straight to the sign-in provider, then back here.
     // NOTE: Django stops at its "Login Required" page first. That page only costs a click.
     pub(crate) fn sign_in_first(&self) -> Response {
-        Redirect::to(crate::http::handlers::auth0::login_url(&self.full_path())).into_response()
+        Redirect::to(crate::http::handlers::auth::login_url(&self.full_path())).into_response()
     }
 
     #[must_use]

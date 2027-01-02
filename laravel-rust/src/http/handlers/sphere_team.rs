@@ -4,7 +4,7 @@
 //! id and token is read against the sphere the host serves.
 
 use crate::admin::Role;
-use crate::http::handlers::auth0::login_url;
+use crate::http::handlers::auth::login_url;
 use crate::write;
 use laravel::cookie::Cookie;
 use laravel::db;

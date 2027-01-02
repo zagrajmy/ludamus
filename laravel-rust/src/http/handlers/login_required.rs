@@ -1,11 +1,11 @@
 //! Django's `auth_pages`: the address of `login_required_page`, kept for old links; and
-//! `auth_error_page`, where the Auth0 tenant's error page setting sends a failed login.
+//! `auth_error_page`, where the login callback sends a sign-in `AuthKit` reports as failed.
 
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 
 use crate::http::context::Context;
-use crate::http::handlers::auth0::login_url;
+use crate::http::handlers::auth::login_url;
 use crate::http::shell::{set_title, shell};
 
 #[laravel::query]
@@ -24,8 +24,9 @@ pub(crate) struct AuthErrorQuery {
     tracking: Option<String>,
 }
 
-/// Django's `_vetted_token`: Auth0 sends short machine tokens; anything else on these
-/// attacker-suppliable parameters is dropped rather than rendered or logged.
+/// Django's `_vetted_token`: `AuthKit`'s error codes and old Auth0 tracking ids are short machine
+/// tokens; anything else on these attacker-suppliable parameters is dropped rather than
+/// rendered or logged.
 fn vetted_token(value: Option<&str>) -> String {
     value
         .filter(|value| {
@@ -38,8 +39,8 @@ fn vetted_token(value: Option<&str>) -> String {
         .to_owned()
 }
 
-/// Django's `auth_error_page`: the path stays `/auth-error/` because the Auth0 tenant's
-/// error page setting points there.
+/// Django's `auth_error_page`: the login callback forwards `AuthKit`'s `error` here, and old
+/// Auth0 error links still carry `tracking`.
 pub(crate) async fn auth_error(Query(query): Query<AuthErrorQuery>, request: Request) -> laravel::Result<Response> {
     let context = Context::load(&request).await?;
     let tracking = vetted_token(query.tracking.as_deref());
@@ -52,7 +53,7 @@ pub(crate) async fn auth_error(Query(query): Query<AuthErrorQuery>, request: Req
                 error_code.as_str()
             },
             tracking = if tracking.is_empty() { "-" } else { tracking.as_str() },
-            "Auth0 error redirect"
+            "Login error redirect"
         );
     }
     set_title(&context, &context.locale.t("Login failed"), true);

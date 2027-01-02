@@ -8,7 +8,7 @@ import { StatusHero } from "../components/StatusHero";
 import { translator } from "../i18n";
 import { Shell, type ShellProps } from "../layouts/Shell";
 
-/** Django's `user/auth_error.html`: where the Auth0 tenant sends a login that failed there. */
+/** Django's `user/auth_error.html`: where the login callback sends a sign-in AuthKit reports as failed. */
 export default function AuthError({
   shell,
   login,

@@ -7,7 +7,7 @@ use ts_rs::TS;
 
 use crate::analytics::{self, PosthogConfig};
 use crate::http::context::{Context, Locale, Viewer};
-use crate::http::handlers::auth0::login_url;
+use crate::http::handlers::auth::login_url;
 use crate::http::handlers::parley;
 
 const NAVBAR_NOTIFICATION_LIMIT: i64 = 10;
@@ -162,7 +162,7 @@ pub(crate) async fn shell(context: &Context) -> laravel::Result<Shell> {
             pricing: format!("{root}/pricing/"),
             dashboard: format!("{root}/dashboard/"),
             login: login_url(&context.absolute_url()),
-            logout: "/crowd/auth0/do/logout",
+            logout: "/crowd/auth/do/logout",
             profile: "/crowd/profile/",
             panel: context.has_panel_access().then_some("/panel/"),
             board: crate::deployment::board_public(&crate::deployment::settings()).then(|| format!("{root}/board/")),

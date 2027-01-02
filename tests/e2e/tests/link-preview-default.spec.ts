@@ -41,7 +41,7 @@ test.describe("Link preview defaults", () => {
     const stopped = await request.get("/board/create/", { ...ENGLISH, maxRedirects: 0 });
     const next = decodeURIComponent(stopped.headers()["location"] ?? "");
     expect(next).toContain("next=/board/create/");
-    if (next.includes("/crowd/auth0/do/login")) {
+    if (next.includes("/crowd/auth/do/login")) {
       return;
     }
     const html = await (await request.get(next, ENGLISH)).text();

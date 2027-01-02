@@ -137,7 +137,7 @@ pub(crate) async fn activate(Params(slug): Params<String>, request: Request) -> 
 
 /// The same-site path a form was posted from, when it was an event page; else the home page.
 fn referer_path(request: &Request) -> String {
-    let Some(referer) = crate::http::handlers::auth0::same_site_referer(request) else {
+    let Some(referer) = crate::http::handlers::auth::same_site_referer(request) else {
         return "/".to_owned();
     };
     let referer = referer.as_str();

@@ -6,7 +6,7 @@
 //! write names the order by its secret reference, scoped to the event and to an order that
 //! is still a guest's or already the viewer's.
 
-use crate::http::handlers::auth0::login_url;
+use crate::http::handlers::auth::login_url;
 use crate::write;
 use laravel::db;
 use laravel::http::Redirect;

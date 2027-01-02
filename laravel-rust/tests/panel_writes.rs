@@ -2845,7 +2845,7 @@ mod panel {
         let events = seed().await?;
         app.get("/crowd/profile/safety/")
             .await
-            .assert_redirect_to("/crowd/auth0/do/login?next=/crowd/profile/safety/");
+            .assert_redirect_to("/crowd/auth/do/login?next=/crowd/profile/safety/");
         for (id, name) in [
             (2, "zoe"),
             (3, "alex"),
@@ -4851,7 +4851,7 @@ mod panel {
         app.get("/panel/event/ours/venues/?tab=a&b=c")
             .header("host", HOST)
             .await
-            .assert_redirect_to("/crowd/auth0/do/login?next=/panel/event/ours/venues/%3Ftab%3Da%26b%3Dc");
+            .assert_redirect_to("/crowd/auth/do/login?next=/panel/event/ours/venues/%3Ftab%3Da%26b%3Dc");
         Ok(())
     }
 
@@ -5192,20 +5192,20 @@ mod panel {
         assert_eq!(ids, [own], "only the viewer's listing, though it is a draft");
         app.get("/board/mine/")
             .await
-            .assert_redirect_to("/crowd/auth0/do/login?next=/board/mine/");
+            .assert_redirect_to("/crowd/auth/do/login?next=/board/mine/");
         app.get("/crowd/login-required/?next=/board/mine/")
             .await
-            .assert_redirect_to("/crowd/auth0/do/login?next=/board/mine/");
+            .assert_redirect_to("/crowd/auth/do/login?next=/board/mine/");
         let visit = app
-            .get("/crowd/auth0/do/login?next=/board/mine/")
+            .get("/crowd/auth/do/login?next=/board/mine/")
             .header("x-inertia", "true")
             .await;
         visit.assert_status(409);
         visit.assert_header(
             "x-inertia-location",
-            "http://panel.test/crowd/auth0/do/login?next=/board/mine/",
+            "http://panel.test/crowd/auth/do/login?next=/board/mine/",
         );
-        app.get("/crowd/auth0/do/login?next=/board/mine/")
+        app.get("/crowd/auth/do/login?next=/board/mine/")
             .header("sec-fetch-mode", "cors")
             .await
             .assert_status(401);
@@ -5276,7 +5276,7 @@ mod panel {
         app.post("/crowd/claim/not-a-token/").await.assert_redirect_to("/");
         app.post(format!("/crowd/claim/{token}/"))
             .await
-            .assert_redirect_to("/crowd/auth0/do/login?next=%2Fcrowd%2Fprofile%2F");
+            .assert_redirect_to("/crowd/auth/do/login?next=%2Fcrowd%2Fprofile%2F");
 
         app.post("/crowd/profile/companions/theirs/do/delete")
             .cookie("sessionid", SESSION_KEY)

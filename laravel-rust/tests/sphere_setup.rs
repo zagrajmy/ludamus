@@ -81,7 +81,7 @@ mod setup {
     #[laravel::test(app = setup_app)]
     async fn login_returns_to_setup_and_cross_site_posts_cannot_claim_it(app: Application) -> laravel::Result<()> {
         seed().await?;
-        let login = "/crowd/auth0/do/login?next=/organize/setup/";
+        let login = "/crowd/auth/do/login?next=/organize/setup/";
         app.get(SETUP).await.assert_redirect_to(login);
         app.post(SETUP).form(CLUB).await.assert_redirect_to(login);
         app.post(SETUP)

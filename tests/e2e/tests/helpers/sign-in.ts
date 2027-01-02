@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 
 const DJANGO_WALL = "/crowd/login-required/";
-const LOGIN = "/crowd/auth0/do/login";
+const LOGIN = "/crowd/auth/do/login";
 
 /**
  * Runs `go` as a signed-out visitor and answers the address the sign-in comes back to.

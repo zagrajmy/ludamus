@@ -4,7 +4,6 @@ use laravel::http::Redirect;
 use laravel::prelude::*;
 use laravel::{db, inertia};
 
-use crate::auth0::looks_like_email;
 use crate::http::context::Context;
 use crate::http::handlers::crowd::{fields, signed_in};
 use crate::http::handlers::crowd_parties::invites::active_membership;
@@ -13,6 +12,7 @@ use crate::http::handlers::crowd_parties::pages::{
 };
 use crate::http::handlers::crowd_parties::{NAME_MAX_LENGTH, PARTIES_URL, go, party_url};
 use crate::parley_owned::Owner;
+use crate::workos::looks_like_email;
 use crate::write;
 
 #[derive(db::FromRow)]

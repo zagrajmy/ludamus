@@ -29,9 +29,9 @@ mod production {
                 ("DJANGO_SECRET_KEY", "production-test-secret".to_owned()),
                 ("ENV", "production".to_owned()),
                 ("ROOT_DOMAIN", HOST.to_owned()),
-                ("AUTH0_DOMAIN", "tenant.test".to_owned()),
-                ("AUTH0_CLIENT_ID", "client-id".to_owned()),
-                ("AUTH0_CLIENT_SECRET", "client-secret".to_owned()),
+                ("WORKOS_BASE_URL", "https://workos.test".to_owned()),
+                ("WORKOS_CLIENT_ID", "client_01".to_owned()),
+                ("WORKOS_API_KEY", "sk_test_key".to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
             ])
@@ -53,9 +53,9 @@ mod production {
                 ("ENV", "production".to_owned()),
                 ("IS_STAGING", "true".to_owned()),
                 ("ROOT_DOMAIN", HOST.to_owned()),
-                ("AUTH0_DOMAIN", "tenant.test".to_owned()),
-                ("AUTH0_CLIENT_ID", "client-id".to_owned()),
-                ("AUTH0_CLIENT_SECRET", "client-secret".to_owned()),
+                ("WORKOS_BASE_URL", "https://workos.test".to_owned()),
+                ("WORKOS_CLIENT_ID", "client_01".to_owned()),
+                ("WORKOS_API_KEY", "sk_test_key".to_owned()),
                 ("INERTIA_SSR", "false".to_owned()),
                 ("LOG_LEVEL", "error".to_owned()),
             ])
@@ -100,9 +100,9 @@ mod production {
             ("ALLOWED_HOSTS", ".root.test"),
             ("ROOT_DOMAIN", HOST),
             ("SESSION_COOKIE_DOMAIN", ".root.test"),
-            ("AUTH0_DOMAIN", "tenant.test"),
-            ("AUTH0_CLIENT_ID", "client-id"),
-            ("AUTH0_CLIENT_SECRET", "client-secret"),
+            ("WORKOS_BASE_URL", "https://workos.test"),
+            ("WORKOS_CLIENT_ID", "client_01"),
+            ("WORKOS_API_KEY", "sk_test_key"),
             ("EMAIL_URL", "consolemail://"),
         ];
         let derived = app::django_env::derived(&laravel::config::Env::from_iter(django));
@@ -151,11 +151,11 @@ mod production {
     async fn djangos_env_file_sets_djangos_cookies(app: Application) -> laravel::Result<()> {
         seed().await?;
         let started = app
-            .get("/crowd/auth0/do/login?next=/")
+            .get("/crowd/auth/do/login?next=/")
             .header("host", HOST)
             .header("x-forwarded-proto", "https")
             .await;
-        started.assert_header_contains("location", "https://tenant.test/authorize");
+        started.assert_header_contains("location", "https://workos.test/user_management/authorize");
         let cookies = set_cookies(&started);
         // NOTE: what Django 5.2 sends under these settings (`SessionMiddleware`, `set_cookie`).
         assert_eq!(
@@ -242,7 +242,7 @@ mod production {
         let props = page.assert_inertia().page().props.clone();
         assert_eq!(
             props["shell"]["links"]["login"].as_str(),
-            Some("/crowd/auth0/do/login?next=https%3A//root.test/about/"),
+            Some("/crowd/auth/do/login?next=https%3A//root.test/about/"),
             "links name the forwarded host"
         );
         Ok(())
@@ -312,19 +312,19 @@ mod production {
         assert_eq!(props["shell"]["links"]["home"], "https://root.test/");
         assert_eq!(props["shell"]["links"]["pricing"], "https://root.test/pricing/");
 
-        let own = get(HOST, "/crowd/auth0/do/login").await;
+        let own = get(HOST, "/crowd/auth/do/login").await;
         assert!(
             own.headers()["location"]
                 .to_str()
-                .is_ok_and(|url| url.starts_with("https://tenant.test/authorize?")),
-            "the root's own sign-in goes to Auth0: {:?}",
+                .is_ok_and(|url| url.starts_with("https://workos.test/user_management/authorize?")),
+            "the root's own sign-in goes to WorkOS: {:?}",
             own.headers()["location"]
         );
-        let other = get("con.root.test", "/crowd/auth0/do/login").await;
+        let other = get("con.root.test", "/crowd/auth/do/login").await;
         assert!(
             other.headers()["location"]
                 .to_str()
-                .is_ok_and(|url| url.starts_with("https://root.test/crowd/auth0/do/login")),
+                .is_ok_and(|url| url.starts_with("https://root.test/crowd/auth/do/login")),
             "another sphere's sign-in goes through the root: {:?}",
             other.headers()["location"]
         );
@@ -406,7 +406,7 @@ mod production {
         Ok(())
     }
 
-    /// The `redirect_to` a sign-in keeps in the browser's Django session for after Auth0.
+    /// The `redirect_to` a sign-in keeps in the browser's Django session for after `AuthKit`.
     async fn kept_return_address(session_key: &str) -> laravel::Result<Option<String>> {
         let data = db::default_connection()?
             .query("SELECT session_data FROM django_session WHERE session_key = $1")
@@ -424,8 +424,8 @@ mod production {
             .as_object()
             .into_iter()
             .flat_map(|map| map.iter())
-            .filter(|(key, _)| key.starts_with("_state_auth0_"))
-            .find_map(|(_, state)| state["data"]["redirect_to"].as_str().map(str::to_owned)))
+            .filter(|(key, _)| key.starts_with("_state_workos_"))
+            .find_map(|(_, state)| state["redirect_to"].as_str().map(str::to_owned)))
     }
 
     #[laravel::test(app = production_app)]
@@ -440,7 +440,7 @@ mod production {
         let props = page.assert_inertia().page().props.clone();
         let login = props["shell"]["links"]["login"].as_str().unwrap_or_default().to_owned();
         assert_eq!(
-            login, "/crowd/auth0/do/login?next=https%3A//root.test/about/",
+            login, "/crowd/auth/do/login?next=https%3A//root.test/about/",
             "the header's sign-in link names the page over HTTPS"
         );
 
@@ -449,7 +449,7 @@ mod production {
             .header("host", HOST)
             .header("x-forwarded-proto", "https")
             .await;
-        started.assert_header_contains("location", "https://tenant.test/authorize");
+        started.assert_header_contains("location", "https://workos.test/user_management/authorize");
         let cookie = started.header("set-cookie").unwrap_or_default().to_owned();
         let key = cookie
             .split(';')
@@ -460,7 +460,7 @@ mod production {
         assert_eq!(
             kept_return_address(&key).await?.as_deref(),
             Some("https://root.test/about/"),
-            "the sign-in accepts the HTTPS return address and goes back there after Auth0"
+            "the sign-in accepts the HTTPS return address and goes back there after the sign-in"
         );
         Ok(())
     }

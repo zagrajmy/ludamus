@@ -10,7 +10,7 @@ use laravel::time::tz::TimeZone;
 use serde_json::{Map, Value, json};
 
 use crate::http::context::Locale;
-use crate::http::handlers::auth0::login_url;
+use crate::http::handlers::auth::login_url;
 use crate::http::handlers::event::duration_label;
 use crate::http::handlers::propose::offers::Offer;
 use crate::http::handlers::propose::wizard::{Category, Shown, State, Wizard, propose_url, refuse, write_state};
