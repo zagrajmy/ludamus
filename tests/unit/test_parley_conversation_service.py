@@ -19,7 +19,7 @@ from ludamus.pacts.parley import (
     ParleyPersonDTO,
 )
 from ludamus.pacts.user import AgeBand
-from ludamus.specs.parley import PARLEY_GROUP_MAX_MEMBERS
+from ludamus.specs.parley import PARLEY_GROUP_MAX_MEMBERS, PARLEY_PEOPLE_SEARCH_LIMIT
 from tests.unit.factories import FakeTransaction
 
 ACTIVE, REQUEST, LEFT = (
@@ -276,6 +276,10 @@ class TestPeopleAndLists:
         assert [person.id for person in service.search_people(user_id=ME, query="ad")][
             :2
         ] == ["2", "3"]
+        assert (
+            len(service.search_people(user_id=ME, query="ad"))
+            == PARLEY_PEOPLE_SEARCH_LIMIT
+        )
         world.eligible.discard(ME)
         assert service.search_people(user_id=ME, query="ada") == []
 

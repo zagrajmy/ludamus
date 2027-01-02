@@ -6,6 +6,8 @@ from ludamus.pacts.fields import OrganizerFieldDTO
 from ludamus.pacts.propose import RequirementSelectionDTO
 from tests.unit.factories import FakeTransaction, category
 
+EVENT_PK = 10
+
 
 class FakeFields:
     def __init__(self, field, *, required_by=None, event_id=10):
@@ -46,8 +48,8 @@ class FakeCategories:
         self._categories = categories
         self.session_links = {}
 
-    def list_by_event(self, _event_id):
-        return self._categories
+    def list_by_event(self, event_id):
+        return self._categories if event_id == EVENT_PK else []
 
     def set_session_field_categories(self, field_pk, scoped):
         self.session_links[field_pk] = scoped
@@ -124,6 +126,18 @@ def test_summaries_count_required_and_optional_uses_per_field():
         == (field, 2, 0)
     )
     assert summary.is_used
+
+
+def test_summaries_count_optional_uses_and_nothing_for_an_unused_field():
+    field = _field()
+    asked = _service(FakeFields(field, required_by={3: {"optional": 4}}))
+    unused = _service(FakeFields(field, required_by={8: {"required": 1}}))
+
+    (asked_summary,) = asked.list_summaries(10)
+    (unused_summary,) = unused.list_summaries(10)
+
+    assert (asked_summary.required_count, asked_summary.optional_count) == (0, 4)
+    assert (unused_summary.required_count, unused_summary.optional_count) == (0, 0)
 
 
 def test_read_returns_the_field_with_its_category_links():

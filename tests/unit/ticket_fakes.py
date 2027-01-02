@@ -148,7 +148,11 @@ class FakeTicketTypes:
         )
 
     def create(self, data):
-        return self.add(**data)
+        row = TicketTypeDTO(
+            pk=next(self._pks), is_archived=False, sold=0, held=0, **data
+        )
+        self._book.types[row.pk] = row
+        return row
 
     def update(self, *, event_id, pk, data):
         return self._replace(event_id=event_id, pk=pk, changes=dict(data))
