@@ -19,7 +19,12 @@ hypothesis_settings.register_profile(
 # instance of a test class each time. Hypothesis then sees one property called
 # on two instances and fails it, on the unmutated code too.
 hypothesis_settings.register_profile(
-    "mutmut", deadline=None, suppress_health_check=[HealthCheck.differing_executors]
+    "mutmut",
+    deadline=None,
+    suppress_health_check=[
+        *hypothesis_settings.get_profile("default").suppress_health_check,
+        HealthCheck.differing_executors,
+    ],
 )
 hypothesis_settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
 

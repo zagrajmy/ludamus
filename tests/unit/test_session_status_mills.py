@@ -35,7 +35,11 @@ class _FakeConfirmableSessions:
         self.locked.append(pk)
 
     def set_schedule_confirmed(self, *, event_pk, session_pk, confirmed):
-        matched = self.placed & {(event_pk, session_pk)}
+        matched = {
+            key
+            for key in self.placed & {(event_pk, session_pk)}
+            if session_pk in self.locked
+        }
         self.confirmed.update(dict.fromkeys(matched, confirmed))
         return len(matched)
 
@@ -50,7 +54,6 @@ class TestSessionConfirmation:
         )
 
         assert sessions.confirmed == {(EVENT_PK, SESSION_PK): True}
-        assert sessions.locked == [SESSION_PK]
 
     def test_raises_not_found_when_no_session_matches(self):
         sessions = _FakeConfirmableSessions()

@@ -209,7 +209,13 @@ class FakeOrders:
             "creation_time": NOW,
             "tickets": [],
         }
-        order_lines = [
+        order_lines = self._line_dtos(lines)
+        total = sum(line.subtotal for line in order_lines)
+        order = OrderDTO(**(defaults | {"total": total} | overrides), lines=order_lines)
+        return self._store(order, guest_client=guest_client)
+
+    def _line_dtos(self, lines):
+        return [
             OrderLineDTO(
                 ticket_type_id=line["ticket_type_id"],
                 ticket_type_name=self._book.types[line["ticket_type_id"]].name,
@@ -218,10 +224,10 @@ class FakeOrders:
             )
             for line in lines
         ]
-        total = sum(line.subtotal for line in order_lines)
-        order = OrderDTO(**(defaults | {"total": total} | overrides), lines=order_lines)
-        self._book.orders[pk] = order
-        self._book.guest_clients[pk] = guest_client
+
+    def _store(self, order, *, guest_client):
+        self._book.orders[order.pk] = order
+        self._book.guest_clients[order.pk] = guest_client
         return order
 
     def _update(self, pk, **changes):
@@ -233,8 +239,23 @@ class FakeOrders:
         )
 
     def create(self, data):
-        fields = {key: value for key, value in data.items() if key != "lines"}
-        return self.add(lines=data["lines"], **fields)
+        # NOTE: database-supplied values only; a default hides a missing input.
+        supplied = {
+            "pk": next(self._pks),
+            "event_name": self._book.event.name,
+            "event_slug": self._book.event.slug,
+            "buyer_name": "",
+            "status": OrderStatus.PENDING,
+            "stripe_checkout_session_id": "",
+            "stripe_payment_intent_id": "",
+            "paid_at": None,
+            "refunded_at": None,
+            "creation_time": NOW,
+            "lines": self._line_dtos(data["lines"]),
+            "tickets": [],
+        }
+        order = OrderDTO(**(data | supplied))
+        return self._store(order, guest_client=data["guest_client"])
 
     def attach_checkout(self, *, pk, session_id):
         self._update(pk, stripe_checkout_session_id=session_id)

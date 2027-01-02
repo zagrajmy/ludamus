@@ -4,17 +4,13 @@ from ludamus.mills.external_tools import ExternalToolService
 from ludamus.pacts.errors import NotFoundError
 
 
-class MissingToolRepository:
-    @staticmethod
-    def read_active(_slug):
-        raise NotFoundError
-
-
 class ToolsBySlug:
     def __init__(self, **tools):
         self._tools = tools
 
     def read_active(self, slug):
+        if slug not in self._tools:
+            raise NotFoundError
         return self._tools[slug]
 
 
@@ -26,7 +22,7 @@ class TestExternalToolService:
         assert service.read_active("dice") is tool
 
     def test_read_active_lets_an_unknown_tool_surface_as_not_found(self):
-        service = ExternalToolService(MissingToolRepository())
+        service = ExternalToolService(ToolsBySlug())
 
         with pytest.raises(NotFoundError):
             service.read_active("missing")

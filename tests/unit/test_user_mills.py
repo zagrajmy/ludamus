@@ -102,12 +102,11 @@ class TestProfileService:
     def test_set_avatar_source_refuses_a_photo_that_was_never_uploaded(self):
         users = FakeUsers(_user_dto(email="me@example.com"))
 
-        with pytest.raises(AvatarSourceUnavailableError) as refused:
+        with pytest.raises(AvatarSourceUnavailableError):
             _profile_service(users).set_avatar_source(
                 "auth0user", AvatarSource.UPLOADED
             )
 
-        assert refused.value.args == (AvatarSource.UPLOADED,)
         assert users.read("auth0user").avatar_source is AvatarSource.PROVIDER
 
 

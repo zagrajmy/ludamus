@@ -276,12 +276,13 @@ class TestPeopleAndLists:
         assert [person.id for person in service.search_people(user_id=ME, query="ad")][
             :2
         ] == ["2", "3"]
-        assert (
-            len(service.search_people(user_id=ME, query="ad"))
-            == PARLEY_PEOPLE_SEARCH_LIMIT
-        )
         world.eligible.discard(ME)
         assert service.search_people(user_id=ME, query="ada") == []
+
+    def test_search_stops_at_the_people_limit(self, service):
+        found = service.search_people(user_id=ME, query="ad")
+
+        assert len(found) == PARLEY_PEOPLE_SEARCH_LIMIT
 
     def test_the_list_is_empty_for_someone_out_of_reach(self, service, world):
         service.start_direct(user_id=ME, recipient_id=ADA)

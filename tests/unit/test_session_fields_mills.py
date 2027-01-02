@@ -10,19 +10,18 @@ EVENT_PK = 10
 
 
 class FakeFields:
-    def __init__(self, field, *, required_by=None, event_id=10):
+    def __init__(self, field, *, required_by=None):
         self._field = field
-        self._event_id = event_id
         self.required_by = required_by or {}
         self.created = {}
         self.updated = {}
         self.deleted = []
 
     def list_by_event(self, event_id):
-        return [self._field] if event_id == self._event_id else []
+        return [self._field] if event_id == EVENT_PK else []
 
     def get_usage_counts(self, event_id):
-        return self.required_by if event_id == self._event_id else {}
+        return self.required_by if event_id == EVENT_PK else {}
 
     def has_requirements(self, pk):
         return bool(self.required_by.get(pk))
@@ -35,7 +34,7 @@ class FakeFields:
         return self._field
 
     def read_by_slug(self, event_id, slug):
-        if event_id != self._event_id or slug != self._field.slug:
+        if event_id != EVENT_PK or slug != self._field.slug:
             raise NotFoundError
         return self._field
 
@@ -76,14 +75,14 @@ def test_create_writes_session_field_links_scoped_to_the_event():
     )
 
     service.create(
-        event_pk=10,
+        event_pk=EVENT_PK,
         data={"name": "Triggers"},
         category_requirements=RequirementSelectionDTO(
             requirements={1: False, 42: True}, order=[]
         ),
     )
 
-    assert fields.created == {10: {"name": "Triggers"}}
+    assert fields.created == {EVENT_PK: {"name": "Triggers"}}
     assert categories.session_links == {3: {1: False}}
 
 
@@ -95,7 +94,7 @@ def test_update_replaces_session_field_links():
     )
 
     service.update(
-        event_pk=10,
+        event_pk=EVENT_PK,
         field_slug="triggers",
         data={"name": "Content warnings"},
         category_requirements=RequirementSelectionDTO(
@@ -115,29 +114,28 @@ def _service(fields, categories=None):
     )
 
 
-def test_summaries_count_required_and_optional_uses_per_field():
+@pytest.mark.parametrize(
+    ("required_by", "required_count", "optional_count", "is_used"),
+    (
+        ({3: {"required": 2}}, 2, 0, True),
+        ({3: {"optional": 4}}, 0, 4, True),
+        ({8: {"required": 1}}, 0, 0, False),
+    ),
+    ids=("required", "optional", "unused"),
+)
+def test_summaries_count_uses_per_field(
+    required_by, required_count, optional_count, is_used
+):
     field = _field()
-    service = _service(FakeFields(field, required_by={3: {"required": 2}}))
+    service = _service(FakeFields(field, required_by=required_by))
 
-    (summary,) = service.list_summaries(10)
+    (summary,) = service.list_summaries(EVENT_PK)
 
     assert (
         (summary.field, summary.required_count, summary.optional_count)
-        == (field, 2, 0)
+        == (field, required_count, optional_count)
     )
-    assert summary.is_used
-
-
-def test_summaries_count_optional_uses_and_nothing_for_an_unused_field():
-    field = _field()
-    asked = _service(FakeFields(field, required_by={3: {"optional": 4}}))
-    unused = _service(FakeFields(field, required_by={8: {"required": 1}}))
-
-    (asked_summary,) = asked.list_summaries(10)
-    (unused_summary,) = unused.list_summaries(10)
-
-    assert (asked_summary.required_count, asked_summary.optional_count) == (0, 4)
-    assert (unused_summary.required_count, unused_summary.optional_count) == (0, 0)
+    assert summary.is_used is is_used
 
 
 def test_read_returns_the_field_with_its_category_links():
@@ -145,21 +143,21 @@ def test_read_returns_the_field_with_its_category_links():
     categories.session_links[3] = {1: True}
     service = _service(FakeFields(_field()), categories)
 
-    assert service.read(10, "triggers") == (_field(), {1: True})
-    assert service.list_categories(10) == [_category(1)]
+    assert service.read(EVENT_PK, "triggers") == (_field(), {1: True})
+    assert service.list_categories(EVENT_PK) == [_category(1)]
 
 
 def test_delete_removes_a_field_no_category_asks_for():
     fields = FakeFields(_field())
 
-    assert _service(fields).delete(10, "triggers")
+    assert _service(fields).delete(EVENT_PK, "triggers")
     assert fields.deleted == [3]
 
 
 def test_delete_keeps_a_field_a_category_asks_for():
     fields = FakeFields(_field(), required_by={3: {"optional": 1}})
 
-    assert not _service(fields).delete(10, "triggers")
+    assert not _service(fields).delete(EVENT_PK, "triggers")
     assert not fields.deleted
 
 
