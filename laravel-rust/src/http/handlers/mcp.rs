@@ -8,14 +8,14 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use ts_rs::TS;
 
-use crate::http::context::Context;
+use crate::http::context::{Context, Viewer};
 use crate::http::middleware::drop_nul;
 use crate::http::panel::panel;
 use crate::http::shell::{set_title, shell};
 use crate::mcp::json::dumps;
 use crate::mcp::protocol::{PARSE_ERROR, error_response, handle};
 use crate::mcp::tokens::{self, TOKEN_MAX_AGE_DAYS};
-use crate::mcp::tools::{Actor, Scope};
+use crate::mcp::tools::{Actor, Grant, Scope};
 use crate::slugs::slugify;
 
 /// RFC 9728 §3.1: a resource's metadata lives at this prefix plus its path.
@@ -84,7 +84,8 @@ pub(crate) async fn maintainer_endpoint(request: Request) -> laravel::Result<Res
 
 /// Django's `McpOrganizerEndpointView`: the sphere-scoped organizer endpoint.
 pub(crate) async fn organizer_endpoint(request: Request) -> laravel::Result<Response> {
-    let Some(actor) = tokens::organizer(request.header("authorization")).await? else {
+    let host = request.header("host").unwrap_or_default();
+    let Some(actor) = tokens::organizer(request.header("authorization"), host).await? else {
         return Ok(unauthorized(&request, Scope::Organizer));
     };
     dispatch(&request, &actor).await
@@ -95,7 +96,10 @@ pub(crate) async fn organizer_endpoint(request: Request) -> laravel::Result<Resp
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 struct McpAccess {
+    can_mint: bool,
     token: Option<String>,
+    #[ts(type = "\"organizer\" | \"sphere_organizer\" | \"maintainer\" | null")]
+    scope: Option<&'static str>,
     // The `claude mcp add` server name: the sphere's name slugified, else its domain's.
     server_name: String,
     endpoint_url: String,
@@ -111,19 +115,38 @@ fn server_name(context: &Context) -> String {
     }
 }
 
+#[laravel::input]
+pub(crate) struct MintInput {
+    scope: Option<String>,
+}
+
 async fn event_page(request: Request, slug: String, mint: bool) -> laravel::Result<Response> {
     let panel = panel!(request, slug, mint);
-    let token = mint.then(|| tokens::mint_organizer(panel.user_id, panel.context.sphere.id, panel.event.id));
-    if mint {
-        crate::note!(
-            user_id = panel.user_id,
-            sphere_id = panel.context.sphere.id,
-            event_id = panel.event.id,
-            "organizer MCP token minted"
-        );
-    }
+    let (token, scope) = if mint {
+        let input: MintInput = request.parse()?;
+        let user_id = panel.user_id;
+        let sphere_id = panel.context.sphere.id;
+        match input.scope.as_deref() {
+            None | Some("organizer") => {
+                let event_id = panel.event.id;
+                let token = tokens::mint_organizer(user_id, sphere_id, event_id);
+                crate::note!(user_id, sphere_id, event_id, "organizer MCP token minted");
+                (Some(token), Some(Grant::Organizer.as_str()))
+            }
+            Some("sphere_organizer") => {
+                let token = tokens::mint_sphere_organizer(user_id, sphere_id);
+                crate::note!(user_id, sphere_id, "sphere organizer MCP token minted");
+                (Some(token), Some(Grant::SphereOrganizer.as_str()))
+            }
+            Some(_) => return Err(laravel::abort(422)),
+        }
+    } else {
+        (None, None)
+    };
     let access = McpAccess {
+        can_mint: panel.context.viewer.as_ref().is_some_and(Viewer::may_write_panel),
         token,
+        scope,
         server_name: server_name(&panel.context),
         endpoint_url: format!("{}/mcp/organizer/", origin(&request)),
         token_max_age_days: TOKEN_MAX_AGE_DAYS,
@@ -139,7 +162,7 @@ pub(crate) async fn event_token(Params(slug): Params<String>, request: Request) 
     event_page(request, slug, false).await
 }
 
-/// Django's `EventMcpTokenPageView.post`: a token for this event, never stored.
+/// A token for this event unless the manager explicitly requests the whole sphere.
 pub(crate) async fn event_token_mint(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     event_page(request, slug, true).await
 }
@@ -157,7 +180,9 @@ async fn maintainer_page(request: Request, mint: bool) -> laravel::Result<Respon
         crate::note!(user_id = viewer.id, "maintainer MCP token minted");
     }
     let access = McpAccess {
+        can_mint: true,
         token,
+        scope: mint.then_some(Grant::Maintainer.as_str()),
         server_name: server_name(&context),
         endpoint_url: format!("{}/mcp/", origin(&request)),
         token_max_age_days: TOKEN_MAX_AGE_DAYS,

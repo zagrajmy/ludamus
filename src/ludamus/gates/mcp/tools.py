@@ -2,7 +2,7 @@
 
 A hand-curated surface, not an auto-export of every service: each tool is a
 deliberate operation. Organizer tools are written once and serve maintainers
-too, through `MaintainerTool`. All calls go through `ServicesProtocol`, so
+too, through `TargetedOrganizerTool`. All calls go through `ServicesProtocol`, so
 business invariants hold for MCP callers exactly as they do for views.
 """
 
@@ -26,7 +26,11 @@ from ludamus.gates.mcp.konwencik_tools import (
     OrganizerGetKonwencikSettingsTool,
     OrganizerUpdateKonwencikStylesTool,
 )
-from ludamus.gates.mcp.organizer_context import MaintainerTool, actor_sphere, event_json
+from ludamus.gates.mcp.organizer_context import (
+    TargetedOrganizerTool,
+    actor_sphere,
+    event_json,
+)
 from ludamus.gates.mcp.programme_tools import programme_tools
 from ludamus.gates.mcp.registry import Tool, ToolCall, ToolRegistry
 from ludamus.pacts.event import EventDTO, EventListItemDTO
@@ -278,11 +282,9 @@ class _CreateEventBody(BaseModel):
 class OrganizerCreateEventTool(Tool[_CreateEventBody]):
     name = "create_event"
     description = (
-        "Create another event in your sphere. The token stays bound to its "
-        "own event: to write the new event's programme, connect again and "
-        "pick the new event."
+        "Create an event in the selected sphere. An event-only token cannot "
+        "edit the new event; use a sphere token or a token for the new event."
     )
-    maintainer_description = "Create an event in a sphere."
     scope = ToolScope.ORGANIZER
     input_model = _CreateEventBody
 
@@ -329,9 +331,24 @@ def _all_tools() -> tuple[ToolProtocol, ...]:
         DeleteAnnouncementTool(),
         # Maintainers outrank organizers, so they get every organizer tool,
         # run by the same code, with the sphere and event as arguments.
-        *(MaintainerTool(tool) for tool in organizer_tools),
+        *(
+            TargetedOrganizerTool(tool, scope=ToolScope.MAINTAINER)
+            for tool in organizer_tools
+        ),
         *organizer_tools,
     )
+
+
+def build_sphere_organizer_registry() -> ToolRegistry:
+    return ToolRegistry([
+        (
+            TargetedOrganizerTool(tool, scope=ToolScope.ORGANIZER)
+            if tool.needs_event
+            else tool
+        )
+        for tool in _organizer_tools()
+        if tool.name != "get_current_event"
+    ])
 
 
 def build_registry(scope: ToolScope) -> ToolRegistry:

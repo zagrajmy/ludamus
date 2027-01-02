@@ -73,7 +73,7 @@ def _map_in_token_event(
     try:
         return services.event_maps.read(event_pk=event.pk, pk=map_id)
     except NotFoundError as error:
-        message = f"No map {map_id} in this token's event"
+        message = f"No map {map_id} in the selected event"
         raise ToolError(message) from error
 
 
@@ -98,7 +98,7 @@ class OrganizerListMapsTool(Tool[EventIdInput]):
 class OrganizerCreateMapTool(Tool[_CreateMapInput]):
     name = "create_map"
     description = (
-        "Add a venue plan to this token's event from one or more uploaded "
+        "Add a venue plan to the selected event from one or more uploaded "
         "pictures. Attach the spaces it draws with set_map_spaces."
     )
     scope = ToolScope.ORGANIZER
@@ -120,7 +120,7 @@ class OrganizerCreateMapTool(Tool[_CreateMapInput]):
 class OrganizerUpdateMapTool(Tool[_UpdateMapInput]):
     name = "update_map"
     description = (
-        "Rename a plan in this token's event, and optionally replace all of its "
+        "Rename a plan in the selected event, and optionally replace all of its "
         "pictures. The spaces it draws stay put."
     )
     scope = ToolScope.ORGANIZER
@@ -147,7 +147,7 @@ class OrganizerUpdateMapTool(Tool[_UpdateMapInput]):
 class OrganizerSetMapSpacesTool(Tool[_SetMapSpacesInput]):
     name = "set_map_spaces"
     description = (
-        "Set which spaces a plan in this token's event draws. Each attached "
+        "Set which spaces a plan in the selected event draws. Each attached "
         "space is listed beside the plan and links to its sessions."
     )
     scope = ToolScope.ORGANIZER
@@ -174,7 +174,7 @@ class OrganizerSetMapSpacesTool(Tool[_SetMapSpacesInput]):
 
 class OrganizerDeleteMapTool(Tool[_MapIdInput]):
     name = "delete_map"
-    description = "Remove a plan from this token's event, pictures and all."
+    description = "Remove a plan from the selected event, pictures and all."
     scope = ToolScope.ORGANIZER
     needs_event = True
     input_model = _MapIdInput

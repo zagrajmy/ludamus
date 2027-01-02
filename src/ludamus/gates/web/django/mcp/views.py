@@ -19,7 +19,7 @@ from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
 from ludamus.gates.mcp.protocol import PARSE_ERROR, error_response, handle_message
-from ludamus.gates.mcp.tools import build_registry
+from ludamus.gates.mcp.tools import build_registry, build_sphere_organizer_registry
 from ludamus.gates.web.django.mcp.oauth import resource_metadata_url
 from ludamus.gates.web.django.mcp.tokens import (
     TOKEN_MAX_AGE_DAYS,
@@ -27,7 +27,7 @@ from ludamus.gates.web.django.mcp.tokens import (
     authenticate_organizer,
     mint_token,
 )
-from ludamus.pacts.mcp import ToolScope
+from ludamus.pacts.mcp import SPHERE_ORGANIZER_SCOPE, ToolScope
 
 if TYPE_CHECKING:
     from ludamus.gates.mcp.registry import ToolRegistry
@@ -36,6 +36,7 @@ if TYPE_CHECKING:
 
 _MAINTAINER_REGISTRY = build_registry(ToolScope.MAINTAINER)
 _ORGANIZER_REGISTRY = build_registry(ToolScope.ORGANIZER)
+_SPHERE_ORGANIZER_REGISTRY = build_sphere_organizer_registry()
 
 
 def _unauthorized(request: RootRequest, scope: ToolScope) -> JsonResponse:
@@ -97,7 +98,12 @@ class McpOrganizerEndpointView(View):
     def post(request: RootRequest) -> HttpResponse:
         if (actor := authenticate_organizer(request)) is None:
             return _unauthorized(request, ToolScope.ORGANIZER)
-        return _dispatch(request=request, registry=_ORGANIZER_REGISTRY, actor=actor)
+        registry = (
+            _SPHERE_ORGANIZER_REGISTRY
+            if actor.scope == SPHERE_ORGANIZER_SCOPE
+            else _ORGANIZER_REGISTRY
+        )
+        return _dispatch(request=request, registry=registry, actor=actor)
 
 
 class McpTokenPageView(LoginRequiredMixin, View):

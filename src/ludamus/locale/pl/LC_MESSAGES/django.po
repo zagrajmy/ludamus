@@ -2680,6 +2680,10 @@ msgstr[1] "Wyeksportowano %(count)d punkty programu."
 msgstr[2] "Wyeksportowano %(count)d punktów programu."
 msgstr[3] "Wyeksportowano %(count)d punkty programu."
 
+#: src/ludamus/gates/web/django/event/panel/views/mcp_token.py
+msgid "Choose a single token scope."
+msgstr "Wybierz jeden zakres tokenu."
+
 #: src/ludamus/gates/web/django/event/panel/views/personal_data_fields.py
 msgid "Already answered"
 msgstr "Są już odpowiedzi"
@@ -11917,7 +11921,6 @@ msgid "Connect %(name)s"
 msgstr "Połącz %(name)s"
 
 #: src/ludamus/templates/mcp/token.html
-#: src/ludamus/templates/panel/mcp-token.html
 msgid "MCP access token"
 msgstr "Token dostępu MCP"
 
@@ -13751,33 +13754,70 @@ msgid "Download .ods"
 msgstr "Pobierz .ods"
 
 #: src/ludamus/templates/panel/mcp-token.html
+msgid "Event token"
+msgstr "Token wydarzenia"
+
+#: src/ludamus/templates/panel/mcp-token.html
 #, python-format
-msgid ""
-"The token expires after %(token_max_age_days)s days and works only while you "
-"stay a manager of this sphere. It can read the sphere and write only this "
-"event. Anyone holding it can act with those permissions — keep it secret."
+msgid "Sphere token: %(sphere)s"
+msgstr "Token sfery: %(sphere)s"
+
+#: src/ludamus/templates/panel/mcp-token.html
+msgid "Among existing events, this token can edit only this one."
 msgstr ""
-"Token wygasa po %(token_max_age_days)s dniach i działa tylko dopóki "
-"zarządzasz tą sferą. Może odczytywać sferę i zapisywać tylko to wydarzenie. "
-"Każdy, kto go posiada, może działać z tymi uprawnieniami — trzymaj go w "
-"tajemnicy.Token wygasa po %(token_max_age_days)s dniach i działa tylko "
-"dopóki zarządzasz tą sferą. Może odczytywać sferę i zapisywać tylko to "
-"wydarzenie. Każdy, kto go posiada, może działać z tymi uprawnieniami — "
-"trzymaj go w tajemnicy."
+"Spośród istniejących wydarzeń ten token pozwala edytować tylko to wydarzenie."
+
+#: src/ludamus/templates/panel/mcp-token.html
+msgid ""
+"This token can read and edit all current and future events in this sphere."
+msgstr ""
+"Ten token pozwala przeglądać i edytować wszystkie obecne i przyszłe "
+"wydarzenia w tej sferze."
+
+#: src/ludamus/templates/panel/mcp-token.html
+msgid "You need permission to manage this sphere to generate MCP tokens."
+msgstr ""
+"Do generowania tokenów MCP potrzebujesz uprawnień do zarządzania tą sferą."
+
+#: src/ludamus/templates/panel/mcp-token.html
+msgid ""
+"This token can read the whole sphere, create events and change sphere "
+"settings. It cannot delete events."
+msgstr ""
+"Ten token pozwala przeglądać całą sferę, tworzyć wydarzenia i zmieniać "
+"ustawienia sfery. Nie pozwala usuwać wydarzeń."
 
 #: src/ludamus/templates/panel/mcp-token.html
 #, python-format
 msgid ""
-"Generate a personal token to connect an MCP client (such as Claude Code or "
-"Executor) to this event. The token can read the whole sphere and write only "
-"this event. It is valid for %(token_max_age_days)s days."
+"Keep this token secret. Anyone with it has these permissions for "
+"%(token_max_age_days)s days or until you lose permission to manage this "
+"sphere."
 msgstr ""
-"Wygeneruj osobisty token, aby połączyć klienta MCP (np. Claude Code lub "
-"Executor) z tym wydarzeniem. Token może odczytywać całą sferę i zapisywać "
-"tylko to wydarzenie. Jest ważny przez %(token_max_age_days)s dni.Wygeneruj "
-"osobisty token, aby połączyć klienta MCP (np. Claude Code lub Executor) z "
-"tym wydarzeniem. Token może odczytywać całą sferę i zapisywać tylko to "
-"wydarzenie. Jest ważny przez %(token_max_age_days)s dni."
+"Zachowaj token w tajemnicy. Każdy, kto go ma, może korzystać z tych "
+"uprawnień przez %(token_max_age_days)s dni lub do chwili, gdy stracisz "
+"uprawnienia do zarządzania tą sferą."
+
+#: src/ludamus/templates/panel/mcp-token.html
+#, python-format
+msgid ""
+"Generate a personal token to connect an MCP client such as Claude Code or "
+"Executor. Tokens expire after %(token_max_age_days)s days."
+msgstr ""
+"Wygeneruj osobisty token, aby połączyć klienta MCP, np. Claude Code lub "
+"Executor. Tokeny wygasają po %(token_max_age_days)s dniach."
+
+#: src/ludamus/templates/panel/mcp-token.html
+msgid ""
+"Both tokens can read the whole sphere, create events and change sphere "
+"settings. Neither can delete events."
+msgstr ""
+"Oba tokeny pozwalają przeglądać całą sferę, tworzyć wydarzenia i zmieniać "
+"ustawienia sfery. Żaden nie pozwala usuwać wydarzeń."
+
+#: src/ludamus/templates/panel/mcp-token.html
+msgid "Generate sphere token"
+msgstr "Wygeneruj token sfery"
 
 #: src/ludamus/templates/panel/parts/_bulk_actions_errata.html
 msgid "Mark as not announced"

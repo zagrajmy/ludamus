@@ -207,6 +207,15 @@ impl Args {
         self.required(field, int)
     }
 
+    /// Pydantic's `int` with `strict=True, gt=0`: in particular, true is not id 1.
+    pub(crate) fn strict_positive_int(&mut self, field: &str) -> i64 {
+        self.required(field, |value| match value.as_i64() {
+            Some(id) if id > 0 => Ok(id),
+            Some(_) => Err("Input should be greater than 0"),
+            None => Err(NOT_INT),
+        })
+    }
+
     pub(crate) fn flag(&mut self, field: &str, default: bool) -> bool {
         match self.read(field, boolean) {
             Read::Valid(value) => value,
@@ -468,7 +477,7 @@ impl Args {
     }
 
     /// Refuses the call with every problem noted, as Django's `validate_arguments` words it.
-    pub(crate) fn finish(self) -> Result<(), ToolError> {
+    pub(crate) fn finish(&self) -> Result<(), ToolError> {
         if self.errors.is_empty() {
             return Ok(());
         }

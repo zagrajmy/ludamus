@@ -42,7 +42,7 @@ class _UpdateStylesInput(BaseModel):
 class OrganizerGetKonwencikSettingsTool(Tool[EmptyInput]):
     name = "get_konwencik_settings"
     description = (
-        "Read this token's event's Konwencik integrations and settings, with track, "
+        "Read the selected event's Konwencik integrations and settings, with track, "
         "category and session-field IDs/names. Empty list means none configured. "
         "Does not return connection credentials or export anything."
     )
@@ -74,8 +74,8 @@ class OrganizerGetKonwencikSettingsTool(Tool[EmptyInput]):
 class OrganizerUpdateKonwencikStylesTool(Tool[_UpdateStylesInput]):
     name = "update_konwencik_styles"
     description = (
-        "Patch track colors and category icons for a Konwencik integration in this "
-        "token's event. Omitted entries stay unchanged; empty strings remove an "
+        "Patch track colors and category icons for a Konwencik integration in the "
+        "selected event. Omitted entries stay unchanged; empty strings remove an "
         "override. Other settings and export locks stay unchanged. Does not export; "
         "if automatic sync is enabled, the next sync uses these styles."
     )

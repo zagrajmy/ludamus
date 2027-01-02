@@ -287,7 +287,7 @@ def _event_update_data(body: _UpdateEventInput) -> EventUpdateData:
 class OrganizerUpdateEventTool(Tool[_UpdateEventInput]):
     name = "update_event"
     description = (
-        "Update any of the token event's settings: name, slug, description, "
+        "Update any of the selected event's settings: name, slug, description, "
         "address, start/end times, publication, visibility, proposal windows, "
         "the programme flags and the event chat. Only provided fields change. "
         "Images have their own "
@@ -311,7 +311,7 @@ class OrganizerUpdateEventTool(Tool[_UpdateEventInput]):
 
 class OrganizerSetEventImageTool(Tool[_SetEventImageInput]):
     name = "set_event_image"
-    description = "Replace the token event's cover image or printable logo."
+    description = "Replace the selected event's cover image or printable logo."
     scope = ToolScope.ORGANIZER
     needs_event = True
     input_model = _SetEventImageInput

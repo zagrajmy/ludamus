@@ -2,9 +2,11 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol, TypedDict
+from typing import Final, Literal, Protocol, TypedDict
 
 from pydantic import BaseModel, ConfigDict
+
+SPHERE_ORGANIZER_SCOPE: Final = "sphere_organizer"
 
 
 class ToolScope(StrEnum):
@@ -15,7 +17,7 @@ class ToolScope(StrEnum):
 @dataclass(frozen=True, slots=True)
 class ActorContext:
     user_id: int
-    scope: ToolScope
+    scope: ToolScope | Literal["sphere_organizer"]
     sphere_id: int | None = None
     event_id: int | None = None
 

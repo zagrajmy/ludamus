@@ -16,20 +16,46 @@
     {% tab_shell "panel/_event_settings_tabs.html" %}
         {% tab_shell_body %}
             <div class="max-w-2xl">
-                <h2 class="text-xl font-semibold mb-3 text-foreground">{% translate "MCP access token" %}</h2>
-                {% if token %}
+                {% translate "Event token" as event_title %}
+                {% blocktranslate with sphere=current_sphere.name|default:current_sphere.site.domain asvar sphere_title %}Sphere token: {{ sphere }}{% endblocktranslate %}
+                {% translate "Among existing events, this token can edit only this one." as event_permissions %}
+                {% translate "This token can read and edit all current and future events in this sphere." as sphere_permissions %}
+                {% if not can_generate %}
+                    <p class="text-foreground-muted">{% translate "You need permission to manage this sphere to generate MCP tokens." %}</p>
+                {% elif token %}
+                    <h2 class="text-xl font-semibold mb-2 text-foreground wrap-break-word">
+                        {% if sphere_token %}{{ sphere_title }}{% else %}{{ event_title }}{% endif %}
+                    </h2>
+                    <p class="text-foreground-muted mb-4">
+                        {% translate "This token can read the whole sphere, create events and change sphere settings. It cannot delete events." %}
+                        {% if sphere_token %}{{ sphere_permissions }}{% else %}{{ event_permissions }}{% endif %}
+                    </p>
                     {% include "mcp/_token_reveal.html" %}
-                    <p class="text-foreground-muted mb-6">
-                        {% blocktranslate %}The token expires after {{ token_max_age_days }} days and works only while you stay a manager of this sphere. It can read the sphere and write only this event. Anyone holding it can act with those permissions — keep it secret.{% endblocktranslate %}
+                    <p class="text-foreground-muted">
+                        {% blocktranslate %}Keep this token secret. Anyone with it has these permissions for {{ token_max_age_days }} days or until you lose permission to manage this sphere.{% endblocktranslate %}
                     </p>
                 {% else %}
                     <p class="text-foreground-muted mb-6">
-                        {% blocktranslate %}Generate a personal token to connect an MCP client (such as Claude Code or Executor) to this event. The token can read the whole sphere and write only this event. It is valid for {{ token_max_age_days }} days.{% endblocktranslate %}
+                        {% blocktranslate %}Generate a personal token to connect an MCP client such as Claude Code or Executor. Tokens expire after {{ token_max_age_days }} days.{% endblocktranslate %}
                     </p>
-                    <form method="post">
+                    <p class="text-foreground mb-6">
+                        {% translate "Both tokens can read the whole sphere, create events and change sphere settings. Neither can delete events." %}
+                    </p>
+                    <form method="post" class="mb-8" aria-labelledby="event-token-title">
                         {% csrf_token %}
+                        <h2 id="event-token-title"
+                            class="text-xl font-semibold mb-2 text-foreground">{{ event_title }}</h2>
+                        <p class="text-foreground-muted mb-4">{{ event_permissions }}</p>
                         {% translate "Generate token" as generate_label %}
                         {% tessera_button generate_label variant="primary" %}
+                    </form>
+                    <form method="post" aria-labelledby="sphere-token-title">
+                        {% csrf_token %}
+                        <h2 id="sphere-token-title"
+                            class="text-xl font-semibold mb-2 text-foreground wrap-break-word">{{ sphere_title }}</h2>
+                        <p class="text-foreground-muted mb-4">{{ sphere_permissions }}</p>
+                        {% translate "Generate sphere token" as generate_sphere_label %}
+                        {% tessera_button generate_sphere_label variant="secondary" name="scope" value="sphere_organizer" %}
                     </form>
                 {% endif %}
             </div>

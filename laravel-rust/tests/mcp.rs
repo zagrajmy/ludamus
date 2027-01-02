@@ -1,7 +1,5 @@
-//! What the MCP endpoints let a token reach. An organizer token is bound to one sphere and
-//! one of its events, a maintainer token names the sphere in every call: each test names
-//! another sphere's object or a token that no longer stands, and checks the refusal and
-//! that nothing is written.
+//! What the MCP endpoints let a token reach. Organizer tokens bind one sphere, with the
+//! event either fixed in the token or selected per call. Maintainers name the sphere too.
 //!
 //! The database is built from `tests/fixtures/schema.sql`, as in `tests/panel_writes.rs`.
 //! Tokens are signed here exactly as Django's `signing.dumps` signs them.
@@ -75,6 +73,10 @@ mod mcp {
 
     fn organizer_token(user_id: i64, sphere_id: i64, event_id: i64) -> String {
         token(&json!({ "user_id": user_id, "scope": "organizer", "sphere_id": sphere_id, "event_id": event_id }))
+    }
+
+    fn sphere_organizer_token(user_id: i64, sphere_id: i64) -> String {
+        token(&json!({ "user_id": user_id, "scope": "sphere_organizer", "sphere_id": sphere_id }))
     }
 
     fn call(name: &str, arguments: &Value) -> Value {
@@ -282,6 +284,204 @@ mod mcp {
     }
 
     #[laravel::test(app = mcp_app)]
+    async fn sphere_organizer_requires_an_explicit_grant_and_current_access(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let ping = json!({ "jsonrpc": "2.0", "id": 1, "method": "ping" });
+        let request = |host: &str, signed: &str| {
+            app.post("/mcp/organizer/")
+                .header("Host", host)
+                .header("Authorization", format!("Bearer {signed}"))
+                .json(&ping)
+        };
+        let manager = sphere_organizer_token(MANAGER, 1);
+        let superuser = sphere_organizer_token(MAINTAINER, 1);
+        request(HOST, &manager).await.assert_ok();
+        request(HOST, &superuser).await.assert_ok();
+        request("other.test", &superuser).await.assert_status(401);
+        request("other.test", &organizer_token(MANAGER, 1, events.ours))
+            .await
+            .assert_status(401);
+        app.post("/mcp/")
+            .header("Authorization", format!("Bearer {superuser}"))
+            .json(&ping)
+            .await
+            .assert_status(401);
+        for refused in [
+            sphere_organizer_token(STRANGER, 1),
+            token(&json!({ "scope": "organizer", "user_id": MANAGER, "sphere_id": 1 })),
+            token(&json!({ "scope": "sphere_organizer", "user_id": MANAGER })),
+            token(&json!({ "scope": "sphere_organizer", "user_id": MANAGER, "sphere_id": 1, "event_id": null })),
+            token(&json!({ "scope": "sphere_organizer", "user_id": MANAGER, "sphere_id": 1, "event_id": events.ours })),
+        ] {
+            request(HOST, &refused).await.assert_status(401);
+        }
+        db::query!("DELETE FROM sphere_managers WHERE user_id = {MANAGER}")
+            .delete()
+            .await?;
+        db::query!("UPDATE \"user\" SET is_active = FALSE WHERE id = {MAINTAINER}")
+            .update()
+            .await?;
+        request(HOST, &manager).await.assert_status(401);
+        request(HOST, &superuser).await.assert_status(401);
+        Ok(())
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn sphere_organizer_lists_only_organizer_tools_with_explicit_events(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let bearer = format!("Bearer {}", sphere_organizer_token(MAINTAINER, 1));
+        let list = |authorization: &str| {
+            app.post("/mcp/organizer/")
+                .header("Authorization", authorization)
+                .json(json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+        };
+        let legacy = list(&format!("Bearer {}", organizer_token(MANAGER, 1, events.ours)))
+            .await
+            .json();
+        let listed = list(&bearer).await.json();
+        let tools = listed["result"]["tools"].as_array().expect("organizer catalog");
+        let original = legacy["result"]["tools"].as_array().expect("event catalog");
+        assert_eq!(
+            tools.iter().map(|tool| &tool["name"]).collect::<Vec<_>>(),
+            original
+                .iter()
+                .map(|tool| &tool["name"])
+                .filter(|name| *name != "get_current_event")
+                .collect::<Vec<_>>()
+        );
+        for tool in tools {
+            let schema = &tool["inputSchema"];
+            assert!(schema["properties"].get("sphere_id").is_none(), "{tool}");
+            if matches!(
+                tool["name"].as_str(),
+                Some("update_event" | "create_space" | "get_konwencik_settings" | "list_spaces")
+            ) {
+                assert_eq!(schema["properties"]["event_id"]["type"], "integer");
+                assert!(
+                    schema["required"]
+                        .as_array()
+                        .is_some_and(|keys| keys.contains(&json!("event_id"))),
+                    "{tool}"
+                );
+            }
+        }
+        for name in ["get_current_event", "list_spheres", "set_user_staff", "hard_delete"] {
+            app.post("/mcp/organizer/")
+                .header("Authorization", &bearer)
+                .json(call(name, &json!({})))
+                .await
+                .assert_json_path("error.code", -32602);
+        }
+        Ok(())
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn sphere_organizer_selects_an_event_per_call_but_legacy_tokens_stay_bound(
+        app: Application,
+    ) -> laravel::Result<()> {
+        let events = seed().await?;
+        let second = insert_event(1, "second").await?;
+        let bearer = format!("Bearer {}", sphere_organizer_token(MANAGER, 1));
+        let legacy = format!("Bearer {}", organizer_token(MANAGER, 1, events.ours));
+        let tool = |authorization: &str, name: &str, args: Value| {
+            app.post("/mcp/organizer/")
+                .header("Authorization", authorization)
+                .json(call(name, &args))
+        };
+        tool(&bearer, "get_sphere", json!({}))
+            .await
+            .assert_json_path("result.isError", false);
+        for (event_id, name) in [(events.ours, "First"), (second, "Second")] {
+            tool(&bearer, "update_event", json!({ "event_id": event_id, "name": name }))
+                .await
+                .assert_json_path("result.isError", false);
+        }
+        assert_eq!(event_name(events.ours).await?.as_deref(), Some("First|"));
+        assert_eq!(event_name(second).await?.as_deref(), Some("Second|"));
+        tool(&bearer, "create_space", json!({ "event_id": second, "name": "Hall" }))
+            .await
+            .assert_json_path("result.isError", false);
+        assert_eq!(space_count(second).await?, Some(1));
+        assert_eq!(space_count(events.ours).await?, Some(0));
+        let spaces = outcome(&tool(&legacy, "list_spaces", json!({ "event_id": second })).await.json());
+        assert_eq!(spaces[0]["name"], "Hall");
+        for args in [
+            json!({ "event_id": second, "name": "Taken" }),
+            json!({ "sphere_id": 2, "name": "Taken" }),
+        ] {
+            for write in ["update_event", "create_space"] {
+                tool(&legacy, write, args.clone())
+                    .await
+                    .assert_json_path("result.isError", true);
+            }
+        }
+        assert_eq!(space_count(events.ours).await?, Some(0));
+        assert_eq!(space_count(second).await?, Some(1));
+        let current = outcome(&tool(&legacy, "get_current_event", json!({})).await.json());
+        assert_eq!(current["name"], "First");
+        assert_eq!(event_name(second).await?.as_deref(), Some("Second|"));
+        Ok(())
+    }
+
+    #[laravel::test(app = mcp_app)]
+    async fn sphere_organizer_rejects_bad_targets_before_writing(app: Application) -> laravel::Result<()> {
+        let events = seed().await?;
+        let deleted = insert_event(1, "deleted").await?;
+        db::query!("UPDATE event SET deleted_at = '2030-02-01 00:00:00.000000' WHERE id = {deleted}")
+            .update()
+            .await?;
+        let bearer = format!("Bearer {}", sphere_organizer_token(MANAGER, 1));
+        let tool = |name: &str, args: Value| {
+            app.post("/mcp/organizer/")
+                .header("Authorization", &bearer)
+                .json(call(name, &args))
+        };
+        tool("update_event", json!({ "name": "Taken" }))
+            .await
+            .assert_json_path("result.content.0.text", "Invalid arguments: event_id: Field required");
+        for invalid in [json!(true), json!("1"), json!(null), json!(0), json!(-1)] {
+            tool("update_event", json!({ "event_id": invalid, "name": "Taken" }))
+                .await
+                .assert_json_path("result.isError", true);
+        }
+        for event_id in [events.foreign, deleted, 99999] {
+            tool(
+                "update_event",
+                json!({ "event_id": event_id, "name": "Taken", "parley_enabled": false }),
+            )
+            .await
+            .assert_json_path("result.content.0.text", "Resource not found");
+            tool("create_space", json!({ "event_id": event_id, "name": "Taken" }))
+                .await
+                .assert_json_path("result.content.0.text", "Resource not found");
+            assert_eq!(space_count(event_id).await?, Some(0));
+        }
+        for event_id in [events.ours, events.foreign] {
+            tool(
+                "update_event",
+                json!({ "sphere_id": 2, "event_id": event_id, "name": "Taken" }),
+            )
+            .await
+            .assert_json_path("result.isError", true);
+        }
+        for args in [
+            json!({ "sphere_id": 2, "visibility": "unlisted" }),
+            json!({ "event_id": events.ours, "visibility": "unlisted" }),
+        ] {
+            tool("update_sphere_settings", args)
+                .await
+                .assert_json_path("result.isError", true);
+        }
+        assert_eq!(sphere_state(1).await?.as_deref(), Some("public||0"));
+        assert_eq!(sphere_state(2).await?.as_deref(), Some("public||0"));
+        assert_eq!(event_name(events.ours).await?.as_deref(), Some("ours|"));
+        assert_eq!(event_name(events.foreign).await?.as_deref(), Some("theirs|"));
+        assert_eq!(event_name(deleted).await?.as_deref(), Some("deleted|"));
+        assert_eq!(count("SELECT COUNT(*) FROM rust_job WHERE $1 = 1", 1).await?, 0);
+        Ok(())
+    }
+
+    #[laravel::test(app = mcp_app)]
     async fn a_maintainer_touches_an_announcement_only_through_its_sphere(app: Application) -> laravel::Result<()> {
         seed().await?;
         let theirs = insert_announcement(2, "Theirs").await?;
@@ -369,7 +569,7 @@ mod mcp {
             .assert_json_path("result.isError", true)
             .assert_json_path(
                 "result.content.0.text",
-                format!("No map {theirs} in this token's event"),
+                format!("No map {theirs} in the selected event"),
             );
         assert_eq!(
             maps_with_id(theirs).await?,
@@ -1941,7 +2141,7 @@ mod mcp {
             .await
             .assert_json_path(
                 "result.content.0.text",
-                format!("No map {foreign} in this token's event"),
+                format!("No map {foreign} in the selected event"),
             );
         let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
         app.post("/mcp/")

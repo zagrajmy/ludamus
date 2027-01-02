@@ -74,28 +74,33 @@ Sphere managers mint a token from the **MCP access** tab on an event's
 settings (`/panel/event/<slug>/settings/mcp/`), so a sphere needs one event
 before its managers can connect.
 
-Tokens embed `(user_id, sphere_id, event_id)`:
+Choose the narrowest grant that covers the work:
 
-- **Read** can see the whole sphere (sibling events, announcements, programme
-  of another event in the sphere).
-- **Write** always targets the token's event. Write tools do not take
-  `event_id` from the client. The one exception is `create_event`, which adds
-  a new event to the token's sphere. The token stays bound to its old event;
-  to write the new event's programme, connect again and pick the new event.
+- **Generate token** and organizer OAuth issue `organizer` tokens bound to
+  `(user_id, sphere_id, event_id)`. Event writes target that event only.
+  Creating an event does not retarget the token. A missing event ID makes
+  this token invalid.
+- **Generate sphere token** issues a `sphere_organizer` token bound to
+  `(user_id, sphere_id)`. It covers current and future events. There is no
+  `get_current_event`. Tools that normally use the token's event require
+  `event_id` instead. The server checks that event against the signed sphere.
 
-Every request re-checks `is_manager` and that the event still belongs to the
-sphere. The endpoint loads only organizer-scoped tools, so maintainer tools
-are structurally unreachable from it. Old tokens that omit `event_id` fail
-auth.
+Both grants allow sphere-wide reads, event creation and sphere settings
+changes. Neither grants maintainer tools. Use the organizer endpoint on the
+same sphere's domain: the server checks the host and manager access on every
+request. Refresh the client's tool list when changing grant types.
 
-The organizer tier provides programme verbs for spaces, tracks,
-sessions, and venue maps, with writes scoped to one event per token and
-sphere-wide reads.
+To copy selected settings, resolve both events with `list_events` and
+`get_event` by slug. Compare the values and send only the differences to
+`update_event`. For example, if the old event has automatic confirmation on
+and the new one (43) has it off, approve and send
+`{"event_id": 43, "auto_confirm_sessions": true}`. Read the destination again
+to verify the change. Never pass the entire source event as a patch.
 
 ### Organizer tools on the maintainer endpoint
 
 `/mcp/` serves every organizer tool too, run by the same code. A maintainer
-token names no sphere or event, so `MaintainerTool`
+token names no sphere or event, so `TargetedOrganizerTool`
 (`gates/mcp/organizer_context.py`) adds them as arguments: `sphere_id` on
 every tool, and `event_id` on the tools that act on "the token event"
 (`needs_event = True` on the tool class). It validates them together with
@@ -115,7 +120,7 @@ model and no LLM dependency, and makes no decisions on its own.
 | Piece | Location | Role |
 | ----- | -------- | ---- |
 | Tool registry | `gates/mcp/registry.py` | `Tool` base (pydantic input → JSON text output) + `ToolRegistry` |
-| Tool set | `gates/mcp/tools.py` | Hand-curated tools over `ServicesProtocol`; organizer tools reach maintainers through `MaintainerTool` |
+| Tool set | `gates/mcp/tools.py` | Hand-curated tools over `ServicesProtocol`; `TargetedOrganizerTool` supplies explicit targets for sphere organizers and maintainers |
 | Protocol | `gates/mcp/protocol.py` | Stateless JSON-RPC subset of MCP Streamable HTTP |
 | HTTP gate | `gates/web/django/mcp/views.py` | Bearer auth, JSON parsing, `/mcp/token/` mint page |
 | OAuth gate | `gates/web/django/mcp/oauth.py` | Discovery metadata, consent page, code-for-token exchange |
@@ -188,8 +193,9 @@ the styles on its next run. No integration creation or sync-toggle tool.
    `call.services` / `call.data` / `call.actor` and returns DTO JSON
    (`model_dump_json` / `TypeAdapter.dump_json`).
    An organizer tool that calls `token_event` sets `needs_event = True`, so
-   maintainers get an `event_id` argument for it. Don't write a maintainer
-   copy of an organizer tool: the maintainer endpoint already serves it.
+   maintainers and sphere organizers get an `event_id` argument for it.
+   Don't write a maintainer copy of an organizer tool: the maintainer
+   endpoint already serves it.
 2. Add it to `_all_tools()` (organizer tools: `_organizer_tools()`).
 3. Add integration tests in `tests/integration/web/mcp/` (tools/list order and
    a tools/call case).

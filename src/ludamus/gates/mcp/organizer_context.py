@@ -70,31 +70,39 @@ class _EventTarget(_SphereTarget):
     )
 
 
-class MaintainerTool(ToolProtocol):
-    """An organizer tool opened to maintainers, in every sphere.
+class _SelectedEvent(BaseModel):
+    event_id: int = Field(
+        strict=True, gt=0, description="Event primary key (see list_events / get_event)"
+    )
 
-    An organizer token carries one sphere and one event; a maintainer token
-    carries neither. This takes them as arguments and runs the organizer
-    tool's own code with them, so each operation has one implementation
-    whichever endpoint calls it. Which sphere and event the call may touch is
-    still checked where the organizer tool checks it — `token_event` and
-    `require_event` refuse an event outside the sphere.
+
+class TargetedOrganizerTool(ToolProtocol):
+    """Supply the target fields missing from the grant as tool arguments.
+
+    Only maintainers choose the sphere. The underlying organizer tool still
+    resolves the event within that sphere through token_event or require_event.
     """
 
-    scope = ToolScope.MAINTAINER
-
-    def __init__(self, tool: OrganizerToolProtocol) -> None:
+    def __init__(self, tool: OrganizerToolProtocol, *, scope: ToolScope) -> None:
         self._tool = tool
+        self.scope = scope
         self.name = tool.name
-        self.description = tool.maintainer_description or tool.description
-        self._target = _EventTarget if tool.needs_event else _SphereTarget
+        self.description = tool.description
+        self._target: type[BaseModel]
+        self._input_model: type[BaseModel]
+        if scope == ToolScope.MAINTAINER:
+            prefix = "Maintainer"
+            self._target = _EventTarget if tool.needs_event else _SphereTarget
+        else:
+            prefix = "Sphere"
+            self._target = _SelectedEvent
         if clash := self._target.model_fields.keys() & tool.input_model.model_fields:
             message = f"{tool.name} already takes {', '.join(sorted(clash))}"
             raise ValueError(message)
         # Built once so tools/list and validation see a single model: errors
         # in the sphere/event and in the tool's own fields come back together.
-        self._input_model: type[BaseModel] = create_model(
-            f"Maintainer{type(tool).__name__}Input",
+        self._input_model = create_model(
+            f"{prefix}{type(tool).__name__}Input",
             __base__=(tool.input_model, self._target),
         )
 
@@ -102,9 +110,6 @@ class MaintainerTool(ToolProtocol):
         return json_schema(self._input_model)
 
     def audit_arguments(self, arguments: JsonDict) -> JsonDict:
-        # The actor on the audit line is the maintainer's, with no sphere or
-        # event, and batch tools log only counts and row ids: the target has
-        # to ride in the arguments or the line never says where it wrote.
         target: JsonDict = {
             name: arguments[name]
             for name in ("sphere_id", "event_id")
@@ -115,20 +120,25 @@ class MaintainerTool(ToolProtocol):
     def run(
         self, *, services: ServicesProtocol, actor: ActorContext, arguments: JsonDict
     ) -> str:
-        validate_arguments(self._input_model, arguments)
-        # The tool's own keys are ignored here, and both target fields are
-        # required, so `model_fields_set` names exactly the keys to strip.
-        target = self._target.model_validate(arguments)
+        target = validate_arguments(self._input_model, arguments)
         return self._tool.run(
             services=services,
             actor=replace(
                 actor,
-                sphere_id=target.sphere_id,
-                event_id=target.event_id if isinstance(target, _EventTarget) else None,
+                sphere_id=(
+                    target.sphere_id
+                    if isinstance(target, _SphereTarget)
+                    else actor_sphere(actor)
+                ),
+                event_id=(
+                    target.event_id
+                    if isinstance(target, (_EventTarget, _SelectedEvent))
+                    else None
+                ),
             ),
             arguments={
                 name: value
                 for name, value in arguments.items()
-                if name not in target.model_fields_set
+                if name not in self._target.model_fields
             },
         )

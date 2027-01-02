@@ -66,7 +66,7 @@ def validate_arguments[ModelT: BaseModel](
     model: type[ModelT], arguments: JsonDict
 ) -> ModelT:
     try:
-        return model.model_validate(arguments)
+        return model.model_validate(arguments, extra="forbid")
     except ValidationError as error:
         # Built from structured error fields, not str(error): the raw
         # pydantic text echoes input values and must not reach clients.
@@ -92,25 +92,17 @@ class ToolProtocol(Protocol):
 
 
 class OrganizerToolProtocol(ToolProtocol, Protocol):
-    # What the maintainer endpoint needs to reopen an organizer tool with the
-    # sphere and event passed as arguments instead of read off a token.
     @property
     def input_model(self) -> type[BaseModel]: ...
     @property
     def needs_event(self) -> bool: ...
-    @property
-    def maintainer_description(self) -> str | None: ...
 
 
 class Tool[InputT: BaseModel](ToolProtocol, ABC):
     input_model: type[InputT]
     # Argument keys carrying personal data, redacted before the audit line.
     audit_redacted_keys: frozenset[str] = frozenset()
-    # True when `handle` acts on the token's event (`token_event`). The
-    # maintainer endpoint has no token event, so it asks for an `event_id`.
     needs_event: ClassVar[bool] = False
-    # For the rare organizer description that is false for a maintainer.
-    maintainer_description: ClassVar[str | None] = None
 
     def input_schema(self) -> JsonDict:
         return json_schema(self.input_model)

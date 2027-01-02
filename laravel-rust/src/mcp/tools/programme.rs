@@ -771,7 +771,7 @@ pub(super) async fn list_maps(actor: &Actor, args: Args) -> Outcome {
 }
 
 fn no_map(map_id: i64) -> ToolError {
-    ToolError::Message(format!("No map {map_id} in this token's event"))
+    ToolError::Message(format!("No map {map_id} in the selected event"))
 }
 
 /// Django's `OrganizerSetMapSpacesTool`: the whole set of spaces a map of the token's event

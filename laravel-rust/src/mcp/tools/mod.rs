@@ -1,7 +1,6 @@
 //! Django's MCP tool set (`gates/mcp/tools.py` and its siblings), in the order Django
-//! registers it. The organizer tier's tools act on the sphere and event their token names;
-//! the maintainer tier serves the same tools with `sphere_id` (and `event_id` where the tool
-//! acts on "the token event") as arguments, plus its own sphere and announcement tools.
+//! registers it. Organizer tokens fix the sphere and either fix an event or let each call
+//! select one. Maintainers supply both targets and have their own tools too.
 //! What each tool tells a client about itself (description and input schema) is Django's
 //! own `tools/list`, kept in `resources/mcp/`.
 
@@ -18,6 +17,8 @@ mod settings;
 mod sphere;
 mod staff;
 mod writes;
+
+use std::sync::LazyLock;
 
 use serde_json::{Map, Value};
 
@@ -38,11 +39,29 @@ impl Scope {
     }
 }
 
+/// The signed grant, distinct from the two endpoint and OAuth scopes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Grant {
+    Maintainer,
+    Organizer,
+    SphereOrganizer,
+}
+
+impl Grant {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Maintainer => Scope::Maintainer.as_str(),
+            Self::Organizer => Scope::Organizer.as_str(),
+            Self::SphereOrganizer => "sphere_organizer",
+        }
+    }
+}
+
 /// Django's `ActorContext`: who calls, and which sphere and event the call may act on.
 #[derive(Clone, Debug)]
 pub(crate) struct Actor {
     pub(crate) user_id: i64,
-    pub(crate) scope: Scope,
+    pub(crate) scope: Grant,
     pub(crate) sphere_id: Option<i64>,
     pub(crate) event_id: Option<i64>,
 }
@@ -148,6 +167,7 @@ const TOOLS: &[(&str, Kind)] = &[
 
 const MAINTAINER_CATALOG: &str = include_str!("../../../resources/mcp/maintainer.jsonl");
 const ORGANIZER_CATALOG: &str = include_str!("../../../resources/mcp/organizer.jsonl");
+const SPHERE_ORGANIZER_CATALOG: &str = include_str!("../../../resources/mcp/sphere_organizer.jsonl");
 /// The maintainer tools Django does not have, listed after its own.
 const ADMIN_CATALOG: &str = include_str!("../../../resources/mcp/maintainer-admin.jsonl");
 
@@ -160,55 +180,97 @@ fn kind(name: &str) -> Option<Kind> {
         .or_else(|| deletes::NAMES.contains(&name).then_some(Kind::Maintainer))
 }
 
-/// Whether the tier's endpoint serves the tool at all.
-fn serves(scope: Scope, name: &str) -> bool {
-    matches!(
-        (scope, kind(name)),
-        (Scope::Maintainer, Some(_)) | (Scope::Organizer, Some(Kind::Organizer { .. }))
-    )
+/// Listing and calling use the same allowlist, regardless of the token holder's role.
+fn served_kind(grant: Grant, name: &str) -> Option<Kind> {
+    let kind = kind(name)?;
+    match (grant, kind) {
+        (Grant::Maintainer, _) | (Grant::Organizer, Kind::Organizer { .. }) => Some(kind),
+        (Grant::SphereOrganizer, Kind::Organizer { .. }) if name != "get_current_event" => Some(kind),
+        _ => None,
+    }
 }
 
-/// Django's `ToolRegistry.describe()` for the tier: the ported tools, as Django lists them.
-pub(crate) fn describe(scope: Scope) -> Vec<Value> {
-    let catalog = match scope {
-        Scope::Maintainer => format!("{MAINTAINER_CATALOG}{ADMIN_CATALOG}"),
-        Scope::Organizer => ORGANIZER_CATALOG.to_owned(),
-    };
-    let mut tools: Vec<Value> = catalog
+static ORGANIZER_TOOLS: LazyLock<Vec<Value>> = LazyLock::new(|| catalog_tools(Grant::Organizer, ORGANIZER_CATALOG));
+
+fn catalog_tools(scope: Grant, catalog: &str) -> Vec<Value> {
+    catalog
         .lines()
         .filter_map(|line| serde_json::from_str::<Value>(line).ok())
         .filter(|tool| {
             tool.get("name")
                 .and_then(Value::as_str)
-                .is_some_and(|name| serves(scope, name))
+                .is_some_and(|name| served_kind(scope, name).is_some())
         })
-        .collect();
-    if scope == Scope::Maintainer {
-        tools.extend(records::describe());
-        tools.extend(deletes::describe());
+        .collect()
+}
+
+/// Django's `ToolRegistry.describe()` for the tier: the ported tools, as Django lists them.
+pub(crate) fn describe(scope: Grant) -> Vec<Value> {
+    match scope {
+        Grant::Maintainer => {
+            let mut tools = catalog_tools(scope, MAINTAINER_CATALOG);
+            tools.extend(catalog_tools(scope, ADMIN_CATALOG));
+            tools.extend(records::describe());
+            tools.extend(deletes::describe());
+            tools
+        }
+        Grant::Organizer => ORGANIZER_TOOLS.clone(),
+        Grant::SphereOrganizer => catalog_tools(scope, SPHERE_ORGANIZER_CATALOG),
     }
-    tools
 }
 
 /// `None` when the tier has no such tool (Django's `UnknownToolError`).
 pub(crate) async fn call(actor: &Actor, name: &str, arguments: &Map<String, Value>) -> Option<Outcome> {
-    if !serves(actor.scope, name) {
-        return None;
-    }
-    let mut args = Args::new(arguments.clone());
-    let mut actor = actor.clone();
-    if let (Scope::Maintainer, Some(Kind::Organizer { needs_event })) = (actor.scope, kind(name)) {
-        // Django's `MaintainerTool`: the sphere and event come in as arguments, checked
-        // together with the tool's own, and the organizer tool runs with them.
+    let kind = served_kind(actor.scope, name)?;
+    let args = Args::new(arguments.clone());
+    Some(match kind {
+        Kind::Maintainer => run(actor, name, args).await,
+        Kind::Organizer { needs_event } => run_organizer(actor.clone(), name, args, needs_event).await,
+    })
+}
+
+pub(crate) async fn live_event_in_sphere(sphere_id: i64, event_id: i64) -> laravel::Result<bool> {
+    Ok(laravel::db::query!(
+        "SELECT id FROM event WHERE id = {event_id} AND sphere_id = {sphere_id} AND deleted_at IS NULL"
+    )
+    .scalar::<i64>()
+    .await?
+    .is_some())
+}
+
+/// Django's `TargetedOrganizerTool`: bind only the targets this grant lets the caller select.
+async fn run_organizer(mut actor: Actor, name: &str, mut args: Args, needs_event: bool) -> Outcome {
+    if actor.scope == Grant::Maintainer {
         actor.sphere_id = Some(args.int("sphere_id"));
-        actor.event_id = needs_event.then(|| args.int("event_id"));
-        args.strip(if needs_event {
-            &["sphere_id", "event_id"]
-        } else {
-            &["sphere_id"]
-        });
+        args.strip(&["sphere_id"]);
     }
-    Some(run(&actor, name, args).await)
+    if needs_event && actor.scope != Grant::Organizer {
+        actor.event_id = Some(if actor.scope == Grant::SphereOrganizer {
+            args.strict_positive_int("event_id")
+        } else {
+            args.int("event_id")
+        });
+        args.strip(&["event_id"]);
+    }
+
+    // SAFETY: once wrapper targets are stripped, only the base tool's arguments are legal.
+    let properties = ORGANIZER_TOOLS
+        .iter()
+        .find(|tool| tool.get("name").and_then(Value::as_str) == Some(name))
+        .and_then(|tool| tool.pointer("/inputSchema/properties"))
+        .and_then(Value::as_object);
+    let Some(properties) = properties else {
+        return Ok(Err(ToolError::NotFound));
+    };
+    args.forbid_extra(&properties.keys().map(String::as_str).collect::<Vec<_>>());
+    refuse!(args.finish());
+    if actor.scope == Grant::SphereOrganizer
+        && let Some(event_id) = actor.event_id
+        && !live_event_in_sphere(refuse!(actor.sphere()), event_id).await?
+    {
+        return Ok(Err(ToolError::NotFound));
+    }
+    run(&actor, name, args).await
 }
 
 async fn run(actor: &Actor, name: &str, args: Args) -> Outcome {
@@ -311,8 +373,8 @@ mod tests {
                 .filter_map(|tool| tool.get("name").and_then(Value::as_str).map(str::to_owned))
                 .collect::<Vec<_>>()
         };
-        let organizer = names(Scope::Organizer);
-        let maintainer = names(Scope::Maintainer);
+        let organizer = names(Grant::Organizer);
+        let maintainer = names(Grant::Maintainer);
         let own = [
             "list_spheres",
             "create_announcement",
@@ -350,7 +412,7 @@ mod tests {
 
     #[test]
     fn a_maintainer_names_the_sphere_and_the_event() {
-        let tools = describe(Scope::Maintainer);
+        let tools = describe(Grant::Maintainer);
         let required = |name: &str| {
             tools
                 .iter()

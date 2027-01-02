@@ -9,6 +9,7 @@ from django.core import signing
 from ludamus.gates.web.django.mcp.tokens import (
     SIGNING_SALT,
     mint_organizer_token,
+    mint_sphere_organizer_token,
     mint_token,
 )
 from ludamus.links.db.django.models import (
@@ -38,7 +39,7 @@ from tests.integration.conftest import (
     UserFactory,
 )
 from tests.integration.utils import assert_response
-from tests.integration.web.mcp.test_mcp_endpoint import tool_text
+from tests.integration.web.mcp.test_mcp_endpoint import post_message, tool_text
 
 URL = "/mcp/organizer/"
 ORGANIZER_TOOL_NAMES = [
@@ -104,6 +105,11 @@ def org_token_fixture(manager, sphere, event):
     return mint_organizer_token(
         user_id=manager.pk, sphere_id=sphere.pk, event_id=event.pk
     )
+
+
+@pytest.fixture(name="sphere_token")
+def sphere_token_fixture(manager, sphere):
+    return mint_sphere_organizer_token(user_id=manager.pk, sphere_id=sphere.pk)
 
 
 def post_org(client, payload, *, token=None):
@@ -295,6 +301,262 @@ class TestOrganizerAuthentication:
         response = post_org(client, PING, token=token)
 
         assert_response(response, HTTPStatus.UNAUTHORIZED)
+
+
+class TestSphereOrganizerGrant:
+    def test_signed_grant_has_no_event(self, sphere_token, manager, sphere):
+        assert signing.loads(sphere_token, salt=SIGNING_SALT) == {
+            "scope": "sphere_organizer",
+            "user_id": manager.pk,
+            "sphere_id": sphere.pk,
+        }
+
+    def test_superuser_grant_is_not_a_maintainer_token(self, client, sphere):
+        user = UserFactory(is_superuser=True)
+        token = mint_sphere_organizer_token(user_id=user.pk, sphere_id=sphere.pk)
+
+        assert_response(post_org(client, PING, token=token), HTTPStatus.OK)
+        assert_response(
+            post_message(client, PING, token=token), HTTPStatus.UNAUTHORIZED
+        )
+
+    def test_requires_current_sphere_even_for_superuser(self, client):
+        user = UserFactory(is_superuser=True)
+        other = SphereFactory()
+        event = EventFactory(sphere=other)
+        for token in (
+            mint_sphere_organizer_token(user_id=user.pk, sphere_id=other.pk),
+            mint_organizer_token(
+                user_id=user.pk, sphere_id=other.pk, event_id=event.pk
+            ),
+        ):
+            assert_response(
+                post_org(client, PING, token=token), HTTPStatus.UNAUTHORIZED
+            )
+
+    def test_manager_downgraded_to_comms(self, client, sphere, manager, sphere_token):
+        SphereMembership.objects.filter(sphere=sphere, user=manager).update(
+            role=SphereRole.COMMS
+        )
+
+        response = post_org(client, PING, token=sphere_token)
+
+        assert_response(response, HTTPStatus.UNAUTHORIZED)
+
+    def test_inactive_manager(self, client, manager, sphere_token):
+        manager.is_active = False
+        manager.save(update_fields=["is_active"])
+
+        assert_response(
+            post_org(client, PING, token=sphere_token), HTTPStatus.UNAUTHORIZED
+        )
+
+    @pytest.mark.parametrize(
+        "changes",
+        (
+            {"scope": "organizer"},
+            {"event_id": None},
+            {"event_id": 1},
+            {"sphere_id": True},
+            {"user_id": "1"},
+            {"scope": []},
+        ),
+    )
+    def test_malformed_grant(self, client, sphere_token, changes):
+        payload = signing.loads(sphere_token, salt=SIGNING_SALT)
+        token = signing.dumps(payload | changes, salt=SIGNING_SALT)
+
+        assert_response(post_org(client, PING, token=token), HTTPStatus.UNAUTHORIZED)
+
+    def test_catalog(self, client, sphere_token):
+        response = post_org(
+            client,
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            token=sphere_token,
+        )
+
+        tools = response.json()["result"]["tools"]
+        assert (
+            [tool["name"] for tool in tools]
+            == [name for name in ORGANIZER_TOOL_NAMES if name != "get_current_event"]
+        )
+        sphere_tools = {
+            "get_sphere",
+            "get_event",
+            "list_events",
+            "create_event",
+            "update_sphere_settings",
+            "set_sphere_logo",
+            "list_announcements",
+        }
+        for tool in tools:
+            schema = tool["inputSchema"]
+            assert "sphere_id" not in schema["properties"]
+            if tool["name"] in sphere_tools:
+                assert "event_id" not in schema["properties"]
+            else:
+                assert "event_id" in schema["required"]
+
+    @pytest.mark.parametrize(
+        "name", ("get_current_event", "list_spheres", "create_announcement")
+    )
+    def test_excluded_tools_are_not_callable(self, client, sphere_token, name):
+        response = call_org_tool(client, sphere_token, name, {})
+
+        assert_response(
+            response,
+            HTTPStatus.OK,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "error": {"code": -32602, "message": f"Unknown tool: {name}"},
+            },
+        )
+
+    def test_copy_venue_to_next_edition(self, client, sphere_token, sphere):
+        source = EventFactory(
+            sphere=sphere,
+            slug="autumn-2025",
+            address="10 Market Street",
+            auto_confirm_sessions=True,
+        )
+        target = EventFactory(
+            sphere=sphere,
+            slug="autumn-2026",
+            name="Autumn 2026",
+            address="",
+            auto_confirm_sessions=False,
+        )
+
+        previous = call_org_json(
+            client, sphere_token, "get_event", {"slug": source.slug}
+        )
+        call_org_json(
+            client,
+            sphere_token,
+            "update_event",
+            {"event_id": target.pk, "address": previous["address"]},
+        )
+        current = call_org_json(
+            client, sphere_token, "get_event", {"slug": target.slug}
+        )
+
+        assert current["address"] == source.address
+        assert current["name"] == target.name
+        assert current["auto_confirm_sessions"] is False
+        assert (
+            call_org_json(client, sphere_token, "get_event", {"slug": source.slug})
+            == previous
+        )
+
+    def test_sphere_settings_need_no_event(self, client, sphere_token, sphere):
+        call_org_json(
+            client,
+            sphere_token,
+            "update_sphere_settings",
+            {"encounters_policy": "none"},
+        )
+
+        sphere.refresh_from_db()
+        assert sphere.encounters_policy == EncountersPolicy.NONE
+
+    def test_missing_event_does_not_default_to_only_event(
+        self, client, sphere_token, event
+    ):
+        response = call_org_tool(
+            client, sphere_token, "update_event", {"name": "Wrong"}
+        )
+
+        result = response.json()["result"]
+        assert result["isError"] is True
+        assert (
+            result["content"][0]["text"]
+            == "Invalid arguments: event_id: Field required"
+        )
+        assert Event.objects.get(pk=event.pk).name == event.name
+
+    def test_foreign_event_refused_even_for_manager_of_both(
+        self, client, sphere_token, manager
+    ):
+        foreign = EventFactory(sphere=SphereFactory())
+        foreign.sphere.managers.add(manager)
+
+        response = call_org_tool(
+            client,
+            sphere_token,
+            "update_event",
+            {"event_id": foreign.pk, "name": "Wrong"},
+        )
+
+        result = response.json()["result"]
+        assert result["isError"] is True
+        assert result["content"][0]["text"] == "Resource not found"
+        assert Event.objects.get(pk=foreign.pk).name == foreign.name
+
+    @pytest.mark.parametrize("event_id", (True, "1", None))
+    def test_invalid_event_id(self, client, sphere_token, event, event_id):
+        response = call_org_tool(
+            client,
+            sphere_token,
+            "update_event",
+            {"event_id": event_id, "name": "Wrong"},
+        )
+
+        result = response.json()["result"]
+        assert result["isError"] is True
+        assert "Invalid arguments: event_id" in result["content"][0]["text"]
+        assert Event.objects.get(pk=event.pk).name == event.name
+
+    def test_cannot_override_sphere(self, client, sphere_token, event):
+        response = call_org_tool(
+            client,
+            sphere_token,
+            "create_space",
+            {"sphere_id": SphereFactory().pk, "event_id": event.pk, "name": "Wrong"},
+        )
+
+        result = response.json()["result"]
+        assert result["isError"] is True
+        assert "sphere_id" in result["content"][0]["text"]
+        assert not Space.objects.filter(event=event).exists()
+
+    def test_cannot_override_sphere_on_sphere_settings(
+        self, client, sphere_token, sphere
+    ):
+        other = SphereFactory()
+        response = call_org_tool(
+            client,
+            sphere_token,
+            "update_sphere_settings",
+            {"sphere_id": other.pk, "encounters_policy": "none"},
+        )
+
+        result = response.json()["result"]
+        assert result["isError"] is True
+        assert result["content"][0]["text"] == (
+            "Invalid arguments: sphere_id: Extra inputs are not permitted"
+        )
+        sphere.refresh_from_db()
+        other.refresh_from_db()
+        assert (
+            sphere.encounters_policy
+            == other.encounters_policy
+            == EncountersPolicy.EVERYONE
+        )
+
+    def test_legacy_token_cannot_target_another_event(
+        self, client, org_token, sphere, event
+    ):
+        sibling = EventFactory(sphere=sphere)
+
+        response = call_org_tool(
+            client, org_token, "update_event", {"event_id": sibling.pk, "name": "Wrong"}
+        )
+
+        result = response.json()["result"]
+        assert result["isError"] is True
+        assert Event.objects.get(pk=event.pk).name == event.name
+        assert Event.objects.get(pk=sibling.pk).name == sibling.name
 
 
 class TestOrganizerTools:

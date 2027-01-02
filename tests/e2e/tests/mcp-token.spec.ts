@@ -1,8 +1,39 @@
 import { managerState, superuserState } from "./helpers/auth";
 import { expect, test } from "./helpers/fixtures";
 
+const sharedPermissions =
+  "Both tokens can read the whole sphere, create events and change sphere settings. Neither can delete events.";
+const revealedPermissions =
+  "This token can read the whole sphere, create events and change sphere settings. It cannot delete events.";
+const spherePermissions =
+  "This token can read and edit all current and future events in this sphere.";
+const eventPermissions = "Among existing events, this token can edit only this one.";
+
 test.describe(() => {
   test.use({ storageState: managerState });
+
+  test("manager explicitly grants access to current and future events", async ({ page }) => {
+    await page.goto("/panel/event/frostfire-con/settings/mcp/");
+    await expect(page.getByText(sharedPermissions)).toBeVisible();
+    const sphereForm = page.getByRole("form", { name: /Sphere token/ });
+    await expect(sphereForm.getByText(spherePermissions)).toBeVisible();
+
+    await sphereForm.getByRole("button", { name: "Generate sphere token" }).click();
+
+    await expect(page.getByRole("heading", { name: /Sphere token/ })).toBeVisible();
+    await expect(page.getByText(spherePermissions)).toBeVisible();
+    await expect(page.getByText(revealedPermissions)).toBeVisible();
+    await expect(page.getByText(eventPermissions)).toHaveCount(0);
+    await expect(page.getByText("Copy the token now — it is shown only once.")).toBeVisible();
+    const token = await page.getByRole("code").first().innerText();
+    expect(token).not.toBe("");
+    await expect(page.getByRole("code").last()).toContainText(
+      `/mcp/organizer/ \\\n  --header "Authorization: Bearer ${token}"`,
+    );
+
+    await page.goto("/panel/event/frostfire-con/settings/mcp/");
+    await expect(page.getByRole("code")).toHaveCount(0);
+  });
 
   test("manager generates an event-scoped organizer MCP token", async ({ page }) => {
     await page.goto("/panel/event/frostfire-con/settings/mcp/");
@@ -11,12 +42,17 @@ test.describe(() => {
     await expect(
       page.getByRole("main").getByText("Frostfire Game Convention", { exact: true }),
     ).toBeVisible();
-    await page.getByRole("button", { name: "Generate token" }).click();
+    const eventForm = page.getByRole("form", { name: "Event token" });
+    await expect(eventForm.getByText(eventPermissions)).toBeVisible();
+    await eventForm.getByRole("button", { name: "Generate token" }).click();
 
     await expect(page.getByText("Copy the token now — it is shown only once.")).toBeVisible();
-    const token = await page.locator("pre code").first().innerText();
+    await expect(page.getByText(revealedPermissions)).toBeVisible();
+    await expect(page.getByText(eventPermissions)).toBeVisible();
+    await expect(page.getByText(spherePermissions)).toHaveCount(0);
+    const token = await page.getByRole("code").first().innerText();
     expect(token).not.toBe("");
-    await expect(page.locator("pre code").last()).toHaveText(
+    await expect(page.getByRole("code").last()).toHaveText(
       `claude mcp add --transport http root-domain-sphere ${new URL("/mcp/organizer/", page.url()).href} \\\n  --header "Authorization: Bearer ${token}"`,
     );
 
@@ -58,7 +94,7 @@ test.describe(() => {
     expect((await currentEventAfterDenial.json()).result).toEqual(currentResult);
     await page.goto("/panel/event/frostfire-con/settings/mcp/");
     await expect(page.getByRole("button", { name: "Generate token" })).toBeVisible();
-    await expect(page.locator("pre code")).toHaveCount(0);
+    await expect(page.getByRole("code")).toHaveCount(0);
   });
 });
 
@@ -70,10 +106,10 @@ test.describe(() => {
   }) => {
     await page.goto("/mcp/token/");
     await page.getByRole("button", { name: "Generate token" }).click();
-    const token = await page.locator("pre code").first().innerText();
-    await expect(page.locator("pre code").last()).toContainText(
+    const token = await page.getByRole("code").first().innerText();
+    await expect(page.getByRole("code").last()).toContainText(
       `claude mcp add --transport http root-domain-sphere ${new URL("/mcp/", page.url()).href}`,
     );
-    await expect(page.locator("pre code").last()).toContainText(`Authorization: Bearer ${token}`);
+    await expect(page.getByRole("code").last()).toContainText(`Authorization: Bearer ${token}`);
   });
 });
