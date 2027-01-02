@@ -15,7 +15,7 @@ async fn a_binned_proposal_keeps_its_category(app: Application) -> laravel::Resu
     let page = app
         .get("/panel/event/ours/cfp/")
         .cookie("sessionid", SESSION_KEY)
-        .header("X-Inertia", "true")
+        .cookie("django_language", "en")
         .await;
     let props = page.assert_inertia();
     assert_eq!(
