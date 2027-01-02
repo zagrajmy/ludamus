@@ -59,24 +59,6 @@ pub(super) fn check(locale: Locale, form: &mut DecisionEcho) {
     }
 }
 
-/// Django's `find_account`: exactly one account by username, email or slug.
-pub(super) async fn find_account(identifier: &str) -> laravel::Result<Option<i64>> {
-    #[derive(db::FromRow)]
-    struct Found {
-        id: i64,
-    }
-    let found: Vec<Found> = db::query!(
-        "SELECT id FROM \"user\" WHERE username = {identifier} OR LOWER(email) = LOWER({identifier}) OR slug = {identifier}
-          LIMIT 2"
-    )
-    .select_as()
-    .await?;
-    Ok(match found.as_slice() {
-        [only] => Some(only.id),
-        _ => None,
-    })
-}
-
 /// A case's chat report still open.
 #[derive(db::FromRow, Clone)]
 pub(super) struct OpenReport {
@@ -194,7 +176,7 @@ pub(crate) async fn decide(Params(case_id): Params<i64>, request: Request) -> la
         inertia::flash("error", locale.t("Only a notice names the account it is about."))?;
         return Ok(to_case(case_id));
     } else {
-        let Some(user_id) = find_account(&form.affected_account).await? else {
+        let Ok(user_id) = moderation_decide::find_affected(&form.affected_account).await? else {
             inertia::flash(
                 "error",
                 locale.t("No single account matches. Give its username, slug or email."),

@@ -7,3 +7,6 @@ import ./LAWS.bend as Laws
 
 def Laws.serial_sweeps_announce_once():
   {==}
+
+def Laws.overlapping_sweeps_announce_once():
+  {==}

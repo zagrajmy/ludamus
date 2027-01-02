@@ -171,16 +171,17 @@ pub(super) async fn printables_reminders(now: Timestamp) -> laravel::Result<u64>
             event.slug
         );
         let payload = serde_json::json!({ "event_slug": event.slug }).to_string();
-        write::transaction(async |_| {
+        let claimed = write::transaction(async |tx| {
             let event_id = event.id;
             let marked = db::query!(
+                tx,
                 "UPDATE event SET printables_reminder_sent_at = {at}
                   WHERE id = {event_id} AND printables_reminder_sent_at IS NULL"
             )
             .update()
             .await?;
             if marked == 0 {
-                return Ok(());
+                return Ok(0);
             }
             let managers: Vec<Manager> = db::query!(
                 "SELECT u.id AS user_id, u.language AS language
@@ -202,10 +203,10 @@ pub(super) async fn printables_reminders(now: Timestamp) -> laravel::Result<u64>
 bell::deliver(user_id, Bell { kind: "printables_ready", title: &title, body: &body, url: &url, payload: &payload }, &at).await?;
             }
             crate::note!(event_id, "printables reminder sent");
-            Ok(())
+            Ok(marked)
         })
         .await?;
-        reminded = reminded.saturating_add(1);
+        reminded = reminded.saturating_add(claimed);
     }
     Ok(reminded)
 }

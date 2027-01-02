@@ -84,6 +84,41 @@ mod races {
         })
     }
 
+    #[laravel::test(app = races_app)]
+    async fn overlapping_sweeps_each_count_only_their_own_claims(_app: Application) -> laravel::Result<()> {
+        use app::jobs::{Sweep, run_sweep_now};
+
+        seed().await?;
+        db::query!(
+            "INSERT INTO django_site (id, name, domain) VALUES (2, 'Guild', 'guild.test');
+             UPDATE sphere SET site_id = 2 WHERE id = 1;
+             INSERT INTO notification_subscription (muted, source, creation_time, sphere_id, user_id)
+             VALUES (FALSE, 'visit', '2998-01-01 00:00:00', 1, 2);
+             UPDATE event SET publication_time = '2998-04-01 00:00:00' WHERE id = 1;
+             INSERT INTO sphere_managers (sphere_id, user_id, role) VALUES (1, 1, 'manager')"
+        )
+        .unprepared()
+        .await?;
+        slow(&["event"]).await?;
+        let now = "2998-04-30T00:00:00Z".parse::<laravel::time::Timestamp>()?;
+        for sweep in [Sweep::SphereAnnouncements, Sweep::PrintablesReminders] {
+            let (left, right) = overlapping(run_sweep_now(sweep, now), run_sweep_now(sweep, now)).await;
+            let mut reports = [left?, right?];
+            reports.sort();
+            assert_eq!(reports, [sweep.summary(0), sweep.summary(1)]);
+        }
+        assert_eq!(
+            count("SELECT COUNT(*) FROM notification WHERE kind = 'sphere_event_published' AND recipient_id = 2")
+                .await?,
+            1
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM notification WHERE kind = 'printables_ready'").await?,
+            1
+        );
+        Ok(())
+    }
+
     fn session_key(user_id: i64) -> String {
         format!("racer-{user_id}-session-key")
     }
@@ -446,6 +481,9 @@ mod races {
         )
         .insert()
         .await?;
+        db::query!("UPDATE session SET slug = 'dungeon', deleted_at = '2000-01-02 00:00:00' WHERE id = 1")
+            .update()
+            .await?;
         slow(&["session"]).await?;
 
         let form = [

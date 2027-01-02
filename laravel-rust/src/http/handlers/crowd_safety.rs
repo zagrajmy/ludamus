@@ -163,12 +163,7 @@ pub(crate) async fn update(request: Request) -> laravel::Result<Response> {
     let locale = context.locale;
     let identifier = field("identifier").trim();
     if !identifier.is_empty() {
-        let target: Option<i64> = db::query!(
-            "SELECT id FROM \"user\" WHERE lower(username) = lower({identifier}) OR lower(email) = lower({identifier})
-              ORDER BY id LIMIT 1"
-        )
-        .scalar::<i64>()
-        .await?;
+        let target = crate::accounts::find_user(identifier).await?;
         if let Some(target_id) = target.filter(|target_id| *target_id != owner_id) {
             ban(owner_id, target_id, &now).await?;
         }

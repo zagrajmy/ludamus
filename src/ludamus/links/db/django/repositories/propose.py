@@ -52,11 +52,6 @@ if TYPE_CHECKING:
     from ludamus.pacts.fields import PersonalFieldType, TextFieldKind
 
 
-def _personal_field_dto(field: PersonalDataField) -> OrganizerFieldDTO:
-    # Personal-data fields carry no icon and never reach a session card.
-    return _field_dto(field, icon="", is_required=field.is_required, show_on_cards=True)
-
-
 def _session_field_dto(field: SessionField) -> OrganizerFieldDTO:
     # Session fields are required per kind, so the field itself never is.
     return _field_dto(
@@ -366,6 +361,19 @@ class ProposalCategoryRepository(ProposalCategoryRepositoryProtocol):
         )
 
 
+def _option_labels(options: list[str]) -> list[tuple[int, str]]:
+    return [
+        (order, label) for order, raw in enumerate(options) if (label := raw.strip())
+    ]
+
+
+def _create_personal_options(field: PersonalDataField, options: list[str]) -> None:
+    PersonalDataFieldOption.objects.bulk_create([
+        PersonalDataFieldOption(field=field, label=label, value=label, order=order)
+        for order, label in _option_labels(options)
+    ])
+
+
 class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
     def create(
         self, event_id: int, data: PersonalDataFieldCreateData
@@ -393,13 +401,7 @@ class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
         )
 
         if field_type == "select" and options:
-            PersonalDataFieldOption.objects.bulk_create([
-                PersonalDataFieldOption(
-                    field=field, label=option_label, value=option_label, order=order
-                )
-                for order, raw_option in enumerate(options)
-                if (option_label := raw_option.strip())
-            ])
+            _create_personal_options(field, options)
 
         return self._to_dto(field)
 
@@ -478,13 +480,7 @@ class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
         # mean anything here. Emptying the box clears them.
         if field.field_type == "select":
             field.options.all().delete()
-            PersonalDataFieldOption.objects.bulk_create([
-                PersonalDataFieldOption(
-                    field=field, label=option_label, value=option_label, order=order
-                )
-                for order, raw_option in enumerate(data["options"] or [])
-                if (option_label := raw_option.strip())
-            ])
+            _create_personal_options(field, data["options"] or [])
 
         return self._to_dto(field)
 
@@ -497,7 +493,7 @@ class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
     @staticmethod
     def _read(pk: int) -> PersonalDataField:
         try:
-            return PersonalDataField.objects.prefetch_related("options").get(pk=pk)
+            return PersonalDataField.objects.get(pk=pk)
         except PersonalDataField.DoesNotExist as exc:
             raise NotFoundError from exc
 
@@ -514,7 +510,16 @@ class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
 
     @staticmethod
     def _to_dto(field: PersonalDataField) -> OrganizerFieldDTO:
-        return _personal_field_dto(field)
+        return _field_dto(
+            field, icon="", is_required=field.is_required, show_on_cards=True
+        )
+
+
+def _create_session_options(field: SessionField, options: list[str]) -> None:
+    SessionFieldOption.objects.bulk_create([
+        SessionFieldOption(field=field, label=label, value=label, order=order)
+        for order, label in _option_labels(options)
+    ])
 
 
 class SessionFieldRepository(SessionFieldRepositoryProtocol):
@@ -541,13 +546,7 @@ class SessionFieldRepository(SessionFieldRepositoryProtocol):
         )
 
         if field_type == "select" and options:
-            SessionFieldOption.objects.bulk_create([
-                SessionFieldOption(
-                    field=field, label=option_label, value=option_label, order=order
-                )
-                for order, raw_option in enumerate(options)
-                if (option_label := raw_option.strip())
-            ])
+            _create_session_options(field, options)
 
         return self._to_dto(field)
 
@@ -616,7 +615,7 @@ class SessionFieldRepository(SessionFieldRepositoryProtocol):
 
     def update(self, pk: int, data: SessionFieldUpdateData) -> OrganizerFieldDTO:
         try:
-            field = SessionField.objects.prefetch_related("options").get(pk=pk)
+            field = SessionField.objects.get(pk=pk)
         except SessionField.DoesNotExist as exc:
             raise NotFoundError from exc
 
@@ -643,13 +642,7 @@ class SessionFieldRepository(SessionFieldRepositoryProtocol):
         options = data["options"]
         if options is not None and field.field_type == "select":
             field.options.all().delete()
-            SessionFieldOption.objects.bulk_create([
-                SessionFieldOption(
-                    field=field, label=option_label, value=option_label, order=order
-                )
-                for order, raw_option in enumerate(options)
-                if (option_label := raw_option.strip())
-            ])
+            _create_session_options(field, options)
 
         return self._to_dto(field)
 

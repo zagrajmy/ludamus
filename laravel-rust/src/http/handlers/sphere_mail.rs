@@ -129,11 +129,18 @@ pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result
     let root_domain = crate::http::context::root_domain().await?;
     let mut announced: u64 = 0;
     for event in pending {
-        write::transaction(async |_| {
+        let claimed = write::transaction(async |tx| {
             let event_id = event.id;
-            db::query!("UPDATE event SET subscribers_announced_at = {at} WHERE id = {event_id}")
-                .update()
-                .await?;
+            let marked = db::query!(
+                tx,
+                "UPDATE event SET subscribers_announced_at = {at}
+                  WHERE id = {event_id} AND subscribers_announced_at IS NULL"
+            )
+            .update()
+            .await?;
+            if marked == 0 {
+                return Ok(0);
+            }
             let sphere_id = event.sphere_id;
             // NOTE: a subscription whose account has no 16+ range is kept and hears nothing
             // about new events. The root sphere is the page's own home, not a subscription.
@@ -155,10 +162,10 @@ pub(crate) async fn announce_published_events(now: Timestamp) -> laravel::Result
                 tell(&event, recipient, (&root_domain, now)).await?;
             }
             crate::note!(event_id, sphere_id, "event announced to sphere subscribers");
-            Ok(())
+            Ok(marked)
         })
         .await?;
-        announced = announced.saturating_add(1);
+        announced = announced.saturating_add(claimed);
     }
     Ok(announced)
 }

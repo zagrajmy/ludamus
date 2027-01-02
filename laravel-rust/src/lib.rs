@@ -21,6 +21,7 @@ mod django_session;
 mod email;
 mod encounter_mail;
 mod enrollment;
+mod field_options;
 mod gcs;
 mod google;
 mod http;

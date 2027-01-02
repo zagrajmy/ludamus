@@ -394,27 +394,12 @@ async fn provision(
     .await?
     .ok_or_else(|| laravel::Error::msg("field not inserted"))?;
     if select {
-        for (order, raw) in (0_i64..).zip(&options) {
-            let label = raw.trim();
-            if label.is_empty() {
-                continue;
-            }
-            if personal {
-                db::query!(
-                    tx,
-                    "INSERT INTO personal_data_field_option (label, value, \"order\", field_id)
-                     VALUES ({label}, {label}, {order}, {id})"
-                )
-            } else {
-                db::query!(
-                    tx,
-                    "INSERT INTO session_field_option (label, value, \"order\", field_id)
-                     VALUES ({label}, {label}, {order}, {id})"
-                )
-            }
-            .insert()
-            .await?;
-        }
+        let field = if personal {
+            crate::field_options::Field::Personal(id)
+        } else {
+            crate::field_options::Field::Session(id)
+        };
+        field.insert_options(tx, &options).await?;
     }
     crate::note!(event_id, field_id = id, field = %field_slug, personal, "import provisioned a field");
     Ok((id, true))
@@ -932,7 +917,7 @@ async fn update_inner(
     now: &Stamp,
 ) -> Result<(), RowRefusal> {
     let builtins = resolve_builtins(settings, row)?;
-    fill_empty_builtins(tx, (event_id, session_id), &builtins, (settings, row)).await?;
+    fill_empty_builtins(tx, (event_id, session_id), &builtins, (settings, row), now).await?;
     if count(tx, "availability", session_id).await? == 0 && count(tx, "slots", session_id).await? == 0 {
         set_availability(tx, session_id, &availability(settings, row)?).await?;
     }
@@ -993,6 +978,7 @@ async fn fill_empty_builtins(
     (event_id, session_id): (i64, i64),
     builtins: &Builtins,
     (settings, row): (&ImportSettings, &ImportRow),
+    now: &Stamp,
 ) -> Result<(), RowRefusal> {
     let session = read_session(tx, session_id).await?;
     let pick = |new: &str, old: &str| (!new.is_empty() && old.is_empty()).then(|| new.to_owned());
@@ -1024,7 +1010,7 @@ async fn fill_empty_builtins(
              facilitator_name = COALESCE({host}, facilitator_name), duration = COALESCE({duration}, duration),
              contact_email = COALESCE({email}, contact_email),
              participants_limit = COALESCE({limit}, participants_limit),
-             category_id = COALESCE({category}, category_id)
+             category_id = COALESCE({category}, category_id), modification_time = {now}
          WHERE id = {session_id}"
     )
     .update()

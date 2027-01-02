@@ -167,7 +167,7 @@ async fn take_off(
         .await?;
     db::query!(
         tx,
-        "UPDATE session SET schedule_confirmed = FALSE WHERE id = {session_id}"
+        "UPDATE session SET schedule_confirmed = FALSE, modification_time = {now} WHERE id = {session_id}"
     )
     .update()
     .await?;
@@ -221,9 +221,10 @@ pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> larav
         .await?;
         // A move needs the facilitator's fresh agreement to the new time.
         let confirmed = auto_confirm && moved_from.is_none();
+        let now = stored(laravel::now().timestamp());
         db::query!(
             tx,
-            "UPDATE session SET schedule_confirmed = {confirmed} WHERE id = {session_id}"
+            "UPDATE session SET schedule_confirmed = {confirmed}, modification_time = {now} WHERE id = {session_id}"
         )
         .update()
         .await?;
@@ -234,7 +235,6 @@ pub(crate) async fn place(event_id: i64, user_id: i64, target: &Target) -> larav
         )
         .insert()
         .await?;
-        let now = stored(laravel::now().timestamp());
         db::query!(
             tx,
             "INSERT INTO schedule_change_log (action, old_start_time, old_end_time, new_start_time, new_end_time,
@@ -386,7 +386,7 @@ async fn revert(panel: &Panel, log: &LogRow) -> laravel::Result<bool> {
         }
         db::query!(
             tx,
-            "UPDATE session SET schedule_confirmed = FALSE WHERE id = {session_id}"
+            "UPDATE session SET schedule_confirmed = FALSE, modification_time = {now} WHERE id = {session_id}"
         )
         .update()
         .await?;

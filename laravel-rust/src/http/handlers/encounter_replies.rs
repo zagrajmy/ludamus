@@ -193,7 +193,7 @@ async fn apply(scheme: &str, reply: &CalendarReply) -> laravel::Result<&'static 
     };
     let email = reply.attendee_email.as_str();
     let account: Option<Account> =
-        db::query!("SELECT id, name FROM \"user\" WHERE LOWER(email) = {email} ORDER BY id LIMIT 1")
+        db::query!("SELECT id, name FROM \"user\" WHERE NOT (email = '') AND LOWER(email) = {email}")
             .select_one_as()
             .await?;
     let origin = format!("{scheme}://{}", home.domain);

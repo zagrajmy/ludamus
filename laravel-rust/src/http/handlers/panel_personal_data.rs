@@ -303,22 +303,6 @@ fn clean(panel: &Panel, input: FieldInput, stored_type: Option<&str>) -> Result<
     })
 }
 
-async fn replace_options(tx: &mut db::AnyTransaction<'_>, field_id: i64, options: &[String]) -> laravel::Result<()> {
-    db::query!(tx, "DELETE FROM personal_data_field_option WHERE field_id = {field_id}")
-        .delete()
-        .await?;
-    for (order, label) in (0_i64..).zip(options) {
-        db::query!(
-            tx,
-            "INSERT INTO personal_data_field_option (label, value, \"order\", field_id)
-             VALUES ({label}, {label}, {order}, {field_id})"
-        )
-        .insert()
-        .await?;
-    }
-    Ok(())
-}
-
 pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> laravel::Result<Response> {
     let panel = panel!(request, slug, true);
     let input: FieldInput = request.parse()?;
@@ -341,7 +325,9 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         .await?
         .ok_or_else(|| laravel::abort(500))?;
         if field.field_type == "select" {
-            replace_options(tx, field_id, &field.options).await?;
+            crate::field_options::Field::Personal(field_id)
+                .insert_options(tx, &field.options)
+                .await?;
         }
         Ok((field_id, field_slug))
     })
@@ -436,7 +422,12 @@ pub(crate) async fn update(
         .update()
         .await?;
         if select {
-            replace_options(tx, field_id, &field.options).await?;
+            db::query!(tx, "DELETE FROM personal_data_field_option WHERE field_id = {field_id}")
+                .delete()
+                .await?;
+            crate::field_options::Field::Personal(field_id)
+                .insert_options(tx, &field.options)
+                .await?;
         }
         Ok(())
     })

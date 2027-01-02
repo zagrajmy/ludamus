@@ -65,8 +65,8 @@ pub(crate) async fn index(Params(slug): Params<String>, request: Request) -> lar
     let event_id = panel.event.id;
     let rows: Vec<CategoryRow> = db::query!(
         "SELECT c.name AS name, c.slug AS slug, c.start_time AS start_time, c.end_time AS end_time,
-                (SELECT COUNT(*) FROM session s WHERE s.category_id = c.id AND s.deleted_at IS NULL) AS proposals,
-                (SELECT COUNT(*) FROM session s WHERE s.category_id = c.id AND s.deleted_at IS NULL
+                (SELECT COUNT(*) FROM session s WHERE s.category_id = c.id) AS proposals,
+                (SELECT COUNT(*) FROM session s WHERE s.category_id = c.id
                    AND s.status != 'pending') AS accepted
          FROM proposal_category c WHERE c.event_id = {event_id} ORDER BY c.name, c.id"
     )
@@ -117,18 +117,13 @@ pub(crate) async fn destroy(
         let Some(category_id) = found else {
             return Ok(None);
         };
-        let proposals = db::query!(
-            tx,
-            "SELECT COUNT(*) FROM session WHERE category_id = {category_id} AND deleted_at IS NULL"
-        )
-        .scalar::<i64>()
-        .await?
-        .unwrap_or(0);
+        let proposals = db::query!(tx, "SELECT COUNT(*) FROM session WHERE category_id = {category_id}")
+            .scalar::<i64>()
+            .await?
+            .unwrap_or(0);
         if proposals > 0 {
             return Ok(Some(false));
         }
-        // NOTE: Django's cascade: the category's field and time-slot requirements go with it,
-        // and so do its sessions in the bin, which the count above leaves out.
         Ok(Some(matches!(
             crate::cascade::delete("proposal_category", category_id).await?,
             crate::cascade::Deletion::Deleted(..)
