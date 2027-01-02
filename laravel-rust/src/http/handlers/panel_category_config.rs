@@ -298,11 +298,12 @@ pub(crate) async fn save(tx: &mut db::AnyTransaction<'_>, category_id: i64, clea
     )
     .delete()
     .await?;
-    for &(field_id, is_required, order) in &cleaned.requirements {
+    for batch in cleaned.requirements.chunks(500) {
         db::query!(
             tx,
-            "INSERT INTO session_field_requirement (is_required, category_id, field_id, \"order\")
-             VALUES ({is_required}, {category_id}, {field_id}, {order})"
+            r#"WITH asked (field_id, required, position) AS (VALUES {...batch(0, 1, 2)})
+               INSERT INTO session_field_requirement (is_required, category_id, field_id, "order")
+               SELECT required, {category_id}, field_id, position FROM asked"#
         )
         .insert()
         .await?;

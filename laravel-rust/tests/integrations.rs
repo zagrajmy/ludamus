@@ -1158,6 +1158,9 @@ mod integrations {
         );
 
         assert_only_errors_show_raw_answers(&app, id).await;
+        db::query!("UPDATE session SET modification_time = '2000-01-01 00:00:00' WHERE title = 'Good'")
+            .update()
+            .await?;
         retry_and_reimport(&app, id, (failed, good)).await;
         assert_eq!(work().await?, 2);
         assert_eq!(
@@ -1171,7 +1174,8 @@ mod integrations {
         );
         assert_eq!(
             count(
-                "SELECT COUNT(*) FROM session WHERE event_id = $1 AND title = 'Good' AND description = 'Now described'",
+                "SELECT COUNT(*) FROM session WHERE event_id = $1 AND title = 'Good' AND description = 'Now described'
+                    AND modification_time > '2000-01-01 00:00:00'",
                 events.ours
             )
             .await?,

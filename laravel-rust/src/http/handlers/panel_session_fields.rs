@@ -349,22 +349,6 @@ async fn asked_categories(event_id: i64, request: &Request) -> laravel::Result<V
     Ok(asked)
 }
 
-async fn replace_options(tx: &mut db::AnyTransaction<'_>, field_id: i64, options: &[String]) -> laravel::Result<()> {
-    db::query!(tx, "DELETE FROM session_field_option WHERE field_id = {field_id}")
-        .delete()
-        .await?;
-    for (order, label) in (0_i64..).zip(options) {
-        db::query!(
-            tx,
-            "INSERT INTO session_field_option (label, value, \"order\", field_id)
-             VALUES ({label}, {label}, {order}, {field_id})"
-        )
-        .insert()
-        .await?;
-    }
-    Ok(())
-}
-
 /// Django's `set_session_field_categories`: the field's rows replaced, each new one last
 /// in its category.
 async fn replace_requirements(
@@ -375,13 +359,14 @@ async fn replace_requirements(
     db::query!(tx, "DELETE FROM session_field_requirement WHERE field_id = {field_id}")
         .delete()
         .await?;
-    for &(category_id, is_required) in asked {
+    for batch in asked.chunks(500) {
         db::query!(
             tx,
-            "INSERT INTO session_field_requirement (is_required, category_id, field_id, \"order\")
-             VALUES ({is_required}, {category_id}, {field_id},
-                 (SELECT COALESCE(MAX(\"order\"), 0) + 1 FROM session_field_requirement
-                  WHERE category_id = {category_id}))"
+            r#"WITH asked (category_id, required) AS (VALUES {...batch(0, 1)})
+               INSERT INTO session_field_requirement (is_required, category_id, field_id, "order")
+               SELECT a.required, a.category_id, {field_id}, COALESCE(MAX(r."order"), 0) + 1
+               FROM asked a LEFT JOIN session_field_requirement r ON r.category_id = a.category_id
+               GROUP BY a.category_id, a.required"#
         )
         .insert()
         .await?;
@@ -412,7 +397,9 @@ pub(crate) async fn store(Params(slug): Params<String>, request: Request) -> lar
         .await?
         .ok_or_else(|| laravel::abort(500))?;
         if field.field_type == FieldType::Select {
-            replace_options(tx, field_id, &field.options).await?;
+            crate::field_options::Field::Session(field_id)
+                .insert_options(tx, &field.options)
+                .await?;
         }
         replace_requirements(tx, field_id, &asked).await?;
         Ok((field_id, field_slug))
@@ -510,7 +497,12 @@ pub(crate) async fn update(
         .update()
         .await?;
         if field.field_type == FieldType::Select {
-            replace_options(tx, field_id, &field.options).await?;
+            db::query!(tx, "DELETE FROM session_field_option WHERE field_id = {field_id}")
+                .delete()
+                .await?;
+            crate::field_options::Field::Session(field_id)
+                .insert_options(tx, &field.options)
+                .await?;
         }
         replace_requirements(tx, field_id, &asked).await?;
         Ok(())

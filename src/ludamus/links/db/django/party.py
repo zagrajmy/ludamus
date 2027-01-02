@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 from django.db.models import Prefetch, Q
 
 from ludamus.links.db.django.companions import companions_of
+from ludamus.links.db.django.email_lookup import has_email
 from ludamus.links.db.django.models import Party, PartyMembership
 from ludamus.links.db.django.users import display_avatar_url
 from ludamus.pacts.ids import UserId
@@ -207,7 +208,7 @@ class PartyRepository(PartyRepositoryProtocol):
         if not (identifier := identifier.strip().lstrip("@")):
             return []
         by_email = (
-            User.objects.filter(email__iexact=identifier, user_type=UserType.ACTIVE)
+            User.objects.filter(has_email(identifier), user_type=UserType.ACTIVE)
             .order_by("pk")
             .first()
         )

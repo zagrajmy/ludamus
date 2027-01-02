@@ -6,6 +6,7 @@ use laravel::db;
 use serde::Serialize;
 use ts_rs::TS;
 
+use crate::accounts::find_user;
 use crate::http::context::stored;
 use crate::write;
 
@@ -25,21 +26,6 @@ impl Flag {
             Self::Active => "is_active",
         }
     }
-}
-
-/// An account named by username or email, in any case.
-pub(crate) async fn find_user(identifier: &str) -> laravel::Result<Option<i64>> {
-    let identifier = identifier.trim();
-    if identifier.is_empty() {
-        return Ok(None);
-    }
-    db::query!(
-        "SELECT id FROM \"user\"
-          WHERE LOWER(username) = LOWER({identifier}) OR LOWER(email) = LOWER({identifier})
-          ORDER BY id LIMIT 1"
-    )
-    .scalar::<i64>()
-    .await
 }
 
 /// Whether an account has this id.

@@ -517,12 +517,16 @@ class PrintablesReminderService(PrintablesReminderServiceProtocol):
         due = self._reminders.list_pending_reminders(
             now=now, lead_time=PRINTABLES_REMINDER_LEAD_TIME
         )
+        reminded = 0
         for reminder in due:
             # Mark sent inside the same transaction as the notifications so a
             # crash mid-batch never leaves an event marked-but-unnotified; the
             # emails themselves are deferred to after-commit by the notifier.
             with self._transaction.atomic():
-                self._reminders.mark_reminder_sent(reminder.event_pk, at=now)
+                if not self._reminders.claim_reminder(reminder.event_pk, at=now):
+                    # An overlapping sweep got to this event first.
+                    continue
+                reminded += 1
                 for recipient_id in reminder.recipients:
                     self._notifier.notify_printables_ready(
                         PrintablesReadyNotification(
@@ -532,4 +536,4 @@ class PrintablesReminderService(PrintablesReminderServiceProtocol):
                             sphere_domain=reminder.sphere_domain,
                         )
                     )
-        return len(due)
+        return reminded

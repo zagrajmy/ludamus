@@ -72,17 +72,6 @@ pub(crate) struct BanInput {
     reason: Option<String>,
 }
 
-/// Django's `_resolve_user`: the oldest account whose username or email matches, ignoring case.
-async fn resolve_user(identifier: &str) -> laravel::Result<Option<i64>> {
-    db::query!(
-        "SELECT id FROM \"user\"
-          WHERE LOWER(username) = LOWER({identifier}) OR LOWER(email) = LOWER({identifier})
-          ORDER BY id LIMIT 1"
-    )
-    .scalar::<i64>()
-    .await
-}
-
 /// Django's `EventBanService.ban`: the ban (its reason replaced when the person is banned
 /// already) and the revocation of their chat pass, in one transaction.
 async fn ban(panel: &Panel, identifier: &str, reason: &str) -> laravel::Result<Option<i64>> {
@@ -90,7 +79,7 @@ async fn ban(panel: &Panel, identifier: &str, reason: &str) -> laravel::Result<O
     let now = panel.context.now_stored();
     let reason: String = reason.chars().take(REASON_MAX_LENGTH).collect();
     write::transaction(async |_| {
-        let Some(user_id) = resolve_user(identifier).await? else {
+        let Some(user_id) = crate::accounts::find_user(identifier).await? else {
             return Ok(None);
         };
         db::query!(

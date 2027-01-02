@@ -74,5 +74,10 @@ class PrintablesReminderRepository(PrintablesReminderRepositoryProtocol):
         )
 
     @staticmethod
-    def mark_reminder_sent(event_pk: int, *, at: datetime) -> None:
-        Event.objects.filter(pk=event_pk).update(printables_reminder_sent_at=at)
+    def claim_reminder(event_pk: int, *, at: datetime) -> bool:
+        # Conditional, so of two overlapping sweeps only one reminds.
+        return bool(
+            Event.objects.filter(
+                pk=event_pk, printables_reminder_sent_at__isnull=True
+            ).update(printables_reminder_sent_at=at)
+        )

@@ -1198,6 +1198,11 @@ mod mcp {
             .await
             .assert_json_path("result.isError", false);
         assert_eq!(host_line(ours).await?.as_deref(), Some("Ada"));
+        let changed =
+            db::query!("SELECT COUNT(*) FROM session WHERE id = {ours} AND modification_time <> creation_time")
+                .scalar::<i64>()
+                .await?;
+        assert_eq!(changed, Some(1));
         Ok(())
     }
 

@@ -204,7 +204,7 @@ async fn fill_session(
     {
         let changed = db::query!(
             tx,
-            "UPDATE session SET contact_email = {email} WHERE id = {session_id} AND contact_email = ''"
+            "UPDATE session SET contact_email = {email}, modification_time = {now} WHERE id = {session_id} AND contact_email = ''"
         )
         .update()
         .await?;
@@ -219,7 +219,7 @@ async fn fill_session(
     {
         db::query!(
             tx,
-            "UPDATE session SET category_id = {category_id} WHERE id = {session_id}"
+            "UPDATE session SET category_id = {category_id}, modification_time = {now} WHERE id = {session_id}"
         )
         .update()
         .await?;

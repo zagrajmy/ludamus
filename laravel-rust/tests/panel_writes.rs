@@ -124,6 +124,8 @@ mod panel {
         format!("{value}:{signature}")
     }
 
+    mod cfp;
+
     struct Events {
         ours: i64,
         sibling: i64,
@@ -1286,6 +1288,14 @@ mod panel {
             .assert_status(204);
         let placed = count("SELECT COUNT(*) FROM agenda_item WHERE session_id = $1", ours).await?;
         assert_eq!(placed, 1, "this event's session lands in this event's room");
+        assert_eq!(
+            count(
+                "SELECT COUNT(*) FROM session WHERE id = $1 AND modification_time <> creation_time",
+                ours
+            )
+            .await?,
+            1
+        );
         Ok(())
     }
 
@@ -3814,6 +3824,33 @@ mod panel {
             0,
             "nothing is queued"
         );
+        Ok(())
+    }
+
+    #[laravel::test(app = panel_app)]
+    async fn guild_membership_needs_a_nonempty_handle_or_email(app: Application) -> laravel::Result<()> {
+        seed().await?;
+        db::query!(
+            "INSERT INTO guild (id, name, slug, logo, creation_time, modification_time, sphere_id, logo_original_name)
+             VALUES (1, 'Home', 'home', '', '2030-01-01 00:00:00', '2030-01-01 00:00:00', 1, '')"
+        )
+        .insert()
+        .await?;
+        for (identifier, expected) in [("@", 0), ("MANAGER@Panel.test", 1)] {
+            app.post("/multiverse/panel/guilds/1/do/add-member/")
+                .cookie("sessionid", SESSION_KEY)
+                .form([("identifier", identifier)])
+                .await
+                .assert_redirect_to("/multiverse/panel/guilds/1/edit/");
+            assert_eq!(
+                count(
+                    "SELECT COUNT(*) FROM guild_membership WHERE guild_id = $1 AND member_id = 1",
+                    1
+                )
+                .await?,
+                expected
+            );
+        }
         Ok(())
     }
 

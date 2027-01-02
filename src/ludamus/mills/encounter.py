@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import string
-from contextlib import suppress
 from secrets import choice
 from typing import TYPE_CHECKING
 
@@ -194,10 +193,11 @@ class EncounterService(EncounterServiceProtocol):
         encounter = self._encounters.read_by_share_code(share_code, sphere_id)
         creator = self._users.read_by_id(encounter.creator_id)
         rsvps = self._rsvps.list_by_encounter(encounter.pk)
-        attendees: list[UserDTO] = []
-        for rsvp in rsvps:
-            with suppress(NotFoundError):
-                attendees.append(self._users.read_by_id(rsvp.user_id))
+        users: dict[int, UserDTO] = {
+            user.pk: user
+            for user in self._users.read_by_ids([rsvp.user_id for rsvp in rsvps])
+        }
+        attendees = [users[rsvp.user_id] for rsvp in rsvps if rsvp.user_id in users]
         user_has_rsvpd = current_user_id is not None and self._rsvps.user_has_rsvpd(
             encounter.pk, current_user_id
         )

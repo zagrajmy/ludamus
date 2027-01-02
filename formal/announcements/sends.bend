@@ -1,12 +1,9 @@
 # One published event and the subscribers' announcement, against two runs of
 # the sweep that sends it.
 #
-# announce_published_events lists the pending events (subscribers_announced_at
-# is null), then for each one, in its own transaction, stamps it with
-# mark_announced and notifies every subscriber. mark_announced is a plain
-# update: it neither filters on the stamp still being null nor checks how many
-# rows it changed. The DBOS schedule and the `announce_published_events`
-# management command (the manual fallback) can run the sweep at the same time.
+# The scheduled and manual sweeps can both list the same unstamped event.
+# Each transaction claims it only if the stamp is still null. Only the
+# winner notifies subscribers. Printables reminders use the same guard.
 
 import Base
 
@@ -27,7 +24,7 @@ type Published is Data:
 type Op is Data:
   # list_pending_announcements: the event is listed while it is unstamped.
   Scan{lane: Lane}
-  # The per-event transaction: mark_announced, then notify every subscriber.
+  # The per-event transaction: claim_announcement and notify on success.
   Send{lane: Lane}
 
 def start() -> Published:
@@ -62,7 +59,9 @@ def stamped(e: Published) -> Bool:
 
 def announce(e: Published) -> Published:
   match e:
-    case Published{s, n, a, b}:
+    case Published{True{}, n, a, b}:
+      Published{True{}, n, a, b}
+    case Published{False{}, n, a, b}:
       Published{True{}, 1n+n, a, b}
 
 def pick(c: Bool, +yes: Published, +no: Published) -> Published:
@@ -93,7 +92,7 @@ def replay(ops: List<Op>, e: Published) -> Published:
     case Con{op, rest}:
       replay(rest, step(e, op))
 
-def sent_twice(e: Published) -> Bool:
+def sent(e: Published) -> Nat:
   match e:
     case Published{s, n, a, b}:
-      Nat.is_gt(n, 1n)
+      n

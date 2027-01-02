@@ -52,11 +52,6 @@ if TYPE_CHECKING:
     from ludamus.pacts.fields import PersonalFieldType, TextFieldKind
 
 
-def _personal_field_dto(field: PersonalDataField) -> OrganizerFieldDTO:
-    # Personal-data fields carry no icon and never reach a session card.
-    return _field_dto(field, icon="", is_required=field.is_required, show_on_cards=True)
-
-
 def _session_field_dto(field: SessionField) -> OrganizerFieldDTO:
     # Session fields are required per kind, so the field itself never is.
     return _field_dto(
@@ -223,7 +218,9 @@ class ProposalCategoryRepository(ProposalCategoryRepositoryProtocol):
 
     @staticmethod
     def has_proposals(pk: int) -> bool:
-        return Session.objects.filter(category_id=pk).exists()
+        # Through `all_objects`: deleting a category cascades to its sessions,
+        # deleted ones included, and those must stay restorable.
+        return Session.all_objects.filter(category_id=pk).exists()
 
     @staticmethod
     def pks_with_proposals(event_id: int) -> frozenset[int]:
@@ -231,7 +228,7 @@ class ProposalCategoryRepository(ProposalCategoryRepositoryProtocol):
         # in one query — the panel needs it per row, and per-row queries are an
         # N+1.
         return frozenset(
-            Session.objects.filter(category__event_id=event_id)
+            Session.all_objects.filter(category__event_id=event_id)
             .values_list("category_id", flat=True)
             .distinct()
         )
@@ -286,13 +283,15 @@ class ProposalCategoryRepository(ProposalCategoryRepositoryProtocol):
 
         order_map = {fid: idx for idx, fid in enumerate(order or [])}
 
-        for field_id, is_required in requirements.items():
-            SessionFieldRequirement.objects.create(
+        SessionFieldRequirement.objects.bulk_create([
+            SessionFieldRequirement(
                 category_id=category_id,
                 field_id=field_id,
                 is_required=is_required,
                 order=order_map.get(field_id, 0),
             )
+            for field_id, is_required in requirements.items()
+        ])
 
     @staticmethod
     def get_session_field_categories(field_id: int) -> dict[int, bool]:
@@ -304,19 +303,21 @@ class ProposalCategoryRepository(ProposalCategoryRepositoryProtocol):
         field_id: int, categories: dict[int, bool]
     ) -> None:
         SessionFieldRequirement.objects.filter(field_id=field_id).delete()
-        for category_id, is_required in categories.items():
-            max_order = (
-                SessionFieldRequirement.objects.filter(
-                    category_id=category_id
-                ).aggregate(Max("order"))["order__max"]
-                or 0
-            )
-            SessionFieldRequirement.objects.create(
+        last_orders = dict(
+            SessionFieldRequirement.objects.filter(category_id__in=categories)
+            .values("category_id")
+            .annotate(last=Max("order"))
+            .values_list("category_id", "last")
+        )
+        SessionFieldRequirement.objects.bulk_create([
+            SessionFieldRequirement(
                 category_id=category_id,
                 field_id=field_id,
                 is_required=is_required,
-                order=max_order + 1,
+                order=last_orders.get(category_id, 0) + 1,
             )
+            for category_id, is_required in categories.items()
+        ])
 
     @staticmethod
     def read(pk: int, event_id: int) -> ProposalCategoryDTO:
@@ -360,6 +361,19 @@ class ProposalCategoryRepository(ProposalCategoryRepositoryProtocol):
         )
 
 
+def _option_labels(options: list[str]) -> list[tuple[int, str]]:
+    return [
+        (order, label) for order, raw in enumerate(options) if (label := raw.strip())
+    ]
+
+
+def _create_personal_options(field: PersonalDataField, options: list[str]) -> None:
+    PersonalDataFieldOption.objects.bulk_create([
+        PersonalDataFieldOption(field=field, label=label, value=label, order=order)
+        for order, label in _option_labels(options)
+    ])
+
+
 class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
     def create(
         self, event_id: int, data: PersonalDataFieldCreateData
@@ -387,11 +401,7 @@ class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
         )
 
         if field_type == "select" and options:
-            for order, raw_option in enumerate(options):
-                if option_label := raw_option.strip():
-                    PersonalDataFieldOption.objects.create(
-                        field=field, label=option_label, value=option_label, order=order
-                    )
+            _create_personal_options(field, options)
 
         return self._to_dto(field)
 
@@ -470,11 +480,7 @@ class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
         # mean anything here. Emptying the box clears them.
         if field.field_type == "select":
             field.options.all().delete()
-            for order, raw_option in enumerate(data["options"] or []):
-                if option_label := raw_option.strip():
-                    PersonalDataFieldOption.objects.create(
-                        field=field, label=option_label, value=option_label, order=order
-                    )
+            _create_personal_options(field, data["options"] or [])
 
         return self._to_dto(field)
 
@@ -487,7 +493,7 @@ class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
     @staticmethod
     def _read(pk: int) -> PersonalDataField:
         try:
-            return PersonalDataField.objects.prefetch_related("options").get(pk=pk)
+            return PersonalDataField.objects.get(pk=pk)
         except PersonalDataField.DoesNotExist as exc:
             raise NotFoundError from exc
 
@@ -504,7 +510,16 @@ class PersonalDataFieldRepository(PersonalDataFieldRepositoryProtocol):
 
     @staticmethod
     def _to_dto(field: PersonalDataField) -> OrganizerFieldDTO:
-        return _personal_field_dto(field)
+        return _field_dto(
+            field, icon="", is_required=field.is_required, show_on_cards=True
+        )
+
+
+def _create_session_options(field: SessionField, options: list[str]) -> None:
+    SessionFieldOption.objects.bulk_create([
+        SessionFieldOption(field=field, label=label, value=label, order=order)
+        for order, label in _option_labels(options)
+    ])
 
 
 class SessionFieldRepository(SessionFieldRepositoryProtocol):
@@ -531,11 +546,7 @@ class SessionFieldRepository(SessionFieldRepositoryProtocol):
         )
 
         if field_type == "select" and options:
-            for order, raw_option in enumerate(options):
-                if option_label := raw_option.strip():
-                    SessionFieldOption.objects.create(
-                        field=field, label=option_label, value=option_label, order=order
-                    )
+            _create_session_options(field, options)
 
         return self._to_dto(field)
 
@@ -604,7 +615,7 @@ class SessionFieldRepository(SessionFieldRepositoryProtocol):
 
     def update(self, pk: int, data: SessionFieldUpdateData) -> OrganizerFieldDTO:
         try:
-            field = SessionField.objects.prefetch_related("options").get(pk=pk)
+            field = SessionField.objects.get(pk=pk)
         except SessionField.DoesNotExist as exc:
             raise NotFoundError from exc
 
@@ -631,11 +642,7 @@ class SessionFieldRepository(SessionFieldRepositoryProtocol):
         options = data["options"]
         if options is not None and field.field_type == "select":
             field.options.all().delete()
-            for order, raw_option in enumerate(options):
-                if option_label := raw_option.strip():
-                    SessionFieldOption.objects.create(
-                        field=field, label=option_label, value=option_label, order=order
-                    )
+            _create_session_options(field, options)
 
         return self._to_dto(field)
 

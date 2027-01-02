@@ -264,7 +264,7 @@ pub(super) async fn set_user_age_band(mut args: Args) -> Outcome {
     let Some(answer) = AgeAnswer::parse(&band) else {
         return Ok(Err(ToolError::NotFound));
     };
-    let Some(user_id) = admin::find_user(&identifier).await? else {
+    let Some(user_id) = crate::accounts::find_user(&identifier).await? else {
         return Ok(Err(ToolError::NotFound));
     };
     let result = match set_age(user_id, answer).await? {

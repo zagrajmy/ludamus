@@ -96,15 +96,16 @@ pub(super) async fn update_session(actor: &Actor, mut args: Args) -> Outcome {
     refuse!(args.finish());
     let event = refuse!(token_event(actor).await?);
     let event_id = event.pk;
-    if session_record(event_id, session_id).await?.is_none() {
-        return Ok(Err(ToolError::NotFound));
-    }
-    db::query!(
-        "UPDATE session SET facilitator_name = {facilitator_name}
+    let now = Stamp::at(laravel::now().timestamp());
+    let updated = db::query!(
+        "UPDATE session SET facilitator_name = {facilitator_name}, modification_time = {now}
           WHERE id = {session_id} AND event_id = {event_id} AND deleted_at IS NULL"
     )
     .update()
     .await?;
+    if updated == 0 {
+        return Ok(Err(ToolError::NotFound));
+    }
     crate::note!(event_id, session_id, "session host line set over MCP");
     Ok(session_record(event_id, session_id).await?.ok_or(ToolError::NotFound))
 }

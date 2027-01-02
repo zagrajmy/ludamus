@@ -56,7 +56,7 @@ pub(crate) async fn soft_delete(
                 .await?;
             db::query!(
                 tx,
-                "UPDATE session SET status = 'pending', schedule_confirmed = FALSE WHERE id = {proposal_id}"
+                "UPDATE session SET status = 'pending', schedule_confirmed = FALSE, modification_time = {now} WHERE id = {proposal_id}"
             )
             .update()
             .await?;

@@ -128,13 +128,19 @@ class SphereSubscriptionService(SphereSubscriptionServiceProtocol):
             is stamped the first time it goes out, and only then.
         """
         pending = self._subscriptions.list_pending_announcements(now=now)
+        announced = 0
         for announcement in pending:
             # Stamped in the same transaction as the notifications, the way
             # the printables sweep does it, so a crash mid-batch never leaves
             # an event marked-but-unannounced. Recipients are read in it too,
             # so an age range changed since the listing is the one that counts.
             with self._transaction.atomic():
-                self._subscriptions.mark_announced(announcement.event_pk, at=now)
+                if not self._subscriptions.claim_announcement(
+                    announcement.event_pk, at=now
+                ):
+                    # An overlapping sweep got to this event first.
+                    continue
+                announced += 1
                 recipients = self._subscriptions.list_recipients(announcement.sphere_id)
                 for recipient in recipients:
                     # NOTE: a subscription whose account has no 16+ range
@@ -159,4 +165,4 @@ class SphereSubscriptionService(SphereSubscriptionServiceProtocol):
                             ),
                         )
                     )
-        return len(pending)
+        return announced

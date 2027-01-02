@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, NamedTuple
 
 from django.db.models import Count, Q
 
+from ludamus.links.db.django.email_lookup import has_email
 from ludamus.links.db.django.models import Facilitator, Guild, GuildMembership
 from ludamus.links.db.django.repositories.storage import (
     save_replacing_files,
@@ -292,7 +293,7 @@ class GuildRepository(GuildRepositoryProtocol):
         if not (identifier := identifier.strip().lstrip("@")):
             return []
         by_email = (
-            User.objects.filter(email__iexact=identifier, user_type=UserType.ACTIVE)
+            User.objects.filter(has_email(identifier), user_type=UserType.ACTIVE)
             .order_by("pk")
             .first()
         )

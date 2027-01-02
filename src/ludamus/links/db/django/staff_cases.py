@@ -16,6 +16,7 @@ from django.db.models import (
 )
 from django.db.models.functions import Coalesce, NullIf, Substr
 
+from ludamus.links.db.django.email_lookup import has_email
 from ludamus.links.db.django.models import (
     CaseEmail,
     ContentNotice,
@@ -386,9 +387,7 @@ class StaffCaseRepository(StaffCaseRepositoryProtocol):
     def find_account(identifier: str) -> int | None:
         matches = list(
             User.objects.filter(
-                Q(username=identifier)
-                | Q(email__iexact=identifier)
-                | Q(slug=identifier)
+                Q(username=identifier) | has_email(identifier) | Q(slug=identifier)
             ).values_list("pk", flat=True)[:2]
         )
         return matches[0] if len(matches) == 1 else None

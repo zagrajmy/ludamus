@@ -4,7 +4,7 @@ from django.contrib import messages
 from django.urls import reverse
 
 from ludamus.links.db.django.models import ProposalCategory, Session
-from tests.integration.conftest import EventFactory
+from tests.integration.conftest import EventFactory, SessionFactory
 from tests.integration.utils import assert_login_required, assert_response
 from tests.integration.web.panel.helpers import (
     assert_event_not_found,
@@ -83,6 +83,28 @@ class TestCFPDeleteActionView:
             url=f"/panel/event/{event.slug}/cfp/",
         )
         assert ProposalCategory.objects.filter(pk=category.pk).exists()
+
+    def test_post_keeps_a_category_whose_only_proposal_is_deleted(
+        self, panel_client, event
+    ):
+        category = ProposalCategory.objects.create(
+            event=event, name="RPG Sessions", slug="rpg-sessions"
+        )
+        proposal = SessionFactory(event=event, category=category)
+        proposal.soft_delete()
+
+        response = panel_client.post(self.get_url(event, category))
+
+        assert_response(
+            response,
+            HTTPStatus.FOUND,
+            messages=[
+                (messages.ERROR, "Cannot delete category with existing proposals.")
+            ],
+            url=f"/panel/event/{event.slug}/cfp/",
+        )
+        proposal.restore()
+        assert Session.objects.get(pk=proposal.pk).category == category
 
     def test_post_redirects_on_invalid_event_slug(self, panel_client):
         url = reverse(

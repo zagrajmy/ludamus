@@ -48,6 +48,51 @@ pub(crate) struct Provisioned {
     pub(crate) email_conflict: bool,
 }
 
+/// An account named by username or email, in any case.
+pub(crate) async fn find_user(identifier: &str) -> laravel::Result<Option<i64>> {
+    let identifier = identifier.trim();
+    if identifier.is_empty() {
+        return Ok(None);
+    }
+    db::query!(
+        "SELECT id FROM \"user\"
+          WHERE LOWER(username) = LOWER({identifier}) OR (NOT (email = '') AND LOWER(email) = LOWER({identifier}))
+          ORDER BY id LIMIT 1"
+    )
+    .scalar::<i64>()
+    .await
+}
+
+#[derive(db::FromRow)]
+pub(crate) struct InvitableRow {
+    pub(crate) id: i64,
+    pub(crate) language: String,
+}
+
+/// Django's `PartyRepository.find_invitable_users`: an active account by email, else by
+/// Discord username (two at most, to tell an ambiguous one).
+pub(crate) async fn invitable(identifier: &str) -> laravel::Result<Vec<InvitableRow>> {
+    let identifier = identifier.trim().trim_start_matches('@');
+    if identifier.is_empty() {
+        return Ok(Vec::new());
+    }
+    let by_email: Vec<InvitableRow> = db::query!(
+        "SELECT id, language FROM \"user\" WHERE user_type = 'active'
+            AND NOT (email = '') AND LOWER(email) = LOWER({identifier})"
+    )
+    .select_as()
+    .await?;
+    if !by_email.is_empty() {
+        return Ok(by_email);
+    }
+    db::query!(
+        "SELECT id, language FROM \"user\" WHERE user_type = 'active' AND LOWER(discord_username) = LOWER({identifier})
+          ORDER BY id LIMIT 2"
+    )
+    .select_as()
+    .await
+}
+
 /// Django's `has_account`: an active-type row with this username.
 pub(crate) async fn has_account(username: &str) -> laravel::Result<bool> {
     Ok(by_username(username).await?.is_some())

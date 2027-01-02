@@ -63,3 +63,54 @@ class TestListSessionFieldRequirements:
 
         with django_assert_num_queries(2):
             ProposalCategoryRepository.list_session_field_requirements(category.pk)
+
+
+class TestSetSessionFieldRequirements:
+    def test_replaces_requirements_in_the_given_order(self, django_assert_num_queries):
+        category = ProposalCategoryFactory()
+        system, tone, safety = (
+            SessionField.objects.create(
+                event=category.event, name=name, question=f"{name}?", slug=name.lower()
+            )
+            for name in ("System", "Tone", "Safety")
+        )
+        SessionFieldRequirement.objects.create(category=category, field=safety)
+
+        with django_assert_num_queries(2):
+            ProposalCategoryRepository.set_session_field_requirements(
+                category.pk,
+                {system.pk: True, tone.pk: False},
+                order=[tone.pk, system.pk],
+            )
+
+        assert ProposalCategoryRepository.get_session_field_order(category.pk) == [
+            tone.pk,
+            system.pk,
+        ]
+        assert ProposalCategoryRepository.get_session_field_requirements(
+            category.pk
+        ) == {system.pk: True, tone.pk: False}
+
+    def test_a_field_goes_last_in_each_category(self):
+        busy = ProposalCategoryFactory()
+        empty = ProposalCategoryFactory(event=busy.event)
+        system, tone = (
+            SessionField.objects.create(
+                event=busy.event, name=name, question=f"{name}?", slug=name.lower()
+            )
+            for name in ("System", "Tone")
+        )
+        SessionFieldRequirement.objects.create(category=busy, field=system, order=4)
+
+        ProposalCategoryRepository.set_session_field_categories(
+            tone.pk, {busy.pk: True, empty.pk: False}
+        )
+
+        assert ProposalCategoryRepository.get_session_field_order(busy.pk) == [
+            system.pk,
+            tone.pk,
+        ]
+        assert ProposalCategoryRepository.get_session_field_categories(tone.pk) == {
+            busy.pk: True,
+            empty.pk: False,
+        }

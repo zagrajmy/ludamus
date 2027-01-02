@@ -124,7 +124,7 @@ pub(crate) async fn find_affected(identifier: &str) -> laravel::Result<Result<i6
     let identifier = identifier.trim();
     let found: Vec<Found> = db::query!(
         "SELECT id FROM \"user\"
-          WHERE username = {identifier} OR LOWER(email) = LOWER({identifier}) OR slug = {identifier}
+          WHERE username = {identifier} OR (NOT (email = '') AND LOWER(email) = LOWER({identifier})) OR slug = {identifier}
           ORDER BY id LIMIT 2"
     )
     .select_as()

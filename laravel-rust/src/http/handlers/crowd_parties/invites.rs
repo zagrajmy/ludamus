@@ -4,6 +4,7 @@ use laravel::db;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 
+use crate::accounts::{InvitableRow, invitable};
 use crate::bell::{self, Bell};
 use crate::http::context::{Context, Locale};
 use crate::http::handlers::crowd::{fields, signed_in};
@@ -13,36 +14,6 @@ use crate::http::shell::{set_title, shell};
 use crate::parley_owned::Owner;
 use crate::stamp::Stamp;
 use crate::write;
-
-#[derive(db::FromRow)]
-pub(super) struct InvitableRow {
-    pub(super) id: i64,
-    language: String,
-}
-
-/// Django's `PartyRepository.find_invitable_users`: an active account by email, else by
-/// Discord username (two at most, to tell an ambiguous one).
-pub(super) async fn invitable(identifier: &str) -> laravel::Result<Vec<InvitableRow>> {
-    let identifier = identifier.trim().trim_start_matches('@').to_owned();
-    if identifier.is_empty() {
-        return Ok(Vec::new());
-    }
-    let by_email: Vec<InvitableRow> = db::query!(
-        "SELECT id, language FROM \"user\" WHERE user_type = 'active' AND LOWER(email) = LOWER({identifier})
-          ORDER BY id LIMIT 1"
-    )
-    .select_as()
-    .await?;
-    if !by_email.is_empty() {
-        return Ok(by_email);
-    }
-    db::query!(
-        "SELECT id, language FROM \"user\" WHERE user_type = 'active' AND LOWER(discord_username) = LOWER({identifier})
-          ORDER BY id LIMIT 2"
-    )
-    .select_as()
-    .await
-}
 
 #[derive(db::FromRow)]
 pub(super) struct ActiveMembership {

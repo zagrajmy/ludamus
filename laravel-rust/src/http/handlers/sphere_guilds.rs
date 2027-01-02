@@ -82,11 +82,6 @@ struct PresenterName {
     name: String,
 }
 
-#[derive(db::FromRow)]
-struct Id {
-    id: i64,
-}
-
 async fn find(sphere_id: i64, id: i64) -> laravel::Result<Option<GuildDetail>> {
     db::query!("SELECT id, name, logo, logo_original_name FROM guild WHERE id = {id} AND sphere_id = {sphere_id}")
         .select_one_as()
@@ -459,25 +454,9 @@ async fn assign(sphere_id: i64, guild_id: i64, identifier: &str, now: &Stamp) ->
             _ => Ok(Placed::Ambiguous),
         };
     }
-    let handle = name.trim_start_matches('@').to_owned();
-    let by_email: Option<i64> = db::query!(
-        "SELECT id FROM \"user\" WHERE LOWER(email) = LOWER({handle}) AND user_type = 'active' ORDER BY id LIMIT 1"
-    )
-    .scalar()
-    .await?;
-    if let Some(user_id) = by_email {
-        return place_user(sphere_id, guild_id, user_id, now).await;
-    }
-    let by_discord: Vec<Id> = db::query!(
-        "SELECT id FROM \"user\" WHERE LOWER(discord_username) = LOWER({handle}) AND user_type = 'active'
-          ORDER BY id LIMIT 2"
-    )
-    .select_as()
-    .await?;
-    let by_discord: Vec<i64> = by_discord.into_iter().map(|row: Id| row.id).collect();
-    match by_discord.as_slice() {
+    match crate::accounts::invitable(&name).await?.as_slice() {
         [] => Ok(Placed::NoSuchUser),
-        [user_id] => place_user(sphere_id, guild_id, *user_id, now).await,
+        [user] => place_user(sphere_id, guild_id, user.id, now).await,
         _ => Ok(Placed::Ambiguous),
     }
 }
