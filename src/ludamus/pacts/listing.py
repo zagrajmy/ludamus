@@ -236,11 +236,18 @@ class ListingStatusError(Exception):
     """The listing or response has moved past the state the action starts from."""
 
 
+class ListingLimit(StrEnum):
+    PUBLISH = "listings published"
+    CREATE = "listings created"
+    RESPOND = "listing responses"
+
+
 class ListingThrottledError(Exception):
     """The user is over a board limit; the action works again after `retry_in`."""
 
-    def __init__(self, retry_in: timedelta) -> None:
-        super().__init__(retry_in)
+    def __init__(self, *, limit: ListingLimit, retry_in: timedelta) -> None:
+        super().__init__(limit, retry_in)
+        self.limit = limit
         self.retry_in = retry_in
 
 

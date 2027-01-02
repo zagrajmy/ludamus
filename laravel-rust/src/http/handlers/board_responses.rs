@@ -420,6 +420,11 @@ pub(crate) async fn respond(Params(id): Params<i64>, request: Request) -> larave
         return Ok(to_detail(id));
     }
     if let Some(throttled) = throttled {
+        if board::shadowbans(user_id, listing.author_id).await?.hide_the_listing() {
+            // The page shows this viewer a closed listing with no form, so a form error would be lost.
+            inertia::flash("error", throttled.message(&context))?;
+            return Ok(to_detail(id));
+        }
         return Err(throttled.refusal(&context));
     }
     let channels = board::contact_channels(user_id).await?;

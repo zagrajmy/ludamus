@@ -871,12 +871,19 @@ pub(crate) async fn read(sphere_id: i64, id: i64) -> laravel::Result<Option<List
 
 /// Who of the viewer and an author shadowbanned the other.
 #[derive(Default, db::FromRow)]
-struct Shadowbans {
+pub(super) struct Shadowbans {
     by_viewer: bool,
     by_author: bool,
 }
 
-async fn shadowbans(viewer_id: i64, author_id: i64) -> laravel::Result<Shadowbans> {
+impl Shadowbans {
+    /// A shadowban never shows: to either side the listing looks closed.
+    pub(super) const fn hide_the_listing(&self) -> bool {
+        self.by_viewer || self.by_author
+    }
+}
+
+pub(super) async fn shadowbans(viewer_id: i64, author_id: i64) -> laravel::Result<Shadowbans> {
     Ok(db::query!(
         "SELECT EXISTS (SELECT 1 FROM shadowban WHERE owner_id = {viewer_id} AND target_id = {author_id}) AS by_viewer,
                 EXISTS (SELECT 1 FROM shadowban WHERE owner_id = {author_id} AND target_id = {viewer_id}) AS by_author"
@@ -899,8 +906,7 @@ pub(crate) async fn show(Params(id): Params<i64>, request: Request) -> laravel::
         Some(viewer_id) if !is_author => shadowbans(viewer_id, row.author_id).await?,
         _ => Shadowbans::default(),
     };
-    if shadowbans.by_viewer || shadowbans.by_author {
-        // A shadowban never shows: to either side the listing looks closed.
+    if shadowbans.hide_the_listing() {
         "closed".clone_into(&mut row.status);
     }
     let status = Status::parse(&row.status);

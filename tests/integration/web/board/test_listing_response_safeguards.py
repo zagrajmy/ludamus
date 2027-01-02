@@ -126,7 +126,7 @@ def test_the_eleventh_response_within_a_minute_waits(
             "open_for_days": 30,
             "own_response": None,
             "response_form": FormErrorsMatcher(
-                __all__=["You're going too fast. Try again in 1\xa0minute."]
+                __all__=["You can respond again in 1\xa0minute."]
             ),
             "can_hide_author": True,
             "waiting_count": None,
@@ -159,7 +159,7 @@ def test_a_throttled_response_to_a_closed_listing_is_told_on_the_page(
         messages=(
             *((constants.SUCCESS, "The author will see you're interested."),)
             * RESPOND_LIMIT,
-            (constants.ERROR, "You're going too fast. Try again in 1\xa0minute."),
+            (constants.ERROR, "You can respond again in 1\xa0minute."),
         ),
         url=_detail(closed),
     )

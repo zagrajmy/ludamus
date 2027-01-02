@@ -275,8 +275,18 @@ msgstr "To ogłoszenie już się zmieniło. Nic nie zrobiono."
 
 #: src/ludamus/gates/web/django/board/views.py
 #, python-format
-msgid "You're going too fast. Try again in %(wait)s."
-msgstr "Za szybko. Odczekaj: %(wait)s."
+msgid "You can publish again in %(wait)s."
+msgstr "Do następnej publikacji: %(wait)s."
+
+#: src/ludamus/gates/web/django/board/views.py
+#, python-format
+msgid "You can add another listing in %(wait)s."
+msgstr "Do następnego nowego ogłoszenia: %(wait)s."
+
+#: src/ludamus/gates/web/django/board/views.py
+#, python-format
+msgid "You can respond again in %(wait)s."
+msgstr "Do następnego zgłoszenia: %(wait)s."
 
 #: src/ludamus/gates/web/django/board/views.py
 msgid "The author will see you're interested."
