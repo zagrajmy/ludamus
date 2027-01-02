@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Final, Literal, Protocol, TypedDict
+from typing import ClassVar, Final, Protocol, TypedDict
 
 from pydantic import BaseModel, ConfigDict
 
@@ -15,11 +15,28 @@ class ToolScope(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class ActorContext:
+class MaintainerGrant:
     user_id: int
-    scope: ToolScope | Literal["sphere_organizer"]
-    sphere_id: int | None = None
-    event_id: int | None = None
+    scope: ClassVar[str] = ToolScope.MAINTAINER
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OrganizerGrant:
+    user_id: int
+    sphere_id: int
+    event_id: int
+    scope: ClassVar[str] = ToolScope.ORGANIZER
+
+
+@dataclass(frozen=True, slots=True)
+class SphereOrganizerGrant:
+    user_id: int
+    sphere_id: int
+    scope: ClassVar[str] = SPHERE_ORGANIZER_SCOPE
+
+
+type McpGrant = MaintainerGrant | OrganizerGrant
+type ActorContext = McpGrant | SphereOrganizerGrant
 
 
 class ClientRejection(StrEnum):
@@ -111,21 +128,6 @@ class McpConsentDTO(BaseModel):
     may_grant: bool
     # Organizer consent only; the default choice comes first.
     events: list[McpEventChoiceDTO]
-
-
-@dataclass(frozen=True, slots=True)
-class MaintainerGrant:
-    user_id: int
-
-
-@dataclass(frozen=True, slots=True)
-class OrganizerGrant:
-    user_id: int
-    sphere_id: int
-    event_id: int
-
-
-type McpGrant = MaintainerGrant | OrganizerGrant
 
 
 @dataclass(frozen=True, slots=True)

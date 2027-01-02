@@ -18,6 +18,7 @@ from ludamus.gates.mcp.registry import (
     UnknownToolError,
 )
 from ludamus.pacts.errors import NotFoundError
+from ludamus.pacts.mcp import MaintainerGrant, OrganizerGrant
 
 if TYPE_CHECKING:
     from ludamus.gates.mcp.registry import ToolRegistry
@@ -105,8 +106,8 @@ def _call_tool(
         "outcome=%s arguments=%r",
         actor.user_id,
         actor.scope,
-        actor.sphere_id,
-        actor.event_id,
+        None if isinstance(actor, MaintainerGrant) else actor.sphere_id,
+        actor.event_id if isinstance(actor, OrganizerGrant) else None,
         name,
         outcome,
         audit_arguments,

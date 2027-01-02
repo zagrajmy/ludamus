@@ -1,5 +1,5 @@
 //! Django's settings tools (`event_tools.py`, `sphere_tools.py` and `create_event` in
-//! `tools.py`): the token event's own settings and images, the sphere's settings and logo, and
+//! `tools.py`): the selected event's own settings and images, the sphere's settings and logo, and
 //! a new event, each through the writer the panel uses.
 
 use crate::http::context::Locale;
@@ -8,9 +8,9 @@ use crate::http::handlers::panel_event_settings::{Change, EventPatch, EventRefus
 use crate::http::handlers::sphere_settings::{self, SpherePatch};
 use crate::mcp::args::Args;
 use crate::mcp::json::pretty;
-use crate::mcp::tools::events::{event_in_sphere, event_json, event_view, token_event};
+use crate::mcp::tools::events::{event_in_sphere, event_json, event_view, selected_event};
 use crate::mcp::tools::sphere::sphere_row;
-use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::mcp::tools::{EventTarget, Outcome, ToolError, refuse};
 use crate::mcp::upload;
 use crate::slugs;
 use crate::uploads;
@@ -35,6 +35,7 @@ const CREATE_EVENT_FIELDS: [&str; 7] = [
 /// Django's `event_refusal`: `create_event` and `update_event` refuse in the same words.
 fn refusal(refused: &EventRefusal, slug: Option<&str>) -> ToolError {
     ToolError::Message(match refused {
+        EventRefusal::NotFound => return ToolError::NotFound,
         EventRefusal::Dates => "end_time must be after start_time".to_owned(),
         EventRefusal::Publication => "publication_time must not be after start_time".to_owned(),
         EventRefusal::SlugTaken => format!("Slug already taken: {}", slug.unwrap_or("None")),
@@ -154,20 +155,20 @@ const fn is_empty(patch: &EventPatch) -> bool {
         && matches!(patch.parley_enabled, Change::Keep)
 }
 
-/// Django's `_apply_event_update`: the patch on the token event, answered with the event.
-async fn apply(actor: &Actor, patch: &EventPatch) -> Outcome {
-    let sphere_id = refuse!(actor.sphere());
-    let event = refuse!(token_event(actor).await?);
-    if let Err(refused) = patch_event(sphere_id, event.pk, patch).await? {
+/// Django's `_apply_event_update`: the patch on the selected event, answered with the event.
+async fn apply(target: &EventTarget, patch: &EventPatch) -> Outcome {
+    let sphere_id = target.sphere;
+    let event_id = target.event;
+    if let Err(refused) = patch_event(sphere_id, event_id, patch).await? {
         return Ok(Err(refusal(&refused, patch.slug.as_deref())));
     }
-    crate::note!(sphere_id, event_id = event.pk, "event settings saved over MCP");
-    let saved = refuse!(token_event(actor).await?);
+    crate::note!(sphere_id, event_id, "event settings saved over MCP");
+    let saved = refuse!(selected_event(target).await?);
     Ok(Ok(event_json(sphere_id, saved).await?))
 }
 
 /// Django's `OrganizerUpdateEventTool`.
-pub(super) async fn update_event(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn update_event(target: &EventTarget, mut args: Args) -> Outcome {
     let patch = read_event_patch(&mut args);
     refuse!(args.finish());
     if is_empty(&patch) {
@@ -175,7 +176,7 @@ pub(super) async fn update_event(actor: &Actor, mut args: Args) -> Outcome {
             "Provide at least one field to update".to_owned(),
         )));
     }
-    apply(actor, &patch).await
+    apply(target, &patch).await
 }
 
 /// Django's `ImageUploadInput`: the file's name and its base64 content.
@@ -185,7 +186,7 @@ pub(super) fn read_upload(args: &mut Args) -> (String, String) {
 }
 
 /// Django's `OrganizerSetEventImageTool`.
-pub(super) async fn set_event_image(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn set_event_image(target: &EventTarget, mut args: Args) -> Outcome {
     let (filename, content) = read_upload(&mut args);
     let kind = args.choice("kind", &IMAGE_KINDS);
     refuse!(args.finish());
@@ -195,8 +196,8 @@ pub(super) async fn set_event_image(actor: &Actor, mut args: Args) -> Outcome {
         uploads::check_logo
     };
     let bytes = refuse!(upload::decode(&content, check, TOOL_LOCALE));
-    let sphere_id = refuse!(actor.sphere());
-    refuse!(token_event(actor).await?);
+    let sphere_id = target.sphere;
+    refuse!(selected_event(target).await?);
     let stored = upload::store("events", &filename, &bytes).await?;
     crate::note!(sphere_id, kind, "event image set over MCP");
     let patch = if kind == "cover" {
@@ -210,7 +211,7 @@ pub(super) async fn set_event_image(actor: &Actor, mut args: Args) -> Outcome {
             ..EventPatch::default()
         }
     };
-    apply(actor, &patch).await
+    apply(target, &patch).await
 }
 
 /// The sphere as Django's `SpherePanelService.read` gives it.
@@ -220,7 +221,7 @@ async fn sphere_json(sphere_id: i64) -> Outcome {
 }
 
 /// Django's `OrganizerUpdateSphereSettingsTool`.
-pub(super) async fn update_sphere_settings(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn update_sphere_settings(sphere_id: i64, mut args: Args) -> Outcome {
     const SETTINGS: [&str; 8] = [
         "allow_facilitator_session_edit",
         "require_session_space",
@@ -268,7 +269,6 @@ pub(super) async fn update_sphere_settings(actor: &Actor, mut args: Args) -> Out
             "Omit unchanged settings instead of passing null".to_owned(),
         )));
     }
-    let sphere_id = refuse!(actor.sphere());
     let current = refuse!(sphere_row(sphere_id).await?.ok_or(ToolError::NotFound));
     if sphere_settings::needs_confirmation(
         sphere_id,
@@ -288,10 +288,9 @@ pub(super) async fn update_sphere_settings(actor: &Actor, mut args: Args) -> Out
 }
 
 /// Django's `OrganizerSetSphereLogoTool`.
-pub(super) async fn set_sphere_logo(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn set_sphere_logo(sphere_id: i64, mut args: Args) -> Outcome {
     let (filename, content) = read_upload(&mut args);
     refuse!(args.finish());
-    let sphere_id = refuse!(actor.sphere());
     let bytes = refuse!(upload::decode(&content, uploads::check_logo, TOOL_LOCALE));
     let logo = upload::store("spheres", &filename, &bytes).await?;
     sphere_settings::save(
@@ -307,7 +306,7 @@ pub(super) async fn set_sphere_logo(actor: &Actor, mut args: Args) -> Outcome {
 }
 
 /// Django's `OrganizerCreateEventTool`.
-pub(super) async fn create_event(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn create_event(sphere_id: i64, mut args: Args) -> Outcome {
     let name = args.name("name", true).unwrap_or_default();
     let slug = slug(&mut args, true).unwrap_or_default();
     let description = args.string_or("description", "");
@@ -330,7 +329,6 @@ pub(super) async fn create_event(actor: &Actor, mut args: Args) -> Outcome {
     if let Some(refused) = dates_refusal(&new.start, &new.end, new.publication.as_deref()) {
         return Ok(Err(refusal(&refused, Some(&new.slug))));
     }
-    let sphere_id = refuse!(actor.sphere());
     if sphere_row(sphere_id).await?.is_none() {
         return Ok(Err(ToolError::NotFound));
     }

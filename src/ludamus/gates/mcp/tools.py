@@ -1,8 +1,8 @@
 """MCP tool set for both tiers.
 
 A hand-curated surface, not an auto-export of every service: each tool is a
-deliberate operation. Organizer tools are written once and serve maintainers
-too, through `TargetedOrganizerTool`. All calls go through `ServicesProtocol`, so
+deliberate operation. Organizer tools are shared by all three
+grants. All calls go through `ServicesProtocol`, so
 business invariants hold for MCP callers exactly as they do for views.
 """
 
@@ -26,19 +26,21 @@ from ludamus.gates.mcp.konwencik_tools import (
     OrganizerGetKonwencikSettingsTool,
     OrganizerUpdateKonwencikStylesTool,
 )
-from ludamus.gates.mcp.organizer_context import (
-    TargetedOrganizerTool,
-    actor_sphere,
-    event_json,
-)
+from ludamus.gates.mcp.organizer_context import event_json
 from ludamus.gates.mcp.programme_tools import programme_tools
 from ludamus.gates.mcp.registry import Tool, ToolCall, ToolRegistry
 from ludamus.pacts.event import EventDTO, EventListItemDTO
-from ludamus.pacts.mcp import ToolScope
+from ludamus.pacts.mcp import (
+    MaintainerGrant,
+    OrganizerGrant,
+    SphereOrganizerGrant,
+    ToolScope,
+)
 from ludamus.pacts.sphere import AnnouncementData, AnnouncementDTO, SphereListItemDTO
 
 if TYPE_CHECKING:
-    from ludamus.gates.mcp.registry import OrganizerToolProtocol, ToolProtocol
+    from ludamus.gates.mcp.registry import ToolProtocol
+    from ludamus.pacts.mcp import ActorContext
     from ludamus.pacts.services import ServicesProtocol
 
 _SPHERE_LIST = TypeAdapter(list[SphereListItemDTO])
@@ -184,7 +186,7 @@ class OrganizerGetSphereTool(Tool[EmptyInput]):
 
     @staticmethod
     def handle(call: ToolCall[EmptyInput]) -> str:
-        sphere = call.services.sphere_panel.read(actor_sphere(call.actor))
+        sphere = call.services.sphere_panel.read(call.sphere_id)
         return sphere.model_dump_json(indent=2)
 
 
@@ -197,7 +199,7 @@ class OrganizerListEventsTool(Tool[_ListEventsBody]):
     @staticmethod
     def handle(call: ToolCall[_ListEventsBody]) -> str:
         events = call.services.events.list_for_sphere(
-            actor_sphere(call.actor), include_hidden=call.data.include_hidden
+            call.sphere_id, include_hidden=call.data.include_hidden
         )
         return _EVENT_LIST.dump_json(events, indent=2).decode()
 
@@ -210,7 +212,7 @@ class OrganizerListAnnouncementsTool(Tool[EmptyInput]):
 
     @staticmethod
     def handle(call: ToolCall[EmptyInput]) -> str:
-        items = call.services.announcements.list_for_sphere(actor_sphere(call.actor))
+        items = call.services.announcements.list_for_sphere(call.sphere_id)
         return _ANNOUNCEMENT_LIST.dump_json(items, indent=2).decode()
 
 
@@ -227,9 +229,9 @@ class OrganizerGetEventTool(Tool[_EventSlugInput]):
     @staticmethod
     def handle(call: ToolCall[_EventSlugInput]) -> str:
         event: EventDTO = call.services.events.read_by_slug(
-            actor_sphere(call.actor), call.data.slug
+            call.sphere_id, call.data.slug
         )
-        return event_json(services=call.services, actor=call.actor, event=event)
+        return event_json(call.services, event)
 
 
 class _CreateEventBody(BaseModel):
@@ -293,7 +295,7 @@ class OrganizerCreateEventTool(Tool[_CreateEventBody]):
         body = call.data
         try:
             event = call.services.events.create(
-                sphere_id=actor_sphere(call.actor),
+                sphere_id=call.sphere_id,
                 data={
                     "name": body.name,
                     "slug": body.slug,
@@ -309,7 +311,7 @@ class OrganizerCreateEventTool(Tool[_CreateEventBody]):
         return event.model_dump_json(indent=2)
 
 
-def _organizer_tools() -> tuple[OrganizerToolProtocol, ...]:
+def _organizer_tools() -> tuple[ToolProtocol, ...]:
     return (
         OrganizerGetSphereTool(),
         OrganizerListEventsTool(),
@@ -322,34 +324,22 @@ def _organizer_tools() -> tuple[OrganizerToolProtocol, ...]:
     )
 
 
-def _all_tools() -> tuple[ToolProtocol, ...]:
-    organizer_tools = _organizer_tools()
-    return (
-        ListSpheresTool(),
-        CreateAnnouncementTool(),
-        UpdateAnnouncementTool(),
-        DeleteAnnouncementTool(),
-        # Maintainers outrank organizers, so they get every organizer tool,
-        # run by the same code, with the sphere and event as arguments.
-        *(
-            TargetedOrganizerTool(tool, scope=ToolScope.MAINTAINER)
-            for tool in organizer_tools
-        ),
-        *organizer_tools,
-    )
-
-
-def build_sphere_organizer_registry() -> ToolRegistry:
-    return ToolRegistry([
-        (
-            TargetedOrganizerTool(tool, scope=ToolScope.ORGANIZER)
-            if tool.needs_event
-            else tool
+def build_registry(grant: type[ActorContext]) -> ToolRegistry:
+    tools = _organizer_tools()
+    if grant is MaintainerGrant:
+        tools = (
+            ListSpheresTool(),
+            CreateAnnouncementTool(),
+            UpdateAnnouncementTool(),
+            DeleteAnnouncementTool(),
+            *tools,
         )
-        for tool in _organizer_tools()
-        if tool.name != "get_current_event"
-    ])
+    elif grant is SphereOrganizerGrant:
+        tools = tuple(tool for tool in tools if tool.name != "get_current_event")
+    return ToolRegistry(grant, tools)
 
 
-def build_registry(scope: ToolScope) -> ToolRegistry:
-    return ToolRegistry([tool for tool in _all_tools() if tool.scope == scope])
+REGISTRIES = {
+    grant: build_registry(grant)
+    for grant in (MaintainerGrant, OrganizerGrant, SphereOrganizerGrant)
+}

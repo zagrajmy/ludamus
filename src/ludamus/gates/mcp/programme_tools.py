@@ -13,12 +13,7 @@ from ludamus.gates.mcp.inputs import (
     NonBlankName,
 )
 from ludamus.gates.mcp.map_tools import map_tools
-from ludamus.gates.mcp.organizer_context import (
-    actor_sphere,
-    event_json,
-    require_event,
-    token_event,
-)
+from ludamus.gates.mcp.organizer_context import event_json
 from ludamus.gates.mcp.protocol import JsonDict
 from ludamus.gates.mcp.registry import Tool, ToolCall, ToolError
 from ludamus.gates.mcp.sphere_tools import sphere_tools
@@ -55,7 +50,7 @@ from ludamus.pacts.venues import (
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from ludamus.gates.mcp.registry import OrganizerToolProtocol
+    from ludamus.gates.mcp.registry import ToolProtocol
     from ludamus.pacts.mcp import ActorContext
     from ludamus.pacts.services import ServicesProtocol
 
@@ -119,11 +114,7 @@ class OrganizerCurrentEventTool(Tool[EmptyInput]):
 
     @staticmethod
     def handle(call: ToolCall[EmptyInput]) -> str:
-        return event_json(
-            services=call.services,
-            actor=call.actor,
-            event=token_event(services=call.services, actor=call.actor),
-        )
+        return event_json(call.services, call.selected_event())
 
 
 class OrganizerListSpacesTool(Tool[_ListSpacesInput]):
@@ -137,9 +128,7 @@ class OrganizerListSpacesTool(Tool[_ListSpacesInput]):
 
     @staticmethod
     def handle(call: ToolCall[_ListSpacesInput]) -> str:
-        event = require_event(
-            services=call.services, actor=call.actor, event_id=call.data.event_id
-        )
+        event = call.read_event(call.data.event_id)
         spaces = _flatten_spaces(
             call.services.space_tree.list_tree(event.pk),
             include_internal=call.data.include_internal,
@@ -159,9 +148,7 @@ class OrganizerListTimeSlotsTool(Tool[EventIdInput]):
 
     @staticmethod
     def handle(call: ToolCall[EventIdInput]) -> str:
-        event = require_event(
-            services=call.services, actor=call.actor, event_id=call.data.event_id
-        )
+        event = call.read_event(call.data.event_id)
         slots = call.services.panel_time_slots.list_for_event(event.pk)
         return _TIME_SLOT_LIST.dump_json(slots, indent=2).decode()
 
@@ -182,9 +169,7 @@ class OrganizerListTracksTool(Tool[EventIdInput]):
 
     @staticmethod
     def handle(call: ToolCall[EventIdInput]) -> str:
-        event_pk = require_event(
-            services=call.services, actor=call.actor, event_id=call.data.event_id
-        ).pk
+        event_pk = call.read_event(call.data.event_id).pk
         space_pks = call.services.tracks_panel.list_space_pks_by_event(event_pk)
         tracks = [
             _TrackListItem(
@@ -213,9 +198,7 @@ class OrganizerListProposalCategoriesTool(Tool[EventIdInput]):
 
     @staticmethod
     def handle(call: ToolCall[EventIdInput]) -> str:
-        event = require_event(
-            services=call.services, actor=call.actor, event_id=call.data.event_id
-        )
+        event = call.read_event(call.data.event_id)
         context = call.services.proposal_categories.get_page_context(event.pk)
         return _PROPOSAL_CATEGORY_LIST.dump_json(context.categories, indent=2).decode()
 
@@ -231,9 +214,7 @@ class OrganizerListPersonalDataFieldsTool(Tool[EventIdInput]):
 
     @staticmethod
     def handle(call: ToolCall[EventIdInput]) -> str:
-        event = require_event(
-            services=call.services, actor=call.actor, event_id=call.data.event_id
-        )
+        event = call.read_event(call.data.event_id)
         fields = [
             summary.field
             for summary in call.services.personal_data_fields.list_summaries(event.pk)
@@ -254,9 +235,7 @@ class OrganizerListSessionsTool(Tool[EventIdInput]):
 
     @staticmethod
     def handle(call: ToolCall[EventIdInput]) -> str:
-        event = require_event(
-            services=call.services, actor=call.actor, event_id=call.data.event_id
-        )
+        event = call.read_event(call.data.event_id)
         context = call.services.proposal_panel.list_context(
             event_id=event.pk, query=ProposalListQuery()
         )
@@ -275,9 +254,7 @@ class OrganizerListFacilitatorsTool(Tool[EventIdInput]):
 
     @staticmethod
     def handle(call: ToolCall[EventIdInput]) -> str:
-        event = require_event(
-            services=call.services, actor=call.actor, event_id=call.data.event_id
-        )
+        event = call.read_event(call.data.event_id)
         context = call.services.facilitator_panel.list_context(
             event_id=event.pk, query=FacilitatorListQuery()
         )
@@ -310,7 +287,7 @@ class OrganizerCreateSpaceTool(Tool[_CreateSpaceInput]):
 
     @staticmethod
     def handle(call: ToolCall[_CreateSpaceInput]) -> str:
-        event = token_event(services=call.services, actor=call.actor)
+        event = call.selected_event()
         try:
             space = call.services.space_tree.create(
                 event_id=event.pk,
@@ -343,7 +320,7 @@ class OrganizerCreateTimeSlotTool(Tool[AwareDatetimeRange]):
 
     @staticmethod
     def handle(call: ToolCall[AwareDatetimeRange]) -> str:
-        event = token_event(services=call.services, actor=call.actor)
+        event = call.selected_event()
         try:
             saved = call.services.panel_time_slots.create(
                 event=event,
@@ -390,11 +367,11 @@ class OrganizerCreateTrackTool(Tool[_CreateTrackInput]):
 
     @staticmethod
     def handle(call: ToolCall[_CreateTrackInput]) -> str:
-        event = token_event(services=call.services, actor=call.actor)
+        event = call.selected_event()
         try:
             created = call.services.tracks_panel.find_or_create(
                 event_pk=event.pk,
-                sphere_id=actor_sphere(call.actor),
+                sphere_id=call.sphere_id,
                 data={
                     "name": call.data.name,
                     "is_public": call.data.is_public,
@@ -427,7 +404,7 @@ class OrganizerCreateProposalCategoryTool(Tool[_CreateProposalCategoryInput]):
 
     @staticmethod
     def handle(call: ToolCall[_CreateProposalCategoryInput]) -> str:
-        event = token_event(services=call.services, actor=call.actor)
+        event = call.selected_event()
         category = call.services.proposal_categories.create(event.pk, call.data.name)
         return category.model_dump_json(indent=2)
 
@@ -450,7 +427,7 @@ class OrganizerFindOrCreateFacilitatorTool(Tool[_FindOrCreateFacilitatorInput]):
 
     @staticmethod
     def handle(call: ToolCall[_FindOrCreateFacilitatorInput]) -> str:
-        event = token_event(services=call.services, actor=call.actor)
+        event = call.selected_event()
         facilitator = call.services.facilitator_panel.find_or_create_facilitator(
             event_id=event.pk,
             data=FacilitatorCreateData(
@@ -623,9 +600,7 @@ class OrganizerCreateSessionTool(Tool[_CreateSessionInput]):
     @staticmethod
     def handle(call: ToolCall[_CreateSessionInput]) -> str:
         return _create_session(
-            services=call.services,
-            event=token_event(services=call.services, actor=call.actor),
-            data=call.data,
+            services=call.services, event=call.selected_event(), data=call.data
         )
 
 
@@ -665,7 +640,7 @@ class OrganizerCreateSessionsTool(Tool[_CreateSessionsInput]):
 
     @staticmethod
     def handle(call: ToolCall[_CreateSessionsInput]) -> str:
-        event = token_event(services=call.services, actor=call.actor)
+        event = call.selected_event()
         return _batch_response(
             call.data.sessions,
             key_name="source_row_id",
@@ -728,7 +703,7 @@ class OrganizerAssignSessionTool(Tool[_AssignSessionInput]):
         return _assign_session(
             services=call.services,
             actor=call.actor,
-            event=token_event(services=call.services, actor=call.actor),
+            event=call.selected_event(),
             data=call.data,
         )
 
@@ -768,7 +743,7 @@ class OrganizerAssignSessionsTool(Tool[_AssignSessionsInput]):
 
     @staticmethod
     def handle(call: ToolCall[_AssignSessionsInput]) -> str:
-        event = token_event(services=call.services, actor=call.actor)
+        event = call.selected_event()
         return _batch_response(
             call.data.assignments,
             key_name="session_id",
@@ -800,7 +775,7 @@ class OrganizerUpdateSessionTool(Tool[_UpdateSessionInput]):
 
     @staticmethod
     def handle(call: ToolCall[_UpdateSessionInput]) -> str:
-        event = token_event(services=call.services, actor=call.actor)
+        event = call.selected_event()
         call.services.proposal_panel.set_session_facilitator_name(
             event_id=event.pk,
             session_id=call.data.pk,
@@ -860,7 +835,7 @@ class OrganizerUpdateSpaceTool(Tool[_UpdateSpaceInput]):
 
     @staticmethod
     def handle(call: ToolCall[_UpdateSpaceInput]) -> str:
-        event = token_event(services=call.services, actor=call.actor)
+        event = call.selected_event()
         try:
             space = call.services.space_tree.patch_space(
                 event_id=event.pk, pk=call.data.pk, changes=_space_patch(call.data)
@@ -893,7 +868,7 @@ class OrganizerSetPersonalDataFieldTypeTool(Tool[_SetPersonalDataFieldTypeInput]
 
     @staticmethod
     def handle(call: ToolCall[_SetPersonalDataFieldTypeInput]) -> str:
-        event = token_event(services=call.services, actor=call.actor)
+        event = call.selected_event()
         try:
             field = call.services.personal_data_fields.set_field_type(
                 event_pk=event.pk,
@@ -906,7 +881,7 @@ class OrganizerSetPersonalDataFieldTypeTool(Tool[_SetPersonalDataFieldTypeInput]
         return field.model_dump_json(indent=2)
 
 
-def programme_tools() -> tuple[OrganizerToolProtocol, ...]:
+def programme_tools() -> tuple[ToolProtocol, ...]:
     return (
         OrganizerCurrentEventTool(),
         OrganizerListSpacesTool(),

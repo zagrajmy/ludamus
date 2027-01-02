@@ -11,8 +11,8 @@ use crate::http::handlers::panel_venues::{self, Cleaned};
 use crate::http::handlers::{panel_facilitators, panel_time_slots, panel_tracks};
 use crate::mcp::args::Args;
 use crate::mcp::json::pretty;
-use crate::mcp::tools::events::token_event;
-use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::mcp::tools::events::selected_event;
+use crate::mcp::tools::{EventTarget, Outcome, ToolError, refuse};
 use crate::stamp::Stamp;
 
 /// Django's `LANGUAGE_CODE`, the language a tool call's refusals are in.
@@ -93,7 +93,7 @@ async fn write(event_id: i64, space: Option<i64>, parent: Option<i64>, fields: &
 }
 
 /// Django's `OrganizerCreateSpaceTool`.
-pub(super) async fn create_space(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn create_space(target: &EventTarget, mut args: Args) -> Outcome {
     let name = args.name("name", true).unwrap_or_default();
     let parent_id = args.optional_int("parent_id");
     let capacity = args.optional_int("capacity");
@@ -101,7 +101,7 @@ pub(super) async fn create_space(actor: &Actor, mut args: Args) -> Outcome {
     let description = args.string_or("description", "");
     let location = args.string_or("location", "");
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     if let Some(parent) = parent_id
         && !space_in_event(event.pk, parent).await?
     {
@@ -127,7 +127,7 @@ struct CurrentSpace {
 
 /// Django's `OrganizerUpdateSpaceTool`: only the fields the call names change, and
 /// `parent_id: "root"` moves the space to the top level.
-pub(super) async fn update_space(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn update_space(target: &EventTarget, mut args: Args) -> Outcome {
     let pk = args.int("pk");
     let name = args.name("name", false);
     let to_root = args.is("parent_id", "root");
@@ -136,7 +136,7 @@ pub(super) async fn update_space(actor: &Actor, mut args: Args) -> Outcome {
     let description = args.optional_string("description");
     let location = args.optional_string("location");
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     let event_id = event.pk;
     let current: Option<CurrentSpace> = db::query!(
         "SELECT parent_id, name, capacity, description, location FROM space
@@ -161,11 +161,11 @@ pub(super) async fn update_space(actor: &Actor, mut args: Args) -> Outcome {
 }
 
 /// Django's `OrganizerCreateTimeSlotTool`: `TimeSlotSavedDTO`, or the refusals' codes.
-pub(super) async fn create_time_slot(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn create_time_slot(target: &EventTarget, mut args: Args) -> Outcome {
     let start = args.datetime("start_time");
     let end = args.datetime("end_time");
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     let (slot_id, widened) = match panel_time_slots::create_slot(event.pk, &start.stored, &end.stored).await? {
         Ok(created) => created,
         Err(refusals) => {
@@ -239,10 +239,10 @@ fn facilitator_json(row: &FacilitatorRecord, organizer_name: Option<&str>) -> St
 /// Django's `OrganizerFindOrCreateFacilitatorTool`: the event's facilitator with exactly this
 /// name, or a new one without accreditation. A created row comes back as Django's `create`
 /// returns it, without the organizer's name.
-pub(super) async fn find_or_create_facilitator(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn find_or_create_facilitator(target: &EventTarget, mut args: Args) -> Outcome {
     let display_name = args.name("display_name", true).unwrap_or_default();
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     let event_id = event.pk;
     if let Some(found) = facilitator_named(event_id, &display_name).await? {
         return Ok(Ok(facilitator_json(&found, found.organizer_name.as_deref())));
@@ -305,14 +305,14 @@ async fn track_named(event_id: i64, name: &str) -> laravel::Result<Option<String
 
 /// Django's `OrganizerCreateTrackTool` (`find_or_create`): the selection is scoped first, so
 /// a foreign id is refused whether or not the name is taken; a taken name returns that track.
-pub(super) async fn create_track(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn create_track(target: &EventTarget, mut args: Args) -> Outcome {
     let name = args.name("name", true).unwrap_or_default();
     let is_public = args.flag("is_public", true);
     let wanted_spaces = args.optional_ints("space_ids");
     let wanted_managers = args.optional_ints("manager_ids");
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
-    let sphere_id = refuse!(actor.sphere());
+    let event = refuse!(selected_event(target).await?);
+    let sphere_id = target.sphere;
     let chosen = panel_tracks::scoped_selection(
         event.pk,
         sphere_id,

@@ -20,7 +20,7 @@ from ludamus.gates.mcp.inputs import (
     require_aware_datetime,
     validate_slug,
 )
-from ludamus.gates.mcp.organizer_context import actor_sphere, event_json, token_event
+from ludamus.gates.mcp.organizer_context import event_json
 from ludamus.gates.mcp.registry import Tool, ToolCall, ToolError
 from ludamus.gates.uploads import validate_uploaded_logo, validate_uploaded_raster
 from ludamus.pacts.event import (
@@ -35,10 +35,8 @@ from ludamus.pacts.mcp import ToolScope
 ADDRESS_MAX_LENGTH = 255
 
 if TYPE_CHECKING:
-    from ludamus.gates.mcp.registry import OrganizerToolProtocol
+    from ludamus.gates.mcp.registry import ToolProtocol
     from ludamus.pacts.event import EventUpdateData
-    from ludamus.pacts.mcp import ActorContext
-    from ludamus.pacts.services import ServicesProtocol
 
 
 # Every setting is optional, and what the caller actually sent is what
@@ -185,18 +183,12 @@ def event_refusal(error: EventRefusal, *, slug: str | None) -> ToolError:
             return ToolError(f"Slug already taken: {slug}")
 
 
-def _apply_event_update(
-    *, services: ServicesProtocol, actor: ActorContext, data: EventUpdateData
-) -> str:
-    event = token_event(services=services, actor=actor)
-    services.event_settings.update_general(
-        sphere_id=actor_sphere(actor), slug=event.slug, data=data
+def _apply_event_update(call: ToolCall[BaseModel], data: EventUpdateData) -> str:
+    event = call.selected_event()
+    call.services.event_settings.update_general(
+        sphere_id=call.sphere_id, slug=event.slug, data=data
     )
-    return event_json(
-        services=services,
-        actor=actor,
-        event=token_event(services=services, actor=actor),
-    )
+    return event_json(call.services, call.selected_event())
 
 
 # Split by what a null means in the database: `_event_settings_cleared`
@@ -302,9 +294,7 @@ class OrganizerUpdateEventTool(Tool[_UpdateEventInput]):
         if not (data := _event_update_data(call.data)):
             raise ToolError("Provide at least one field to update")
         try:
-            return _apply_event_update(
-                services=call.services, actor=call.actor, data=data
-            )
+            return _apply_event_update(call, data)
         except EVENT_REFUSALS as error:
             raise event_refusal(error, slug=call.data.slug) from error
 
@@ -325,8 +315,8 @@ class OrganizerSetEventImageTool(Tool[_SetEventImageInput]):
         else:
             upload = call.data.validated_upload(validate_uploaded_logo)
             data = {"logo": upload}
-        return _apply_event_update(services=call.services, actor=call.actor, data=data)
+        return _apply_event_update(call, data)
 
 
-def event_tools() -> tuple[OrganizerToolProtocol, ...]:
+def event_tools() -> tuple[ToolProtocol, ...]:
     return (OrganizerUpdateEventTool(), OrganizerSetEventImageTool())

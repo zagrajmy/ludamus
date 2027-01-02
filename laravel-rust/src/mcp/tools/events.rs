@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use crate::mcp::args::Args;
 use crate::mcp::json::{iso, pretty};
 use crate::mcp::tools::sphere::{media, sphere_row};
-use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::mcp::tools::{EventTarget, Outcome, ToolError, refuse};
 use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
@@ -93,30 +93,17 @@ pub(super) fn event_view(row: &EventRow) -> Value {
     })
 }
 
-/// Django's `require_event`: an event of the actor's sphere, or "Resource not found".
-pub(super) async fn require_event(actor: &Actor, event_id: i64) -> laravel::Result<Result<EventRow, ToolError>> {
-    let sphere_id = match actor.sphere() {
-        Ok(sphere_id) => sphere_id,
-        Err(error) => return Ok(Err(error)),
-    };
-    Ok(event_in_sphere(sphere_id, Some(event_id), "")
+/// Django's `ToolCall.selected_event` and `ToolCall.read_event`: only a live event of the selected sphere.
+pub(super) async fn selected_event(target: &EventTarget) -> laravel::Result<Result<EventRow, ToolError>> {
+    Ok(event_in_sphere(target.sphere, Some(target.event), "")
         .await?
         .ok_or(ToolError::NotFound))
 }
 
-/// Django's `token_event`: the event the token (or a maintainer's `event_id`) names.
-pub(super) async fn token_event(actor: &Actor) -> laravel::Result<Result<EventRow, ToolError>> {
-    let Some(event_id) = actor.event_id else {
-        return Ok(Err(ToolError::Message("Organizer token has no event".to_owned())));
-    };
-    require_event(actor, event_id).await
-}
-
 /// Django's `OrganizerGetEventTool`.
-pub(super) async fn get_event(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn get_event(sphere_id: i64, mut args: Args) -> Outcome {
     let slug = args.string("slug");
     refuse!(args.finish());
-    let sphere_id = refuse!(actor.sphere());
     let event = refuse!(
         event_in_sphere(sphere_id, None, &slug)
             .await?
@@ -126,10 +113,10 @@ pub(super) async fn get_event(actor: &Actor, mut args: Args) -> Outcome {
 }
 
 /// Django's `OrganizerCurrentEventTool`.
-pub(super) async fn get_current_event(actor: &Actor, args: Args) -> Outcome {
+pub(super) async fn get_current_event(target: &EventTarget, args: Args) -> Outcome {
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
-    Ok(Ok(event_json(refuse!(actor.sphere()), event).await?))
+    let event = refuse!(selected_event(target).await?);
+    Ok(Ok(event_json(target.sphere, event).await?))
 }
 
 #[derive(db::FromRow)]
@@ -149,10 +136,9 @@ struct ListRow {
 
 /// Django's `OrganizerListEventsTool` (`list_for_events_page`): the sphere's events by start,
 /// each counting its publicly scheduled sessions; without hidden ones, only listed events.
-pub(super) async fn list_events(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn list_events(sphere_id: i64, mut args: Args) -> Outcome {
     let include_hidden = args.flag("include_hidden", true);
     refuse!(args.finish());
-    let sphere_id = refuse!(actor.sphere());
     let now = crate::http::context::stored(laravel::now().timestamp());
     let rows: Vec<ListRow> = db::query!(
         "SELECT e.cover_image AS cover_image, e.description AS description, e.end_time AS end_time,

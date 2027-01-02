@@ -5,7 +5,7 @@ import pytest
 
 from ludamus.gates.mcp.protocol import handle_message
 from ludamus.gates.mcp.tools import build_registry
-from ludamus.pacts.mcp import ActorContext, ToolScope
+from ludamus.pacts.mcp import OrganizerGrant
 
 
 def _tools_call_record(caplog):
@@ -17,11 +17,11 @@ def _tools_call_record(caplog):
 class TestMcpToolCallAudit:
     @pytest.fixture
     def actor(self):
-        return ActorContext(user_id=7, scope=ToolScope.ORGANIZER, sphere_id=3)
+        return OrganizerGrant(user_id=7, sphere_id=3, event_id=11)
 
     @pytest.fixture
     def registry(self):
-        return build_registry(ToolScope.ORGANIZER)
+        return build_registry(OrganizerGrant)
 
     def test_audit_redacts_arguments_for_unknown_tool(self, caplog, registry, actor):
         caplog.set_level(logging.INFO)

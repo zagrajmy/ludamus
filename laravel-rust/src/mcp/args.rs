@@ -388,6 +388,13 @@ impl Args {
         Some(self.choice(field, choices))
     }
 
+    /// Remove a forbidden wrapper argument so a strict tool won't report it twice.
+    pub(crate) fn forbid(&mut self, field: &str) {
+        if self.map.remove(field).is_some() {
+            self.note(field, "Extra inputs are not permitted");
+        }
+    }
+
     /// Pydantic's `extra="forbid"`: every argument the model does not name is refused.
     pub(crate) fn forbid_extra(&mut self, known: &[&str]) {
         let extra: Vec<String> = self
@@ -477,7 +484,7 @@ impl Args {
     }
 
     /// Refuses the call with every problem noted, as Django's `validate_arguments` words it.
-    pub(crate) fn finish(&self) -> Result<(), ToolError> {
+    pub(crate) fn finish(self) -> Result<(), ToolError> {
         if self.errors.is_empty() {
             return Ok(());
         }

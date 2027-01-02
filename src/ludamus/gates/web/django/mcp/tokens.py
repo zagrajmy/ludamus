@@ -14,7 +14,13 @@ from django.contrib.auth import get_user_model
 from django.core import signing
 
 from ludamus.pacts.errors import NotFoundError
-from ludamus.pacts.mcp import SPHERE_ORGANIZER_SCOPE, ActorContext, ToolScope
+from ludamus.pacts.mcp import (
+    SPHERE_ORGANIZER_SCOPE,
+    MaintainerGrant,
+    OrganizerGrant,
+    SphereOrganizerGrant,
+    ToolScope,
+)
 
 if TYPE_CHECKING:
     from pydantic import JsonValue
@@ -78,7 +84,7 @@ def _refuse(reason: str) -> None:
     logger.info("MCP token refused: %s", reason)
 
 
-def authenticate_maintainer(request: RootRequest) -> ActorContext | None:
+def authenticate_maintainer(request: RootRequest) -> MaintainerGrant | None:
     if (payload := _bearer_payload(request)) is None:
         return None
     # Pre-#483 maintainer tokens carry no scope field; treat both shapes alike.
@@ -96,14 +102,16 @@ def authenticate_maintainer(request: RootRequest) -> ActorContext | None:
     if not is_superuser:
         _refuse(f"user {user_id} is no longer an active superuser")
         return None
-    return ActorContext(user_id=user_id, scope=ToolScope.MAINTAINER)
+    return MaintainerGrant(user_id=user_id)
 
 
 def _is_id(value: JsonValue) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool) and value > 0
 
 
-def _organizer_actor(payload: dict[str, JsonValue]) -> ActorContext | None:
+def _organizer_actor(
+    payload: dict[str, JsonValue],
+) -> OrganizerGrant | SphereOrganizerGrant | None:
     user_id = payload.get("user_id")
     sphere_id = payload.get("sphere_id")
     if not _is_id(user_id) or not _is_id(sphere_id):
@@ -112,21 +120,16 @@ def _organizer_actor(payload: dict[str, JsonValue]) -> ActorContext | None:
     scope = payload.get("scope")
     event_id = payload.get("event_id")
     if scope == ToolScope.ORGANIZER and _is_id(event_id):
-        return ActorContext(
-            user_id=user_id,
-            scope=ToolScope.ORGANIZER,
-            sphere_id=sphere_id,
-            event_id=event_id,
-        )
+        return OrganizerGrant(user_id=user_id, sphere_id=sphere_id, event_id=event_id)
     if scope == SPHERE_ORGANIZER_SCOPE and "event_id" not in payload:
-        return ActorContext(
-            user_id=user_id, scope=SPHERE_ORGANIZER_SCOPE, sphere_id=sphere_id
-        )
+        return SphereOrganizerGrant(user_id=user_id, sphere_id=sphere_id)
     _refuse("invalid organizer scope or event id")
     return None
 
 
-def authenticate_organizer(request: RootRequest) -> ActorContext | None:
+def authenticate_organizer(
+    request: RootRequest,
+) -> OrganizerGrant | SphereOrganizerGrant | None:
     if (payload := _bearer_payload(request)) is None:
         return None
     if (actor := _organizer_actor(payload)) is None:
@@ -148,7 +151,7 @@ def authenticate_organizer(request: RootRequest) -> ActorContext | None:
     if not request.services.sphere_panel.can_write_programme(sphere_id, slug):
         _refuse(f"user {user_id} may not write sphere {sphere_id}")
         return None
-    if actor.event_id is not None:
+    if isinstance(actor, OrganizerGrant):
         try:
             request.services.events.require_in_sphere(
                 sphere_id=sphere_id, event_id=actor.event_id

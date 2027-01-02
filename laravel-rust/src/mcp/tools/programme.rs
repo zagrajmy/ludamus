@@ -1,5 +1,5 @@
 //! Django's programme reads (`gates/mcp/programme_tools.py`, `map_tools.py`): each takes an
-//! `event_id` and reads any event of the actor's sphere, the way Django's `require_event`
+//! `event_id` and reads any event of the actor's sphere, the way Django's `ToolCall.read_event`
 //! scopes it.
 
 use laravel::db;
@@ -10,21 +10,18 @@ use std::fmt::Write as _;
 use crate::http::handlers::event_maps;
 use crate::mcp::args::Args;
 use crate::mcp::json::{dumps, iso, pretty};
-use crate::mcp::tools::events::{require_event, token_event};
+use crate::mcp::tools::events::selected_event;
 use crate::mcp::tools::settings::{TOOL_LOCALE, read_upload};
 use crate::mcp::tools::sphere::media;
-use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::mcp::tools::{EventTarget, Outcome, ToolError, refuse};
 use crate::mcp::upload;
 use crate::stamp::Stamp;
 use crate::uploads;
 
-/// Django's `EventIdInput` and `require_event`: an event of the actor's sphere, by id.
-async fn scoped(actor: &Actor, mut args: Args) -> laravel::Result<Result<i64, ToolError>> {
-    let event_id = args.int("event_id");
-    if let Err(error) = args.finish() {
-        return Ok(Err(error));
-    }
-    Ok(require_event(actor, event_id).await?.map(|event| event.pk))
+/// Django's `EventIdInput`: an event of the selected sphere, by id.
+async fn scoped(target: &EventTarget, args: Args) -> laravel::Result<Result<i64, ToolError>> {
+    refuse!(args.finish());
+    Ok(selected_event(target).await?.map(|event| event.pk))
 }
 
 #[derive(Clone, db::FromRow)]
@@ -69,11 +66,10 @@ fn flatten(spaces: &[SpaceRow], parent: Option<i64>, prefix: &str, include_inter
 }
 
 /// Django's `OrganizerListSpacesTool`.
-pub(super) async fn list_spaces(actor: &Actor, mut args: Args) -> Outcome {
-    let event_id = args.int("event_id");
+pub(super) async fn list_spaces(target: &EventTarget, mut args: Args) -> Outcome {
     let include_internal = args.flag("include_internal", false);
     refuse!(args.finish());
-    let event_id = refuse!(require_event(actor, event_id).await?).pk;
+    let event_id = refuse!(selected_event(target).await?).pk;
     let spaces: Vec<SpaceRow> = db::query!(
         r#"SELECT id, parent_id, name, capacity FROM space WHERE event_id = {event_id} ORDER BY "order", name, id"#
     )
@@ -100,8 +96,8 @@ struct Slot {
 }
 
 /// Django's `OrganizerListTimeSlotsTool`: the event's slots by start.
-pub(super) async fn list_time_slots(actor: &Actor, args: Args) -> Outcome {
-    let event_id = refuse!(scoped(actor, args).await?);
+pub(super) async fn list_time_slots(target: &EventTarget, args: Args) -> Outcome {
+    let event_id = refuse!(scoped(target, args).await?);
     let rows: Vec<SlotRow> = db::query!(
         "SELECT end_time, id AS pk, start_time FROM time_slot WHERE event_id = {event_id} ORDER BY start_time, id"
     )
@@ -147,8 +143,8 @@ struct TrackItem {
 
 /// Django's `OrganizerListTracksTool`: tracks by name, their spaces' and managers' names
 /// sorted, and their space ids in id order.
-pub(super) async fn list_tracks(actor: &Actor, args: Args) -> Outcome {
-    let event_id = refuse!(scoped(actor, args).await?);
+pub(super) async fn list_tracks(target: &EventTarget, args: Args) -> Outcome {
+    let event_id = refuse!(scoped(target, args).await?);
     let tracks: Vec<TrackRow> =
         db::query!("SELECT id AS pk, name, slug, is_public FROM track WHERE event_id = {event_id} ORDER BY name, id")
             .select_as()
@@ -292,16 +288,16 @@ async fn categories(event_id: i64, only: Option<i64>) -> laravel::Result<Vec<Cat
 }
 
 /// Django's `OrganizerListProposalCategoriesTool`: the event's categories by name.
-pub(super) async fn list_proposal_categories(actor: &Actor, args: Args) -> Outcome {
-    let event_id = refuse!(scoped(actor, args).await?);
+pub(super) async fn list_proposal_categories(target: &EventTarget, args: Args) -> Outcome {
+    let event_id = refuse!(scoped(target, args).await?);
     Ok(Ok(pretty(&categories(event_id, None).await?)))
 }
 
-/// Django's `OrganizerCreateProposalCategoryTool`: a new category of the token's event.
-pub(super) async fn create_proposal_category(actor: &Actor, mut args: Args) -> Outcome {
+/// Django's `OrganizerCreateProposalCategoryTool`: a new category of the selected event.
+pub(super) async fn create_proposal_category(target: &EventTarget, mut args: Args) -> Outcome {
     let name = args.name("name", true).unwrap_or_default();
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     let (id, slug) = crate::http::handlers::panel_cfp::create_category(event.pk, &name).await?;
     crate::note!(event_id = event.pk, category = %slug, "category created over MCP");
     let created = categories(event.pk, Some(id)).await?.into_iter().next();
@@ -385,8 +381,8 @@ pub(super) async fn personal_data_fields(event_id: i64, only: Option<i64>) -> la
         .collect())
 }
 
-pub(super) async fn list_personal_data_fields(actor: &Actor, args: Args) -> Outcome {
-    let event_id = refuse!(scoped(actor, args).await?);
+pub(super) async fn list_personal_data_fields(target: &EventTarget, args: Args) -> Outcome {
+    let event_id = refuse!(scoped(target, args).await?);
     let fields = personal_data_fields(event_id, None).await?;
     Ok(Ok(pretty(&fields)))
 }
@@ -416,8 +412,8 @@ struct SessionItem {
 }
 
 /// Django's `OrganizerListSessionsTool`: the proposal list unfiltered, newest first.
-pub(super) async fn list_sessions(actor: &Actor, args: Args) -> Outcome {
-    let event_id = refuse!(scoped(actor, args).await?);
+pub(super) async fn list_sessions(target: &EventTarget, args: Args) -> Outcome {
+    let event_id = refuse!(scoped(target, args).await?);
     let rows: Vec<SessionRow> = db::query!(
         "SELECT COALESCE(c.name, '') AS category_name, s.creation_time AS creation_time,
                 s.facilitator_name AS facilitator_name,
@@ -485,8 +481,8 @@ struct FacilitatorItem {
 }
 
 /// Django's `OrganizerListFacilitatorsTool`: the panel's facilitator list, unfiltered, by name.
-pub(super) async fn list_facilitators(actor: &Actor, args: Args) -> Outcome {
-    let event_id = refuse!(scoped(actor, args).await?);
+pub(super) async fn list_facilitators(target: &EventTarget, args: Args) -> Outcome {
+    let event_id = refuse!(scoped(target, args).await?);
     let rows: Vec<FacilitatorRow> = db::query!(
         "SELECT f.accreditation_type AS accreditation_type, f.deleted_at AS deleted_at,
                 f.display_name AS display_name, guild.id AS guild_id, guild.name AS guild_name,
@@ -633,11 +629,11 @@ async fn map_json(event_id: i64, map_id: i64) -> Outcome {
 }
 
 /// Django's `OrganizerCreateMapTool`.
-pub(super) async fn create_map(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn create_map(target: &EventTarget, mut args: Args) -> Outcome {
     let name = args.name("name", true).unwrap_or_default();
     let pages = args.models("pages", "ImageUploadInput", (1, usize::MAX), read_upload);
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     let pages = refuse!(validated_pages(pages.unwrap_or_default()));
     let now = crate::http::context::stored(laravel::now().timestamp());
     let map_id = event_maps::create_map(event.pk, &name, &now, &pages).await?;
@@ -651,7 +647,7 @@ pub(super) async fn create_map(actor: &Actor, mut args: Args) -> Outcome {
 }
 
 /// Django's `OrganizerUpdateMapTool`.
-pub(super) async fn update_map(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn update_map(target: &EventTarget, mut args: Args) -> Outcome {
     let map_id = args.int("map_id");
     let name = args.name("name", true).unwrap_or_default();
     let pages = if args.sent("pages") && !args.is_null("pages") {
@@ -660,7 +656,7 @@ pub(super) async fn update_map(actor: &Actor, mut args: Args) -> Outcome {
         None
     };
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     if !event_maps::owned(event.pk, map_id).await? {
         return Ok(Err(no_map(map_id)));
     }
@@ -746,8 +742,8 @@ impl SpaceTree {
 }
 
 /// Django's `OrganizerListMapsTool`: the event's plans (`EventMapDTO`, each with its tree).
-pub(super) async fn list_maps(actor: &Actor, args: Args) -> Outcome {
-    let event_id = refuse!(scoped(actor, args).await?);
+pub(super) async fn list_maps(target: &EventTarget, args: Args) -> Outcome {
+    let event_id = refuse!(scoped(target, args).await?);
     let items = map_items(event_id, None).await?;
     if items.is_empty() {
         return Ok(Ok(pretty(&items)));
@@ -774,13 +770,13 @@ fn no_map(map_id: i64) -> ToolError {
     ToolError::Message(format!("No map {map_id} in the selected event"))
 }
 
-/// Django's `OrganizerSetMapSpacesTool`: the whole set of spaces a map of the token's event
+/// Django's `OrganizerSetMapSpacesTool`: the whole set of spaces a map of the selected event
 /// draws, each one of the event's.
-pub(super) async fn set_map_spaces(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn set_map_spaces(target: &EventTarget, mut args: Args) -> Outcome {
     let map_id = args.int("map_id");
     let mut space_ids = args.ints("space_ids");
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     if !event_maps::owned(event.pk, map_id).await? {
         return Ok(Err(no_map(map_id)));
     }
@@ -796,12 +792,12 @@ pub(super) async fn set_map_spaces(actor: &Actor, mut args: Args) -> Outcome {
     Ok(item.map(|item| pretty(&item)).ok_or_else(|| no_map(map_id)))
 }
 
-/// Django's `OrganizerDeleteMapTool`: a map of the token's event, pictures and all, as
+/// Django's `OrganizerDeleteMapTool`: a map of the selected event, pictures and all, as
 /// `json.dumps({"deleted": pk, "name": name}, indent=2)`.
-pub(super) async fn delete_map(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn delete_map(target: &EventTarget, mut args: Args) -> Outcome {
     let map_id = args.int("map_id");
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     let Some(name) = event_maps::delete(event.pk, map_id).await? else {
         return Ok(Err(no_map(map_id)));
     };

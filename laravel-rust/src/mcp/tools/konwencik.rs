@@ -1,4 +1,4 @@
-//! Django's Konwencik tools (`konwencik_tools.py`): the token event's Konwencik exports with
+//! Django's Konwencik tools (`konwencik_tools.py`): the selected event's Konwencik exports with
 //! what their settings page offers, and a patch of their track colours and category icons,
 //! through the panel page's scoping and readers.
 
@@ -14,8 +14,8 @@ use crate::http::handlers::panel_konwencik::{
 use crate::konwencik::ZONE;
 use crate::mcp::args::Args;
 use crate::mcp::json::pretty;
-use crate::mcp::tools::events::token_event;
-use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::mcp::tools::events::selected_event;
+use crate::mcp::tools::{EventTarget, Outcome, ToolError, refuse};
 
 const ICON_MAX_LENGTH: usize = 64;
 
@@ -74,9 +74,9 @@ struct Export {
 }
 
 /// Django's `OrganizerGetKonwencikSettingsTool`.
-pub(super) async fn get_konwencik_settings(actor: &Actor, args: Args) -> Outcome {
+pub(super) async fn get_konwencik_settings(target: &EventTarget, args: Args) -> Outcome {
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     let event_id = event.pk;
     let exports: Vec<Export> = db::query!(
         "SELECT id, settings_json, last_run_json FROM event_integration
@@ -158,13 +158,13 @@ fn icon(text: &str) -> Result<String, String> {
 }
 
 /// Django's `OrganizerUpdateKonwencikStylesTool` (`KonwencikExportService.update_styles`).
-pub(super) async fn update_konwencik_styles(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn update_konwencik_styles(target: &EventTarget, mut args: Args) -> Outcome {
     let integration_id = args.int("integration_id");
     let colors = styles(&mut args, "track_colors", color);
     let icons = styles(&mut args, "category_icons", icon);
     args.forbid_extra(&["integration_id", "track_colors", "category_icons"]);
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     let event_id = event.pk;
     if panel_konwencik::integration(event_id, Some(integration_id))
         .await?
@@ -185,12 +185,12 @@ pub(super) async fn update_konwencik_styles(actor: &Actor, mut args: Args) -> Ou
         .await?;
         let mut settings = settings(raw.as_deref().unwrap_or("{}"));
         for (field, patch) in [("track_colors", &colors), ("category_icons", &icons)] {
-            if let Some(Value::Object(target)) = settings.get_mut(field) {
+            if let Some(Value::Object(styles)) = settings.get_mut(field) {
                 for (id, value) in patch {
                     if value.is_empty() {
-                        target.remove(&id.to_string());
+                        styles.remove(&id.to_string());
                     } else {
-                        target.insert(id.to_string(), Value::String(value.clone()));
+                        styles.insert(id.to_string(), Value::String(value.clone()));
                     }
                 }
             }

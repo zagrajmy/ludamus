@@ -10,7 +10,7 @@ from ludamus.gates.mcp.protocol import PARSE_ERROR
 from ludamus.gates.mcp.tools import build_registry
 from ludamus.gates.web.django.mcp.tokens import SIGNING_SALT, mint_token
 from ludamus.links.db.django.models import Announcement, Event, Space
-from ludamus.pacts.mcp import ToolScope
+from ludamus.pacts.mcp import OrganizerGrant
 from tests.integration.conftest import EventFactory, SphereFactory, UserFactory
 from tests.integration.utils import assert_response
 
@@ -207,7 +207,7 @@ class TestProtocol:
 
         tools = {tool["name"]: tool for tool in response.json()["result"]["tools"]}
         organizer_names = [
-            tool["name"] for tool in build_registry(ToolScope.ORGANIZER).describe()
+            tool["name"] for tool in build_registry(OrganizerGrant).describe()
         ]
         assert list(tools) == [
             "list_spheres",

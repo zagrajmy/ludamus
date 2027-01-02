@@ -5,8 +5,8 @@ import pytest
 from scripts.mcp_token_file import load_token_file, parse_token_file
 from scripts.mint_mcp_tokens import build_payload, write_token_file
 from tests.integration.conftest import EventFactory, SphereFactory, UserFactory
+from tests.integration.web.mcp.organizer import post_org
 from tests.integration.web.mcp.test_mcp_endpoint import post_message
-from tests.integration.web.mcp.test_mcp_organizer_endpoint import post_org
 
 
 class TestMintMcpTokens:

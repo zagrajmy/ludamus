@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::http::handlers::sphere_announcements as announcements;
 use crate::mcp::args::Args;
 use crate::mcp::json::{dumps, iso, pretty};
-use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::mcp::tools::{Outcome, ToolError, refuse};
 use crate::stamp::Stamp;
 
 /// Django's `media_url`: an uploaded file's URL, empty when there is none.
@@ -113,9 +113,8 @@ impl SphereRowView {
 }
 
 /// Django's `OrganizerGetSphereTool`.
-pub(super) async fn get_sphere(actor: &Actor, args: Args) -> Outcome {
+pub(super) async fn get_sphere(sphere_id: i64, args: Args) -> Outcome {
     refuse!(args.finish());
-    let sphere_id = refuse!(actor.sphere());
     let sphere = refuse!(sphere_row(sphere_id).await?.ok_or(ToolError::NotFound));
     Ok(Ok(pretty(&sphere.view())))
 }
@@ -161,9 +160,8 @@ impl From<AnnouncementRow> for AnnouncementView {
 }
 
 /// Django's `OrganizerListAnnouncementsTool`: drafts too, newest first.
-pub(super) async fn list_announcements(actor: &Actor, args: Args) -> Outcome {
+pub(super) async fn list_announcements(sphere_id: i64, args: Args) -> Outcome {
     refuse!(args.finish());
-    let sphere_id = refuse!(actor.sphere());
     let rows: Vec<AnnouncementRow> = db::query!(
         "SELECT id AS pk, sphere_id, title, content, is_published, notified_at, creation_time, modification_time
            FROM announcement WHERE sphere_id = {sphere_id} ORDER BY creation_time DESC, id DESC"

@@ -15,7 +15,7 @@ use crate::http::shell::{set_title, shell};
 use crate::mcp::json::dumps;
 use crate::mcp::protocol::{PARSE_ERROR, error_response, handle};
 use crate::mcp::tokens::{self, TOKEN_MAX_AGE_DAYS};
-use crate::mcp::tools::{Actor, Grant, Scope};
+use crate::mcp::tools::{Actor, SPHERE_ORGANIZER, Scope};
 use crate::slugs::slugify;
 
 /// RFC 9728 §3.1: a resource's metadata lives at this prefix plus its path.
@@ -131,12 +131,12 @@ async fn event_page(request: Request, slug: String, mint: bool) -> laravel::Resu
                 let event_id = panel.event.id;
                 let token = tokens::mint_organizer(user_id, sphere_id, event_id);
                 crate::note!(user_id, sphere_id, event_id, "organizer MCP token minted");
-                (Some(token), Some(Grant::Organizer.as_str()))
+                (Some(token), Some(Scope::Organizer.as_str()))
             }
-            Some("sphere_organizer") => {
+            Some(SPHERE_ORGANIZER) => {
                 let token = tokens::mint_sphere_organizer(user_id, sphere_id);
                 crate::note!(user_id, sphere_id, "sphere organizer MCP token minted");
-                (Some(token), Some(Grant::SphereOrganizer.as_str()))
+                (Some(token), Some(SPHERE_ORGANIZER))
             }
             Some(_) => return Err(laravel::abort(422)),
         }
@@ -182,7 +182,7 @@ async fn maintainer_page(request: Request, mint: bool) -> laravel::Result<Respon
     let access = McpAccess {
         can_mint: true,
         token,
-        scope: mint.then_some(Grant::Maintainer.as_str()),
+        scope: mint.then_some(Scope::Maintainer.as_str()),
         server_name: server_name(&context),
         endpoint_url: format!("{}/mcp/", origin(&request)),
         token_max_age_days: TOKEN_MAX_AGE_DAYS,

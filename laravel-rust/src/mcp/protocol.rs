@@ -87,11 +87,12 @@ fn target(arguments: &Map<String, Value>) -> Map<String, Value> {
 /// Django's audit line (#480), one per `tools/call`.
 fn audit(actor: &Actor, name: Option<&Value>, outcome: &str, arguments: &Map<String, Value>) {
     let aimed_at = Value::Object(target(arguments));
+    let (scope, sphere_id, event_id) = actor.grant.audit_fields();
     crate::note!(
         user_id = actor.user_id,
-        scope = actor.scope.as_str(),
-        sphere_id = actor.sphere_id,
-        event_id = actor.event_id,
+        scope,
+        sphere_id,
+        event_id,
         tool = ?name,
         outcome,
         aimed_at = %aimed_at,
@@ -113,7 +114,7 @@ pub(crate) async fn handle(actor: &Actor, message: &Map<String, Value>) -> larav
     let answer = match method {
         "initialize" => result(&id, &initialize(params)),
         "ping" => result(&id, &json!({})),
-        "tools/list" => result(&id, &json!({ "tools": tools::describe(actor.scope) })),
+        "tools/list" => result(&id, &json!({ "tools": tools::describe(actor.grant) })),
         "tools/call" => call_tool(actor, &id, params).await?,
         _ => error_response(&id, METHOD_NOT_FOUND, &format!("Method not found: {method}")),
     };

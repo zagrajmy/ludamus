@@ -99,16 +99,17 @@ to verify the change. Never pass the entire source event as a patch.
 
 ### Organizer tools on the maintainer endpoint
 
-`/mcp/` serves every organizer tool too, run by the same code. A maintainer
-token names no sphere or event, so `TargetedOrganizerTool`
-(`gates/mcp/organizer_context.py`) adds them as arguments: `sphere_id` on
-every tool, and `event_id` on the tools that act on "the token event"
-(`needs_event = True` on the tool class). It validates them together with
-the tool's own fields, then calls the organizer tool with an actor carrying
-that sphere and event. The organizer tool's own checks still decide what the
-call may touch: an `event_id` outside `sphere_id` is "Resource not found".
-Maintainer-only tools (`list_spheres`, announcement writes) take `sphere_id`
-themselves.
+The maintainer endpoint serves the same organizer tools. A maintainer token
+names neither a sphere nor an event. Each organizer call takes `sphere_id`
+and, where necessary, `event_id`. The original actor stays on the audit
+line alongside the requested target. A foreign event returns "Resource not
+found", even if the caller also manages its sphere.
+
+`target_model` in `gates/mcp/organizer_context.py` selects the extra fields
+for both discovery and dispatch. The registry validates these fields and
+the operation input separately, reporting errors together. An unexpected
+target is an error, even when the operation ignores other extra fields.
+Only the handler looks up the event, always within the resolved sphere.
 
 ## Architecture
 
@@ -120,7 +121,7 @@ model and no LLM dependency, and makes no decisions on its own.
 | Piece | Location | Role |
 | ----- | -------- | ---- |
 | Tool registry | `gates/mcp/registry.py` | `Tool` base (pydantic input → JSON text output) + `ToolRegistry` |
-| Tool set | `gates/mcp/tools.py` | Hand-curated tools over `ServicesProtocol`; `TargetedOrganizerTool` supplies explicit targets for sphere organizers and maintainers |
+| Tool set | `gates/mcp/tools.py` | Hand-curated tools over `ServicesProtocol`; `REGISTRIES` defines the tools available to each grant |
 | Protocol | `gates/mcp/protocol.py` | Stateless JSON-RPC subset of MCP Streamable HTTP |
 | HTTP gate | `gates/web/django/mcp/views.py` | Bearer auth, JSON parsing, `/mcp/token/` mint page |
 | OAuth gate | `gates/web/django/mcp/oauth.py` | Discovery metadata, consent page, code-for-token exchange |
@@ -192,11 +193,12 @@ the styles on its next run. No integration creation or sync-toggle tool.
    loads only its tier's tools), and a `handle(call)` that reads
    `call.services` / `call.data` / `call.actor` and returns DTO JSON
    (`model_dump_json` / `TypeAdapter.dump_json`).
-   An organizer tool that calls `token_event` sets `needs_event = True`, so
-   maintainers and sphere organizers get an `event_id` argument for it.
+   Set `needs_event = True` when a tool calls `call.selected_event()`.
+   Maintainers and sphere organizers then supply `event_id`.
    Don't write a maintainer copy of an organizer tool: the maintainer
    endpoint already serves it.
-2. Add it to `_all_tools()` (organizer tools: `_organizer_tools()`).
+2. Add organizer tools to `_organizer_tools()` and maintainer-only tools to
+   `build_registry()`.
 3. Add integration tests in `tests/integration/web/mcp/` (tools/list order and
    a tools/call case).
 

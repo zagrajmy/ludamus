@@ -1,4 +1,4 @@
-//! Django's session tools that change one row of the token event (`programme_tools.py`):
+//! Django's session tools that change one row of the selected event (`programme_tools.py`):
 //! the host line, and a personal-data field's type.
 
 use laravel::db;
@@ -7,10 +7,10 @@ use serde::Serialize;
 use crate::http::handlers::panel_personal_data::{self, Switch};
 use crate::mcp::args::Args;
 use crate::mcp::json::{iso, pretty};
-use crate::mcp::tools::events::token_event;
+use crate::mcp::tools::events::selected_event;
 use crate::mcp::tools::programme::personal_data_fields;
 use crate::mcp::tools::sphere::media;
-use crate::mcp::tools::{Actor, Outcome, ToolError, refuse};
+use crate::mcp::tools::{EventTarget, Outcome, ToolError, refuse};
 use crate::stamp::Stamp;
 
 #[derive(db::FromRow)]
@@ -89,12 +89,12 @@ pub(super) async fn session_record(event_id: i64, session_id: i64) -> laravel::R
     }))
 }
 
-/// Django's `OrganizerUpdateSessionTool`: the host line of one of the token event's sessions.
-pub(super) async fn update_session(actor: &Actor, mut args: Args) -> Outcome {
+/// Django's `OrganizerUpdateSessionTool`: the host line of one of the selected event's sessions.
+pub(super) async fn update_session(target: &EventTarget, mut args: Args) -> Outcome {
     let session_id = args.int("pk");
     let facilitator_name = args.string("facilitator_name");
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     let event_id = event.pk;
     if session_record(event_id, session_id).await?.is_none() {
         return Ok(Err(ToolError::NotFound));
@@ -110,11 +110,11 @@ pub(super) async fn update_session(actor: &Actor, mut args: Args) -> Outcome {
 }
 
 /// Django's `OrganizerSetPersonalDataFieldTypeTool`.
-pub(super) async fn set_personal_data_field_type(actor: &Actor, mut args: Args) -> Outcome {
+pub(super) async fn set_personal_data_field_type(target: &EventTarget, mut args: Args) -> Outcome {
     let slug = args.string("slug");
     let field_type = args.choice("field_type", &["text", "discord"]);
     refuse!(args.finish());
-    let event = refuse!(token_event(actor).await?);
+    let event = refuse!(selected_event(target).await?);
     match panel_personal_data::set_field_type(event.pk, &slug, &field_type).await? {
         Switch::NotFound => Ok(Err(ToolError::NotFound)),
         Switch::Refused => Ok(Err(ToolError::Message(
