@@ -21,6 +21,7 @@ from ludamus.pacts.listing import (
     ListingDeclinedNotification,
     ListingDetailDTO,
     ListingInterestedNotification,
+    ListingLimit,
     ListingNotification,
     ListingPartyDTO,
     ListingPartyInviteNotification,
@@ -221,7 +222,7 @@ class _Limits:
                 now=now,
             ),
             user_id=author_id,
-            limit="listings created",
+            limit=ListingLimit.CREATE,
             level=logging.WARNING,
         )
 
@@ -237,7 +238,7 @@ class _Limits:
         _refuse(
             max(waits, default=None),
             user_id=author_id,
-            limit="listings published",
+            limit=ListingLimit.PUBLISH,
             level=logging.INFO,
         )
 
@@ -263,7 +264,7 @@ class _Limits:
         _refuse(
             LISTING_RESPOND_WINDOW if hits > LISTING_RESPOND_LIMIT else None,
             user_id=user_id,
-            limit="listing responses",
+            limit=ListingLimit.RESPOND,
             level=logging.WARNING,
         )
 
@@ -716,11 +717,13 @@ def _openings_key(author_id: int) -> str:
     return f"listing-openings:{author_id}"
 
 
-def _refuse(wait: timedelta | None, *, user_id: int, limit: str, level: int) -> None:
+def _refuse(
+    wait: timedelta | None, *, user_id: int, limit: ListingLimit, level: int
+) -> None:
     if wait is None:
         return
     logger.log(level, "User %s is over the %s limit; retry in %s", user_id, limit, wait)
-    raise ListingThrottledError(wait)
+    raise ListingThrottledError(limit=limit, retry_in=wait)
 
 
 def _wait(
