@@ -90,12 +90,13 @@ changes. Neither grants maintainer tools. Use the organizer endpoint on the
 same sphere's domain: the server checks the host and manager access on every
 request. Refresh the client's tool list when changing grant types.
 
-To copy selected settings, resolve both events with `list_events` and
-`get_event` by slug. Compare the values and send only the differences to
-`update_event`. For example, if the old event has automatic confirmation on
-and the new one (43) has it off, approve and send
-`{"event_id": 43, "auto_confirm_sessions": true}`. Read the destination again
-to verify the change. Never pass the entire source event as a patch.
+To copy settings, compare both events with `get_event` by slug. Send only
+requested differences to `update_event`, then read the destination to verify.
+For event 43 (`pk` from `list_events`):
+
+- Sphere token: `{"event_id": 43, "auto_confirm_sessions": true}`.
+- Token bound to event 43: `{"auto_confirm_sessions": true}`.
+  A token bound elsewhere cannot update it.
 
 ### Organizer tools on the maintainer endpoint
 

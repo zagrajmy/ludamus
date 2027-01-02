@@ -262,7 +262,16 @@ async fn sphere_organizer_selects_an_event_per_call_but_legacy_tokens_stay_bound
     tool(&app, &bearer, "get_sphere", json!({}))
         .await
         .assert_json_path("result.isError", false);
-    for (event_id, name) in [(events.ours, "First"), (second, "Second")] {
+    let response = tool(&app, &bearer, "list_events", json!({})).await;
+    let listed = outcome(&response.assert_json_path("result.isError", false).json());
+    let rows = listed.as_array().expect("list_events returns an array");
+    assert_eq!(rows.len(), 2);
+    for (slug, name) in [("ours", "First"), ("second", "Second")] {
+        let event = rows
+            .iter()
+            .find(|row| row["slug"] == slug)
+            .expect("event in this sphere");
+        let event_id = event["pk"].as_i64().expect("list_events returns a write target");
         tool(
             &app,
             &bearer,

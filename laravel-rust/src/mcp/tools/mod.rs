@@ -86,6 +86,8 @@ enum Kind {
     Sphere,
     /// Even an event grant may read a sibling event by id.
     SiblingRead,
+    /// Requires a token-bound event unless the caller is a maintainer.
+    BoundEvent,
     Event,
 }
 
@@ -98,7 +100,7 @@ const TOOLS: &[(&str, Kind)] = &[
     ("get_sphere", Kind::Sphere),
     ("list_events", Kind::Sphere),
     ("get_event", Kind::Sphere),
-    ("get_current_event", Kind::Event),
+    ("get_current_event", Kind::BoundEvent),
     ("list_spaces", Kind::SiblingRead),
     ("list_time_slots", Kind::SiblingRead),
     ("list_tracks", Kind::SiblingRead),
@@ -178,8 +180,7 @@ fn served_kind(grant: Grant, name: &str) -> Option<Kind> {
     let kind = kind(name)?;
     match (grant, kind) {
         (Grant::Maintainer, _) => Some(kind),
-        (_, Kind::Maintainer) => None,
-        (Grant::Sphere { .. }, _) if name == "get_current_event" => None,
+        (_, Kind::Maintainer) | (Grant::Sphere { .. }, Kind::BoundEvent) => None,
         _ => Some(kind),
     }
 }

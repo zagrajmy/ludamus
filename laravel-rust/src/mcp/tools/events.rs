@@ -128,6 +128,7 @@ struct ListRow {
     proposal_start_time: Option<Stamp>,
     proposal_end_time: Option<Stamp>,
     name: String,
+    pk: i64,
     session_count: i64,
     slug: String,
     start_time: Stamp,
@@ -143,7 +144,7 @@ pub(super) async fn list_events(sphere_id: i64, mut args: Args) -> Outcome {
     let rows: Vec<ListRow> = db::query!(
         "SELECT e.cover_image AS cover_image, e.description AS description, e.end_time AS end_time,
                 e.publication_time AS publication_time, e.proposal_start_time AS proposal_start_time,
-                e.proposal_end_time AS proposal_end_time, e.name AS name, e.slug AS slug,
+                e.proposal_end_time AS proposal_end_time, e.name AS name, e.id AS pk, e.slug AS slug,
                 e.start_time AS start_time, e.visibility AS visibility,
                 (SELECT COUNT(*) FROM session s
                    WHERE s.event_id = e.id AND s.deleted_at IS NULL
@@ -177,6 +178,7 @@ pub(super) async fn list_events(sphere_id: i64, mut args: Args) -> Outcome {
                 "is_proposal_active": is_open && window_open,
                 "is_published": is_published,
                 "name": row.name,
+                "pk": row.pk,
                 "session_count": row.session_count,
                 "slug": row.slug,
                 "start_time": iso(&row.start_time),
