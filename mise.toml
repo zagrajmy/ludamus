@@ -299,7 +299,7 @@ run = [
     "mutmut results",
     "! mutmut results | grep -E ': (survived|no tests)$'",
 ]
-env = { _.file = '.env.test' }
+env = { _.file = '.env.test', HYPOTHESIS_PROFILE = "mutmut" }
 
 ## Complex
 
