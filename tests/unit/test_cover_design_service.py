@@ -33,6 +33,13 @@ def test_list_for_sphere_stops_at_the_listed_designs_limit():
     assert result == listed[:LISTED_DESIGNS]
 
 
+def test_read_asset_returns_the_image_at_the_position_asked():
+    image = CoverDesignAssetDTO(content=b"logo", content_type="image/webp")
+    service = CoverDesignService(FakeCoverDesigns(assets={(SPHERE, 1, 2): image}))
+
+    assert service.read_asset(sphere_id=SPHERE, design_id=1, position=2) == image
+
+
 def test_read_asset_reads_only_from_the_sphere_asked():
     image = CoverDesignAssetDTO(content=b"logo", content_type="image/webp")
     service = CoverDesignService(FakeCoverDesigns(assets={(SPHERE, 1, 0): image}))

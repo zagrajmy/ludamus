@@ -5,6 +5,7 @@ import zoneinfo
 import pytest
 from django.conf import settings as django_settings
 from django.db import connection
+from hypothesis import HealthCheck
 from hypothesis import settings as hypothesis_settings
 
 # CI machines vary in speed, so a slow example is not a failure. `crosshair`
@@ -13,6 +14,17 @@ from hypothesis import settings as hypothesis_settings
 hypothesis_settings.register_profile("default", deadline=None)
 hypothesis_settings.register_profile(
     "crosshair", backend="crosshair", deadline=None, max_examples=25
+)
+# mutmut runs pytest several times in one process, and pytest builds a new
+# instance of a test class each time. Hypothesis then sees one property called
+# on two instances and fails it, on the unmutated code too.
+hypothesis_settings.register_profile(
+    "mutmut",
+    deadline=None,
+    suppress_health_check=[
+        *hypothesis_settings.get_profile("default").suppress_health_check,
+        HealthCheck.differing_executors,
+    ],
 )
 hypothesis_settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
 

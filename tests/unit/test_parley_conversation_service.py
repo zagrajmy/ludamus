@@ -19,7 +19,7 @@ from ludamus.pacts.parley import (
     ParleyPersonDTO,
 )
 from ludamus.pacts.user import AgeBand
-from ludamus.specs.parley import PARLEY_GROUP_MAX_MEMBERS
+from ludamus.specs.parley import PARLEY_GROUP_MAX_MEMBERS, PARLEY_PEOPLE_SEARCH_LIMIT
 from tests.unit.factories import FakeTransaction
 
 ACTIVE, REQUEST, LEFT = (
@@ -278,6 +278,11 @@ class TestPeopleAndLists:
         ] == ["2", "3"]
         world.eligible.discard(ME)
         assert service.search_people(user_id=ME, query="ada") == []
+
+    def test_search_stops_at_the_people_limit(self, service):
+        found = service.search_people(user_id=ME, query="ad")
+
+        assert len(found) == PARLEY_PEOPLE_SEARCH_LIMIT
 
     def test_the_list_is_empty_for_someone_out_of_reach(self, service, world):
         service.start_direct(user_id=ME, recipient_id=ADA)

@@ -361,7 +361,7 @@ class ProfileService(ProfileServiceProtocol):
 
     def set_avatar_source(self, user_slug: str, source: AvatarSource) -> None:
         if source not in self._pictures(self._users.read(user_slug)):
-            raise AvatarSourceUnavailableError(source)
+            raise AvatarSourceUnavailableError
         with self._transaction.atomic():
             self._users.update(user_slug, UserData(avatar_source=source))
 

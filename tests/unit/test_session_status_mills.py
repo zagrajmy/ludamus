@@ -29,12 +29,17 @@ class _FakeConfirmableSessions:
     def __init__(self, *placed):
         self.placed = set(placed)
         self.confirmed: dict[tuple[int, int], bool] = {}
+        self.locked: list[int] = []
 
     def lock(self, pk):
-        pass
+        self.locked.append(pk)
 
     def set_schedule_confirmed(self, *, event_pk, session_pk, confirmed):
-        matched = self.placed & {(event_pk, session_pk)}
+        matched = {
+            key
+            for key in self.placed & {(event_pk, session_pk)}
+            if session_pk in self.locked
+        }
         self.confirmed.update(dict.fromkeys(matched, confirmed))
         return len(matched)
 
